@@ -16,6 +16,13 @@ function changed() {
   drawButton();
 }
 
+// machinesData: the last list (for remote-view.js); onMachines(fn): called on every change, returns the unsubscribe
+export function machinesData() { return data; }
+export function onMachines(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+// act on a machine from elsewhere (remote-view.js): connect | start
+export function machineAction(m, action) { return act(m, action); }
+
 export async function loadMachines() {
   try { data = await api("/api/machines"); } catch { /* an old server: no machines */ }
   changed();
@@ -37,16 +44,20 @@ async function act(m, action) {
   } catch (err) { toast(err.message); }
 }
 
-// openLink: a plain link to the remote UI, so the browser opens it as a user click (a new tab; in the app window the
-// other origin goes to the system browser).
+// openLink: the machine's HobStack inside this UI (remote-view.js), at its Projects page
 function openLink(m, label = "Open") {
-  return el("a", { class: "btn small primary", href: m.url, target: "_blank", rel: "noopener" }, label);
+  return el("a", { class: "btn small primary", href: `#/m/${m.id}`, onclick: () => close() }, label);
+}
+
+// browserLink: the same UI in its own browser tab (http://127.0.0.1:<port>/; in the app window: the system browser)
+function browserLink(m) {
+  return el("a", { class: "btn small ghost", href: m.url, target: "_blank", rel: "noopener", title: "Open in a browser tab" }, "\u2197");
 }
 
 const LABELS = { connect: "Connect", disconnect: "Disconnect", start: "Start HobStack there", retry: "Retry now" };
 
 function rowButtons(m) {
-  return actions(m).map((a) => a === "open" ? openLink(m)
+  return actions(m).flatMap((a) => a === "open" ? [openLink(m), browserLink(m)]
     : el("button", { type: "button", class: "btn small", onclick: () => act(m, a) }, LABELS[a]));
 }
 
@@ -118,7 +129,7 @@ export function machinesSettings() {
       editing === "new" ? form(null)
         : el("button", { type: "button", class: "btn", disabled: !data.sshFound, onclick: () => { editing = "new"; draw(); } }, "+ Add machine"),
       el("p", { class: "hint" }, "The other machine needs HobStack installed and sign-in with an ssh key (no password prompt). "
-        + "Its UI opens in a new browser tab, on a local port that stays the same for that machine.")].filter(Boolean));
+        + "Open shows its HobStack here, under this top bar; ↗ opens it in a browser tab (a local port that stays the same for that machine).")].filter(Boolean));
   }
   listeners.add(draw);
   draw();

@@ -132,7 +132,7 @@ test("remote needs are merged with their own keys and proxied actions", () => {
   const rows = bellRows(there);
   assert.equal(rows.find((r) => r.key === "m1/s:9").actions[0].path, "/api/machines/m1/api/tasks/9/nudge");
   assert.equal(rows.find((r) => r.key === "m1/q:5").answer.via, "/api/machines/m1");
-  assert.equal(projectLink(there), "http://127.0.0.1:7801/#/p/3");
+  assert.equal(projectLink(there), "#/m/m1/p/3");
   assert.equal(bellRows(all.projects[0])[0].key, "s:9");
   // the same task id on both machines stays two separate rows for the toast
   const keys = needKeys(all);

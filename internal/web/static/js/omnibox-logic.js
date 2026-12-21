@@ -96,7 +96,7 @@ export function enterAction(rows, active, { newTab = false } = {}) {
   switch (row.kind) {
     case "task": return { type: "task", id: row.task.id };
     case "project": return { type: "project", id: row.project.id, newTab,
-      ...(row.project.remote ? { url: `${row.project.remote.url}#/p/${row.project.id}` } : {}) };
+      ...(row.project.remote ? { route: `#/m/${row.project.remote.machineId}/p/${row.project.id}` } : {}) };
     case "ask": return { type: "ask", text: row.text };
     case "send": return { type: "send", text: row.text, agentId: row.root.id };
     case "command": return { type: "command", command: row.command };

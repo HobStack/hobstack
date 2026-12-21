@@ -63,9 +63,9 @@ export function unreachable(listings) {
     .map((l) => ({ id: l.machine.id, name: l.machine.name, why: l.error || stateText(l.machine) }));
 }
 
-// projectHref: where a project opens: here (#/p/<id>) or the machine's own UI through its tunnel.
+// projectHref: where a project opens: #/p/<id> here, #/m/<machine>/p/<id> for another machine's (its page in a tab here).
 export function projectHref(p) {
-  return p.remote ? `${p.remote.url}#/p/${p.id}` : `#/p/${p.id}`;
+  return p.remote ? `#/m/${p.remote.machineId}/p/${p.id}` : `#/p/${p.id}`;
 }
 
 export const HERE = "here"; // the "This computer" filter; "" = all; otherwise a machine id
@@ -87,4 +87,42 @@ export function whereOptions(projects) {
   }
   return [["", "All", projects.length], [HERE, "This computer", projects.filter((p) => !p.remote).length],
     ...[...machines].map(([id, m]) => [id, m.name, m.n])];
+}
+
+// ---- another machine's pages inside this UI (remote-view.js; the other side is embed.js) ----
+
+// localRoute: this UI's address for a page of machine mid: "#/m/<mid>" + its own hash ("#/p/3/stats" -> "#/m/<mid>/p/3/stats").
+export function localRoute(mid, remoteHash) {
+  const h = String(remoteHash || "#/").replace(/^#\/?/, "");
+  return `#/m/${mid}/${h}`.replace(/\/$/, "") || `#/m/${mid}`;
+}
+
+// parseRemoteRoute: "#/m/<mid>/p/3/stats" -> {mid, hash: "#/p/3/stats", pid: 3}; pid null off a project; null = not a machine route.
+export function parseRemoteRoute(hash) {
+  const m = /^#\/m\/([0-9a-f]+)(\/.*)?$/.exec(hash || "");
+  if (!m) return null;
+  const rest = m[2] || "/";
+  const p = /^\/p\/(\d+)/.exec(rest);
+  return { mid: m[1], hash: "#" + rest, pid: p ? Number(p[1]) : null };
+}
+
+// remoteTabId: the project tab of a remote project ("<mid>:<pid>"; this computer's tabs are plain numbers).
+export function remoteTabId(mid, pid) { return `${mid}:${pid}`; }
+
+// parseTabId: a tab id -> {mid, pid} for a remote one, null for this computer's.
+export function parseTabId(id) {
+  const m = /^([0-9a-f]+):(\d+)$/.exec(typeof id === "string" ? id : "");
+  return m ? { mid: m[1], pid: Number(m[2]) } : null;
+}
+
+// embedURL: the address of the machine's page inside the frame (?embed=1: no first row, the route reported to the parent).
+export function embedURL(machineURL, remoteHash) {
+  return machineURL.replace(/\/?$/, "/") + "?embed=1" + (remoteHash || "#/");
+}
+
+// embedMessage: a message from the frame, accepted only from the machine's own origin and as the expected shape.
+export function embedMessage(data, origin, machineURL) {
+  if (!machineURL || origin !== new URL(machineURL).origin) return null;
+  if (!data || data.type !== "hobstack-embed" || typeof data.hash !== "string" || !data.hash.startsWith("#")) return null;
+  return { hash: data.hash.slice(0, 2000), title: typeof data.title === "string" ? data.title.slice(0, 200) : "" };
 }

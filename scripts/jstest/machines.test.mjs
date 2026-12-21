@@ -44,7 +44,7 @@ test("remote projects are marked and lose avatar / favorite", () => {
   assert.deepEqual(r[0].remote, { machineId: "m1", machine: "Desk", url: "http://127.0.0.1:7801/" });
   assert.equal(r[0].avatar, "");
   assert.equal(r[0].favorite, false);
-  assert.equal(projectHref(r[0]), "http://127.0.0.1:7801/#/p/3");
+  assert.equal(projectHref(r[0]), "#/m/m1/p/3");
   assert.equal(projectHref({ id: 5 }), "#/p/5");
 });
 
@@ -61,4 +61,31 @@ test("location filter", () => {
   assert.equal(whereMatches(all[1], HERE), false);
   assert.equal(whereMatches(all[1], "m1"), true);
   assert.equal(whereMatches(all[1], ""), true);
+});
+
+import { localRoute, parseRemoteRoute, remoteTabId, parseTabId, embedURL, embedMessage } from "../../internal/web/static/js/machines-logic.js";
+
+test("machine routes round-trip", () => {
+  assert.equal(localRoute("ab12", "#/p/3/stats"), "#/m/ab12/p/3/stats");
+  assert.equal(localRoute("ab12", "#/"), "#/m/ab12");
+  assert.deepEqual(parseRemoteRoute("#/m/ab12/p/3/stats"), { mid: "ab12", hash: "#/p/3/stats", pid: 3 });
+  assert.deepEqual(parseRemoteRoute("#/m/ab12"), { mid: "ab12", hash: "#/", pid: null });
+  assert.equal(parseRemoteRoute("#/mods"), null);
+  assert.equal(parseRemoteRoute("#/p/3"), null);
+});
+
+test("tab ids", () => {
+  assert.equal(remoteTabId("ab12", 3), "ab12:3");
+  assert.deepEqual(parseTabId("ab12:3"), { mid: "ab12", pid: 3 });
+  assert.equal(parseTabId(3), null);
+  assert.equal(parseTabId("x:3"), null);
+});
+
+test("embed url and messages", () => {
+  assert.equal(embedURL("http://127.0.0.1:7801/", "#/p/3"), "http://127.0.0.1:7801/?embed=1#/p/3");
+  const ok = { type: "hobstack-embed", hash: "#/p/3", title: "Shop — HobStack" };
+  assert.deepEqual(embedMessage(ok, "http://127.0.0.1:7801", "http://127.0.0.1:7801/"), { hash: "#/p/3", title: "Shop — HobStack" });
+  assert.equal(embedMessage(ok, "http://127.0.0.1:7802", "http://127.0.0.1:7801/"), null); // another origin
+  assert.equal(embedMessage({ type: "x", hash: "#/" }, "http://127.0.0.1:7801", "http://127.0.0.1:7801/"), null);
+  assert.equal(embedMessage({ type: "hobstack-embed", hash: "javascript:1" }, "http://127.0.0.1:7801", "http://127.0.0.1:7801/"), null);
 });

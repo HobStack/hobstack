@@ -15,6 +15,9 @@ import { touchRecent } from "./project-switcher.js";
 import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
 import { openTab, refreshTabs } from "./project-tabs.js";
+import { remoteView } from "./remote-view.js";
+import { parseRemoteRoute, remoteTabId } from "./machines-logic.js";
+import { startEmbed } from "./embed.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
 import { initNeedsBell, refreshNeedsBell } from "./needs-bell.js";
@@ -121,6 +124,13 @@ const routes = [
   { pattern: /^#\/new$/, view: (root) => newProjectView(root) },
   { pattern: /^#\/p\/(\d+)\/edit(?:\?tab=(\w+))?$/, view: (root, m) => projectFormView(root, Number(m[1]), m[2]) },
   { pattern: /^#\/p\/(\d+)\/agents\/new(?:\?parent=(\d+))?$/, view: (root, m) => newAgentView(root, Number(m[1]), m[2] ? Number(m[2]) : null) },
+  // a page of another machine's HobStack, framed under this top bar (remote-view.js): #/m/<machine id>/<its route>
+  {
+    pattern: /^#\/m\/([0-9a-f]+)(\/.*)?$/,
+    key: (m) => "m:" + m[1],
+    view: (root, m) => remoteView(root, m[1], "#" + (m[2] || "/")),
+    update: (current, m) => current.update("#" + (m[2] || "/")),
+  },
   {
     pattern: /^#\/p\/(\d+)(\/.*)?$/,
     key: (m) => "p:" + m[1],
@@ -142,7 +152,10 @@ async function route() {
   const { r, m } = found;
   const inProject = hash.match(/^#\/p\/(\d+)/);
   if (inProject) touchRecent(Number(inProject[1])); // the order in the project switcher
-  if (inProject) openTab(Number(inProject[1]), hash); else refreshTabs(); // the project tabs
+  const remote = parseRemoteRoute(hash); // another machine's project gets a tab too ("<machine>:<id>")
+  if (inProject) openTab(Number(inProject[1]), hash);
+  else if (remote?.pid != null) openTab(remoteTabId(remote.mid, remote.pid), hash);
+  else refreshTabs(); // the project tabs
   if (!inProject) setAgentNames([]); // agent names are bold only on their project's pages
   updateRail(); // own window: the recent projects on the left
   updateTitle(hash);
@@ -307,6 +320,7 @@ api("/api/info").then(({ name }) => {
 initUpdates();
 initNeedsBell();
 initMachines();
+startEmbed(); // shown inside another HobStack: hide the first row, report the route to it
 // Claude Code missing or not logged in: the start page over the app
 initClaudeSetup();
 

@@ -241,7 +241,7 @@ function starButton(p) {
 // projectBadges: "N need you", "autonomous" and the Claude account, next to the name
 function projectBadges(p, asks) {
   return [
-    p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}: opens its HobStack in a new tab` }, "⇄ " + p.remote.machine) : null,
+    p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}` }, "⇄ " + p.remote.machine) : null,
     asks ? el("span", { class: "badge-needs-you" }, `${asks} ${asks === 1 ? "needs" : "need"} you`) : null,
     p.autonomy ? el("span", { class: "badge-auto", title: "Agents don't ask you questions" }, "autonomous") : null,
     p.accountName ? el("span", { class: "badge-account", title: "Claude account used by this project" }, p.accountName) : null,
@@ -304,17 +304,11 @@ function projectInitial(p, cls = "proj-ini") {
 }
 
 // openOnClick: a click anywhere that is not a link or a button opens the project
-// a remote project (another machine's) opens that machine's HobStack in a new tab
-const openOnClick = (href) => (e) => {
-  if (e.target.closest("a, button")) return;
-  if (href.startsWith("#")) location.hash = href;
-  else window.open(href, "_blank", "noopener");
-};
+const openOnClick = (href) => (e) => { if (!e.target.closest("a, button")) location.hash = href; };
 
-// nameLink: the project's name as a link; a remote one opens in a new tab
+// nameLink: the project's name as a link (another machine's opens framed in a tab here: remote-view.js)
 function nameLink(p, cls, ...kids) {
-  const href = projectHref(p);
-  return el("a", { class: cls, href, ...(p.remote ? { target: "_blank", rel: "noopener" } : {}) }, ...kids);
+  return el("a", { class: cls, href: projectHref(p) }, ...kids);
 }
 
 // projectRow: a row of the Projects table (data-projects="table"); onCategory(category) on click of the category label

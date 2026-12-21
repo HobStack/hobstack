@@ -93,9 +93,9 @@ async function act(row, path, body) {
   if (panel) drawPanel(true);
 }
 
-// linkTo: a link to a project's page; a remote one opens that machine's HobStack in a new tab
+// linkTo: a link to a project's page (another machine's opens in a tab here, framed: remote-view.js)
 function linkTo(p, attrs, ...kids) {
-  return el("a", { ...attrs, href: projectLink(p), onclick: close, ...(p.remote ? { target: "_blank", rel: "noopener" } : {}) }, ...kids);
+  return el("a", { ...attrs, href: projectLink(p), onclick: close }, ...kids);
 }
 
 function rowNode(p, r) {

@@ -1002,7 +1002,16 @@ needs-bell-logic.js mergeRemote (uid "<machine>:<pid>", total summed) / bellRows
 the proxy) / projectLink; the panel shows the "⇄ <machine>" badge, links open the remote UI in a new tab, the toast names the machine;
 the app event "machines" refreshes the bell. ⌘K: project-cache.js keeps the remote list too (cachedRemoteProjects / loadRemoteProjects,
 refreshed by the Projects page); omnibox-logic rankProjects puts remote ones after this computer's, never as recent / current, only
-with text; enterAction carries url, omnibox.js opens it in a new tab. Later: remote projects as tabs, Windows remote start.
+with text; enterAction carries route. Remote projects as tabs: route #/m/<machine id>/<its own route> (app.js, key "m:<id>"; update moves
+the frame by its hash, no reload) draws remote-view.js: this top bar's row 1, then the machine's UI in an iframe at <url>?embed=1<hash>
+(html[data-remote-view] hides our row 2, --topbar-h 53px / 0 with nav side|rail; not connected = the state with Connect / Start
+HobStack there). The framed side, embed.js (started in app.js): only with ?embed=1 and a parent on http://127.0.0.1|localhost
+(location.ancestorOrigins / referrer), html[data-embed] hides its row 1, the recent rail and Kai, theme.js keeps data-nav / data-menu top,
+and every hashchange / title is posted {type "hobstack-embed", hash, title} to that origin only; the parent accepts it only from the
+machine's origin and its own frame (machines-logic.js embedMessage), replaceStates #/m/<id>/..., opens the tab and sets the title
+"<page> · <machine>". Project tabs (project-tabs.js) take "<machine>:<pid>" ids (parseTabId / remoteTabId) beside the numbers, read the
+remote list for names / need you, keep an offline machine's tab ("Project N"), mark it ⇄. projectHref, the bell's projectLink and ⌘K
+now open #/m/<id>/p/<pid> here; Settings > Machines / the ⇄ menu have Open (here) and ↗ (browser tab). Later: Windows remote start.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

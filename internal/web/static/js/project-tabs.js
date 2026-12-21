@@ -1,7 +1,8 @@
 import { el } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { needsCount } from "./projects.js";
-import { cachedProjects, projectsStale, loadProjects } from "./project-cache.js";
+import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
+import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
 import { pruneTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
 
@@ -31,7 +32,8 @@ function save(key, value) {
 
 function readTabs() {
   const ids = load(KEY, []);
-  return Array.isArray(ids) ? ids.filter(Number.isInteger) : [];
+  // this computer's projects are numbers; another machine's are "<machine id>:<project id>" (machines-logic.js)
+  return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) || parseTabId(id)) : [];
 }
 
 export function tabsEnabled() {
@@ -64,19 +66,29 @@ function prune() {
   if (r.ids.length === ids.length) return;
   save(KEY, r.ids);
   const routes = load(ROUTES, {});
-  for (const k of Object.keys(routes)) if (!r.ids.includes(Number(k))) delete routes[k];
+  dropRoutes(routes, r.ids);
   save(ROUTES, routes);
+}
+
+// dropRoutes: forget the addresses of the tabs that are gone (the keys are strings, the local ids numbers)
+function dropRoutes(routes, ids) {
+  const keep = new Set(ids.map(String));
+  for (const k of Object.keys(routes)) if (!keep.has(k)) delete routes[k];
 }
 
 function currentProject() {
   const m = (location.hash || "").match(/^#\/p\/(\d+)/);
-  return m ? Number(m[1]) : null;
+  if (m) return Number(m[1]);
+  const r = parseRemoteRoute(location.hash);
+  return r?.pid != null ? remoteTabId(r.mid, r.pid) : null;
 }
 
 // hrefOf: where the tab leads: the last address seen in the project, otherwise the board
 function hrefOf(id) {
   const r = load(ROUTES, {})[id];
-  return typeof r === "string" && r.startsWith(`#/p/${id}`) ? r : `#/p/${id}`;
+  const remote = parseTabId(id);
+  const base = remote ? `#/m/${remote.mid}/p/${remote.pid}` : `#/p/${id}`;
+  return typeof r === "string" && (r === base || r.startsWith(base + "/")) ? r : base;
 }
 
 // openTab: at every entry on a project address (app.js route). Remembers the address and puts the tab at the end.
@@ -89,7 +101,7 @@ export function openTab(id, hash) {
   }
   save(KEY, ids);
   const routes = load(ROUTES, {});
-  for (const k of Object.keys(routes)) if (!ids.includes(Number(k))) delete routes[k];
+  dropRoutes(routes, ids);
   routes[id] = hash;
   save(ROUTES, routes);
   refreshTabs();
@@ -106,26 +118,35 @@ function closeTab(id) {
 
 function draw(strip, projects) {
   const byId = new Map((projects || []).map((p) => [p.id, p]));
+  for (const p of cachedRemoteProjects() || []) byId.set(remoteTabId(p.remote.machineId, p.id), p);
   const cur = currentProject();
   // with the tabs turned off, only the current project's tab
   const ids = tabsEnabled() ? readTabs() : (cur != null ? [cur] : []);
-  const tabs = ids.filter((id) => byId.has(id)).map((id) => byId.get(id));
+  const tabs = ids.map((id) => {
+    if (byId.has(id)) return { tab: id, p: byId.get(id) };
+    // another machine's project not in the list (the machine is off): the tab stays, with what is known
+    const r = parseTabId(id);
+    return r ? { tab: id, p: { id: r.pid, name: `Project ${r.pid}`, remote: { machineId: r.mid, machine: "" }, team: [] } } : null;
+  }).filter(Boolean);
   strip.hidden = !tabs.length;
-  strip.replaceChildren(...tabs.map((p, i) => {
+  strip.replaceChildren(...tabs.map(({ tab, p }, i) => {
     const needs = needsCount(p);
     // the project's state lives in the tab's tooltip (the bar has no status chips)
-    const label = [p.name, p.status, p.category, needs ? `${needs} need you` : ""].filter(Boolean).join(" \u00b7 ");
+    const on = tab === cur;
+    const label = [p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, needs ? `${needs} need you` : ""]
+      .filter(Boolean).join(" \u00b7 ");
     return el("a", {
-      href: hrefOf(p.id), class: "ptab" + (p.id === cur ? " active" : ""), "aria-current": p.id === cur ? "page" : null,
+      href: hrefOf(tab), class: "ptab" + (on ? " active" : "") + (p.remote ? " remote" : ""), "aria-current": on ? "page" : null,
       title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
-      onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(p.id); } },
+      onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
     },
     projectMark(p, "ptab-ini"),
+    p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
     el("span", { class: "ptab-name" }, p.name),
     p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
     needs ? el("span", { class: "ptab-needs", title: `${needs} need you` }, String(needs)) : null,
     el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${p.name}`,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(p.id); } }, "×"));
+      onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
   }));
 }
 
@@ -147,6 +168,10 @@ export function refreshTabs(force) {
   if (cached) paint(cached);
   if (tabsEnabled() ? !readTabs().length : currentProject() == null) return;
   if (force || !cached || projectsStale()) loadProjects().then(paint).catch(() => { /* they stay as they were */ });
+  // another machine's tabs: its projects' list (names, state, need you) through the tunnels
+  if (readTabs().some(parseTabId) && (force || remoteProjectsStale())) {
+    loadRemoteProjects().then(() => paint(cachedProjects() || [])).catch(() => {});
+  }
 }
 
 window.addEventListener("keydown", (e) => {

@@ -113,5 +113,5 @@ test("other machines' projects answer a search only, after this computer's, and 
   const rows = omniRows({ q: "shop", projects, recent: [] });
   assert.deepEqual(rows.filter((r) => r.kind === "project").map((r) => r.project.name), ["Shop here", "Shop remote"]);
   const i = rows.findIndex((r) => r.project === remote);
-  assert.deepEqual(enterAction(rows, i), { type: "project", id: 1, newTab: false, url: "http://127.0.0.1:7801/#/p/1" });
+  assert.deepEqual(enterAction(rows, i), { type: "project", id: 1, newTab: false, route: "#/m/m1/p/1" });
 });

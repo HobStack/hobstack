@@ -112,7 +112,7 @@ export function omnibox(getCtx = () => null) {
         el("span", { class: "omni-name" }, p.name),
         p.category ? el("span", { class: "omni-cat" }, p.category) : null,
         needs ? el("span", { class: "badge-needs-you" }, `${needs} ${needs === 1 ? "needs" : "need"} you`) : null,
-        p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}: opens its HobStack in a new tab` }, "⇄ " + p.remote.machine) : null,
+        p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}` }, "⇄ " + p.remote.machine) : null,
         !p.remote && p.id === ctx?.projectId ? el("span", { class: "omni-here" }, "current") : null);
     }
     if (r.kind === "command") {
@@ -170,10 +170,11 @@ export function omnibox(getCtx = () => null) {
     if (action.type === "task") {
       close(); input.blur();
       ctx?.onTask?.(action.id);
-    } else if (action.type === "project" && action.url) {
-      // another machine's project: its own HobStack, always in a new tab (the app window sends it to the browser)
+    } else if (action.type === "project" && action.route) {
+      // another machine's project: its page framed in a tab here (remote-view.js)
       close(); input.value = ""; input.blur();
-      window.open(action.url, "_blank", "noopener");
+      if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + action.route, "_blank");
+      else location.hash = action.route;
     } else if (action.type === "project") {
       const href = `#/p/${action.id}` + (currentSection() ? "/" + currentSection() : "");
       close(); input.value = ""; input.blur();
