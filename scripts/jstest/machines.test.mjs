@@ -29,3 +29,36 @@ test("input checks", () => {
   assert.match(checkInput({ name: "A", target: "a b" }), /without spaces/);
   assert.match(checkInput({ name: "A", target: "a", remotePort: "70000" }), /Remote port/);
 });
+
+import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions, HERE } from "../../internal/web/static/js/machines-logic.js";
+
+const listings = [
+  { machine: { id: "m1", name: "Desk", state: "connected", url: "http://127.0.0.1:7801/" }, data: [{ id: 3, name: "Shop", avatar: "image:x.png", favorite: true }] },
+  { machine: { id: "m2", name: "Build", state: "noapp" } },
+  { machine: { id: "m3", name: "Lab", state: "connected", url: "http://127.0.0.1:7803/" }, error: "Lab did not answer" },
+];
+
+test("remote projects are marked and lose avatar / favorite", () => {
+  const r = remoteProjects(listings);
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0].remote, { machineId: "m1", machine: "Desk", url: "http://127.0.0.1:7801/" });
+  assert.equal(r[0].avatar, "");
+  assert.equal(r[0].favorite, false);
+  assert.equal(projectHref(r[0]), "http://127.0.0.1:7801/#/p/3");
+  assert.equal(projectHref({ id: 5 }), "#/p/5");
+});
+
+test("unreachable machines say why", () => {
+  assert.deepEqual(unreachable(listings), [
+    { id: "m2", name: "Build", why: "HobStack is not running there" },
+    { id: "m3", name: "Lab", why: "Lab did not answer" }]);
+});
+
+test("location filter", () => {
+  const all = [{ id: 1 }, ...remoteProjects(listings)];
+  assert.deepEqual(whereOptions(all), [["", "All", 2], [HERE, "This computer", 1], ["m1", "Desk", 1]]);
+  assert.equal(whereMatches(all[0], HERE), true);
+  assert.equal(whereMatches(all[1], HERE), false);
+  assert.equal(whereMatches(all[1], "m1"), true);
+  assert.equal(whereMatches(all[1], ""), true);
+});

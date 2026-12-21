@@ -12,6 +12,12 @@ machines with their state; the number on it counts the connected ones.
   per machine and stays the same, so that tab keeps its own tabs, layout and recent projects.
 - The tunnel closes when HobStack here quits. It reconnects by itself when the connection drops.
 
+## Projects on other machines
+The Projects page (`#/`) also lists the projects of every connected machine, after this computer's, each with a blue
+"⇄ <machine>" label. Clicking one opens it in that machine's HobStack, in a new tab. Above the list, **All** /
+**This computer** / **⇄ <machine>** shows only the projects of one place (kept between visits). Machines that are not
+connected are named in a line under it, with why (click = Settings → Machines). Their star stays on the other machine.
+
 ## Adding a machine
 **+ Add machine**: **Name**, **SSH target** (`me@desktop.local`, or a Host from ~/.ssh/config), **HobStack port there**
 (empty = 7777) and **Connect when HobStack starts** (on by default).

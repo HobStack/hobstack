@@ -16,6 +16,7 @@ func (s *Server) SetMachines(m *remote.Manager) {
 
 func (s *Server) machineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/machines", s.listMachines)
+	mux.HandleFunc("GET /api/machines/projects", s.machineProjects)
 	mux.HandleFunc("POST /api/machines", s.addMachine)
 	mux.HandleFunc("PUT /api/machines/{id}", s.updateMachine)
 	mux.HandleFunc("DELETE /api/machines/{id}", s.removeMachine)
@@ -125,4 +126,13 @@ func (s *Server) machineAction(w http.ResponseWriter, r *http.Request) {
 	}
 	st, _ := s.machines.Get(id)
 	writeJSON(w, http.StatusOK, st)
+}
+
+// machineProjects: every machine with the project list of its HobStack (GET /api/projects there, through the tunnel).
+// The Projects page shows them next to this computer's, marked with the machine.
+func (s *Server) machineProjects(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesOK(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.machines.FetchAll(r.Context(), "/api/projects"))
 }

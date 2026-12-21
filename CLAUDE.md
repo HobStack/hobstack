@@ -990,7 +990,12 @@ POST {id}/connect|disconnect|start-remote), the app SSE event "machines" with th
 the Settings section and a ⇄ button on the top bar's row 1 (ui.setTopbarMachines, before the bell; hidden with no machines; teal count of
 the connected ones) with a menu; Open is a plain target=_blank link to http://127.0.0.1:<local>/ (the app window sends another origin to
 the system browser). Help: internal/assistant/help/machines.md. Verified end to end with two local instances and a forwarding fake ssh;
-not yet with a real sshd. Later: an aggregated bell / projects across machines, remote projects as tabs, Windows remote start.
+not yet with a real sshd. Remote projects on the Projects page: GET /api/machines/projects (remote.FetchAll: every machine, the
+connected ones read GET /api/projects through their tunnel in parallel, 8 s, 8 MB, JSON only; remote.Fetch takes only /api/ paths) ->
+[{machine, data, error}]; machines-logic.js remoteProjects marks p.remote {machineId, machine, url} (avatar and favorite dropped),
+projectHref opens them at <url>#/p/<id> in a new tab, the "⇄ <machine>" badge (.badge-remote), no star; the location filter All /
+This computer / ⇄ <machine> (localStorage "hobstack-where", only when a machine brought projects) and a line naming the machines
+whose projects are missing (unreachable). Later: remote projects in ⌘K and the Needs you bell, remote projects as tabs, Windows remote start.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

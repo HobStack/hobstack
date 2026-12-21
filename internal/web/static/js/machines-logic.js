@@ -42,3 +42,49 @@ export function checkInput({ name, target, remotePort }) {
   }
   return bad.join("; ");
 }
+
+// remoteProjects: the projects of every connected machine (GET /api/machines/projects), each marked with
+// p.remote = {machineId, machine, url}. The avatar is dropped: its file lives on the other machine.
+export function remoteProjects(listings) {
+  const out = [];
+  for (const l of listings || []) {
+    if (!Array.isArray(l.data) || !l.machine?.url) continue;
+    for (const p of l.data) {
+      out.push({ ...p, avatar: "", favorite: false,
+        remote: { machineId: l.machine.id, machine: l.machine.name, url: l.machine.url } });
+    }
+  }
+  return out;
+}
+
+// unreachable: the machines whose projects are missing, with why (one line each).
+export function unreachable(listings) {
+  return (listings || []).filter((l) => !Array.isArray(l.data))
+    .map((l) => ({ id: l.machine.id, name: l.machine.name, why: l.error || stateText(l.machine) }));
+}
+
+// projectHref: where a project opens: here (#/p/<id>) or the machine's own UI through its tunnel.
+export function projectHref(p) {
+  return p.remote ? `${p.remote.url}#/p/${p.id}` : `#/p/${p.id}`;
+}
+
+export const HERE = "here"; // the "This computer" filter; "" = all; otherwise a machine id
+
+// whereMatches: the location filter of the Projects page.
+export function whereMatches(p, where) {
+  if (!where) return true;
+  if (where === HERE) return !p.remote;
+  return p.remote?.machineId === where;
+}
+
+// whereOptions: [value, label, count] for the location filter: All, This computer, then each machine with projects.
+export function whereOptions(projects) {
+  const machines = new Map();
+  for (const p of projects) if (p.remote) {
+    const m = machines.get(p.remote.machineId) || { name: p.remote.machine, n: 0 };
+    m.n++;
+    machines.set(p.remote.machineId, m);
+  }
+  return [["", "All", projects.length], [HERE, "This computer", projects.filter((p) => !p.remote).length],
+    ...[...machines].map(([id, m]) => [id, m.name, m.n])];
+}

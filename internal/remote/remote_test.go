@@ -212,3 +212,25 @@ func TestHelpers(t *testing.T) {
 		t.Fatal("hint")
 	}
 }
+
+func TestFetchAllThroughTunnel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/projects" {
+			fmt.Fprint(w, `[{"id":3,"name":"Shop"}]`)
+			return
+		}
+		fmt.Fprint(w, `{"name":"HobStack","version":"v1"}`)
+	}))
+	defer srv.Close()
+	m := fakeManager(t, "forward")
+	up, _ := m.Add(Input{Name: "Up", Target: "up", RemotePort: port(t, srv.URL)})
+	m.Add(Input{Name: "Down", Target: "down", Auto: off()})
+	waitState(t, m, up.ID, StateConnected)
+	got := m.FetchAll(t.Context(), "/api/projects")
+	if len(got) != 2 || string(got[0].Data) != `[{"id":3,"name":"Shop"}]` || got[1].Data != nil || got[1].Machine.State != StateOff {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := m.Fetch(t.Context(), up.ID, "/etc/passwd"); err == nil {
+		t.Fatal("a path outside /api/ was fetched")
+	}
+}
