@@ -36,6 +36,7 @@ import (
 	"hobstack/internal/mcpregistry"
 	"hobstack/internal/models"
 	"hobstack/internal/mods"
+	"hobstack/internal/remote"
 	"hobstack/internal/runner"
 	wizard "hobstack/internal/setup" // alias: in package web, "setup" is the helper from the tests
 	"hobstack/internal/skillsrc"
@@ -76,6 +77,7 @@ type Server struct {
 	codeNotes   *codenotes.Manager    // nil = the code notes cannot be mapped
 	lib         *library.Lib          // nil = the Library routes answer 503
 	assistant   *assistant.Manager    // nil = the /api/assistant routes answer 503
+	machines    *remote.Manager       // other machines through SSH tunnels (SetMachines); nil = 503
 	handler     http.Handler          // what Handler() built, for InternalGet
 
 	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
@@ -203,6 +205,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/projects/{id}/events", s.projectEvents)
 	mux.HandleFunc("GET /api/events", s.appEvents)
 	s.assistantRoutes(mux)
+	s.machineRoutes(mux)
 	mux.HandleFunc("POST /api/projects/{id}/open", s.openProject)
 	mux.HandleFunc("GET /api/projects/{id}/stats", s.getProjectStats)
 	mux.HandleFunc("GET /api/projects/{id}/hooks", s.listHooks)
@@ -450,7 +453,14 @@ func guard(next http.Handler) http.Handler {
 }
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS})
+	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
+		"version": config.Version, "host": hostname()})
+}
+
+// hostname: this machine's name, so another HobStack connected through a tunnel can show it.
+func hostname() string {
+	h, _ := os.Hostname()
+	return h
 }
 
 // badRequest is a validation error; the message reaches the UI as is (400).

@@ -1,0 +1,30 @@
+# Machines (HobStack on another computer)
+Use the HobStack that runs on another computer (a desktop at home, a server, a second laptop) from this one.
+
+Open it: Settings → Machines (`#/settings/machines`). Once a machine exists, the ⇄ button on the top bar lists the
+machines with their state; the number on it counts the connected ones.
+
+## How it works
+- HobStack connects with your own `ssh` (the same keys, ssh-agent, ~/.ssh/config Host aliases, ProxyJump and
+  known_hosts) and opens a tunnel to the other machine's HobStack on its 127.0.0.1. Nothing is opened to the network:
+  whoever can ssh into that machine can use its HobStack, nobody else.
+- **Open** shows that machine's whole HobStack in a new browser tab, at http://127.0.0.1:<port>. The port is chosen once
+  per machine and stays the same, so that tab keeps its own tabs, layout and recent projects.
+- The tunnel closes when HobStack here quits. It reconnects by itself when the connection drops.
+
+## Adding a machine
+**+ Add machine**: **Name**, **SSH target** (`me@desktop.local`, or a Host from ~/.ssh/config), **HobStack port there**
+(empty = 7777) and **Connect when HobStack starts** (on by default).
+
+## States and fixes
+- **Connected · vX**: **Open** works.
+- **Connecting…**: ssh is starting.
+- **HobStack is not running there**: the tunnel is up but nothing answers. **Start HobStack there** starts it over ssh
+  (macOS: the HobStack app; Linux: `hobstack` from PATH or ~/.local/bin). On Linux with systemd, a HobStack started
+  this way may stop when you log out of that machine; turn on start at login there instead.
+- **Failed** with ssh's message:
+  - "Host key verification failed": run `ssh <target>` once in a terminal and accept the key.
+  - "Permission denied": HobStack cannot type a password; use a key (ssh-agent or IdentityFile in ~/.ssh/config).
+  - "not HobStack": the port on that machine is another program; fix **HobStack port there**.
+  - **Retry now** reconnects at once (otherwise HobStack retries by itself, waiting up to a minute).
+- "No ssh client found": install OpenSSH (built into macOS, Linux and Windows 10+).

@@ -1,0 +1,183 @@
+import { api } from "./api.js";
+import { el, toast, setTopbarMachines } from "./ui.js";
+import { confirmDialog } from "./dialog.js";
+import { settingRow, toggle, sectionHead } from "./app-settings.js";
+import { stateText, dotClass, actions, checkInput } from "./machines-logic.js";
+
+// Machines: other computers whose HobStack opens here through an SSH tunnel (internal/remote). The list lives on the
+// server; this module keeps the last copy, refreshed by the app stream's "machines" event, and draws Settings > Machines
+// and the top bar's Machines button (only while at least one machine exists).
+
+let data = { machines: [], sshFound: true };
+const listeners = new Set();
+
+function changed() {
+  for (const fn of listeners) fn();
+  drawButton();
+}
+
+export async function loadMachines() {
+  try { data = await api("/api/machines"); } catch { /* an old server: no machines */ }
+  changed();
+}
+
+// machinesEvent: the app stream's "machines" event carries the whole list.
+export function machinesEvent(d) {
+  if (d && Array.isArray(d.machines)) { data = d; changed(); }
+}
+
+async function act(m, action) {
+  try {
+    if (action === "retry") {
+      await api(`/api/machines/${m.id}/disconnect`, { method: "POST" });
+      action = "connect";
+    }
+    await api(`/api/machines/${m.id}/${action === "start" ? "start-remote" : action}`, { method: "POST" });
+    if (action === "start") toast(`Starting HobStack on ${m.name}…`);
+  } catch (err) { toast(err.message); }
+}
+
+// openLink: a plain link to the remote UI, so the browser opens it as a user click (a new tab; in the app window the
+// other origin goes to the system browser).
+function openLink(m, label = "Open") {
+  return el("a", { class: "btn small primary", href: m.url, target: "_blank", rel: "noopener" }, label);
+}
+
+const LABELS = { connect: "Connect", disconnect: "Disconnect", start: "Start HobStack there", retry: "Retry now" };
+
+function rowButtons(m) {
+  return actions(m).map((a) => a === "open" ? openLink(m)
+    : el("button", { type: "button", class: "btn small", onclick: () => act(m, a) }, LABELS[a]));
+}
+
+function dot(state) {
+  return el("span", { class: "machine-dot " + dotClass(state), "aria-hidden": "true" });
+}
+
+// ---- Settings > Machines ----
+
+export function machinesSettings() {
+  const box = el("section", { class: "settings-section machines-settings" });
+  let editing = null; // a machine id, "new" or null
+
+  function form(m) {
+    const name = el("input", { type: "text", maxlength: 40, value: m?.name || "", placeholder: "Home desktop" });
+    const target = el("input", { type: "text", maxlength: 200, value: m?.target || "", placeholder: "me@desktop.local or a Host from ~/.ssh/config",
+      spellcheck: false, autocapitalize: "off" });
+    const port = el("input", { type: "number", min: 1, max: 65535, value: m && m.remotePort !== 7777 ? m.remotePort : "", placeholder: "7777" });
+    let auto = m ? m.auto : true;
+    const err = el("p", { class: "form-error", role: "alert" });
+    async function save(e) {
+      e.preventDefault();
+      const body = { name: name.value, target: target.value, remotePort: port.value === "" ? 0 : Number(port.value), auto };
+      const bad = checkInput({ ...body, remotePort: port.value });
+      if (bad) { err.textContent = bad; return; }
+      try {
+        if (m) await api(`/api/machines/${m.id}`, { method: "PUT", body });
+        else await api("/api/machines", { method: "POST", body });
+        editing = null;
+        await loadMachines();
+      } catch (ex) { err.textContent = ex.message; }
+    }
+    return el("form", { class: "machine-form", onsubmit: save },
+      el("label", {}, el("span", {}, "Name"), name),
+      el("label", {}, el("span", {}, "SSH target"), target),
+      el("label", {}, el("span", {}, "HobStack port there"), port),
+      settingRow("Connect when HobStack starts", null, toggle(auto, "Connect when HobStack starts", (v) => { auto = v; })),
+      err,
+      el("div", { class: "form-actions" },
+        el("button", { type: "submit", class: "btn primary" }, m ? "Save" : "Add machine"),
+        el("button", { type: "button", class: "btn", onclick: () => { editing = null; draw(); } }, "Cancel")));
+  }
+
+  function row(m) {
+    if (editing === m.id) return el("div", { class: "machine-row editing" }, form(m));
+    const remove = async () => {
+      if (!await confirmDialog(`Remove ${m.name}? The tunnel closes; HobStack on that machine is not touched.`, { ok: "Remove", danger: true })) return;
+      try { await api(`/api/machines/${m.id}`, { method: "DELETE" }); await loadMachines(); } catch (err) { toast(err.message); }
+    };
+    return el("div", { class: "machine-row" },
+      el("div", { class: "machine-text" },
+        el("strong", {}, dot(m.state), m.name),
+        el("span", { class: "hint" }, `${m.target} · ${stateText(m)}${m.host ? ` · ${m.host}` : ""}`),
+        m.state === "failed" && m.error ? el("span", { class: "hint machine-error" }, m.error) : null),
+      el("div", { class: "machine-actions" }, ...rowButtons(m),
+        el("button", { type: "button", class: "btn small ghost", onclick: () => { editing = m.id; draw(); } }, "Edit"),
+        el("button", { type: "button", class: "btn small ghost danger", onclick: remove }, "Remove")));
+  }
+
+  function draw() {
+    if (!box.isConnected && box.dataset.drawn) { listeners.delete(draw); return; } // the section was left
+    box.dataset.drawn = "1";
+    box.replaceChildren(...[ // replaceChildren would draw a null as the text "null"
+      ...sectionHead("Machines", "Open the HobStack that runs on another computer. HobStack connects through ssh with your "
+        + "keys and ~/.ssh/config, so nothing is opened to the network: whoever can ssh into that machine can use its HobStack."),
+      data.sshFound ? null : el("p", { class: "notice warn" }, "No ssh client found on this computer. Install OpenSSH, then restart HobStack."),
+      el("div", { class: "set-group machine-list" },
+        data.machines.length ? data.machines.map(row) : el("p", { class: "hint machine-empty" }, "No machines yet.")),
+      editing === "new" ? form(null)
+        : el("button", { type: "button", class: "btn", disabled: !data.sshFound, onclick: () => { editing = "new"; draw(); } }, "+ Add machine"),
+      el("p", { class: "hint" }, "The other machine needs HobStack installed and sign-in with an ssh key (no password prompt). "
+        + "Its UI opens in a new browser tab, on a local port that stays the same for that machine.")].filter(Boolean));
+  }
+  listeners.add(draw);
+  draw();
+  loadMachines();
+  return box;
+}
+
+// ---- the top bar's Machines button ----
+
+const button = el("button", { type: "button", class: "machines-button", title: "Other machines", "aria-label": "Other machines",
+  "aria-haspopup": "true", "aria-expanded": "false", onclick: () => (menu ? close() : open()) });
+let menu = null;
+
+function drawButton() {
+  button.hidden = data.machines.length === 0;
+  const live = data.machines.filter((m) => m.state === "connected").length;
+  button.replaceChildren(el("span", { class: "machines-icon", "aria-hidden": "true" }, "⇄"),
+    live ? el("span", { class: "machines-count" }, String(live)) : null);
+  if (menu) drawMenu();
+}
+
+function drawMenu() {
+  menu.replaceChildren(
+    ...data.machines.map((m) => el("div", { class: "machines-item" },
+      dot(m.state),
+      el("div", { class: "machines-item-text" }, el("strong", {}, m.name), el("span", { class: "hint" }, stateText(m))),
+      m.state === "connected" ? openLink(m)
+        : m.state === "off" ? el("button", { type: "button", class: "btn small", onclick: () => act(m, "connect") }, "Connect")
+          : m.state === "noapp" ? el("button", { type: "button", class: "btn small", onclick: () => act(m, "start") }, "Start")
+            : null)),
+    el("a", { class: "machines-manage", href: "#/settings/machines", onclick: close }, "Manage machines"));
+}
+
+function open() {
+  menu = el("div", { class: "machines-menu", role: "dialog", "aria-label": "Other machines" });
+  document.body.append(menu);
+  const r = button.getBoundingClientRect();
+  menu.style.top = `${r.bottom + 6}px`;
+  menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
+  button.setAttribute("aria-expanded", "true");
+  drawMenu();
+  setTimeout(() => document.addEventListener("click", outside, true));
+}
+
+function close() {
+  menu?.remove();
+  menu = null;
+  button.setAttribute("aria-expanded", "false");
+  document.removeEventListener("click", outside, true);
+}
+
+function outside(e) {
+  if (menu && !menu.contains(e.target) && !button.contains(e.target)) close();
+}
+
+// started once from app.js
+export function initMachines() {
+  setTopbarMachines(() => { drawButton(); return button; });
+  window.addEventListener("hashchange", close);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu) close(); });
+  loadMachines();
+}

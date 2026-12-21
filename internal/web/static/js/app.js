@@ -18,6 +18,7 @@ import { openTab, refreshTabs } from "./project-tabs.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
 import { initNeedsBell, refreshNeedsBell } from "./needs-bell.js";
+import { initMachines, machinesEvent, loadMachines } from "./machines.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
 import { initViewing } from "./viewing.js";
 import { placeTip, maybeShowIntro } from "./onboarding.js";
@@ -216,9 +217,10 @@ function firstRouteDone() {
       if (ev.type === "appearance") loadAppearance();
       if (ev.type === "projects") refreshNeedsBell(); // something in a project changed: the bell's count may too
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
+      if (ev.type === "machines") machinesEvent(ev.data); // other machines' tunnels changed state
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); assistantResync(); },
+    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); assistantResync(); loadMachines(); },
   });
   startMods();
   mountAssistant(); // the ✦ button and its panel (nothing when the assistant is not available)
@@ -304,6 +306,7 @@ api("/api/info").then(({ name }) => {
 // the update badge in the top bar (before the first draw, so topbar picks it up)
 initUpdates();
 initNeedsBell();
+initMachines();
 // Claude Code missing or not logged in: the start page over the app
 initClaudeSetup();
 

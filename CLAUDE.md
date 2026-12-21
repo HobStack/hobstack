@@ -976,6 +976,21 @@ nothing matches), the matches below it and "Send to <root>" last; Enter on it op
 help_test.go: every route a help page names is in routes.json, and TestRoutesMatchTheRouter matches routes.json against app.js's router,
 workspace.js's tabs, settings.js's sections and projects.js's form tabs. Phase 2 (changes through the assistant: batches, Proposed / Apply / Drop /
 Undo, the mode gate and the change tools) comes later.
+Done (remote machines over SSH, spec in docs/superpowers/specs/2026-12-21-hobstack-remote-access-design.md): Settings > Machines
+(#/settings/machines) opens the HobStack of another computer here. The remote one is untouched (its own 127.0.0.1, no auth); package
+internal/remote runs the system `ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes ... -L 127.0.0.1:<local>:127.0.0.1:<remote> -- <target>`
+(keys, agent, ~/.ssh/config from the user; no Go SSH dependency), so SSH is the only boundary. app.json machines [{id, name, target, remotePort
+(0 = 7777), localPort (picked once from 7801, kept so the remote UI keeps its origin / localStorage), auto (nil = on: connect at startup)}].
+Manager: one loop per machine (its own process group; Windows CREATE_NO_WINDOW), probes /api/info through the tunnel (name HobStack =
+connected; /api/info now has version + host), states off / connecting / connected / noapp (tunnel up, nothing answers, after 15 s) /
+failed (ssh's last stderr line + a hint for host key / Permission denied / port in use; reconnect 2 s doubling to 60 s; a port that is not
+HobStack stops); Close at every exit / restart. Start HobStack there = `ssh <target> sh -s` with a script (macOS app via open -g -a, else
+hobstack from PATH / ~/.local/bin with nohup --no-open). API /api/machines (GET {machines, sshFound}, POST, PUT/DELETE {id},
+POST {id}/connect|disconnect|start-remote), the app SSE event "machines" with the whole list. UI machines.js (+ machines-logic.js, tested):
+the Settings section and a ⇄ button on the top bar's row 1 (ui.setTopbarMachines, before the bell; hidden with no machines; teal count of
+the connected ones) with a menu; Open is a plain target=_blank link to http://127.0.0.1:<local>/ (the app window sends another origin to
+the system browser). Help: internal/assistant/help/machines.md. Verified end to end with two local instances and a forwarding fake ssh;
+not yet with a real sshd. Later: an aggregated bell / projects across machines, remote projects as tabs, Windows remote start.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
