@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { remoteProjects } from "./machines-logic.js";
 
 // The list of projects kept in memory (for the Cmd/Ctrl+K switcher): shown immediately and requested again only if
 // something changed in the projects (any non-GET request on /api/projects... or /api/setup..., see api.js) or if it is
@@ -35,4 +36,32 @@ export function loadProjects() {
       .finally(() => { inflight = null; });
   }
   return inflight;
+}
+
+// The other machines' projects (GET /api/machines/projects, marked p.remote by machines-logic.js remoteProjects), kept
+// the same way for ⌘K: shown at once, read again in the background when over a minute old. The Projects page refreshes it.
+let remoteList = null;
+let remoteAt = 0;
+let remoteInflight = null;
+
+export function cachedRemoteProjects() { return remoteList; }
+
+export function rememberRemoteProjects(projects) {
+  remoteList = projects || [];
+  remoteAt = Date.now();
+}
+
+export function remoteProjectsStale() { return !remoteList || Date.now() - remoteAt > MAX_AGE; }
+
+export function loadRemoteProjects() {
+  if (!remoteInflight) {
+    remoteInflight = api("/api/machines/projects")
+      .then((res) => {
+        rememberRemoteProjects(remoteProjects(res));
+        return remoteList;
+      })
+      .catch(() => { rememberRemoteProjects(remoteList || []); return remoteList; }) // no machines API: none
+      .finally(() => { remoteInflight = null; });
+  }
+  return remoteInflight;
 }

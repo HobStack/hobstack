@@ -234,3 +234,30 @@ func TestFetchAllThroughTunnel(t *testing.T) {
 		t.Fatal("a path outside /api/ was fetched")
 	}
 }
+
+func TestProxyForwardsOnlyAPI(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/info" {
+			fmt.Fprint(w, `{"name":"HobStack"}`)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.RequestURI() + " " + r.Header.Get("Content-Type") + " " + string(b)
+		w.WriteHeader(http.StatusAccepted)
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer srv.Close()
+	m := fakeManager(t, "forward")
+	st, _ := m.Add(Input{Name: "P", Target: "p", RemotePort: port(t, srv.URL)})
+	waitState(t, m, st.ID, StateConnected)
+	code, out, err := m.Proxy(t.Context(), st.ID, "POST", "/api/tasks/4/nudge?x=1", []byte(`{}`))
+	if err != nil || code != 202 || string(out) != `{"ok":true}` || got != "POST /api/tasks/4/nudge?x=1 application/json {}" {
+		t.Fatalf("%v %d %s %q", err, code, out, got)
+	}
+	for _, p := range []string{"/api/machines", "/api/machines/x/connect", "/api/events", "/api/projects/1/events", "/mcp/abc", "/api/../x"} {
+		if _, _, err := m.Proxy(t.Context(), st.ID, "GET", p, nil); err != ErrPath {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+}

@@ -1,8 +1,10 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -84,4 +86,55 @@ func (m *Manager) FetchAll(ctx context.Context, path string) []Listing {
 	}
 	wg.Wait()
 	return out
+}
+
+// ErrPath: a path the proxy does not forward.
+var ErrPath = errors.New("this path is not forwarded to other machines")
+
+// proxyable: only the remote's /api/, never its machines (no chains through a third computer) nor its event streams
+// (they never end; the remote UI opened in a tab reads them itself).
+func proxyable(path string) bool {
+	p, _, _ := strings.Cut(path, "?")
+	return strings.HasPrefix(p, "/api/") && !strings.Contains(p, "..") &&
+		p != "/api/machines" && !strings.HasPrefix(p, "/api/machines/") &&
+		p != "/api/events" && !strings.HasSuffix(p, "/events")
+}
+
+// Proxy sends one JSON request to a connected machine's HobStack and returns its answer as is (status and body).
+// The remote server's own checks apply (it gets Host 127.0.0.1 and Content-Type application/json, like its own UI).
+func (m *Manager) Proxy(ctx context.Context, id, method, path string, body []byte) (int, []byte, error) {
+	if !proxyable(path) {
+		return 0, nil, ErrPath
+	}
+	st, err := m.Get(id)
+	if err != nil {
+		return 0, nil, err
+	}
+	if st.State != StateConnected {
+		return 0, nil, fmt.Errorf("%s is not connected", st.Name)
+	}
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, fmt.Sprintf("http://127.0.0.1:%d%s", st.LocalPort, path), rd)
+	if err != nil {
+		return 0, nil, err
+	}
+	if method != http.MethodGet {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := fetchClient.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("%s did not answer: %w", st.Name, err)
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(resp.Body, MaxRemoteBody+1))
+	if err != nil {
+		return 0, nil, err
+	}
+	if len(out) > MaxRemoteBody {
+		return 0, nil, fmt.Errorf("%s sent too much", st.Name)
+	}
+	return resp.StatusCode, out, nil
 }

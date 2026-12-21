@@ -18,6 +18,14 @@ The Projects page (`#/`) also lists the projects of every connected machine, aft
 **This computer** / **⇄ <machine>** shows only the projects of one place (kept between visits). Machines that are not
 connected are named in a line under it, with why (click = Settings → Machines). Their star stays on the other machine.
 
+## Needs you and ⌘K across machines
+- The Needs you bell on the top bar counts what waits on every connected machine too. Their projects carry the
+  "⇄ <machine>" label in the panel, and the one-click buttons (answers, Approve, Allow, Nudge...) act on that machine
+  directly; Open and the project's name open its HobStack in a new tab. A new item there brings a toast
+  "<Project> (<machine>): ...".
+- ⌘K finds the other machines' projects when you type (after this computer's, with the "⇄ <machine>" label); Enter opens
+  them in a new tab. The empty field keeps this computer's recent projects.
+
 ## Adding a machine
 **+ Add machine**: **Name**, **SSH target** (`me@desktop.local`, or a Host from ~/.ssh/config), **HobStack port there**
 (empty = 7777) and **Connect when HobStack starts** (on by default).

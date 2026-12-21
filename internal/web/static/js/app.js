@@ -217,7 +217,7 @@ function firstRouteDone() {
       if (ev.type === "appearance") loadAppearance();
       if (ev.type === "projects") refreshNeedsBell(); // something in a project changed: the bell's count may too
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
-      if (ev.type === "machines") machinesEvent(ev.data); // other machines' tunnels changed state
+      if (ev.type === "machines") { machinesEvent(ev.data); refreshNeedsBell(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);
     },
     onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); assistantResync(); loadMachines(); },

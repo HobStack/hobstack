@@ -5,7 +5,7 @@
 import { api } from "./api.js";
 import { el, svg, toast, setTopbarBell } from "./ui.js";
 import { projectMark } from "./project-mark.js";
-import { needRows, needKeys, toastFor } from "./needs-bell-logic.js";
+import { needKeys, toastFor, mergeRemote, bellRows, projectLink } from "./needs-bell-logic.js";
 
 const REFRESH_MS = 15000;
 
@@ -53,7 +53,9 @@ async function load() {
     do {
       again = false;
       try {
-        data = await api("/api/needs");
+        // this computer's, plus what waits on the other machines (machines.js; none = an empty list)
+        const [local, remote] = await Promise.all([api("/api/needs"), api("/api/machines/needs").catch(() => [])]);
+        data = mergeRemote(local, remote);
       } catch {
         continue; // the server is restarting or gone: keep what we have, the next tick tries again
       }
@@ -91,25 +93,29 @@ async function act(row, path, body) {
   if (panel) drawPanel(true);
 }
 
+// linkTo: a link to a project's page; a remote one opens that machine's HobStack in a new tab
+function linkTo(p, attrs, ...kids) {
+  return el("a", { ...attrs, href: projectLink(p), onclick: close, ...(p.remote ? { target: "_blank", rel: "noopener" } : {}) }, ...kids);
+}
+
 function rowNode(p, r) {
-  const href = `#/p/${p.id}`;
   const node = el("div", { class: "nb-row", "data-key": r.key });
   const buttons = r.actions.map((a) => el("button", { type: "button", class: "btn small" + (a.primary ? " primary" : ""),
     onclick: () => act(node, a.path, a.body) }, a.label));
   let answer = null;
   if (r.answer) {
     const input = el("input", { type: "text", class: "nb-answer-input", placeholder: "Your answer", "aria-label": "Your answer" });
-    const send = (text) => { if (text.trim()) act(node, `/api/questions/${r.answer.id}/answer`, { text: text.trim() }); };
+    const send = (text) => { if (text.trim()) act(node, `${r.answer.via || ""}/api/questions/${r.answer.id}/answer`, { text: text.trim() }); };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(input.value); } });
     answer = el("div", { class: "nb-answer" },
       r.answer.options.map((o) => el("button", { type: "button", class: "btn small", onclick: () => send(o) }, o)),
       el("div", { class: "nb-answer-line" }, input,
         el("button", { type: "button", class: "btn small primary", onclick: () => send(input.value) }, "Send")));
   }
-  const openBtn = r.actions.length || r.answer ? null : el("a", { class: "btn small", href, onclick: close }, "Open");
+  const openBtn = r.actions.length || r.answer ? null : linkTo(p, { class: "btn small" }, "Open");
   // native append writes null as the text "null": only the parts that exist
   node.append(...[
-    el("a", { class: "nb-text", href, onclick: close }, r.text),
+    linkTo(p, { class: "nb-text" }, r.text),
     r.code ? el("code", { class: "nb-code", title: r.key.startsWith("m:") ? "Install runs this on your computer" : null }, r.code) : null,
     answer,
     buttons.length || openBtn ? el("div", { class: "nb-actions" }, ...buttons, openBtn) : null,
@@ -122,9 +128,11 @@ function drawPanel(force) {
   const projects = data?.projects || [];
   const body = projects.length
     ? projects.map((p) => el("section", { class: "nb-project" },
-      el("a", { class: "nb-head", href: `#/p/${p.id}`, onclick: close }, projectMark(p, "nb-mark"),
-        el("span", { class: "nb-name" }, p.name), el("span", { class: "nb-n" }, String(p.needs))),
-      needRows(p).map((r) => rowNode(p, r))))
+      linkTo(p, { class: "nb-head" }, projectMark(p, "nb-mark"),
+        el("span", { class: "nb-name" }, p.name),
+        p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}` }, "⇄ " + p.remote.machine) : null,
+        el("span", { class: "nb-n" }, String(p.needs))),
+      bellRows(p).map((r) => rowNode(p, r))))
     : [el("p", { class: "nb-empty" }, "Nothing needs you right now.")];
   panel.replaceChildren(el("div", { class: "nb-title" }, "Needs you"), el("div", { class: "nb-list" }, body));
   place();

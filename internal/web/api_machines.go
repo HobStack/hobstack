@@ -2,7 +2,9 @@ package web
 
 import (
 	"errors"
+	"io"
 	"net/http"
+	"strings"
 
 	"hobstack/internal/remote"
 )
@@ -17,6 +19,11 @@ func (s *Server) SetMachines(m *remote.Manager) {
 func (s *Server) machineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/machines", s.listMachines)
 	mux.HandleFunc("GET /api/machines/projects", s.machineProjects)
+	mux.HandleFunc("GET /api/machines/needs", s.machineNeeds)
+	// the other machine's own API, through its tunnel (the bell's one-click actions on remote projects, ...)
+	for _, m := range []string{"GET", "POST", "PUT", "DELETE"} {
+		mux.HandleFunc(m+" /api/machines/{id}/api/{path...}", s.machineProxy)
+	}
 	mux.HandleFunc("POST /api/machines", s.addMachine)
 	mux.HandleFunc("PUT /api/machines/{id}", s.updateMachine)
 	mux.HandleFunc("DELETE /api/machines/{id}", s.removeMachine)
@@ -135,4 +142,48 @@ func (s *Server) machineProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.machines.FetchAll(r.Context(), "/api/projects"))
+}
+
+// machineNeeds: every machine with what waits for the user there (GET /api/needs on it), for the Needs you bell.
+func (s *Server) machineNeeds(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesOK(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.machines.FetchAll(r.Context(), "/api/needs"))
+}
+
+// machineProxy forwards /api/machines/{id}/api/<path>?<query> to /api/<path>?<query> on that machine and answers with
+// its status and body. This server's guard has already checked the request (Host, JSON on changes).
+func (s *Server) machineProxy(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesOK(w) {
+		return
+	}
+	// the escaped form, so a %2F or a space in a name reaches the other machine as it was sent
+	path := "/api/" + strings.TrimPrefix(r.URL.EscapedPath(), "/api/machines/"+r.PathValue("id")+"/api/")
+	if r.URL.RawQuery != "" {
+		path += "?" + r.URL.RawQuery
+	}
+	var body []byte
+	if r.Method != http.MethodGet && r.Body != nil {
+		b, err := io.ReadAll(io.LimitReader(r.Body, 1<<20+1))
+		if err != nil || len(b) > 1<<20 {
+			writeErr(w, http.StatusRequestEntityTooLarge, "request too large")
+			return
+		}
+		body = b
+	}
+	status, out, err := s.machines.Proxy(r.Context(), r.PathValue("id"), r.Method, path, body)
+	if err != nil {
+		if errors.Is(err, remote.ErrPath) {
+			writeErr(w, http.StatusForbidden, err.Error())
+			return
+		}
+		machineErr(w, err)
+		return
+	}
+	if len(out) > 0 {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.WriteHeader(status)
+	w.Write(out)
 }

@@ -112,3 +112,36 @@ test("hook request row: Approve / Decline and the exact command", () => {
   const [b] = needRows(proj(2, "Shop", { hookRequests: [{ id: 6, agentId: 1, hookId: 3, name: "Lint", text: "x" }] }));
   assert.equal(b.text, "Atlas wants to change the hook Lint");
 });
+
+import { mergeRemote, bellRows, projectLink } from "../../internal/web/static/js/needs-bell-logic.js";
+
+test("remote needs are merged with their own keys and proxied actions", () => {
+  const local = { total: 1, projects: [{ id: 3, name: "Here", needs: 1, stuck: [{ taskId: 9, ref: "T-9" }] }] };
+  const listings = [
+    { machine: { id: "m1", name: "Desk", url: "http://127.0.0.1:7801/" },
+      data: { total: 2, projects: [{ id: 3, name: "There", needs: 2, avatar: "image:a.png",
+        stuck: [{ taskId: 9, ref: "T-9" }], questions: [{ id: 5, agentId: 1, text: "Go?", options: ["Yes"] }] }] } },
+    { machine: { id: "m2", name: "Off", state: "off" } },
+  ];
+  const all = mergeRemote(local, listings);
+  assert.equal(all.total, 3);
+  assert.equal(all.projects.length, 2);
+  const there = all.projects[1];
+  assert.equal(there.uid, "m1:3");
+  assert.equal(there.avatar, "");
+  const rows = bellRows(there);
+  assert.equal(rows.find((r) => r.key === "m1/s:9").actions[0].path, "/api/machines/m1/api/tasks/9/nudge");
+  assert.equal(rows.find((r) => r.key === "m1/q:5").answer.via, "/api/machines/m1");
+  assert.equal(projectLink(there), "http://127.0.0.1:7801/#/p/3");
+  assert.equal(bellRows(all.projects[0])[0].key, "s:9");
+  // the same task id on both machines stays two separate rows for the toast
+  const keys = needKeys(all);
+  assert.ok(keys.get("3").has("s:9") && keys.get("m1:3").has("m1/s:9"));
+});
+
+test("a new remote row toasts with the machine's name, even when a local project has the same id on screen", () => {
+  const before = needKeys(mergeRemote({ total: 0, projects: [] }, []));
+  const after = mergeRemote({ total: 0, projects: [] },
+    [{ machine: { id: "m1", name: "Desk", url: "u" }, data: { total: 1, projects: [{ id: 3, name: "Shop", stuck: [{ taskId: 1, ref: "T-1" }] }] } }]);
+  assert.equal(toastFor(before, after, 3), "Shop (Desk): T-1 is stuck");
+});

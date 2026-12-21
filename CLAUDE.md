@@ -995,7 +995,14 @@ connected ones read GET /api/projects through their tunnel in parallel, 8 s, 8 M
 [{machine, data, error}]; machines-logic.js remoteProjects marks p.remote {machineId, machine, url} (avatar and favorite dropped),
 projectHref opens them at <url>#/p/<id> in a new tab, the "⇄ <machine>" badge (.badge-remote), no star; the location filter All /
 This computer / ⇄ <machine> (localStorage "hobstack-where", only when a machine brought projects) and a line naming the machines
-whose projects are missing (unreachable). Later: remote projects in ⌘K and the Needs you bell, remote projects as tabs, Windows remote start.
+whose projects are missing (unreachable). The bell and ⌘K across machines: GET /api/machines/needs (FetchAll of /api/needs) and the
+proxy /api/machines/{id}/api/{path...} (GET / POST / PUT / DELETE; remote.Proxy forwards the escaped path + query as JSON with Host
+127.0.0.1, so the remote's own guard applies; never /api/machines*, /api/events or */events (403), body 1 MB, answer 8 MB, 8 s).
+needs-bell-logic.js mergeRemote (uid "<machine>:<pid>", total summed) / bellRows (keys "<machine>/<key>", action and answer paths through
+the proxy) / projectLink; the panel shows the "⇄ <machine>" badge, links open the remote UI in a new tab, the toast names the machine;
+the app event "machines" refreshes the bell. ⌘K: project-cache.js keeps the remote list too (cachedRemoteProjects / loadRemoteProjects,
+refreshed by the Projects page); omnibox-logic rankProjects puts remote ones after this computer's, never as recent / current, only
+with text; enterAction carries url, omnibox.js opens it in a new tab. Later: remote projects as tabs, Windows remote start.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

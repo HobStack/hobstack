@@ -5,7 +5,7 @@ import { avatarField } from "./avatar-field.js";
 import { projectCommands } from "./commands.js";
 import { libraryInstalls } from "./library-cards.js";
 import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from "./category.js";
-import { rememberProjects } from "./project-cache.js";
+import { rememberProjects, rememberRemoteProjects } from "./project-cache.js";
 import { confirmDialog } from "./dialog.js";
 import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions } from "./machines-logic.js";
 
@@ -15,7 +15,9 @@ export async function projectsView(root) {
   rememberProjects([...local]); // the switcher (Cmd/Ctrl+K) takes it from here, without a new request
   // favorites first; otherwise the server's order (by id). Then the other machines' projects (machines.js), marked p.remote.
   local.sort((a, b) => Number(b.favorite) - Number(a.favorite));
-  const projects = [...local, ...remoteProjects(listings)];
+  const remote = remoteProjects(listings);
+  rememberRemoteProjects(remote); // ⌘K finds them too
+  const projects = [...local, ...remote];
   const away = unreachable(listings); // machines whose projects are missing, with why
   const setupBox = el("div", { class: "setups" });
   const search = el("input", {

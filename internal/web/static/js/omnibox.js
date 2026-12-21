@@ -1,6 +1,6 @@
 import { el, avatar, toast } from "./ui.js";
 import { needsCount } from "./projects.js";
-import { cachedProjects, projectsStale, loadProjects } from "./project-cache.js";
+import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
 import { readRecent } from "./project-switcher.js";
 import { omniRows, enterAction } from "./omnibox-logic.js";
 import { isMac } from "./code-explorer.js";
@@ -69,7 +69,8 @@ export function omnibox(getCtx = () => null) {
   function projects() {
     const cached = cachedProjects();
     if (projectsStale()) loadProjects().then(() => { if (!list.hidden) recompute(); }).catch(() => { /* stays on the cached list */ });
-    return cached || [];
+    if (remoteProjectsStale()) loadRemoteProjects().then(() => { if (!list.hidden) recompute(); });
+    return [...(cached || []), ...(cachedRemoteProjects() || [])];
   }
 
   function recompute() {
@@ -111,7 +112,8 @@ export function omnibox(getCtx = () => null) {
         el("span", { class: "omni-name" }, p.name),
         p.category ? el("span", { class: "omni-cat" }, p.category) : null,
         needs ? el("span", { class: "badge-needs-you" }, `${needs} ${needs === 1 ? "needs" : "need"} you`) : null,
-        p.id === ctx?.projectId ? el("span", { class: "omni-here" }, "current") : null);
+        p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}: opens its HobStack in a new tab` }, "⇄ " + p.remote.machine) : null,
+        !p.remote && p.id === ctx?.projectId ? el("span", { class: "omni-here" }, "current") : null);
     }
     if (r.kind === "command") {
       return el("li", attrs, el("span", { class: "omni-enter", "aria-hidden": "true" }, "\u203a"),
@@ -168,6 +170,10 @@ export function omnibox(getCtx = () => null) {
     if (action.type === "task") {
       close(); input.blur();
       ctx?.onTask?.(action.id);
+    } else if (action.type === "project" && action.url) {
+      // another machine's project: its own HobStack, always in a new tab (the app window sends it to the browser)
+      close(); input.value = ""; input.blur();
+      window.open(action.url, "_blank", "noopener");
     } else if (action.type === "project") {
       const href = `#/p/${action.id}` + (currentSection() ? "/" + currentSection() : "");
       close(); input.value = ""; input.blur();
