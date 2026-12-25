@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { overlapNote } from "./folder-overlap.js";
 import { el, avatar, field, toast, kindOf, clock, topbar } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { avatarField } from "./avatar-field.js";
@@ -8,6 +9,7 @@ import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from 
 import { rememberProjects, rememberRemoteProjects } from "./project-cache.js";
 import { confirmDialog } from "./dialog.js";
 import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions } from "./machines-logic.js";
+import { teamSettings } from "./team-settings.js";
 
 export async function projectsView(root) {
   const [local, setups, listings] = await Promise.all([api("/api/projects"), api("/api/setup").catch(() => []),
@@ -204,7 +206,7 @@ function setupCard(s, refresh) {
 // requests for new agents, work requests, things to fill in, proposals for Library, the Claude account down
 export function needsCount(p) {
   return (p.openQuestions || 0) + (p.stuckTasks || 0) + (p.accessRequests || 0) + (p.agentRequests || 0) + (p.workRequests || 0)
-    + (p.fillIns || 0) + (p.libraryProposals || 0) + (p.mcpRequests || 0) + (p.modRequests || 0) + (p.hookRequests || 0) + (p.accountError ? 1 : 0);
+    + (p.fillIns || 0) + (p.libraryProposals || 0) + (p.mcpRequests || 0) + (p.modRequests || 0) + (p.hookRequests || 0) + (p.accountError ? 1 : 0) + (p.usage?.waiting ? 1 : 0);
 }
 
 // The pieces of a project shown on the Projects page, shared by the table row, the card and the list row.
@@ -439,7 +441,7 @@ const FORM_TABS = [["general", "General"], ["team", "Team"], ["links", "Linked p
   ["skills", "Skills", "skill"], ["mcp", "MCP servers", "mcp"], ["tools", "Tools", "tool"]];
 const FORM_PANES = ["general", "team", "links", "commands"];
 
-export async function projectFormView(root, id, startTab) {
+export async function projectFormView(root, id, startTab, startAgent = null) {
   // Hooks moved from these tabs to the project page (next to Memory): old links go there
   if (id && startTab === "hooks") { location.replace(`#/p/${id}/hooks`); return; }
   const p = id
@@ -518,6 +520,21 @@ export async function projectFormView(root, id, startTab) {
         "When an agent's chat session grows past this, it saves its lessons to memory and starts a new session.")));
   const linksPane = id ? el("div", { class: "form-pane" }, linksSection(id, p.links || [], category.input)) : null;
   const commandsPane = id ? el("div", { class: "form-pane" }, projectCommands(id)) : null;
+  // Settings → Team: the team canvas and the agent's form above the team's settings, outside the project form (the
+  // agent's form saves by itself). Built the first time the tab opens.
+  const teamTop = id ? el("div", { class: "team-set-wrap", hidden: true }) : null;
+  let teamView = null;
+  if (id) {
+    const select = tabs.select;
+    tabs.select = (key, push) => {
+      select(key, push);
+      teamTop.hidden = key !== "team";
+      if (key === "team" && !teamView) {
+        teamView = teamSettings(id, startAgent);
+        teamTop.append(teamView.el);
+      }
+    };
+  }
   if (id) {
     tabs.attach("general", generalPane);
     tabs.attach("team", teamPane);
@@ -532,6 +549,7 @@ export async function projectFormView(root, id, startTab) {
       el("button", { type: "submit", form: formId, class: "btn primary" }, id ? "Save" : "Create project")),
     el("div", { class: "page" + (id ? " instr-page" : "") },
       id && tabs.bar,
+      teamTop,
       el("form", { class: "form project-form", id: formId, onsubmit: save },
         generalPane, teamPane, linksPane, commandsPane),
       id && tabs.panels));
@@ -570,6 +588,7 @@ export async function projectFormView(root, id, startTab) {
       toast(err.message);
     }
   }
+  return () => teamView?.destroy();
 }
 
 // notifySwitch: the project's system notifications; saved immediately (like the star), not with the form.
@@ -701,8 +720,11 @@ function foldersEditor(initial, canPick, agents, projectId) {
     // only for already saved folders: the wizard works on the folder from the database
     const aiBtn = f.id && projectId ? el("a", { class: "btn small", href: `#/setup/folder/${projectId}/${f.id}`,
       title: "An AI reads this folder and proposes agents for it. Save your changes first." }, "Set up agents with AI") : null;
+    // another project already on this folder: a warning under the path, with its link (folder-overlap.js)
+    const pathField = field("Path", el("div", { class: "input-row" }, path, pickBtn));
+    pathField.append(overlapNote(path, projectId || 0));
     r.el = el("div", { class: "folder-row" },
-      el("div", { class: "row" }, field("Name", name), field("Path", el("div", { class: "input-row" }, path, pickBtn))),
+      el("div", { class: "row" }, field("Name", name), pathField),
       ctxField,
       el("div", { class: "actions" }, aiBtn, el("span", { class: "grow" }), r.removeBtn));
     rows.push(r);

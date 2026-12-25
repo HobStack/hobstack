@@ -33,6 +33,14 @@ test("package denial offers Allow package installs", () => {
   assert.deepEqual(paths(r), ["/api/access/5/enable-packages", "/api/access/5/dismiss"]);
 });
 
+test("web denial offers Allow web on the task and for the agent", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 6, agentName: "Atlas", tool: "WebFetch", taskId: 9, ref: "T-9", canAllowWeb: true }] }));
+  assert.deepEqual(paths(r), ["/api/access/6/allow-web-task", "/api/access/6/enable-web", "/api/access/6/dismiss"]);
+  assert.equal(r.actions[0].label, "Allow web on T-9");
+  const [c] = needRows(proj(2, "Shop", { access: [{ id: 7, agentName: "Atlas", tool: "WebFetch", canAllowWeb: true }] }));
+  assert.equal(c.actions[0].label, "Allow web in chat");
+});
+
 test("MCP with secrets has no Install", () => {
   const [a] = needRows(proj(2, "Shop", { mcpRequests: [{ id: 3, agentName: "Atlas", name: "linear", secrets: [], command: "npx" }] }));
   assert.deepEqual(paths(a), ["/api/mcp-requests/3/install", "/api/mcp-requests/3/decline"]);
@@ -49,11 +57,36 @@ test("question row carries options", () => {
   assert.deepEqual(r.actions, []);
 });
 
+test("only small chat questions are answered in the bell; a task's question opens the task", () => {
+  const long = "x".repeat(201);
+  const rows = needRows(proj(2, "Shop", { questions: [
+    { id: 1, agentId: 1, text: "Which DB?", options: ["A"], taskId: 9 },
+    { id: 2, agentId: 1, text: long, options: ["A"] },
+    { id: 3, agentId: 1, text: "Schema:\n```sql\nCREATE TABLE t (id int);\n```", options: [] },
+  ], fillIns: [{ taskId: 4, number: 4, open: 1 }] }));
+  assert.equal(rows[0].answer, undefined);
+  assert.equal(rows[0].href, "#/p/2/tasks/9");
+  assert.equal(rows[1].answer, undefined);
+  assert.equal(rows[1].href, undefined);
+  assert.equal(rows[2].answer, undefined);
+  assert.equal(rows[3].href, "#/p/2/tasks/4");
+});
+
 test("stuck row nudges, account row comes first", () => {
   const rows = needRows(proj(2, "Shop", { stuck: [{ taskId: 8, ref: "T-8" }], accountError: "401", accountName: "Work" }));
   assert.deepEqual(rows.map((r) => r.key), ["c:2", "s:8"]);
   assert.equal(rows[0].text, "Claude account Work failed");
   assert.deepEqual(paths(rows[1]), ["/api/tasks/8/nudge"]);
+});
+
+test("usage limit row switches to the accounts that work", () => {
+  const usage = { waiting: true, accountName: "Default", switchTo: [{ id: 3, name: "Spare", until: "2999-01-01T00:00:00Z" }, { id: 5, name: "Work" }] };
+  const [r] = needRows(proj(2, "Shop", { usage }));
+  assert.equal(r.key, "u:2");
+  assert.match(r.text, /^Claude usage limit on Default/);
+  assert.deepEqual(r.actions.map((a) => [a.label, a.path, a.body.accountId, !!a.primary]),
+    [["Switch to Work", "/api/projects/2/switch-account", 5, true]]); // Spare is used up too
+  assert.equal(needRows(proj(2, "Shop", { usage: { ...usage, waiting: false } })).length, 0);
 });
 
 const resp = (...projects) => ({ total: 0, projects });
@@ -144,4 +177,18 @@ test("a new remote row toasts with the machine's name, even when a local project
   const after = mergeRemote({ total: 0, projects: [] },
     [{ machine: { id: "m1", name: "Desk", url: "u" }, data: { total: 1, projects: [{ id: 3, name: "Shop", stuck: [{ taskId: 1, ref: "T-1" }] }] } }]);
   assert.equal(toastFor(before, after, 3), "Shop (Desk): T-1 is stuck");
+});
+
+test("blocked command row: allow on the task, in the project, or keep blocked", () => {
+  const [r] = needRows(proj(2, "Shop", { access: [{ id: 6, agentName: "Atlas", prefix: "docker", detail: "docker compose up", kind: "blocked", taskId: 9, ref: "T-9" }] }));
+  assert.equal(r.text, "Atlas can't go on without docker (blocked)");
+  assert.deepEqual(r.actions.map((a) => a.label), ['Allow "docker" on T-9', "Allow in project", "Keep blocked"]);
+  assert.deepEqual(paths(r), ["/api/access/6/allow-task", "/api/access/6/allow-project", "/api/access/6/dismiss"]);
+});
+
+test("a remote task row opens the task inside the machine's page", () => {
+  const all = mergeRemote({ total: 0, projects: [] }, [{ machine: { id: "m1", name: "Desk", url: "u" },
+    data: { total: 1, projects: [{ id: 3, name: "Shop", stuck: [{ taskId: 9, ref: "T-9" }] }] } }]);
+  const r = bellRows(all.projects[0]).find((x) => x.key === "m1/s:9");
+  assert.equal(r.href, "#/m/m1/p/3/tasks/9");
 });

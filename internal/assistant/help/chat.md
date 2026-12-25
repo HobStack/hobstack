@@ -1,8 +1,8 @@
 # Chat with an agent
 Each agent has its own chat thread; you talk to a root lead to give goals and to any agent to ask or steer.
 
-Open it: click an agent on the top bar (the team avatars) or on the Team canvas (`#/p/{project}/team`); the panel on the
-right has **Chat** and **Details**. Pressing Enter on ⌘K with no match sends the text to the root lead.
+Open it: the root lead's chip on the top bar; the panel on the right has **Chat** and **Details**, and its head is a
+dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
 
 ## What you can do
 - Write a message; Attach files, paste images or files. **Ask for status** sends a short status question;
@@ -22,10 +22,14 @@ right has **Chat** and **Details**. Pressing Enter on ⌘K with no match sends t
 - A chat run is read-only: the agent can look, check and answer, but changes are made on a task. When you ask for a
   change, the agent starts a task (it appears in Queued) and works there.
 - Short event rows (reports, approvals, send-backs) appear in chat; the full text is in the task's Conversation tab.
-- Paths in messages become links when the file exists; code files open in the code explorer.
+- Paths in messages become links when the file exists; code files open in the code explorer. A file an agent attached
+  (the project's files, a task's files: named by its name, e.g. handoff.md) opens with its app (Markdown in your editor);
+  ⌘-click shows it in Finder.
+- The name of another HobStack project in a message (written exactly, e.g. Billing Service) is a link: click it to open
+  that project. The project you are in is not linked. This also works in reports, descriptions and Kai's answers.
 - Questions an agent asks you are in Needs you, not in the chat.
 
 ## Common problems
 - "The team is paused: agents answer your messages but don't pick up tasks until you start it.": press Start team.
-- "Link the agent to message it": the agent is detached; link it on the canvas.
+- "Link the agent to message it": the agent is detached; link it on the canvas in Settings → Team.
 - The agent does not answer: look for a failed run note ("Cannot start <agent>: ...") and see Troubleshooting.

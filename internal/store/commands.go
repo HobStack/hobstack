@@ -1,6 +1,9 @@
 package store
 
-import "database/sql"
+import (
+	"database/sql"
+	"strings"
+)
 
 const (
 	CmdAllow = "allow"
@@ -86,6 +89,41 @@ func (s *Store) AddCommandGrant(projectID, agentID int64, taskID *int64, prefix 
 	return err
 }
 
+// AddUnblockGrant allows the agent's prefix on one task although a Block rule covers it (from a need_command card).
+func (s *Store) AddUnblockGrant(projectID, agentID, taskID int64, prefix string) error {
+	if _, err := s.db.Exec(`UPDATE command_grants SET unblock = 1 WHERE agent_id = ? AND task_id = ? AND prefix = ?`,
+		agentID, taskID, prefix); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO command_grants (project_id, agent_id, task_id, prefix, unblock, created_at)
+		SELECT ?, ?, ?, ?, 1, ? WHERE NOT EXISTS
+		(SELECT 1 FROM command_grants WHERE agent_id = ? AND task_id = ? AND prefix = ?)`,
+		projectID, agentID, taskID, prefix, now(), agentID, taskID, prefix)
+	return err
+}
+
+// UnblockGrants: the grants of a run on the task that also lift a Block rule (a subset of CommandGrants).
+func (s *Store) UnblockGrants(agentID, taskID int64) ([]string, error) {
+	out := []string{}
+	if taskID == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(`SELECT DISTINCT prefix FROM command_grants WHERE agent_id = ? AND task_id = ? AND unblock = 1 ORDER BY prefix`,
+		agentID, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
 // CommandGrants returns the prefixes allowed to the agent for a run on the given task
 // (taskID 0 = a run without a task, i.e. the chat grants). Not consumed: they last as long as the task.
 func (s *Store) CommandGrants(agentID, taskID int64) ([]string, error) {
@@ -93,7 +131,7 @@ func (s *Store) CommandGrants(agentID, taskID int64) ([]string, error) {
 	if taskID != 0 {
 		tid = taskID
 	}
-	rows, err := s.db.Query(`SELECT DISTINCT prefix FROM command_grants WHERE agent_id = ? AND task_id IS ? ORDER BY prefix`,
+	rows, err := s.db.Query(`SELECT DISTINCT prefix FROM command_grants WHERE agent_id = ? AND task_id IS ? AND prefix NOT LIKE 'tool:%' ORDER BY prefix`,
 		agentID, tid)
 	if err != nil {
 		return nil, err
@@ -106,6 +144,38 @@ func (s *Store) CommandGrants(agentID, taskID int64) ([]string, error) {
 			return nil, err
 		}
 		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ToolGrantPrefix marks a command_grants row that grants a tool (ToolGrantPrefix + "web"), not a command prefix.
+const ToolGrantPrefix = "tool:"
+
+// AddToolGrant gives the agent a tool ("web") for its runs on a task (taskID nil = in chat, until New chat),
+// without ticking it on the agent. Kept in command_grants, so New chat and task deletion treat it as a command grant.
+func (s *Store) AddToolGrant(projectID, agentID int64, taskID *int64, tool string) error {
+	return s.AddCommandGrant(projectID, agentID, taskID, ToolGrantPrefix+tool)
+}
+
+// ToolGrants returns the tools granted to the agent for a run on the task (taskID 0 = a run without a task).
+func (s *Store) ToolGrants(agentID, taskID int64) ([]string, error) {
+	var tid any
+	if taskID != 0 {
+		tid = taskID
+	}
+	rows, err := s.db.Query(`SELECT DISTINCT prefix FROM command_grants WHERE agent_id = ? AND task_id IS ? AND prefix LIKE 'tool:%' ORDER BY prefix`,
+		agentID, tid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		out = append(out, strings.TrimPrefix(p, ToolGrantPrefix))
 	}
 	return out, rows.Err()
 }

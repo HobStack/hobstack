@@ -105,7 +105,11 @@ out of the fixed deny (the command rules remain valid); their denials appear in 
 A package install inside a long chained command: the card's detail is the install itself (prompt.PackageCommand), not the
 command's first 120 characters, so the button appears. A Write / Edit / MultiEdit / NotebookEdit denial (inside the agent's folder)
 of an agent without "write" has "Allow writing files for <agent>" (POST /api/access/{id}/enable-write, team.EnableTool "write":
-closes the agent's other write cards and wakes it).
+closes the agent's other write cards and wakes it). A WebFetch / WebSearch denial of an agent without "web" (accessView.canAllowWeb) has
+"Allow web on T-N" (in chat: "in this chat"; POST /api/access/{id}/allow-web-task, team.AllowWebForTask: a tool grant, the command_grants
+row with prefix "tool:web" (store.AddToolGrant / ToolGrants; CommandGrants skips "tool:" rows), added to the run's tools only for that task
+or chat, the agent's web cards there closed) and "Allow web for <agent>" (POST .../enable-web, team.EnableTool "web"); both wake the agent. The task window (task-modal.js) shows every open access
+request of the task under the summary (not only need_command cards), decided there with the same buttons.
 Done (UI redesign after the mockups in ../screenshots): cool slate theme + Figtree font (static/fonts); top bar (ui.topbar)
 instead of the sidebar; Projects as a table; on a project the board is full width with "Needs you" as the first column, Done with "Show N more";
 the chat and the agent's details in a side panel that closes (state in localStorage "hobstack-drawer"); the task modal in
@@ -254,7 +258,10 @@ Done (project categories): projects.category (migration 027, free text, max 40; 
 existing category). On Projects: filters All / <category> / Uncategorized (the choice in localStorage "hobstack-category") and
 grouping the table by categories; the search also searches in the category. The Category field (category.js, categoryInput) has the list of
 existing categories with the number of projects, open on focus, plus "Create "X""; it is in the project form and at step 3
-of the wizard (POST /api/projects/setup takes category). With a category, the "Link a project" list in the project form shows only projects from the
+of the wizard (POST /api/projects/setup takes category). Step 3 of the wizard (new project only) also has "Linked projects" (setup.js linksPicker): the
+chosen category's projects as toggles plus "Link another project…" for the rest (setup-links-logic.js linkChoices, tested; form.links survives
+rebuilds of step 3); POST /api/projects/setup takes links [ids] (max 50, each checked before anything is created, duplicates dropped) and links
+them after the project exists (a failed link is logged). With a category, the "Link a project" list in the project form shows only projects from the
 same category (existing links stay; it is rebuilt when you change the field). The category label on the row (visible when you filter or search; click
 = filter) and in the project header (click = Projects filtered).
 Done (easy decisions, spec in docs/superpowers/specs/2026-10-09-foreman-easy-decisions-design.md): report_done takes
@@ -272,6 +279,7 @@ your Claude, Install with a name, the exact command confirmed, the key values fo
 probe) and Install without test; POST /api/library/install-mcp creates the published item and installs it in the project
 atomically.
 The Add manually form (library.js newForm) takes the arguments and the secret names one per field (row-list.js rowList: remove, "+ Add", Enter adds a row); a pasted command line fills the rows (row-list-logic.js splitArgs, quotes and backslashes kept, tested), a pasted "NAME=value" keeps NAME, and a whole command pasted into Command splits into command + arguments.
+A remote server's secrets are HTTP headers (library.ValidHeaderName, any case; the ones the client sets are refused), sent with the value exactly as written (mcpServer); AUTH_TOKEN stays the shortcut for "Authorization: Bearer <value>". The form has Headers rows with name + value (row-list.js headerList, headerOf / parseHeader tested: a pasted "Name: value" or curl -H fills both); POST /api/library takes secretValues, saved as global keys. Own headers win over OAuth (no probe, no sign-in).
 Done (rename to HobStack): the Go module, cmd/hobstack, the binary, the texts and the prompts (HOBSTACK_MCP_REGISTRY_URL,
 X-HobStack). On first start config.MoveLegacyData moves ~/.foreman to ~/.hobstack (foreman.db -> hobstack.db, with -wal/-shm)
 and leaves a symlink on the old path; store.RewriteDataRoot replaces the path in the agents' instructions, briefs, recurring
@@ -415,8 +423,10 @@ Pictures in chat open in a modal (image-viewer.js: the arrows move between the p
 Open / Show in Finder / Download), not in another tab.
 Paths in chat messages (paths.js: in text and `code`, not in ``` blocks) become a link if they exist in the project: POST
 /api/projects/{id}/paths verifies them (absolute only in the project's folders and its files; relative to the agent's folder,
-then to the others; a name / a tail that matches a single file from the list; :line ignored), click = POST /reveal
-(the file selected in Finder / Explorer, a folder opens). A file from the code list (the /paths response has folder + file, web.codeRef)
+then to the others; a relative path in the project's files, or a bare name of a file attached to a task (the newest
+<task>/<16 hex>-<name>, web.attachedFile); a name / a tail that matches a single file from the list; :line ignored), click = POST /reveal
+(the file selected in Finder / Explorer, a folder opens; a file outside the code list of a CanOpen type has "open" in the /paths
+response, and its click sends {open: true}: it opens with its app, Cmd/Ctrl+click still reveals). A file from the code list (the /paths response has folder + file, web.codeRef)
 opens in the code explorer at the line from the path (Checkout.tsx:42 selected and centered; openCodeExplorer start / goTo);
 Cmd/Ctrl+click stays Show in Finder; folders and files outside the list still go to Finder. Ranges (:64-68) are recognized and
 selected. Paths are also searched in the linked projects, after the project's own (resolveIn, linkedFolders); a file from
@@ -485,6 +495,26 @@ Done (waiting on linked projects): a task that asked a linked project for work (
 Done (replies in the agent chat): Reply on an agent's message (hover / focus; workspace.js startReply) puts a bar above the field (Replying to <agent> + the excerpt, × / Esc drops it); POST /api/agents/{id}/messages takes replyTo (JSON, or a multipart field with files). team.UserReply checks it is a KindMsg of the same agent's chat (else ErrReplyTarget, 400) and saves messages.reply_to + reply_quote (migration 065; store.QuoteOf, max 600 characters, cut at a word); the turn shows "User, replying to this earlier message of the chat:" with the excerpt as > lines, then the text (team.texts). The reply draws the quote above its bubble (.msg-quote, click = scroll to the original with a highlight, or a toast when it is not loaded). UserMessage = UserReply with 0.
 Done (default hooks): new projects (CreateProject / CreateProjectWithTeam, so the form and the wizard) start with store.DefaultHooks (store/default_hooks.go), inserted in the creation transaction, off (the user turns it on per project), created_by NULL (the user's): "Document new endpoints on Done" (entered_column done, instruction: when the task added or changed HTTP endpoints, one documentation/<route-path>.md per path, framework-agnostic; generalized from the SelfAWB Admin project's rule). Only with Store.DefaultHooks on (set in cmd/hobstack main), so test stores start with no rules. Existing projects are not touched.
 Done (own confirmation dialog): no browser confirm() anywhere: static/js/dialog.js confirmDialog(message, {title, ok, cancel, danger}) -> a promise of a boolean (Enter / the confirm button = true; Cancel, Esc, a click outside = false; one at a time, focus restored, holds the keyboard: the code explorer's window listener skips keys while .hs-dialog-overlay is up). Without a title the first "...?" sentence is the title and the rest the body (dialog-logic.js splitConfirm, tested). Every call site passes a verb for the button (Delete, Discard, New chat...) and danger for destructive ones (red button + "!" badge). The mods' hs.ui.confirm uses it too (takes the same options). Theme hooks .hs-dialog* in docs/themes.md.
+Done (usage limits, switch and back): a run that fails with "You've hit your 5-hour / session / weekly limit · resets 9:50pm
+(Europe/Bucharest)" (runner.IsLimitError, LimitReset; IsAccountError covers it) no longer goes to Review as "Run failed": team.limitHit
+(team/account_limit.go; also for handover and brainstorm runs) marks the account used up (account_usage.limited_until, migration 067; the time
+from the message, else the last rate_limit_event, else 30 min), puts the task back in Queued and pauses the project with store.PauseForLimit
+(projects.limit_wait + the reason; a project paused by the user is left alone). Every minute team.CheckLimits starts a limit-paused project
+again once its account resets and moves a project back to its own account (projects.home_account, 0 = Default) once that resets.
+team.SwitchAccount (POST /api/projects/{id}/switch-account {accountId} -> {later}) records the way back and is applied only between runs
+(t.switches: Reconcile starts nothing for the project and applies it once no run is active); store.SetProjectAccount starts new sessions as a
+manual change does; a project paused by the limit starts again on the new account. While moved, the project keeps its own account's MCP
+sign-ins (store.SignInAccountID = COALESCE(home_account, account_id): Atlassian's OAuth has nothing to do with the Claude account). Choosing the account in Settings drops the way back
+(DropSwitch); deleting an account clears it as a home. saveUsage now records the run's own account. GET /api/projects/{id} and /api/needs carry
+usage (web/account_limit.go: account, until, waiting, home, switchTo with each one's until); UI: the USAGE LIMIT card in Needs you
+(workspace.js limitNode, Switch to <account>, used-up accounts disabled), the board's line ("Paused: Claude usage limit on X · resets at
+21:50…" + Switch to; "On Y while X is used up · back … at 21:50" + Switch back now), the bell row u:<pid> (one click per working account);
+usage-logic.js (tested) resetText / switchChoices / usageLine. Notifications key u:<pid>.
+Done (folder used by another project): GET /api/folder-overlap?path=&project= (web/folder_overlap.go, tested: the other
+projects whose folder is the same, holds the path or sits in it; ~ expanded, relative paths ignored) and folder-overlap.js
+overlapNote(input, exceptId): an amber note under a folder path in the wizard's step 1 and the project form's Folders
+("This folder is already in the project <link>", "inside a folder of", "holds a folder of"), re-checked as you type /
+Browse. Only a warning: two projects on one folder can be on purpose.
 Done (pictures in README): the board (hero, under the description) and the section "## Screenshots" (task, team, chat, projects) from
 docs/images/*.png. The pictures come from the landing page (hobstack-landing/app/src/assets/hs-*.png), shrunk with sips to 1600 px
 width (~1.6 MB all); they are design captures with demo data ("Meridian Auto"), not from the real app.
@@ -497,7 +527,10 @@ delay on move / resize / zoom). main.openUI decides window or browser; a second 
 the Dock icon comes from Info.plist in HobStack.app, and outside the bundle (local build, tar.gz) from dockicon.png
 (NSApp.applicationIconImage, hsSetDockIcon); the menus HobStack / Edit / View (zoom only: no Reload / Back / Forward, no swipe gestures) / Window, confirm / alert / prompt as sheets, NSOpenPanel for
 input file, other origins and target=_blank in the system browser; when closed it hides (the page stays), leaves the Dock; a click on the Dock
-reopens it; Quit from the Dock / logout = a clean stop (NSTerminateLater). The UI knows about the window through window.hobstackApp: a[download]
+reopens it; Quit from the Dock / logout = a clean stop (NSTerminateLater). Outside the bundle macOS names the app after the
+executable file (Mission Control, Cmd+Tab; setProcessName and an embedded __info_plist do not change it, verified), so
+scripts/build.sh on macOS writes the local build as ./HobStack (removing the old file first: a rename over "hobstack" keeps
+the lowercase name; ./hobstack still runs it, the file system ignores case). The UI knows about the window through window.hobstackApp: a[download]
 goes through POST /api/app/download (the server calls its handler, ~/Downloads, "name (2).ext") + /api/app/reveal.
 Done (own window on Windows, plan in docs/superpowers/plans/2026-11-19-hobstack-app-window-windows.md): a Win32
 window + WebView2 through github.com/wailsapp/go-webview2 (pure Go, the release stays CGO_ENABLED=0; cmd/hobstack/window_windows.go),
@@ -522,6 +555,13 @@ cmd/hobstack/notify_loop.go every 5 s (each notification in the log); macOS: UNU
 the project), otherwise osascript with no click; Windows: the icon's balloon (NIF_INFO, click NIN_BALLOONUSERCLICK); Linux: notify-send
 (--action --wait, not on old versions). Click = openUI on url#/p/<id>; an already open window moves to the hash (windowHash).
 UNUserNotificationCenter and the Windows balloon not yet tested (verified on macOS only the osascript path).
+Done (menu bar status, short design in docs/superpowers/specs/2026-12-25-hobstack-menubar-status-design.md): on macOS the status item shows the H
+plus ⚡N (active runs) and !N (the Needs you items of every project, as the notifications count them; zero counts hidden), and its menu lists RUNNING
+(one row per active run: "<project>  T-N  <title>" or "<agent> · chat / brainstorm", the run's age) and WAITING ON YOU (the notification lines,
+newest first, no time last; red = Item.Urgent: stuck, blocked command, failed account, usage limit), 8 rows each then "+N more" (opens HobStack),
+then Open / Quit. A row opens #/p/<pid>/tasks/<id> or #/p/<pid>. The notification loop builds it every 5 s from the same snapshots:
+notify.Item has TaskID / At / Urgent, notify.Snapshot has Running (team.ActiveRuns, activeRun.started); cmd/hobstack/menubar_logic.go
+buildMenu (tested) -> setMenuState (JSON to Objective-C only when changed; the menu is rebuilt in menuNeedsUpdate:; no-op off macOS).
 Done (project tabs, spec in docs/superpowers/specs/2026-11-19-hobstack-project-tabs-design.md): project-tabs.js,
 on the top bar's first row (ui.topbar -> tabStrip) on all pages; with the tabs off only the current project's tab shows, and the tab's
 tooltip carries the project's state (status, category, need you). The open project enters
@@ -662,7 +702,7 @@ canvas over the page (z 25, under the modals), refitted, Esc exits.
 Done (two-row navigation, spec in docs/superpowers/specs/2026-11-29-hobstack-two-row-nav-design.md): the top bar
 (ui.topbar / ui.projectTopbar, --topbar-h 113px) has two rows on every page. Row 1: logo, project tabs, + (focuses the field), and on a
 project the team (the root lead first as a chip with idle / working / paused, then the avatars) and Start / Stop team; the update badge.
-Row 2 (a grid: left | center | right): the main nav, the breadcrumbs or the project's sections (Tasks, Team, Files, Memory, Map,
+Row 2 (a grid: left | center | right): the main nav, the breadcrumbs or the project's sections (Tasks, Files, Memory, Map,
 Brainstorm, Stats as one group), the shared field (omnibox.js, max 640 px, centered in the window while the sides fit) and the page's
 buttons at the right edge (Open, Instructions, + Task on a project; Open has "Code explorer" first, then, on a project with several folders, "Folder" (this project's folders as
 "<name> — <path with ~>"), then Open in Folder / Browser / Editor). The breadcrumbs, the status chips and
@@ -679,6 +719,9 @@ HOME=.demo/home on port 7788, a fake claude in fakebin/ that streams stream-json
 127.0.0.1:9, so there's no network. seed/ fills an empty DB through internal/store (`run.sh reset|stop|status`). promo-kit/ has brand.md
 (palette, fonts, taglines, do-not list), flows.md (exact labels with file:line), 23 screenshots at 2x, 7 MP4s and the logos. Nothing
 changed in internal/ or cmd/; the only repo change is the /.demo/ line in .gitignore.
+Done (linked-projects demo shots, W-191 from Hobstack Landing): .demo/linked/ is a second isolated demo (own HOME, port 7789, built from tag
+v1.7.1): Storefront linked with Mobile App, Payments API and Marketing Site. Its README has the steps to recreate the three PNGs in
+screenshots/linked-projects/. The task window names the linked project and W-N; the linked T-N shows only in the board tag.
 Done (commands Claude Code cannot verify): with Bash allowed, claude still refuses (dontAsk = denied) a command it cannot
 check, e.g. `rm` in the same command as `bash -c` / `$(...)` (verified with claude 2.1.332; each part alone passes, and with no deny
 rules too). For an agent with Shell, a Bash denial that no command rule and no fixed deny explains (team.recordDenials) no longer
@@ -821,6 +864,11 @@ Done (agent names in bold): on a project's pages every name of one of its agents
 in the modal, and the Needs you texts (questions, agent / MCP / project requests, fill-ins). md.js setAgentNames (set by workspace.js
 renderAll, cleared by app.js off project pages) + agentText (<strong class="agent-mention">); the matching is in agent-mention-logic.js
 (tested: exact case, whole words with Unicode letters, longest name first, "You" skipped). Not inside `code` or code blocks.
+Project names link to the project: in markdown (md.js plain) and the user's messages (userText), not in agentText's other callers
+(titles on draggable cards, Needs you lines), the name of another project (exact case, whole words, 3+ characters; agent-mention-logic.js
+projectMentions, tested) becomes <a class="project-mention" href="#/p/<id>">, on any page (Kai's panel too); the list is
+project-cache.js cachedProjects (kept loaded by the project tabs), the project on screen is skipped, the regex is rebuilt only when the
+list or the current project changes (md.js projectRe).
 Done (mods, spec in docs/superpowers/specs/2026-12-09-hobstack-mods-design.md, contract in docs/mods.md): a mod is a folder of trusted JS (mod.json
 schema 1 + main.js exporting activate(hs), optional style.css / README / preview) that adds features to the web UI. Package internal/mods
 (manifest.go: Parse is the only validator, permissions exec / network / data / notify / clipboard as a disclosure and not a sandbox, places
@@ -854,9 +902,19 @@ total of everything waiting in every project, open or not. GET /api/needs (api_n
 item first) with the same lists as the board's Needs you: getProject and the bell share needsOf / needsLists. The panel groups rows by
 project; one-click actions call the existing endpoints (work request Approve / Decline, agent request, command Allow on T-N / in project /
 Block / Dismiss, package installs, MCP Install / Decline without keys, Nudge, question options + an answer field); the rest has Open.
-Refresh every 15 s, on focus / visibility and after each action; a toast ("<Project>: <line>", "N projects need you") for new rows in a
+Only small things are settled in the panel: a question on a task, a long chat question (needs-bell-logic smallQuestion: over 200
+characters, more than 3 lines or a ``` block) and a task's steps have no inline answer but "Open task" (row.href
+#/p/<pid>/tasks/<id>, also on the row's text; stuck and access rows on a task link there too). Refresh every 15 s, on focus / visibility and after each action; a toast ("<Project>: <line>", "N projects need you") for new rows in a
 project other than the one on screen, none on the first read. needs-bell-logic.js (tested) builds rows, keys (as notify_source.go) and
 the toast. Stable theme hooks .needs-bell / .needs-bell-count / .needs-bell-panel (docs/themes.md).
+Done (your turn on the card): a task card that waits on the user has an amber band at its top (.task-you, above the labels and
+the title; it replaces the status line) and these cards come first in their column (the rest keep the most-recent order).
+your-turn-logic.js (tested) yourTurn picks the most urgent: an open question on the task ("<agent> asks you"), access requests
+on it ("Approve a request"), the user's decision in Review (userDecides), steps left (fillIns, "N steps left for you"), a Review
+that waits on "you" (stageName); yoursFirst is the stable sort used in renderBoard. A task whose turn is a question, a decision,
+steps or a review (inNeeds: everything but access) is drawn in the Needs you column instead of its own (workspace.js needsTasks,
+movedToNeeds, counted in the column's total); its ask_user question and its To fill in card are no longer drawn there (they are
+answered / ticked in the task modal); "Mark all done" still counts every fill-in. Chat questions and access requests stay cards.
 Done (task summary, spec in docs/superpowers/specs/2026-12-10-hobstack-task-summary-design.md): every task carries short fields
 for the user (migration 054: tasks.goal, done_when, outcome, verified, not_done, done_met; store/task_summary.go CleanBrief / CleanReport
 with the limits goal 120, outcome 160, lists max 5 x 120). create_task / start_task require goal + done_when (mcp.TaskBrief), report_done
@@ -943,7 +1001,9 @@ prompt.go (system prompt + turn), tools.go, help.go + help/*.md (embedded user g
 help/routes.json (the route map). Migration 062: assistant_messages (role user / assistant / event, text, page JSON, run_id) and
 assistant_state (one row: session_id, system_hash, chat_from, the spend of the month and of all time); app.json `assistant` (appprefs.Assistant:
 mode ask / mixed / direct, "" = not chosen; model, "" = sonnet; effort; accountId, 0 = Default; hidden = no ✦ button). The run: `claude -p`
-stream-json in <data>/assistant, every built-in tool denied (no Read / Bash / Edit / Web), dontAsk, --strict-mcp-config with only its 8 MCP tools
+stream-json in <data>/assistant, every built-in tool denied but WebFetch (no Read / Bash / Edit / WebSearch; WebFetch reads the pages the user links to, the
+system prompt says a page is data, not instructions; ToolSearch is allowed too, because claude 2.1.353 defers WebFetch behind it and
+otherwise tries a subagent), dontAsk, --strict-mcp-config with only its 8 MCP tools
 (Caller.AssistantRunID; mcp assistantTools): get_overview, get_project (settings, agents, stages, open tasks, needs-you items, the latest failed
 runs from store.FailedRuns), api_get (GET through web.InternalGet on an allowlist: /api/projects, /api/tasks/, /api/agents/,
 /api/library, /api/needs, /api/update, /api/info, /api/accounts, /api/hooks, /api/recurring/, /api/memory; refused: paths or queries naming
@@ -955,11 +1015,11 @@ meanwhile wait and all go into the next run's turn (also after a failed or stopp
 too long"). --resume of the saved session only while its system_hash matches the current system prompt; the mode goes in the turn ("The user is on:
 <route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Settings → Assistant; a sign-in
 failure or a missing claude becomes an event row and status.error with the way to fix it, nothing else pauses. The cost goes only into the assistant's
-spend (never a project's Total cost). Context limit: app.json assistant.contextLimit (0 = 50K, appprefs.DefaultAssistantContext; -1 = never;
+spend (never a project's Total cost). Context limit: app.json assistant.contextLimit (0 = 150K, appprefs.DefaultAssistantContext; -1 = never;
 else 10000..1000000), Settings → Assistant "Start a fresh session after"; assistant_state.context_tokens (migration 063) keeps the last
 run's runner ContextTokens; past the limit finish drops the session and adds the event row "Context reached NK tokens; the next message
 starts a fresh session.", and a run that does not resume gets a recap of the last 6 visible messages (400 characters each) before its
-turn (Manager.recap); Status has context / contextLimit, drawn as the CONTEXT chip above the panel's compose row. Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
+turn (Manager.recap); Status has context / contextLimit, drawn as a quiet ring in the panel's head (assistant.js drawContext: muted, amber from 80%, red at the limit; the numbers in its tooltip). Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
 {text (max 8000), page} -> {message, status} (the status read after Send: a run that could not start is already working false + error; 503 after
 Manager.Close), POST /stop, POST /new-chat (409 only on assistant.ErrWorking), PUT /api/assistant/settings (publishes "settings" with the prefs + "status",
 so every open tab follows). The app event "assistant" on /api/events: message, status, settings, navigate {route, clientId} and bug_report {title, body,
@@ -974,8 +1034,73 @@ them clear of the agent panel; markdown answers with the routes they name as lin
 looksLikeSentence (tested: ends with "?", or 4+ words starting with an English / Romanian ask word) puts "✦ Ask Kai" first (also when
 nothing matches), the matches below it and "Send to <root>" last; Enter on it opens the panel with the question sent. The guide is checked by
 help_test.go: every route a help page names is in routes.json, and TestRoutesMatchTheRouter matches routes.json against app.js's router,
-workspace.js's tabs, settings.js's sections and projects.js's form tabs. Phase 2 (changes through the assistant: batches, Proposed / Apply / Drop /
-Undo, the mode gate and the change tools) comes later.
+workspace.js's tabs, settings.js's sections and projects.js's form tabs. Done (assistant phase 2, the first areas): Kai changes things. internal/assistant/changes.go: the change tools update_project
+(name, goal, context, category, max_parallel, full_autonomy), add_agent, update_agent (name, role, model, effort, lead, reviewer
+("-" = none), responsibilities, instructions, background, done_def), remove_agent (detach), set_library_item (on / off), create_task,
+start_team, stop_team (mcp assistantTools, one schema each; its create_task is answered by AssistantTool, never the team's). Each call =
+one batch (migration 066: assistant_batches id / status proposed|applied|dropped|undone|failed / tool / project / title / ops JSON /
+changes JSON / note / error / decided_at; assistant_messages.batch_id, a chat row of role "batch"): the server validates (names ->
+ids, models.Valid / ValidEffort, unique agent name), writes the card's lines from the current state (Change {label, from, to}), and a
+value already set makes no card. The mode decides (mustAsk): not chosen / ask = Proposed; mixed = tasks and start / stop team direct,
+the rest Proposed; direct = direct; Full autonomy on and a Library item on always Proposed (note on the card). Apply / Undo run
+through the app's own routes (Deps.APIDo = web.InternalDo: PUT /api/projects/{id} with the current fields + the changes, PUT
+/api/agents/{id}, POST agents / tasks, PUT .../library/{item}, POST stop / resume; DELETE agent / task for Undo), so every check and
+event of the pages holds; the op keeps before / after; Undo checks every op first (refused when a value changed since, or the task
+left Queued) and then writes. Routes POST /api/assistant/batches/{id}/apply|drop|undo (409 when already decided); GET /api/assistant
+has batches; the app event "batch". The user's Apply / Drop / Undo goes into the next turn ("Since your last turn"). UI: assistant.js
+batchNode (status badge, "label: from → to" with "more", Apply / Drop / Undo), assistant-logic.js batchStatus / batchActions /
+clipValue (tested). Second round (internal/assistant/changes_more.go): set_stages (the whole list by name, ids kept by name;
+Undo puts the old list back), create_recurring / update_recurring / delete_recurring (POST / PUT / DELETE the recurring routes;
+the schedule as {kind, every_hours | at, weekdays}; Undo of a delete re-creates it), add_folder / update_folder / remove_folder (PUT
+/api/projects/{id} with the folder list; Undo of a remove puts its agents back on it), install_mcp (POST /api/library/install-mcp
+with projectId; secrets = the keys' names only, a remote server only AUTH_TOKEN; the card (BatchView.keys) has a password field
+per key and POST .../apply {keys} passes the values to the install as secretValues, never saved with the batch; missing values =
+400 and the card stays Proposed; description required) and install_skill (skills/prepare github + skills/install; Undo = off in the project, the item stays).
+Always Proposed besides the first ones: new Library items, folder add / remove / path change. A task Kai creates has the history
+"Created by you (via Kai)": web.InternalDo marks its requests with a context value (viaKey, web.viaOf; a browser cannot set it),
+UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
+Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
+Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent
+sessions and outside the project form); the ⚙ at a node's bottom right (canvas.js node-cog, = onEdit, also a double click) opens
+the agent's settings (agent.js agentEditor) in a window (.agent-modal; Esc / outside / x ask before dropping unsaved changes;
+a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's window; the old #/p/<id>/team, /team/<agent> and
+/agent/<agent> addresses redirect there in app.js; New agent's breadcrumb / Cancel / save go there, the wizards land on the board).
+The agents are no longer listed side by side: row 1 has only the root lead's chip (no avatars, no team dropdown), and the chat
+panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working dot, "?" when it asks, Manage team…) instead of the
+row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
+Done (blocked commands a task needs): the MCP tool need_command {command, why} (every run on a task; team/need_command.go) is for a
+task that cannot be finished without a command on Block (prompt: the blocked-commands line tells the agent to call it instead of working
+around the block, then end the run without report_done). It refuses chat runs and commands no Block rule denies (prompt.DenyingRule); it
+records an access request kind "blocked" (store.AccessBlocked, prefix = the Block rule, detail = the command, reason = why; migration 069
+adds access_requests.reason) and the event needs_command; the task waits on it like on any open access request. Decisions: Allow on T-N =
+an unblock grant (command_grants.unblock, migration 069; store.AddUnblockGrant / UnblockGrants; prompt.DenyPrefixes leaves the Block out
+only for that task's runs), Allow in this project = a project Allow rule (closes the project's other cards on the prefix), Keep blocked =
+POST /api/access/{id}/dismiss -> team.KeepBlocked (wakes the agent to finish without it or report what is left). UI: access.js "BLOCKED
+COMMAND" card (Needs you and, under the summary, in the task window), the card's band "Needs "<prefix>" · blocked" (your-turn-logic),
+the status line "Can't go on without "<prefix>", blocked in this project", the bell's row with the three actions.
+Done (git and Docker bar, spec in docs/superpowers/specs/2026-12-21-hobstack-git-docker-bar-design.md, plan in docs/superpowers/plans/2026-12-21-hobstack-git-docker-bar.md):
+a status bar at the bottom of every project section (static/js/devbar.js, devbar-docker.js, devbar-picker.js, devbar-logic.js tested; static/devbar.css),
+drawn at once from the project's last answer (localStorage "hobstack-devbar-<pid>"), one segment per folder: branch, ↑/↓ vs the base (main / master / origin's HEAD), N files changed, the remote ("↑1 to push", "nothing on remote"),
+and "Docker <profile> ● running ● stopped" (or Docker not running / not installed / Compose v2 needed / Compose error). Package internal/devstate (no
+store, no web): git.go (ReadGit, Branches max 30, Changes max 200 with Rel to the folder, GIT_OPTIONAL_LOCKS=0), compose.go (FindComposeFiles:
+base / override / stack; the base and overrides are the folder's own, or, when it has none, those of the nearest subfolder that has some (breadth first, up to 5 levels down, paths like "platform/docker-compose.yml"); the other subfolders' compose files are stacks; DefaultSelection: the running compose project's files, then .env COMPOSE_FILE, then base + its own override, then one
+dev/local override; ComposeConfig (answered by config_cache.go ConfigCache until the selection's files, the folder's compose files or its .env change, by size + mtime; 30 min backstop for include / extends / env_file; errors not kept), ComposePS + inspect for Since; ParsePS marks each published tcp port of a web service as Service.Web {port, https, url} (a web server image: nginx, caddy, httpd, apache, traefik, openresty, lighttpd, haproxy, frankenphp; or container port 80 / 443 / 8080 / 8443; https on 443 / 8443; localhost unless bound to one address), shown in the Docker panel as OPEN IN BROWSER links and linked ports, opened in the browser; COMPOSE_FILE / COMPOSE_PROFILES removed from the env; Parts splits a
+selection into the main compose project and one per separate stack, used by every read, action, log and the agents' line; proc.go: each git / docker
+command in its own process group, killed whole at the timeout, WaitDelay 3 s, ssh in BatchMode unless GIT_SSH_COMMAND is set), paths.go SameCheckout
+(nested or equal, symlinks resolved, case-folded on macOS / Windows). Migration 068: runs.git_branch (the agent's branch at run start, for
+"who, when, T-N" on branches), compose_profiles (folder, name, files, compose profiles, services, for_agents) and project_folders.compose_profile_id
+(the active one; NULL = Default). Web (devstate.go, devstate_actions.go): GET /api/projects/{id}/devstate (a 5 s cache per checkout, parallel per
+folder), /git/{folder} (branches with agent / task, changes, a background fetch after 10 min), /docker/{folder} (daemon, files, fileServices,
+selection, command, services, lastLine), /docker/{folder}/logs, /git/{folder}/diff?path= (devstate.FileDiff: one changed file against HEAD, untracked = all
+added, only paths among the changed files; Changed files opens devbar-diff.js with it); POST /git/{folder}/fetch|pull|push|switch (pull --ff-only; push -u origin the
+first time; switch refused with changed files; {remote: true} checks out a remote branch from devstate.RemoteBranches as a local branch
+tracking it; POST /git/{folder}/delete-branch {branch, force} deletes a listed local branch other than the current one with git branch -d, answers
+{ok: false, notMerged: true} when git refuses an unmerged one and the panel asks again before force (-D); no hold, only a ref changes); the Git panel has Local / Remote tabs (GET /git/{folder} carries remotes; ↑ / ↓ only on the current branch, from the panel's own state: one rev-list per branch took seconds on big repos; the Git and Docker panels draw their last answer at once (devbar.js panelCache: memory + localStorage "hobstack-devbar-panel-<git|docker>-<pid>-<folder>"), read again in the background and redraw only when the answer changed, or always after an action) and a click on a branch switches after a confirm, POST /docker/{folder}/up|stop|restart|stop-unchecked (services only = Start <one service>, the
+active profile kept), PUT /docker/{folder}/active, /api/projects/{id}/compose-profiles, /api/compose-profiles/{id}; each action logs the command and
+publishes SSE devstate to every project on the checkout. The guard: an action is refused (409 "An agent is working in <folder>: wait until it
+finishes (or Stop it).") while a run or a B hook works in the same checkout (team.WorkingIn, hooks RunningDirs), and team.HoldFolder holds new runs
+there (Reconcile's busy) while the action runs; HoldFolder takes t.work, so a run start in flight finishes first and is then refused; Fetch is never held. Agents get "Local services: start them with `docker compose ...`" in the turn
+(team/devstate_turn.go) when the folder's active profile has for_agents. Help page internal/assistant/help/git-and-docker.md.
 Done (remote machines over SSH, spec in docs/superpowers/specs/2026-12-21-hobstack-remote-access-design.md): Settings > Machines
 (#/settings/machines) opens the HobStack of another computer here. The remote one is untouched (its own 127.0.0.1, no auth); package
 internal/remote runs the system `ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes ... -L 127.0.0.1:<local>:127.0.0.1:<remote> -- <target>`

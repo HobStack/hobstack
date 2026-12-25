@@ -82,6 +82,10 @@ func (f *fakeBackend) AttachToChat(c Caller, paths []string, note string) (strin
 	return "attached to chat", nil
 }
 
+func (f *fakeBackend) NeedCommand(c Caller, command, why string) (string, error) {
+	return "need|" + command + "|" + why, nil
+}
+
 func (f *fakeBackend) DeleteFiles(c Caller, paths []string) (string, error) {
 	return "deleted " + strings.Join(paths, ","), nil
 }
@@ -415,7 +419,7 @@ func TestToolsListByRole(t *testing.T) {
 	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("lead: %s", got)
 	}
-	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,need_command,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("worker: %s", got)
 	}
 	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
@@ -586,10 +590,10 @@ func TestStageTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("stagework"); got != "report_done,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("stagework"); got != "report_done,tick_left_for_user,comment_task,need_command,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("work: %s", got)
 	}
-	if got := names("stagecheck"); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("stagecheck"); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,need_command,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("check: %s", got)
 	}
 }
@@ -1191,12 +1195,17 @@ func TestAssistantToolsOnly(t *testing.T) {
 	for _, tl := range toolsFor(Caller{AssistantRunID: "r"}) {
 		names = append(names, tl.Name)
 	}
-	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report"
+	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
+		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
+		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)
 	}
-	if allowed(Caller{AssistantRunID: "r"}, "create_task") {
-		t.Fatal("the assistant has no team tools")
+	// its create_task is its own (answered by AssistantTool), and it has none of the agents' team tools
+	for _, team := range []string{"report_done", "ask_user", "start_task", "remember"} {
+		if allowed(Caller{AssistantRunID: "r"}, team) {
+			t.Fatalf("the assistant has the team tool %s", team)
+		}
 	}
 	if allowed(Caller{AgentID: 1, IsLead: true}, "api_get") {
 		t.Fatal("a lead does not have the assistant's tools")

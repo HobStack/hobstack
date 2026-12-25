@@ -227,15 +227,19 @@ func TestRunArgs(t *testing.T) {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
 	}
 	json.Unmarshal([]byte(s.Args[i+1]), &set)
+	// the only built-in tools: WebFetch, to read the pages the user links to, and ToolSearch, which loads it
 	for _, a := range set.Permissions.Allow {
-		if !strings.HasPrefix(a, "mcp__team__") {
+		if !strings.HasPrefix(a, "mcp__team__") && a != "WebFetch" && a != "ToolSearch" {
 			t.Errorf("built-in tool allowed: %s", a)
 		}
 	}
-	if len(set.Permissions.Allow) != 8 {
+	if len(set.Permissions.Allow) != len(toolNames)+len(changeTools)+2 || !slices.Contains(set.Permissions.Allow, "WebFetch") {
 		t.Errorf("allow = %v", set.Permissions.Allow)
 	}
-	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"} {
+	if slices.Contains(set.Permissions.Deny, "WebFetch") || slices.Contains(set.Permissions.Deny, "ToolSearch") {
+		t.Error("WebFetch or ToolSearch denied")
+	}
+	for _, d := range []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"} {
 		if !slices.Contains(set.Permissions.Deny, d) {
 			t.Errorf("deny lacks %s", d)
 		}
@@ -287,17 +291,21 @@ func TestRunEnvFromAccount(t *testing.T) {
 
 func TestTurnHasPageAndMode(t *testing.T) {
 	page := Page{Route: "#/p/3/tasks", ProjectName: "SelfAWB", Section: "Tasks", TaskRef: "T-9", ProjectID: 3}
-	got := turn(page, "", []store.AssistantMessage{{Role: "user", Text: "why is it stuck?"}})
+	got := turn(page, "", []string{"#4 Update Shop: the user applied it."}, []store.AssistantMessage{{Role: "user", Text: "why is it stuck?"}})
 	for _, want := range []string{
 		"The user is on: #/p/3/tasks (SelfAWB › Tasks › T-9)",
-		"Mode: not chosen: you may answer and guide; changes are not available yet",
+		"Mode: not chosen (every change waits for the user's Apply)",
+		"Since your last turn:\n- #4 Update Shop: the user applied it.",
 		"why is it stuck?",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
 	}
-	got = turn(Page{Route: "#/library"}, "mixed", []store.AssistantMessage{{Text: "alpha-msg"}, {Text: "beta-msg"}})
+	got = turn(Page{Route: "#/library"}, "mixed", nil, []store.AssistantMessage{{Text: "alpha-msg"}, {Text: "beta-msg"}})
+	if strings.Contains(got, "Since your last turn") {
+		t.Errorf("notes without notes: %s", got)
+	}
 	if !strings.Contains(got, "Mode: mixed") || !strings.Contains(got, "The user is on: #/library") {
 		t.Errorf("turn: %s", got)
 	}
@@ -606,16 +614,16 @@ func TestSettingsChangedPublishes(t *testing.T) {
 func TestContextLimitStartsFreshSession(t *testing.T) {
 	e := newEnv(t)
 	e.m.Send("first question", Page{})
-	e.f.finish(0, runner.Outcome{Status: "done", Result: "first answer", SessionID: "s-1", ContextTokens: 60_000})
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "first answer", SessionID: "s-1", ContextTokens: 160_000})
 	st, _ := e.st.AssistantState()
 	if st.SessionID != "" || st.ContextTokens != 0 {
-		t.Fatalf("over the default 50K the session is dropped: %+v", st)
+		t.Fatalf("over the default 150K the session is dropped: %+v", st)
 	}
 	msgs := e.messages(t)
-	if last := msgs[len(msgs)-1]; last.Role != "event" || !strings.Contains(last.Text, "Context reached 60K tokens") {
+	if last := msgs[len(msgs)-1]; last.Role != "event" || !strings.Contains(last.Text, "Context reached 160K tokens") {
 		t.Fatalf("event row: %+v", last)
 	}
-	if s := e.m.Status(); s.Context != 0 || s.ContextLimit != 50_000 {
+	if s := e.m.Status(); s.Context != 0 || s.ContextLimit != 150_000 {
 		t.Fatalf("status: %+v", s)
 	}
 

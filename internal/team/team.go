@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"sort"
 	"sync"
 	"time"
 
@@ -81,7 +82,13 @@ type Team struct {
 	// starts once the hold ends (Reconcile step 1b); guarded by mu.
 	lateStart map[int64]int64
 	held      int // how many reasons stop new runs (Hold): the update, Claude Code missing
-	wake      chan struct{}
+	// switches: projects moving to another Claude account (account_limit.go): no run starts until the
+	// project's runs end, then the account changes; guarded by mu.
+	switches map[int64]accountSwitch
+	// folderHolds: checkouts (repo roots) where a git or Docker action runs now: no run starts in them
+	// (folder_hold.go). Key -> how many actions hold it.
+	folderHolds map[string]int
+	wake        chan struct{}
 }
 
 type activeRun struct {
@@ -98,6 +105,9 @@ type activeRun struct {
 	topicID     int64             // the card's topic (the Claude session is per topic and agent)
 	taskSession bool              // the run is on the task's session (task_sessions), not the agent's
 	handover    bool              // handover run: at the end the agent's session is cleared (handoverDone)
+	dir         string            // the agent's folder (the git / Docker actions' guard, folder_hold.go)
+	agentName   string
+	started     time.Time // when the run started (the menu bar's age)
 }
 
 // setRequest keeps the user message that started the agent's active run.
@@ -154,18 +164,20 @@ func (t *Team) requestOf(agentID int64, runID string) (store.Message, bool) {
 
 func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 	return &Team{
-		st:        st,
-		runs:      runs,
-		hub:       hub,
-		baseURL:   baseURL,
-		live:      newLiveHooks(),
-		now:       time.Now,
-		active:    map[int64]activeRun{},
-		tokens:    map[string]mcp.Caller{},
-		pending:   map[int64]bool{},
-		cardHold:  map[int64]time.Time{},
-		lateStart: map[int64]int64{},
-		wake:      make(chan struct{}, 1),
+		st:          st,
+		runs:        runs,
+		hub:         hub,
+		baseURL:     baseURL,
+		live:        newLiveHooks(),
+		now:         time.Now,
+		active:      map[int64]activeRun{},
+		tokens:      map[string]mcp.Caller{},
+		pending:     map[int64]bool{},
+		cardHold:    map[int64]time.Time{},
+		switches:    map[int64]accountSwitch{},
+		folderHolds: map[string]int{},
+		lateStart:   map[int64]int64{},
+		wake:        make(chan struct{}, 1),
 	}
 }
 
@@ -272,6 +284,31 @@ func (t *Team) activeTaskID(agentID int64) int64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.active[agentID].taskID
+}
+
+// RunInfo: an active run as the menu bar shows it.
+type RunInfo struct {
+	AgentID, TaskID, CardID int64
+	Since                   time.Time
+}
+
+// ActiveRuns: the project's active runs, the oldest first (then by agent id).
+func (t *Team) ActiveRuns(projectID int64) []RunInfo {
+	t.mu.Lock()
+	var out []RunInfo
+	for id, ar := range t.active {
+		if ar.projectID == projectID {
+			out = append(out, RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started})
+		}
+	}
+	t.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].Since.Equal(out[j].Since) {
+			return out[i].Since.Before(out[j].Since)
+		}
+		return out[i].AgentID < out[j].AgentID
+	})
+	return out
 }
 
 // ActiveTaskID: the task the agent is working on now (0 = none); for the board.

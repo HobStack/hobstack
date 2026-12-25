@@ -1,8 +1,10 @@
 import { api } from "./api.js";
+import { overlapNote } from "./folder-overlap.js";
 import { el, field, toast, TOOLS, topbar, effortSelect } from "./ui.js";
 import { liveRenderer } from "./live.js";
 import { hobstackChat } from "./hobstack-chat.js";
 import { loadCategories, categoryInput } from "./category.js";
+import { linkChoices } from "./setup-links-logic.js";
 
 // The "New project" wizard (with AI): 1) folder + description, 2) live analysis,
 // 3) the editable proposal, then "Create project".
@@ -17,7 +19,7 @@ export async function setupView(root, id, target = null) {
   let accounts = [];
   try { accounts = await api("/api/accounts"); } catch { /* Default only */ }
   const categories = await loadCategories();
-  const form = { workdirs: [""], description: "", model: "sonnet", accountId: 0, category: "" };
+  const form = { workdirs: [""], description: "", model: "sonnet", accountId: 0, category: "", links: [] };
   let session = null;   // {id, runId}
   let stream = null;    // the analysis EventSource
   let closed = false;
@@ -74,16 +76,21 @@ export async function setupView(root, id, target = null) {
     const addFolder = (value = "") => {
       const input = el("input", { type: "text", value, placeholder: inputs.length ? "e.g. ~/code/probe-landing" : "e.g. ~/code/shop (optional)" });
       const pick = info.canPickFolder && el("button", { type: "button", class: "btn", onclick: async () => {
-        try { const r = await api("/api/pick-folder", { method: "POST" }); if (r?.path) input.value = r.path; } catch (err) { toast(err.message); }
+        try {
+          const r = await api("/api/pick-folder", { method: "POST" });
+          if (r?.path) { input.value = r.path; input.dispatchEvent(new Event("change")); }
+        } catch (err) { toast(err.message); }
       } }, "Browse...");
       const row = el("div", { class: "input-row" }, input, pick);
       const del = el("button", { type: "button", class: "btn", "aria-label": "Remove folder", onclick: () => {
-        inputs.splice(inputs.indexOf(input), 1); row.remove(); syncDel();
+        inputs.splice(inputs.indexOf(input), 1); row.remove(); input.note?.remove(); syncDel();
       } }, "\u00d7");
       row.append(del);
       input.del = del;
       inputs.push(input);
-      folderBox.append(row);
+      const note = overlapNote(input); // another project already on this folder: a warning, with its link
+      input.note = note;
+      folderBox.append(row, note);
       syncDel();
     };
     const syncDel = () => inputs.forEach((i) => { i.del.hidden = inputs.length === 1; });
@@ -217,7 +224,9 @@ export async function setupView(root, id, target = null) {
     const goal = el("textarea", { value: p.goal, rows: 3 });
     const context = el("textarea", { value: p.context, rows: 8 });
     // the category does not come from the analyst; form.category keeps it across rebuilds of step 3
-    const category = categoryInput(form.category, categories, (v) => { form.category = v; });
+    const category = categoryInput(form.category, categories, (v) => { form.category = v; links?.draw(); });
+    // the existing projects to link (new project only): the chosen category's projects as toggles, any other from a select
+    const links = target ? null : linksPicker(() => category.input.value);
     const tree = el("pre", { class: "wizard-tree" });
     // folder mode: the own sections (the folder, its context) and the existing team
     const fm = target ? reviewFolderSection(p) : null;
@@ -363,7 +372,10 @@ export async function setupView(root, id, target = null) {
       fm ? fm.sections : null,
       fm ? null : el("section", { class: "section" },
         el("h2", {}, "3. Proposal"),
-        field("Name", name), field("Category \u00b7 groups projects in the list", category.el), field("Goal", goal), field("Shared context", context),
+        field("Name", name), field("Category \u00b7 groups projects in the list", category.el),
+        field("Linked projects \u00b7 agents can ask each other", links.el,
+          "Their agents can ask each other questions, and leads can request work, which you approve in Needs you."),
+        field("Goal", goal), field("Shared context", context),
         p.rationale && el("div", { class: "field" }, el("span", { class: "label" }, "Why this team"), el("p", { class: "muted" }, p.rationale))),
       folders.length > 0 && el("section", { class: "section" },
         el("h2", {}, many ? "Folders" : "Folder"),
@@ -426,9 +438,9 @@ export async function setupView(root, id, target = null) {
         if (fm) { await createInFolder(proposal, fm); return; }
         const proj = await api("/api/projects/setup", { method: "POST", body: {
           setupId: session?.id, workdir: form.workdirs[0] || "", proposal, accountId: form.accountId || 0,
-          category: category.input.value.trim(),
+          category: category.input.value.trim(), links: form.links,
         } });
-        location.hash = `#/p/${proj.id}/team`;
+        location.hash = `#/p/${proj.id}`;
       } catch (err) {
         toast(err.message);
         createErr.textContent = err.message;
@@ -439,6 +451,38 @@ export async function setupView(root, id, target = null) {
 
     // to highlight the changes after a rebuild (see rebuild)
     return { rows, folderEls: fm ? [fm.row] : folderEls, fm };
+  }
+
+  // linksPicker: step 3's "Linked projects" field. form.links keeps the ticked ids across rebuilds of step 3;
+  // draw() follows the category (setup-links-logic.js linkChoices).
+  function linksPicker(categoryOf) {
+    const box = el("div", { class: "setup-links" });
+    let all = null;
+    function draw() {
+      if (!all) { box.replaceChildren(el("span", { class: "hint" }, "Loading projects…")); return; }
+      const { shown, others } = linkChoices(all, categoryOf(), form.links);
+      const toggle = (p) => {
+        const on = form.links.includes(p.id);
+        return el("button", { type: "button", class: "setup-link" + (on ? " on" : ""), "aria-pressed": String(on),
+          title: on ? `Don't link ${p.name}` : `Link ${p.name}`,
+          onclick: () => { form.links = on ? form.links.filter((id) => id !== p.id) : [...form.links, p.id]; draw(); } },
+          el("span", { class: "setup-link-mark", "aria-hidden": "true" }, on ? "✓" : "+"), p.name);
+      };
+      const select = others.length ? el("select", { class: "select-small", "aria-label": "Link another project",
+        onchange: (e) => { const id = Number(e.target.value); if (id) { form.links = [...form.links, id]; draw(); } } },
+        el("option", { value: "" }, "Link another project…"), others.map((p) => el("option", { value: p.id }, p.name))) : null;
+      const cat = categoryOf().trim();
+      const empty = !shown.length && el("span", { class: "hint" },
+        cat ? `No other projects in ${cat}.` : "Choose a category to see its projects, or pick one here.");
+      box.replaceChildren(...[...shown.map(toggle), empty, select].filter(Boolean)); // native replaceChildren writes null as "null"
+    }
+    api("/api/projects").then((list) => {
+      all = (list || []).map((p) => ({ id: p.id, name: p.name, category: p.category || "" }));
+      form.links = form.links.filter((id) => all.some((p) => p.id === id)); // a project deleted meanwhile
+      draw();
+    }).catch((err) => { all = []; toast(err.message); draw(); });
+    draw();
+    return { el: box, draw };
   }
 
   // reviewFolderSection: in folder mode, the sections above the team:
@@ -522,7 +566,7 @@ export async function setupView(root, id, target = null) {
     await api(`/api/projects/${project.id}/agents/setup`, { method: "POST", body: {
       setupId: session?.id, folderId: folder.id, updateContext: fm.updateCtx.checked, proposal,
     } });
-    location.hash = `#/p/${project.id}/team`;
+    location.hash = `#/p/${project.id}`;
   }
 
   if (id) {

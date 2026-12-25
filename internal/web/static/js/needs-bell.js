@@ -99,6 +99,7 @@ function linkTo(p, attrs, ...kids) {
 }
 
 function rowNode(p, r) {
+  const href = r.href || projectLink(p); // a row about a task opens the task's window (on its machine for a remote one)
   const node = el("div", { class: "nb-row", "data-key": r.key });
   const buttons = r.actions.map((a) => el("button", { type: "button", class: "btn small" + (a.primary ? " primary" : ""),
     onclick: () => act(node, a.path, a.body) }, a.label));
@@ -112,10 +113,11 @@ function rowNode(p, r) {
       el("div", { class: "nb-answer-line" }, input,
         el("button", { type: "button", class: "btn small primary", onclick: () => send(input.value) }, "Send")));
   }
-  const openBtn = r.actions.length || r.answer ? null : linkTo(p, { class: "btn small" }, "Open");
+  const openBtn = r.actions.length || r.answer ? null
+    : el("a", { class: "btn small" + (r.href ? " primary" : ""), href, onclick: close }, r.href ? "Open task" : "Open");
   // native append writes null as the text "null": only the parts that exist
   node.append(...[
-    linkTo(p, { class: "nb-text" }, r.text),
+    el("a", { class: "nb-text", href, onclick: close }, r.text),
     r.code ? el("code", { class: "nb-code", title: r.key.startsWith("m:") ? "Install runs this on your computer" : null }, r.code) : null,
     answer,
     buttons.length || openBtn ? el("div", { class: "nb-actions" }, ...buttons, openBtn) : null,

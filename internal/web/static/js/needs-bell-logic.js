@@ -1,6 +1,8 @@
 // needs-bell-logic.js: the pure part of the Needs you bell (needs-bell.js): the rows and their actions from GET /api/needs,
 // and the toast for what is new between two reads. No DOM; tested in scripts/jstest/needs-bell.test.mjs.
-// The row keys are the ones notify_source.go uses (q:, s:, a:, r:, w:, m:, mod:, l:, f:, c:), the texts the same short lines.
+// The row keys are the ones notify_source.go uses (q:, s:, a:, r:, w:, m:, mod:, l:, f:, c:, u:), the texts the same short lines.
+
+import { resetText, switchChoices } from "./usage-logic.js";
 
 // clip: one line, at most n characters, with "…"
 function clip(s, n) {
@@ -15,6 +17,11 @@ const post = (label, path, primary = false, body) => ({ label, path, ...(primary
 function accessActions(r) {
   const base = `/api/access/${r.id}`;
   if (r.kind === "mcp_auth" || r.skill) return []; // sign-in and skills need the project's own screens
+  if (r.kind === "blocked") {
+    // need_command: the task waits; Keep blocked (= dismiss) tells the agent to go on without it
+    return [post(`Allow "${r.prefix}" on ${r.ref || "this task"}`, `${base}/allow-task`, true),
+      post("Allow in project", `${base}/allow-project`), post("Keep blocked", `${base}/dismiss`)];
+  }
   if (r.prefix) {
     const where = r.taskId ? `on ${r.ref || "this task"}` : "in chat";
     const out = [post(`Allow "${r.prefix}" ${where}`, `${base}/allow-task`, true)];
@@ -24,6 +31,10 @@ function accessActions(r) {
     return out;
   }
   if (r.canEnablePackages) return [post("Allow package installs", `${base}/enable-packages`, true), post("Dismiss", `${base}/dismiss`)];
+  if (r.canAllowWeb) {
+    return [post(`Allow web ${r.taskId ? `on ${r.ref || "this task"}` : "in chat"}`, `${base}/allow-web-task`, true),
+      post("Allow for agent", `${base}/enable-web`), post("Dismiss", `${base}/dismiss`)];
+  }
   return [];
 }
 
@@ -32,26 +43,46 @@ function accessText(r) {
   const name = r.agentName || "An agent";
   if (r.kind === "mcp_auth" && r.server) return `${r.server} needs you to sign in`;
   if (r.skill) return `${name} wanted the skill "${r.skill}"`;
+  if (r.kind === "blocked") return `${name} can't go on without ${clip(r.prefix, 60)} (blocked)`;
   if (r.prefix) return `${name} wants to run ${clip(r.prefix, 60)}`;
   return `${name} was denied ${r.tool || "a tool"}`;
 }
 
+// smallQuestion: a chat question short enough to answer from the bell (one or two lines, no code); the rest open
+// their page, where the whole question reads well
+const SMALL_QUESTION = 200;
+export function smallQuestion(q) {
+  const t = String(q?.text || "");
+  return !q?.taskId && t.length <= SMALL_QUESTION && !t.includes("```") && t.split("\n").length <= 3;
+}
+
 // needRows: one project's rows, in the board's order: account, questions, fill-ins, stuck, access, agent requests,
-// MCP, hooks, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code? }
-// (code: the exact command / URL the action allows or runs, shown under the text).
+// MCP, hooks, mods, work, Library. Each row: { key, text, actions: [{label, path, primary?, body?}], answer?: {id, options}, code?,
+// href? } (code: the exact command / URL the action allows or runs, shown under the text; href: where the row opens, the
+// task's window for a row about a task, otherwise the project's board). Only small things are settled in the bell: a question
+// on a task, a long one and a task's steps open the task.
 export function needRows(p) {
   const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
   const who = (id) => names.get(id) || "An agent";
   const rows = [];
   const add = (key, text, actions = [], extra = {}) => rows.push({ key, text, actions, ...extra });
   if (p.accountError) add(`c:${p.id}`, `Claude account ${p.accountName || "Default"} failed`);
-  for (const q of p.questions || []) {
-    add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], { answer: { id: q.id, options: q.options || [] } });
+  // a usage limit: the team waits for the reset; one click moves it to an account that works (it comes back by itself)
+  if (p.usage?.waiting) {
+    const when = resetText(p.usage.until);
+    add(`u:${p.id}`, `Claude usage limit on ${p.usage.accountName}${when ? ` · resets ${when}` : ""}`,
+      switchChoices(p.usage).filter((c) => !c.used).map((c, i) =>
+        post(`Switch to ${c.name}`, `/api/projects/${p.id}/switch-account`, i === 0, { accountId: c.id })));
   }
-  for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`);
-  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, [post("Nudge", `/api/tasks/${s.taskId}/nudge`, true)]);
+  const task = (id) => (id ? { href: `#/p/${p.id}/tasks/${id}` } : {});
+  for (const q of p.questions || []) {
+    if (smallQuestion(q)) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], { answer: { id: q.id, options: q.options || [] } });
+    else add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, [], task(q.taskId));
+  }
+  for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`, [], task(f.taskId));
+  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, [post("Nudge", `/api/tasks/${s.taskId}/nudge`, true)], task(s.taskId));
   // a command is shown whole (detail), as on the board's card: the grant is the prefix, the context is the command
-  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r), r.prefix && r.detail ? { code: r.detail } : {});
+  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), accessActions(r), { ...(r.prefix && r.detail ? { code: r.detail } : {}), ...task(r.taskId) });
   for (const r of p.agentRequests || []) {
     add(`r:${r.id}`, `${r.leadName || who(r.leadId)} wants to add ${r.spec?.name || "an agent"}`,
       [post("Approve", `/api/agent-requests/${r.id}/approve`, true), post("Dismiss", `/api/agent-requests/${r.id}/dismiss`)]);
@@ -129,6 +160,7 @@ export function bellRows(p) {
   const via = `/api/machines/${p.remote.machineId}`;
   return rows.map((r) => ({ ...r, key: `${p.remote.machineId}/${r.key}`,
     actions: r.actions.map((a) => ({ ...a, path: via + a.path })),
+    ...(r.href ? { href: `#/m/${p.remote.machineId}/${r.href.replace(/^#\//, "")}` } : {}),
     ...(r.answer ? { answer: { ...r.answer, via } } : {}) }));
 }
 

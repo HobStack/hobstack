@@ -1,13 +1,17 @@
 # Team and agents
 Each project has a team of Claude agents arranged as a tree: leads split the work, workers do it, reviewers check it.
 
-Open it: `#/p/{project}/team` (the Team section). One agent: `#/p/{project}/team/{agent}`. New agent: `#/p/{project}/agents/new`.
+Open it: the project's **Settings → Team** (`#/p/{project}/edit?tab=team`): the team canvas, full width. The **⚙** at the
+bottom right of an agent (or a double click on it) opens its settings in a window (Name, Role, Model, Effort, Takes, Reports
+to, Reviewed by, Tools, Background...; Save / Delete). One agent: `#/p/{project}/team/{agent}` (opens its settings there). New agent: `#/p/{project}/agents/new`.
+On the project page the top bar shows the root lead's chip (click = chat); the chat panel's head is a dropdown to pick
+who you talk to, with **Manage team…** at the bottom.
 
 ## How the team works
 - A **root lead** has no lead above it and talks to you; it breaks your goals into tasks for its team.
 - Every other agent **Reports to** a lead. An agent with its own team is a sub-lead.
 - An agent may be **Reviewed by** another agent: finished work goes to the reviewer first, then to the lead.
-- A **detached** agent (no lead, not linked to You) does not work and gets no messages until you link it on the canvas.
+- A **detached** agent (no lead, not linked to You) does not work and gets no messages until you link it on the canvas (Settings → Team).
 - The canvas panel "How a task travels" shows the path for the selected agent.
 
 ## The canvas
@@ -37,5 +41,5 @@ project has Full autonomy.
 ## Common problems
 - "Delete" refused with task numbers: the agent still has open tasks; finish, reassign or delete them first.
   An agent with only finished tasks is kept as history and disappears from the team.
-- An agent never works: it may be detached ("Detached: not working. Link it on the canvas to You or to a lead.").
+- An agent never works: it may be detached ("Detached: not working. Link it to You or to a lead in Settings → Team.").
 - The name "You" is reserved.

@@ -89,6 +89,8 @@ type Server struct {
 
 	hooks     *hooks.Manager   // project hooks (nil = none, as in tests)
 	codeCache *codefiles.Cache // the code files for @ in chat (a few seconds in memory)
+	devOnce   sync.Once
+	dev       *devCache // the git and Docker status bar (devstate.go)
 
 	skills *skillsrc.Remote // skills.sh and GitHub (Library -> Add skill)
 	preps  *preparations    // the skills prepared for Install / Update (in memory only)
@@ -267,6 +269,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/clipboard/files", s.clipboardFiles)
 	mux.HandleFunc("POST /api/clipboard/file", s.clipboardFile)
 	mux.HandleFunc("GET /api/folder-context", s.folderContext)
+	mux.HandleFunc("GET /api/folder-overlap", s.folderOverlap)
+	mux.HandleFunc("POST /api/projects/{id}/switch-account", s.switchAccount)
+	mux.HandleFunc("GET /api/projects/{id}/devstate", s.getDevstate)
+	mux.HandleFunc("GET /api/projects/{id}/git/{folder}", s.getGitDetail)
+	mux.HandleFunc("GET /api/projects/{id}/git/{folder}/diff", s.getGitDiff)
+	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}", s.getDockerDetail)
+	mux.HandleFunc("GET /api/projects/{id}/docker/{folder}/logs", s.getDockerLogs)
+	mux.HandleFunc("POST /api/projects/{id}/git/{folder}/{action}", s.gitAction)
+	mux.HandleFunc("POST /api/projects/{id}/docker/{folder}/{action}", s.dockerAction)
+	mux.HandleFunc("PUT /api/projects/{id}/docker/{folder}/active", s.setActiveComposeProfile)
+	mux.HandleFunc("GET /api/projects/{id}/compose-profiles", s.listComposeProfiles)
+	mux.HandleFunc("POST /api/projects/{id}/compose-profiles", s.createComposeProfile)
+	mux.HandleFunc("PUT /api/compose-profiles/{id}", s.updateComposeProfile)
+	mux.HandleFunc("DELETE /api/compose-profiles/{id}", s.deleteComposeProfile)
 
 	mux.HandleFunc("PUT /api/projects/{id}/stages", s.saveStages)
 	mux.HandleFunc("POST /api/projects/{id}/tasks", s.createUserTask)
@@ -315,6 +331,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/questions/{id}/dismiss", s.dismissQuestion)
 	mux.HandleFunc("POST /api/access/{id}/dismiss", s.dismissAccess)
 	mux.HandleFunc("POST /api/access/{id}/enable-packages", s.enablePackages)
+	mux.HandleFunc("POST /api/access/{id}/enable-web", s.enableWeb)
+	mux.HandleFunc("POST /api/access/{id}/allow-web-task", s.allowWebTask)
 	mux.HandleFunc("POST /api/access/{id}/install-skill", s.installSkillAccess)
 	mux.HandleFunc("GET /api/settings/commands", s.getGlobalCommands)
 	mux.HandleFunc("PUT /api/settings/commands", s.putGlobalCommands)

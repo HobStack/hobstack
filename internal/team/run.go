@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"hobstack/internal/config"
+	"hobstack/internal/devstate"
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
@@ -113,6 +114,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
 	}
+	// the folder's local services (the git and Docker bar's active profile, when agents start it too)
+	if card == nil {
+		if line := t.servicesTurn(home); line != "" {
+			turn += "\n\n" + line
+		}
+	}
 	// the project's memory: also in the turn; brainstorming sees it, but has no memory tools
 	if idx := t.memoryTurn(p.ID, card == nil, a.Name); idx != "" {
 		turn += "\n\n" + idx
@@ -206,7 +213,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 
 	runID := runner.NewID()
 	token := newToken()
-	if err := t.st.CreateRun(&store.Run{ID: runID, AgentID: a.ID, TaskID: taskID}); err != nil {
+	if err := t.st.CreateRun(&store.Run{ID: runID, AgentID: a.ID, TaskID: taskID, GitBranch: devstate.CurrentBranch(home.Path)}); err != nil {
 		return err
 	}
 	var cardID, topicID int64
@@ -254,7 +261,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	t.mu.Lock()
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
-		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover}
+		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now()}
 	t.mu.Unlock()
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a
@@ -278,7 +285,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		log.Printf("agent %d: command grants: %v", a.ID, err)
 		granted = nil
 	}
-	cmdDeny := prompt.DenyPrefixes(rules, granted)
+	unblocked, err := t.st.UnblockGrants(a.ID, taskID)
+	if err != nil {
+		log.Printf("agent %d: unblock grants: %v", a.ID, err)
+		unblocked = nil
+	}
+	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
 	var hookCmds []prompt.HookCmd
@@ -289,6 +301,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 
 	runAgent := a // the run's permissions; the system prompt above comes from the full tools
 	runAgent.Tools = runTools
+	// tools granted from Needs you only for this task (or this chat): "Allow web on T-N"
+	if extra, err := t.st.ToolGrants(a.ID, taskID); err != nil {
+		log.Printf("agent %d: tool grants: %v", a.ID, err)
+	} else {
+		runAgent.Tools = plusTools(runTools, extra)
+	}
 	runAgent.SessionID = sessionID // args puts --resume with it (in brainstorming, the topic's session)
 	spec := runner.Spec{
 		ID:      runID,
@@ -394,7 +412,7 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	}
 	// servers that claude reported as needing a sign-in (Library items of the project only): a card in Needs you
 	t.recordSignIns(ar.projectID, agentID, ar.taskID, t.needsAuthServers(ar.projectID, o.NeedsAuth))
-	t.saveUsage(ar.projectID, o.RateLimit)
+	t.saveUsage(ar.projectID, ar.accountID, o.RateLimit)
 	// questions received in the run and left open get the run's final answer (or are closed)
 	t.settleQuestions(ar, o)
 	t.emit(ar.projectID, "agent", map[string]int64{"id": agentID})
@@ -453,17 +471,10 @@ func (t *Team) shellChanges(agentID int64, o runner.Outcome) []runner.FileChange
 
 // saveUsage remembers the limits of the project's Claude account (Stats shows them); a run that did not
 // report them does not erase what we already know.
-func (t *Team) saveUsage(projectID int64, rl *runner.RateLimit) {
+// account: the run's own (the project may have moved to another account meanwhile).
+func (t *Team) saveUsage(projectID, account int64, rl *runner.RateLimit) {
 	if rl == nil {
 		return
-	}
-	p, err := t.st.GetProject(projectID)
-	if err != nil {
-		return
-	}
-	account := int64(0) // Default
-	if p.AccountID != nil {
-		account = *p.AccountID
 	}
 	u := store.AccountUsage{AccountID: account, Status: rl.Status, FiveHourUsed: rl.FiveHourUsed,
 		FiveHourResets: rl.FiveHourResets, SevenDayUsed: rl.SevenDayUsed, SevenDayResets: rl.SevenDayResets}
@@ -532,6 +543,9 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	t.recordLibraryUses(ar, a, o)
 	if o.Status == store.RunFailed && runner.IsAuthError(o.Error) {
 		return t.authFailed(ar, a, o.Error)
+	}
+	if o.Status == store.RunFailed && runner.IsLimitError(o.Error) {
+		return t.limitHit(ar, a, o.Error)
 	}
 	if o.Status == store.RunFailed {
 		t.note(ar.projectID, a.ID, "Run failed: "+o.Error, true)
@@ -991,4 +1005,15 @@ func firstLine(s string, max int) string {
 		}
 	}
 	return "(no error text)"
+}
+
+// plusTools returns tools plus the extra ones it lacks, as a new slice (tools is not changed).
+func plusTools(tools, extra []string) []string {
+	out := slices.Clone(tools)
+	for _, x := range extra {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
 }

@@ -29,9 +29,12 @@ type accessView struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	// CanEnablePackages: the denied command installs packages (npm install...) and
 	// the agent does not have "packages" yet
-	CanEnablePackages bool   `json:"canEnablePackages"`
-	Kind              string `json:"kind"`     // "" (tool) / "ask" / "command"
-	HasShell          bool   `json:"hasShell"` // without Shell, "Allow in this project" has no effect
+	CanEnablePackages bool `json:"canEnablePackages"`
+	// CanAllowWeb: a WebFetch / WebSearch denial of an agent without "web": Allow web on T-N (or in this chat) / for the agent
+	CanAllowWeb bool   `json:"canAllowWeb"`
+	Kind        string `json:"kind"`             // "" (tool) / "ask" / "command" / "blocked" (need_command)
+	Reason      string `json:"reason,omitempty"` // blocked: why the task needs the command
+	HasShell    bool   `json:"hasShell"`         // without Shell, "Allow in this project" has no effect
 	// Skill: the name of the denied skill (without the plugin prefix), if it can be solved by installing;
 	// empty for skills from the Library (hobstack-library:x denied = skill with allowed-tools, installing does not help)
 	Skill string `json:"skill,omitempty"`
@@ -62,11 +65,12 @@ func (s *Server) accessViews(projectID int64, agents []store.Agent, tasks []stor
 	out := make([]accessView, 0, len(reqs))
 	account := "" // the project's Claude account name, read once for the sign-in cards
 	for _, r := range reqs {
-		v := accessView{ID: r.ID, AgentID: r.AgentID, TaskID: r.TaskID, Tool: r.Tool, Detail: r.Detail, Prefix: r.Prefix, Kind: r.Kind, Count: r.Count, UpdatedAt: r.UpdatedAt}
+		v := accessView{ID: r.ID, AgentID: r.AgentID, TaskID: r.TaskID, Tool: r.Tool, Detail: r.Detail, Prefix: r.Prefix, Kind: r.Kind, Reason: r.Reason, Count: r.Count, UpdatedAt: r.UpdatedAt}
 		for _, a := range agents {
 			if a.ID == r.AgentID {
 				v.AgentName, v.HasShell = a.Name, slices.Contains(a.Tools, "shell")
 				v.CanEnablePackages = r.Kind == store.AccessTool && r.Tool == "Bash" && !slices.Contains(a.Tools, "packages") && prompt.NeedsPackages(r.Detail)
+				v.CanAllowWeb = r.Kind == store.AccessTool && team.IsWebTool(r.Tool) && !slices.Contains(a.Tools, "web")
 			}
 		}
 		if v.Skill = skillOf(r); v.Skill != "" {
@@ -77,7 +81,7 @@ func (s *Server) accessViews(projectID int64, agents []store.Agent, tasks []stor
 		if r.Kind == store.AccessMCPAuth {
 			v.Server, v.ItemID = s.mcpAuthServer(r.Detail)
 			if account == "" {
-				id, err := s.st.ProjectAccountID(projectID)
+				id, err := s.st.SignInAccountID(projectID)
 				if err != nil {
 					return nil, err
 				}
@@ -140,6 +144,19 @@ func (s *Server) dismissAccess(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if req.Kind == store.AccessBlocked {
+		// a need_command card: the task waits on it, so dismissing = keeping the command blocked and waking the agent
+		if err := s.team.KeepBlocked(req.ID); err != nil {
+			if errors.Is(err, team.ErrRequestClosed) {
+				writeErr(w, http.StatusConflict, err.Error())
+				return
+			}
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.st.DismissAccessRequest(req.ID); err != nil {
 		fail(w, err)
 		return
@@ -152,7 +169,29 @@ func (s *Server) enablePackages(w http.ResponseWriter, r *http.Request) {
 	s.enableTool(w, r, "packages")
 }
 
-// enableTool turns on the tool ("packages") through team, which wakes the agent.
+func (s *Server) enableWeb(w http.ResponseWriter, r *http.Request) {
+	s.enableTool(w, r, "web")
+}
+
+// allowWebTask: POST /api/access/{id}/allow-web-task — WebFetch / WebSearch only on the request's task (or chat).
+func (s *Server) allowWebTask(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.team.AllowWebForTask(id); err != nil {
+		if errors.Is(err, team.ErrNotToolRequest) || errors.Is(err, team.ErrRequestClosed) {
+			writeErr(w, http.StatusConflict, err.Error())
+			return
+		}
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// enableTool turns on the tool ("packages", "web") through team, which wakes the agent.
 func (s *Server) enableTool(w http.ResponseWriter, r *http.Request, tool string) {
 	id, err := pathID(r)
 	if err != nil {

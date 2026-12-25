@@ -1,14 +1,13 @@
 import { workRequestBox } from "./project-requests.js";
-import { randomAgentName } from "./agent-names.js";
 import { api, upload } from "./api.js";
+import { resetText, switchChoices, usageLine } from "./usage-logic.js";
 import { openButtons } from "./open-file.js";
 import { openImage, closeImage } from "./image-viewer.js";
 import { pathLinker } from "./paths.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
-import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel } from "./ui.js";
-import { teamCanvas } from "./canvas.js";
+import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
 import { liveRenderer } from "./live.js";
 import { stagesEditor } from "./stages.js";
@@ -39,8 +38,10 @@ import { loadAppearance } from "./theme.js";
 import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
 import { modRoute, splitTaskParam } from "./mods-logic.js";
+import { mountDevbar } from "./devbar.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
+import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
 const USER_LINES = 10;
@@ -62,9 +63,6 @@ const ref = (t) => `T-${t.number}`;
 // The Done column initially shows this many cards; "Show N more" brings in all of them.
 const DONE_PAGE = 12;
 
-// How many agents are visible next to the board filters; beyond that, the last slot is "+N" with the list of the rest.
-const TEAM_SHOWN = 5;
-
 // savedDrawer / saveDrawer: the right panel stays open or closed between pages.
 // On narrow screens the panel covers the board, so there we always start with it closed.
 function savedDrawer() {
@@ -82,7 +80,6 @@ const BRAINSTORM = true;
 // The tabs of the project page; the first is the default. The mods' tabs come after them (tab "mod", see mods.js).
 const ALL_TABS = [
   { id: "tasks", label: "Tasks" },
-  { id: "team", label: "Team" },
   { id: "files", label: "Files" },
   { id: "memory", label: "Memory" },
   { id: "hooks", label: "Hooks" },
@@ -112,9 +109,6 @@ function parseTabRoute(rest) {
   // a mod's tab: #/p/3/mod/<slug>.<id>[/rest]
   const mod = parts[0] === "mod" ? modRoute("#/mod/" + parts.slice(1).join("/")) : null;
   if (mod) return { tab: "mod", mod, agentId: null, taskId: null, recurringId: null, topicId: null, memoryId: null, mapKey: null };
-  if (parts[0] === "agent") {
-    return { tab: "team", agentId: /^\d+$/.test(parts[1] || "") ? Number(parts[1]) : null, taskId: null, recurringId: null, topicId: null };
-  }
   const tab = TABS.some((t) => t.id === parts[0]) ? parts[0] : TABS[0].id;
   const num = /^\d+$/.test(parts[1] || "") ? Number(parts[1]) : null;
   const agentId = tab === "team" ? num : null;
@@ -164,7 +158,11 @@ export async function workspaceView(root, projectId, route) {
         onclick: () => { openMenu.open = false; toggleExplorer(); } },
         "Code explorer", el("kbd", {}, shortcutLabel)),
       openBar));
-  const closeMenus = (e) => { if (!openMenu.contains(e.target)) openMenu.open = false; };
+  // a press outside closes the open menus (Open, the chat panel's agent dropdown)
+  const closeMenus = (e) => {
+    if (!openMenu.contains(e.target)) openMenu.open = false;
+    for (const d of document.querySelectorAll("details.agent-pick[open]")) if (!d.contains(e.target)) d.open = false;
+  };
   document.addEventListener("pointerdown", closeMenus);
   let disposed = false; // the view was closed: we no longer open streams and no longer draw
   // the view is closed if cleanup was called or if #view was emptied in the meantime
@@ -219,10 +217,13 @@ export async function workspaceView(root, projectId, route) {
   const workReqList = el("div", { class: "needs-work-requests" });
   const libraryList = el("div", { class: "needs-library" });
   const accountList = el("div", { class: "needs-account" });
+  // the task cards that wait on the user (a question on the task, a decision, steps to tick): drawn here instead of in
+  // their own column (renderBoard); a click opens the task, where the answer goes
+  const needsTasks = el("div", { class: "needs-tasks col-cards" });
   // the mods' blocks at the end (mods.js): they show the column even with nothing else, but do not count
   const modNeeds = needsSlot(() => state.project, () => { if (!gone()) renderNeeds(); });
   const needsBox = el("section", { class: "needs-you", "aria-live": "polite", hidden: true },
-    needsTitle, accountList, questionsBox, fillList, stuckList, accessList, agentReqList, mcpReqList, hookReqList, modReqList, workReqList, libraryList, modNeeds.el);
+    needsTitle, accountList, needsTasks, questionsBox, fillList, stuckList, accessList, agentReqList, mcpReqList, hookReqList, modReqList, workReqList, libraryList, modNeeds.el);
   // the ages of the blocked tasks ("N min") update every minute,
   // without redrawing the boxes
   const agesTimer = setInterval(() => refreshStuckAges(needsBox), 60000);
@@ -234,17 +235,8 @@ export async function workspaceView(root, projectId, route) {
   let workReqKey = null;   // the ids of the work requests last drawn
   let accountKey = null;   // the account error last drawn
   let accessKey = null;    // id:count of the access requests last drawn
-  const canvas = teamCanvas({
-    // click on an agent: the drawer opens with its chat (double click = details)
-    onSelect: (id) => { setDrawer(true); select(id, "chat"); },
-    onEdit: (id) => select(id, "details"),
-    onChanged: () => reload(),
-    onCreate: (pos, link) => createAgent(pos, link),
-    onDelete: (id) => deleteAgent(id),
-    onAdd: () => { location.hash = `#/p/${projectId}/agents/new` + (state.selected ? `?parent=${state.selected}` : ""); },
-  });
-  // in the head of the right panel you pick who you talk to (tabs with the agents)
-  const strip = el("div", { class: "team-strip", role: "group", "aria-label": "Team" });
+  // in the head of the right panel you pick who you talk to (a dropdown with the agents)
+  const strip = el("div", { class: "team-strip" });
   const board = el("div", { class: "board" });
   const count = el("span", { class: "board-count" });
   const boardTools = el("div", { class: "actions" }); // Recurring, Columns
@@ -257,11 +249,10 @@ export async function workspaceView(root, projectId, route) {
   taskSearch.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && taskSearch.value) { e.stopPropagation(); taskSearch.value = ""; state.query = ""; renderBoard(); }
   });
-  // the team's avatars, next to the filters: click = chat with the agent; beyond TEAM_SHOWN agents, the last is "+N" with the rest in the list
+  // the team on the top bar's first row: the root lead's chip (click = chat)
   const teamBox = el("div", { class: "board-team", role: "group", "aria-label": "Team" });
   const teamActions = el("span", { class: "team-actions" }); // Start / Stop team, next to the team on row 1
   let teamKey = null; // what was drawn last time (the list stays open between refreshes)
-  let teamOutside = null; // the "click outside" listener of the open "+N" list
   const subsOpen = new Set(); // the groups expanded on the board (root id); they stay on refresh
   let boardPanel = null; // "stages" | "recurring" | "deleted" | null
   let taskForm = null; // the open New task window: { pick(stageId, agentId), close }
@@ -383,7 +374,6 @@ export async function workspaceView(root, projectId, route) {
   // a mod's project tab (mods.js): drawn while it is the open tab
   const modTab = projectTabView(projectId, () => state.project);
   const bodies = {
-    "team": el("div", { class: "tab-body team-body" }, canvas.el),
     "tasks": el("section", { class: "tab-body tasks-body" },
       el("div", { class: "board-toolbar" }, taskSearch, folderChips, pausedNote, el("span", { class: "grow" }), boardTools, count),
       editorSlot,
@@ -397,11 +387,15 @@ export async function workspaceView(root, projectId, route) {
     "stats": stats.el,
     "mod": modTab.el,
   };
+  // the git and Docker status bar (devbar.js): at the bottom of every section; a file opens in the code explorer
+  const devbar = mountDevbar({ projectId, getProject: () => state.project, prefillChat: (id, text) => prefillChat(id, text),
+    openFile: (folder, path) => toggleExplorer({ folder, path }) });
   const ws = el("div", { class: "ws" },
     header,
     el("div", { class: "ws-body" },
       el("div", { class: "ws-main" }, Object.values(bodies)),
-      consoleBox));
+      consoleBox),
+    devbar.el);
   root.append(ws);
 
   // setDrawer: opens / closes the right panel (chat and details)
@@ -474,7 +468,6 @@ export async function workspaceView(root, projectId, route) {
     renderHeader();
     applyDrawer();
     renderTabs();
-    renderTeam();
     renderStrip();
     renderBoard();
     renderConsoleHead();
@@ -533,6 +526,43 @@ export async function workspaceView(root, projectId, route) {
       el("div", { class: "actions" }, el("a", { class: "btn small primary", href: "#/settings/accounts" }, "Open Settings")));
   }
 
+  // limitNode: the project's Claude account hit its usage limit and the team is paused until it resets. One click
+  // moves the project to another account; it goes back to its own by itself at the reset (team/account_limit.go).
+  function limitNode(p) {
+    const u = p.usage;
+    const when = resetText(u.until);
+    const choices = switchChoices(u);
+    const back = u.home?.name || u.accountName;
+    return el("div", { class: "question access usage-limit" },
+      el("div", { class: "question-head" },
+        el("span", { class: "label" }, "USAGE LIMIT"),
+        el("strong", {}, `Claude usage limit on ${u.accountName}`)),
+      el("p", { class: "question-text" }, when
+        ? `It resets ${when}. The team starts again by itself then.`
+        : "The team starts again by itself when it resets."),
+      choices.length
+        ? el("div", { class: "actions" }, choices.map((c, i) => el("button", {
+          type: "button", class: "btn small" + (i === 0 && !c.used ? " primary" : ""), disabled: c.used,
+          title: c.used ? `${c.name} is used up too; it resets ${resetText(c.until)}` : "",
+          onclick: () => switchAccount(c),
+        }, c.used ? `${c.name} · used up` : `Switch to ${c.name}`)))
+        : el("div", { class: "actions" }, el("a", { class: "btn small", href: "#/settings/accounts" }, "Add a Claude account")),
+      choices.length ? el("p", { class: "question-text hint" },
+        `The team goes on at once on the other account and comes back to ${back} by itself when it resets. Agents start new Claude sessions on each switch.`) : null);
+  }
+
+  // switchAccount: move the project to another Claude account (Needs you, the board's line); the switch waits for
+  // the runs still working on the old account
+  async function switchAccount(c) {
+    try {
+      const r = await api(`/api/projects/${projectId}/switch-account`, { method: "POST", body: { accountId: c.id } });
+      toast(r?.later ? `Switches to ${c.name} once the running agents finish.` : `Switched to ${c.name}.`);
+      await reload();
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
   // accessNode: the box of an access request (a tool denied to an agent)
   function accessNode(r) {
     return accessBox(r, {
@@ -589,18 +619,33 @@ export async function workspaceView(root, projectId, route) {
   // always; the questions and blocked tasks are each redrawn only when
   // their set changes: frequent reloads (SSE) would erase the answer you are typing.
   let lastNeedsTotal = null; // the Needs you count last drawn (null before the first draw)
+  // turnOf: what a task waits for from the user (your-turn-logic.js), with who a Review waits on
+  function turnOf(t, byId) {
+    const who = byId.get(t.assigneeId);
+    return yourTurn(t, state.project, t.status === "review" ? stageName(t, who, byId) : null);
+  }
+
+  // movedToNeeds: the ids of the open tasks whose card sits in Needs you (inNeeds), whatever the board's filter
+  function movedToNeeds() {
+    const byId = new Map(state.project.agents.map((a) => [a.id, a]));
+    return new Set(state.project.tasks.filter((t) => t.status !== "done" && t.status !== "archived" && inNeeds(turnOf(t, byId))).map((t) => t.id));
+  }
+
   function renderNeeds() {
-    const questions = state.project.questions || [];
+    const moved = movedToNeeds();
+    // a question on a task that moved is answered in the task window; the card shows only the chat questions
+    const questions = (state.project.questions || []).filter((q) => !q.taskId || !moved.has(q.taskId));
     const stuck = state.project.stuck || [];
     const access = state.project.access || [];
     const agentReqs = state.project.agentRequests || [];
     const workReqs = state.project.workRequests || [];
-    const fills = state.project.fillIns || [];
+    const allFills = state.project.fillIns || [];
+    const fills = allFills.filter((f) => !moved.has(f.taskId)); // the moved ones are ticked in the task window
     const proposals = state.project.libraryProposals || [];
     const mcpReqs = state.project.mcpRequests || [];
     const modReqs = state.project.modRequests || [];
     const hookReqs = state.project.hookRequests || [];
-    const total = modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0);
+    const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0) + (state.project.usage?.waiting ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
     // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
     if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
@@ -611,10 +656,11 @@ export async function workspaceView(root, projectId, route) {
       questionsKey = qKey;
       questionsBox.replaceChildren(...questions.map(questionNode)); // native replaceChildren does not flatten arrays
     }
-    const fKey = fills.map((f) => f.taskId + ":" + f.open).join(",");
+    // "N tasks to fill in · Mark all done" still counts every task with steps left, moved ones included
+    const fKey = allFills.map((f) => f.taskId + ":" + f.open).join(",") + "|" + fills.map((f) => f.taskId).join(",");
     if (fKey !== fillKey) {
       fillKey = fKey;
-      fillList.replaceChildren(fills.length > 1 ? fillAllBar(fills) : "", ...fills.map(fillNode));
+      fillList.replaceChildren(allFills.length > 1 ? fillAllBar(allFills) : "", ...fills.map(fillNode));
     }
     const sKey = stuck.map((s) => s.taskId).join(",");
     if (sKey !== stuckKey) {
@@ -656,10 +702,12 @@ export async function workspaceView(root, projectId, route) {
       libraryKey = lKey;
       libraryList.replaceChildren(...proposals.map((p) => libraryProposalBox(p, { onDone: reload })));
     }
-    const acKey = state.project.accountError ? `${state.project.accountName}:${state.project.accountError}` : "";
+    const u = state.project.usage;
+    const acKey = (state.project.accountError ? `${state.project.accountName}:${state.project.accountError}` : "")
+      + (u?.waiting ? `|limit:${JSON.stringify(u)}` : "");
     if (acKey !== accountKey) {
       accountKey = acKey;
-      accountList.replaceChildren(...(acKey ? [accountNode(state.project)] : []));
+      accountList.replaceChildren(...(state.project.accountError ? [accountNode(state.project)] : []), ...(u?.waiting ? [limitNode(state.project)] : []));
     }
   }
 
@@ -697,17 +745,31 @@ export async function workspaceView(root, projectId, route) {
     chatBox.hidden = panel !== "chat";
   }
 
+  // renderStrip: the agent the panel shows, as a dropdown (the agents are not listed side by side)
   function renderStrip() {
-    strip.replaceChildren(...state.project.agents.map((a) => el("button", {
-      type: "button", class: "strip-agent" + (a.id === state.selected ? " selected" : ""),
-      "aria-pressed": String(a.id === state.selected), title: a.role || a.name,
-      onclick: () => select(a.id),
-    },
-      avatar(a.name, kindOf(a), 20),
-      el("span", {}, a.name),
-      openQuestionOf(a.id) ? el("span", { class: "ask-mark", title: "Waiting for your answer" }, "?") : null,
-      (a.status || "").toLowerCase() === "working" ? el("span", { class: "dot working", title: "Working" }) : null)));
-    strip.querySelector(".selected")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const a = selectedAgent();
+    const marks = (x) => [
+      openQuestionOf(x.id) ? el("span", { class: "ask-mark", title: "Waiting for your answer" }, "?") : null,
+      (x.status || "").toLowerCase() === "working" ? el("span", { class: "dot working", title: "Working" }) : null];
+    const wasOpen = !!strip.querySelector("details[open]");
+    const pick = el("details", { class: "menu agent-pick" },
+      el("summary", { class: "agent-pick-btn", title: "Choose who you talk to", "aria-label": "Choose the agent" },
+        a ? avatar(a.name, kindOf(a), 22) : null,
+        el("span", { class: "agent-pick-name" }, a ? a.name : "Choose an agent"),
+        ...(a ? marks(a) : []),
+        el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾")),
+      el("div", { class: "menu-panel filter-panel agent-pick-panel" },
+        el("span", { class: "menu-label" }, "Team"),
+        state.project.agents.map((x) => el("button", {
+          type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
+          "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
+          onclick: () => { pick.open = false; select(x.id); },
+        }, avatar(x.name, kindOf(x), 22),
+          el("span", { class: "grow agent-pick-row" }, el("span", {}, x.name), x.role ? el("span", { class: "agent-pick-role" }, x.role) : null),
+          ...marks(x))),
+        el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")));
+    strip.replaceChildren(pick);
+    if (wasOpen) pick.open = true;
   }
 
   // renderDetails: the selected agent's form. We do not rebuild a form
@@ -718,7 +780,7 @@ export async function workspaceView(root, projectId, route) {
       editor?.destroy();
       editor = null;
       editorKey = "";
-      detailsBox.replaceChildren(el("p", { class: "empty" }, "Pick an agent on the canvas, or double-click empty space to create one."));
+      detailsBox.replaceChildren(el("p", { class: "empty" }, "Pick an agent above. Add or link agents in Settings \u2192 Team."));
       return null;
     }
     const key = a.id + ":" + editableKey(a, state.project.agents);
@@ -746,50 +808,6 @@ export async function workspaceView(root, projectId, route) {
       editor = null;
       return true;
     });
-  }
-
-  // createAgent: new agent put on the canvas at pos. link = {parentId, detached}:
-  // in an agent's team, linked to the user or unlinked.
-  async function createAgent(pos, { parentId, detached }) {
-    if (!(await leaveEditor())) return;
-    const name = randomAgentName(state.project.agents.map((a) => a.name)); // a free funny name
-    const body = agentBody({
-      name, role: "", model: "sonnet", background: "", instructions: "", doneDef: "",
-      tools: ["write", "shell"], responsibilities: "", parentId, reviewerId: null, detached,
-      folderId: state.project.agents.find((x) => x.id === parentId)?.folderId ?? null, // like its boss
-    });
-    try {
-      const a = await api(`/api/projects/${projectId}/agents`, { method: "POST", body });
-      if (pos) await api(`/api/agents/${a.id}/position`, { method: "PUT", body: pos });
-      state.selected = a.id;
-      state.panel = "details";
-      await reload();
-      if (gone()) return;
-      renderDetails(true)?.focusName();
-      syncHash();
-      await loadThread();
-    } catch (err) {
-      toast(err.message);
-    }
-  }
-
-  // deleteAgent: the x button on the node
-  async function deleteAgent(id) {
-    const a = state.project.agents.find((x) => x.id === id);
-    if (!a || !(await confirmDialog(`Delete agent ${a.name}? Its finished tasks stay on the board, without an assignee.`, { ok: "Delete", danger: true }))) return;
-    try {
-      await api(`/api/agents/${id}`, { method: "DELETE" });
-    } catch (err) {
-      toast(err.message);
-      return;
-    }
-    if (state.selected === id) {
-      editor?.destroy();
-      editor = null;
-      state.selected = null;
-    }
-    await reload();
-    await loadThread();
   }
 
   // syncHash: on Team, the address contains the selected agent (refresh keeps it).
@@ -853,69 +871,40 @@ export async function workspaceView(root, projectId, route) {
         teamActions,
         omni: () => (gone() ? null : omniCtx),
         right: [openMenu,
-          el("a", { class: "btn ghost", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" }, "Settings"),
+          el("a", { class: "btn ghost btn-with-icon", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" },
+            menuIcon("settings"), "Settings"),
           el("button", { type: "button", class: "btn primary", onclick: newTaskFromTop }, "+ Task")],
       }));
     }
   }
 
   // renderTeamFaces: the team on the top bar's first row. The root lead comes first, as a chip with the team's state
-  // (idle / working / paused); then the avatars. Up to TEAM_SHOWN all are visible; beyond that, the first TEAM_SHOWN-1
-  // and "+N", which opens the list with the rest. Redrawn only when the team changes.
+  // (idle / working / paused); the other agents are reached from the chat panel's dropdown. Redrawn only when it changes.
   function renderTeamFaces(list) {
     const working = (a) => (a.status || "").toLowerCase() === "working";
     const rootId = firstRootId();
     const agents = [...list].sort((a, b) => (b.id === rootId) - (a.id === rootId));
     const paused = !!state.project.paused;
-    const key = JSON.stringify([paused, agents.map((a) => [a.id, a.name, kindOf(a), working(a)])]);
+    const key = JSON.stringify([paused, agents.map((a) => [a.id, a.name, a.role, kindOf(a), working(a)])]);
     if (key === teamKey) return;
     teamKey = key;
-    const shown = agents.length > TEAM_SHOWN ? agents.slice(0, TEAM_SHOWN - 1) : agents;
-    const rest = agents.slice(shown.length);
-    const face = (a) => {
-      if (a.id !== rootId) {
-        return el("button", {
-          type: "button", class: "team-face" + (working(a) ? " working" : ""), title: `${a.name}${working(a) ? " (working)" : ""}: chat`,
-          "aria-label": `Chat with ${a.name}`, onclick: () => openAgent(a.id, "chat"),
-        }, avatar(a.name, kindOf(a), 28));
-      }
-      const label = paused ? "paused" : working(a) ? "working" : "idle";
-      return el("button", {
-        type: "button", class: `team-root s-${label}`, title: `${a.name} (${label}): chat`,
-        "aria-label": `Chat with ${a.name}`, onclick: () => openAgent(a.id, "chat"),
-      }, avatar(a.name, kindOf(a), 26), el("span", { class: "team-state" }, label),
+    const root = agents.find((a) => a.id === rootId);
+    let chip = null;
+    if (root) {
+      const label = paused ? "paused" : working(root) ? "working" : "idle";
+      chip = el("button", {
+        type: "button", class: `team-root s-${label}`, title: `${root.name} (${label}): chat`,
+        "aria-label": `Chat with ${root.name}`, onclick: () => openAgent(root.id, "chat"),
+      }, avatar(root.name, kindOf(root), 26), el("span", { class: "team-state" }, label),
         // a chat bubble + "Chat": a click on the chip opens the chat with the root lead
         el("span", { class: "team-chat" },
           svg("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true" },
             svg("path", { d: "M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z",
               fill: "none", stroke: "currentColor", "stroke-width": "1.4", "stroke-linejoin": "round" })),
           "Chat"));
-    };
-    const wasOpen = !!teamBox.querySelector(".team-more[open]");
-    if (teamOutside) { document.removeEventListener("click", teamOutside); teamOutside = null; }
-    let more = null;
-    if (rest.length) {
-      more = el("details", { class: "menu team-more" },
-        el("summary", { class: "avatar more", style: "--size:30px", title: `${rest.length} more`, "aria-label": `${rest.length} more agents` }, `+${rest.length}`),
-        el("div", { class: "menu-panel filter-panel" },
-          el("span", { class: "menu-label" }, "Team"),
-          rest.map((a) => el("button", {
-            type: "button", class: "filter-item", title: `Chat with ${a.name}`,
-            onclick: () => { more.open = false; openAgent(a.id, "chat"); },
-          }, avatar(a.name, kindOf(a), 22), el("span", { class: "grow" }, a.name),
-            working(a) ? el("span", { class: "dot working", title: "Working" }) : null))));
     }
-    if (more) {
-      // click outside closes the list; the listener exists only while it is open
-      const outside = (e) => { if (!more.contains(e.target)) more.open = false; };
-      more.addEventListener("toggle", () => {
-        if (more.open) { document.addEventListener("click", outside); teamOutside = outside; }
-        else { document.removeEventListener("click", outside); if (teamOutside === outside) teamOutside = null; }
-      });
-    }
-    teamBox.replaceChildren(...shown.map(face), ...(more ? [more] : []));
-    if (more && wasOpen) more.open = true; // redrawn while it was open (e.g. an agent started working)
-    teamBox.hidden = !agents.length;
+    teamBox.replaceChildren(...(chip ? [chip] : []));
+    teamBox.hidden = !chip;
   }
 
   // newTaskFromTop: "+ Task" from the top bar (or "+ Add a task" from a column): the New task window,
@@ -953,10 +942,6 @@ export async function workspaceView(root, projectId, route) {
     }
   }
 
-  function renderTeam() {
-    canvas.render(state.project, state.selected);
-  }
-
   // renderBoard: the standard columns, with the project's stages (own columns) between In progress and Review
   function renderBoard() {
     // while you drag a card or its menu is open, the board is not redrawn (the card would vanish from under the mouse)
@@ -977,12 +962,26 @@ export async function workspaceView(root, projectId, route) {
           onclick: () => { state.agentFilter = a ? a.id : null; renderBoard(); },
         }, a ? [avatar(a.name, kindOf(a), 20), a.name] : "Everyone"))));
     folderChips.replaceChildren(filter); // only Filter (the agent): All tasks / Mine / the folders were removed
-    pausedNote.hidden = !p.paused;
+    const usage = usageLine(p.usage);
+    pausedNote.hidden = !p.paused && usage?.kind !== "moved";
     // paused by HobStack (an agent could not start): the reason, so Start team is not a mystery loop
-    pausedNote.classList.toggle("paused-error", !!p.pauseReason);
-    pausedNote.replaceChildren(el("span", { class: "dot" }),
-      p.pauseReason ? `Paused: ${p.pauseReason}. Fix it, then ` : "Paused: agents answer messages but don't pick up tasks. ",
-      el("button", { type: "button", class: "link-btn", onclick: () => projectAction("resume") }, "Start team"));
+    pausedNote.classList.toggle("paused-error", !!p.pauseReason && usage?.kind !== "limit");
+    pausedNote.classList.toggle("usage-note", !!usage);
+    if (usage?.kind === "limit" && p.paused) {
+      // a usage limit: it starts again by itself; the other accounts are one click away
+      const free = switchChoices(p.usage).find((c) => !c.used);
+      pausedNote.replaceChildren(el("span", { class: "dot" }), `Paused: ${usage.text}`,
+        ...(free ? [". ", el("button", { type: "button", class: "link-btn", onclick: () => switchAccount(free) }, `Switch to ${free.name}`)] : ["."]));
+    } else if (p.paused) {
+      pausedNote.replaceChildren(el("span", { class: "dot" }),
+        p.pauseReason ? `Paused: ${p.pauseReason}. Fix it, then ` : "Paused: agents answer messages but don't pick up tasks. ",
+        el("button", { type: "button", class: "link-btn", onclick: () => projectAction("resume") }, "Start team"));
+    } else if (usage?.kind === "moved") {
+      // on another account while its own is used up: it goes back by itself; Switch back once the own one works
+      const home = p.usage.home;
+      pausedNote.replaceChildren(el("span", { class: "dot" }), usage.text,
+        ...(usage.back != null ? [". ", el("button", { type: "button", class: "link-btn", onclick: () => switchAccount(home) }, "Switch back now")] : []));
+    }
     const matches = taskMatcher(state.query);
     const passes = (t) => (!state.agentFilter || t.assigneeId === state.agentFilter) && matches(t);
     // only in Done are tasks grouped (tree or work thread, from the finished tasks); in
@@ -998,6 +997,9 @@ export async function workspaceView(root, projectId, route) {
       ...g.subs.map((s) => Date.parse(s.task.updatedAt) || 0));
     for (const g of groups) g.last = lastActivity(g);
     groups.sort((a, b) => b.last - a.last || b.root.number - a.root.number);
+    // the cards that wait on the user go first in their column (your-turn-logic.js), the rest keep that order
+    const ordered = yoursFirst(groups, (g) => !!yourTurn(g.root, p, g.root.status === "review" ? stageName(g.root, byId.get(g.root.assigneeId), byId) : null));
+    groups.splice(0, groups.length, ...ordered);
     // a task's column, as a key: a task that waits / works / is blocked in a stage sits in the stage's
     // column; the rest by status (Review also holds the tasks that went through stages and wait for the decision)
     const colKey = (t) => {
@@ -1008,6 +1010,10 @@ export async function workspaceView(root, projectId, route) {
       return "c" + COLUMNS.findIndex((c) => c.statuses.includes(t.status));
     };
     for (const g of groups) g.key = colKey(g.root);
+    // a task that waits on the user (a question, a decision, steps) is drawn in Needs you, not in its column
+    const moved = movedToNeeds();
+    for (const g of groups) if (g.root.status !== "done" && moved.has(g.root.id)) g.key = "needs";
+    needsTasks.replaceChildren(...groups.filter((g) => g.key === "needs").map((g) => groupCard(g, byId)));
     const inCol = (key) => groups.filter((g) => g.key === key);
     count.textContent = p.total ? `${p.done} of ${p.total} done` : "No tasks yet";
     // replaceChildren does not ignore false (el() does): we filter ourselves
@@ -1793,6 +1799,8 @@ export async function workspaceView(root, projectId, route) {
     const waiting = t.stageId && t.status === "queued"; // in a stage, the first free agent takes it
     const stuck = (state.project.stuck || []).some((s) => s.taskId === t.id);
     const decides = t.status === "review" && (state.project.userDecides || []).includes(t.id);
+    // what the task waits for from the user: a band at the card's top, instead of the status line
+    const yours = yourTurn(t, state.project, stage);
     // workingTaskId = the active run's task; any agent works, not only the assignee
     const worker = (state.project.agents || []).find((a) => a.workingTaskId === t.id);
     const working = !!worker;
@@ -1800,7 +1808,8 @@ export async function workspaceView(root, projectId, route) {
     const kids = t.status === "done" ? [] : state.project.tasks.filter((x) => x.parentTaskId === t.id && x.id !== t.id);
     const kidsDone = kids.filter((x) => x.status === "done").length;
     let line = null;
-    if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
+    if (yours) line = null;
+    else if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
     else if (t.status === "queued" && t.stopped) line = el("span", { class: "task-line warn", title: "You stopped it. Resume it from ⋯ or drag it to Queued." }, "Stopped by you");
     else if (working) line = el("span", { class: "task-line working" }, el("span", { class: "dot working" }), `${worker.name} \u00b7 working`);
     else if ((state.project.fillIns || []).some((f) => f.taskId === t.id)) line = el("span", { class: "task-line warn" }, "Waiting on you");
@@ -1821,7 +1830,7 @@ export async function workspaceView(root, projectId, route) {
     ].filter(Boolean);
     const files = t.filesChanged > 0 ? `${t.filesChanged} ${t.filesChanged === 1 ? "file" : "files"}` : null;
     return el("button", {
-      type: "button", class: "task" + (blocked ? " is-blocked" : "") + (decides ? " is-yours" : ""), "data-task-id": t.id,
+      type: "button", class: "task" + (blocked ? " is-blocked" : "") + (yours ? " is-yours" : ""), "data-task-id": t.id,
       onclick: () => { location.hash = `#/p/${projectId}/tasks/${t.id}`; },
       draggable: "true",
       ondragstart: (e) => {
@@ -1837,6 +1846,7 @@ export async function workspaceView(root, projectId, route) {
         if (why) toast(why);
       },
     },
+      yours ? el("span", { class: `task-you you-${yours.kind}` }, el("span", { class: "task-you-dot", "aria-hidden": "true" }), yours.text) : null,
       labels.length ? el("span", { class: "task-labels" }, labels) : null,
       el("span", { class: "task-title" }, agentText(t.title)),
       line,
@@ -1949,7 +1959,7 @@ export async function workspaceView(root, projectId, route) {
         onclick: () => newChat(a),
       }, "New chat"));
     threadHint.textContent = a.detached
-      ? "Detached: not working. Link it on the canvas to You or to a lead."
+      ? "Detached: not working. Link it to You or to a lead in Settings \u2192 Team."
       : !boss
         ? "Direct thread. Give it goals here and it delegates to its team."
         : `Direct thread. ${boss.name} is copied on what you write.`;
@@ -1975,7 +1985,7 @@ export async function workspaceView(root, projectId, route) {
   async function select(id, panel) {
     if (id !== state.selected) {
       const leave = leaveEditor();
-      if (leave !== true && !(await leave)) { renderTeam(); return; }
+      if (leave !== true && !(await leave)) { renderStrip(); return; }
       clearPending();
       clearReply();
     }
@@ -1983,7 +1993,6 @@ export async function workspaceView(root, projectId, route) {
     state.selected = id;
     if (panel) state.panel = panel;
     renderTabs();
-    renderTeam();
     renderStrip();
     renderConsoleHead();
     renderChatShare();
@@ -2486,7 +2495,6 @@ export async function workspaceView(root, projectId, route) {
     window.removeEventListener("dragend", guardEnd);
     document.removeEventListener("pointerdown", closeMenus);
     document.removeEventListener("keydown", onShortcut);
-    if (teamOutside) document.removeEventListener("click", teamOutside);
     explorer?.close();
     return () => {};
   }
@@ -2513,6 +2521,10 @@ export async function workspaceView(root, projectId, route) {
       if (ev.type === "memory") { memory.refresh(); return; }
       if (ev.type === "hooks") { hooks?.refresh(); return; }
       if (ev.type === "map") { map.refresh(); return; }
+      // a git / Docker action or a background fetch changed a folder's state
+      if (ev.type === "devstate") { devbar.refresh(); return; }
+      // a run started or ended: the bar's guard (actions allowed or not) follows
+      if (ev.type === "agent") devbar.refresh();
       // the theme or the layout changed (Settings > Appearance, here or in another window)
       if (ev.type === "appearance") { loadAppearance(); return; }
       // an MCP server was connected / disconnected: its sign-in cards in Needs you close or come back
@@ -2544,6 +2556,7 @@ export async function workspaceView(root, projectId, route) {
 
   const cleanup = () => {
     disposed = true;
+    devbar.destroy();
     taskForm?.close();
     offMods();
     modTab.destroy();
@@ -2560,9 +2573,7 @@ export async function workspaceView(root, projectId, route) {
     events.close();
     document.removeEventListener("pointerdown", closeMenus);
     document.removeEventListener("keydown", onShortcut);
-    if (teamOutside) document.removeEventListener("click", teamOutside);
     explorer?.close();
-    canvas.destroy();
     stopLive();
     clearTimeout(reloadTimer);
     clearInterval(agesTimer);
