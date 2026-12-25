@@ -53,7 +53,9 @@ type dockerSummary struct {
 	Project string     `json:"project"`
 	Running int        `json:"running"`
 	Stopped int        `json:"stopped"`
-	Error   string     `json:"error"`
+	// Services: every service of the selection, started or not (the Docker panel's rows), so the bar can say "1 of 2 running"
+	Services int    `json:"services"`
+	Error    string `json:"error"`
 }
 
 // profileRef: the folder's active profile; ID nil = the unsaved default selection.
@@ -135,7 +137,7 @@ func (s *Server) summarize(ctx context.Context, f store.Folder) folderDev {
 			d.Profile = ref
 			// the main compose project and each separate stack, counted together
 			for _, part := range devstate.Parts(f.Path, sel) {
-				project, _, _, err := s.devc().config.Get(ctx, f.Path, part)
+				project, defined, _, err := s.devc().config.Get(ctx, f.Path, part)
 				if err != nil {
 					if d.Error == "" {
 						d.Error = err.Error()
@@ -156,6 +158,7 @@ func (s *Server) summarize(ctx context.Context, f store.Folder) folderDev {
 						d.Stopped++
 					}
 				}
+				d.Services += len(mergeServices(defined, ps))
 			}
 		}
 	}

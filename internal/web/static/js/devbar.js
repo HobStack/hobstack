@@ -85,11 +85,10 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
       parts.push(el("button", { type: "button", class: "devbar-chip devbar-docker", "data-panel": `docker-${s.folderId}`,
         title: "Docker" + (d.note ? `: ${d.note}` : ""), onclick: (e) => togglePanel("docker", s.folderId, e.currentTarget) },
         devIcon("cube"),
-        // a note already names Docker ("Docker not running"); otherwise the label, then the profile and counts
+        // a note already names Docker ("Docker not running"); otherwise the label, the profile and whether the project is up
         d.note ? el("span", { class: "devbar-note" }, d.note) : [el("span", {}, "Docker"),
           el("span", { class: "devbar-profile" }, d.profile),
-          el("span", { class: "devbar-count ok", title: `${d.running} running` }, el("span", { class: "devbar-dot" }), String(d.running)),
-          d.stopped ? el("span", { class: "devbar-count bad", title: `${d.stopped} stopped` }, el("span", { class: "devbar-dot" }), String(d.stopped)) : null,
+          el("span", { class: "devbar-state " + d.state.kind }, el("span", { class: "devbar-dot" }), d.state.text),
         ]));
     }
     return el("div", { class: "devbar-seg" }, parts);

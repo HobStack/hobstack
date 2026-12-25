@@ -87,10 +87,11 @@ type devSummary struct {
 			Changed int
 		}
 		Docker *struct {
-			State   string
-			Running int
-			Stopped int
-			Profile struct{ Name string }
+			State    string
+			Running  int
+			Stopped  int
+			Services int
+			Profile  struct{ Name string }
 		}
 		Busy string
 	}
@@ -240,7 +241,7 @@ func TestDockerDetail(t *testing.T) {
 		t.Fatalf("profiles = %v", d.Profiles)
 	}
 	s := e.devSummary(t, p.ID)
-	if dk := s.Folders[0].Docker; dk == nil || dk.Running != 1 || dk.Stopped != 1 || dk.Profile.Name != "Default" {
+	if dk := s.Folders[0].Docker; dk == nil || dk.Running != 1 || dk.Stopped != 1 || dk.Services != 2 || dk.Profile.Name != "Default" {
 		t.Fatalf("summary docker = %+v", dk)
 	}
 }

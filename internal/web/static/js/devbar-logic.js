@@ -28,6 +28,17 @@ export function dockerNote(d) {
   return "";
 }
 
+// barState: the Docker segment's state, as the panel's head says it (projectState): from the counts of the summary.
+// services = every service of the selection (an older server without it: the containers that exist).
+export function barState(d) {
+  const running = d.running || 0, stopped = d.stopped || 0;
+  const total = Math.max(d.services || 0, running + stopped);
+  if (!running && !stopped) return { kind: "idle", text: "not started" };
+  if (running === total) return { kind: "ok", text: "running" };
+  if (!running) return { kind: "bad", text: "stopped" };
+  return { kind: "partial", text: `${running} of ${total} running` };
+}
+
 // segments: one per folder with git or compose files. label = the folder's name when the project has several
 // folders. narrow = only the branch and the Docker dot.
 export function segments(dev, { narrow = false } = {}) {
@@ -43,7 +54,8 @@ export function segments(dev, { narrow = false } = {}) {
     let docker = null;
     if (f.docker) {
       const d = f.docker;
-      docker = { profile: d.profile?.name || "Default", running: d.running || 0, stopped: d.stopped || 0, note: dockerNote(d) };
+      docker = { profile: d.profile?.name || "Default", running: d.running || 0, stopped: d.stopped || 0, note: dockerNote(d),
+        state: barState(d) };
     }
     return { folderId: f.id, label: many ? f.name : null, busy: f.busy || "", git, docker };
   });

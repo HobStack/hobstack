@@ -24,6 +24,11 @@
 .devbar-count { display: inline-flex; align-items: center; gap: 4px; color: var(--soft); }
 .devbar-count.ok .devbar-dot { background: var(--green); }
 .devbar-count.bad .devbar-dot { background: var(--red); }
+.devbar-state { display: inline-flex; align-items: center; gap: 5px; }
+.devbar-state.ok { color: var(--green); }
+.devbar-state.partial { color: var(--amber); }
+.devbar-state.bad { color: var(--red); }
+.devbar-state.idle { color: var(--muted); }
 .devbar-note { color: var(--muted); }
 
 /* the panels: fixed above the bar */

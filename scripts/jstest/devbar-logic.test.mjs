@@ -30,7 +30,7 @@ test("segments: one folder, no label; the base branch has no vs-base part", () =
   assert.deepEqual(s.git.vsBase, { ahead: 3, behind: 0, base: "main" });
   assert.equal(s.git.changed, "2 files changed");
   assert.equal(s.git.remote, "nothing on remote");
-  assert.deepEqual(s.docker, { profile: "Dev", running: 2, stopped: 1, note: "" });
+  assert.deepEqual(s.docker, { profile: "Dev", running: 2, stopped: 1, note: "", state: { kind: "partial", text: "2 of 3 running" } });
   const [m] = segments({ folders: [{ id: 1, name: "api", git: git({ branch: "main", hasUpstream: true, upstream: "origin/main" }), docker: null }] });
   assert.equal(m.git.vsBase, null);
   assert.equal(m.docker, null);
@@ -119,4 +119,13 @@ test("projectState tells whether the compose project is up", async () => {
   assert.deepEqual(projectState([{ state: "running" }, { state: "restarting" }]), { kind: "ok", text: "running" });
   assert.deepEqual(projectState([{ state: "exited" }, { state: "" }]), { kind: "bad", text: "stopped" });
   assert.deepEqual(projectState([{ state: "running" }, { state: "exited" }, { state: "" }]), { kind: "partial", text: "partly running · 1 of 3" });
+});
+
+test("barState: the Docker segment says whether the project is up", async () => {
+  const { barState } = await import("../../internal/web/static/js/devbar-logic.js");
+  assert.deepEqual(barState({ running: 0, stopped: 0, services: 2 }), { kind: "idle", text: "not started" });
+  assert.deepEqual(barState({ running: 2, stopped: 0, services: 2 }), { kind: "ok", text: "running" });
+  assert.deepEqual(barState({ running: 1, stopped: 0, services: 2 }), { kind: "partial", text: "1 of 2 running" });
+  assert.deepEqual(barState({ running: 0, stopped: 2, services: 2 }), { kind: "bad", text: "stopped" });
+  assert.deepEqual(barState({ running: 2, stopped: 0 }), { kind: "ok", text: "running" }); // an older server: no services
 });

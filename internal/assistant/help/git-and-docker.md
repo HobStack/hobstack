@@ -7,7 +7,7 @@ With several folders, each folder has its own segment, labeled with the folder's
 ## The bar
 - The branch (click = the Git panel), then "↑3 ↓0 vs main" (commits ahead / behind the base branch: main, master or the remote's default),
   an amber "N files changed" (uncommitted), and the remote: "↑1 to push", "↓2 on origin", "nothing on remote" (no upstream yet).
-- "Docker <profile> ● 2 ● 1": the active profile, the running services (green) and the stopped ones (red). Instead of the numbers:
+- "Docker <profile> ● running": the active profile and whether the project is up: running (green), "1 of 2 running" (amber), stopped (red) or not started (grey). Instead of that:
   "Docker not running", "Docker not installed", "Docker Compose v2 needed" or "Compose error".
 - It refreshes every 20 s, when the window gets focus and after every action; on entering a project it shows the last known state at once.
 
