@@ -194,8 +194,12 @@
   html[data-chat="docked"] .console { position: sticky; top: var(--topbar-h); right: auto; bottom: auto; z-index: 1;
     width: auto; height: calc(100vh - var(--topbar-h)); box-shadow: none; border-left: var(--border-w) solid var(--line); }
 
-  /* the board scrolls inside its own pane, so the page has no scrollbar that looks like the chat's */
-  html[data-chat="docked"] .ws.drawer-open > .ws-body > .ws-main { max-height: calc(100vh - var(--topbar-h)); overflow-y: auto; }
+  /* the board scrolls inside its own pane, so the page has no scrollbar that looks like the chat's: the page is exactly
+     the window (top bar + this row + the git / Docker bar at the bottom), and the board and the chat share the row */
+  html[data-chat="docked"] .ws.drawer-open { height: 100vh; }
+  html[data-chat="docked"] .ws.drawer-open > .ws-body { grid-template-rows: minmax(0, 1fr); }
+  html[data-chat="docked"] .ws.drawer-open > .ws-body > .ws-main { min-height: 0; height: auto; overflow-y: auto; }
+  html[data-chat="docked"] .ws.drawer-open > .ws-body > .console { height: auto; }
 
   html[data-chat="floating"] .console { right: 16px; top: auto; bottom: 16px; z-index: 18;
     width: min(440px, 100vw - 32px); height: min(640px, 100vh - var(--topbar-h) - 32px);

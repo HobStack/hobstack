@@ -196,3 +196,8 @@ button.devbar-branch-row:disabled { cursor: not-allowed; opacity: .6; }
 .devbar-web-link .devbar-icon { width: 12px; height: 12px; color: var(--muted); }
 .devbar-port-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 .devbar-port-link:hover { color: var(--green); }
+
+/* the sections that take the window's height (Brainstorm's thread) leave room for this bar, so the page does not scroll */
+@media (min-width: 901px) {
+  .ws[data-tab="brainstorm"] .ws-main { height: calc(100vh - var(--topbar-h) - 32px); }
+}

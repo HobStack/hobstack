@@ -1080,7 +1080,9 @@ export async function workspaceView(root, projectId, route) {
     for (const other of [...board.querySelectorAll(".col"), needsBox]) {
       if (other !== col && !other.hidden) floor = Math.max(floor, other.getBoundingClientRect().bottom);
     }
-    const page = document.scrollingElement;
+    // the scrolling box: the page, or the board's own pane when the chat is docked beside it (layouts.css)
+    const main = board.closest(".ws-main");
+    const page = main && /auto|scroll/.test(getComputedStyle(main).overflowY) ? main : document.scrollingElement;
     const overflows = () => page.scrollHeight > page.clientHeight && col.getBoundingClientRect().bottom > floor;
     const shown = [...cards.children].filter((c) => !c.matches(".col-more, .col-add"));
     let kept = shown.length;
