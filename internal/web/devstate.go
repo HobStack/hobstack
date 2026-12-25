@@ -27,6 +27,7 @@ const (
 type devCache struct {
 	mu       sync.Mutex
 	entries  map[string]devEntry
+	gen      int // bumped by devChanged: a summary read before an action is not stored after it
 	daemon   devstate.DockerState
 	daemonAt time.Time
 	fetched  map[string]time.Time  // checkout -> last fetch (by the user or the panel)
@@ -177,9 +178,16 @@ func (s *Server) folderSummary(ctx context.Context, f store.Folder) folderDev {
 		v.ID, v.Name, v.Busy = f.ID, f.Name, s.busyText(f) // the guard is always current
 		return v
 	}
+	c.mu.Lock()
+	gen := c.gen
+	c.mu.Unlock()
 	v := s.summarize(ctx, f)
 	c.mu.Lock()
-	c.entries[f.Path] = devEntry{at: time.Now(), v: v}
+	// an action finished while this read ran (docker compose up during docker ps): the answer may be the old state,
+	// so it is not kept; the next read sees the new one
+	if c.gen == gen {
+		c.entries[f.Path] = devEntry{at: time.Now(), v: v}
+	}
 	c.mu.Unlock()
 	return v
 }
@@ -543,6 +551,7 @@ func (s *Server) devChanged(projectID, folderID int64) {
 	}
 	c := s.devc()
 	c.mu.Lock()
+	c.gen++
 	for path := range c.entries {
 		if devstate.SameCheckout(path, key) {
 			delete(c.entries, path)

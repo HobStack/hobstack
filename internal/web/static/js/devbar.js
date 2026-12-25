@@ -44,8 +44,11 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
   let loading = false;
   let gone = false;
 
+  // a refresh asked while one is in flight runs again after it (that read may have started before an action ended)
+  let again = false;
   async function refresh() {
-    if (gone || loading) return;
+    if (gone) return;
+    if (loading) { again = true; return; }
     loading = true;
     try {
       dev = await api(`/api/projects/${projectId}/devstate`);
@@ -53,7 +56,10 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
       draw();
       panel?.refresh();
     } catch { /* the bar stays as it was: a slow or failed read is not an error for the user */ }
-    finally { loading = false; }
+    finally {
+      loading = false;
+      if (again) { again = false; refresh(); }
+    }
   }
 
   function draw() {

@@ -63,6 +63,7 @@ export function dockerPanel(ctx) {
     draw();
     await runAction(`${base}/${action}`, body, okText);
     working = false;
+    draw(); // drop "working…" even when the read below fails
     await load(true);
     ctx.refreshBar();
   }
