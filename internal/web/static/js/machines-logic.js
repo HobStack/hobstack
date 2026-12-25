@@ -17,14 +17,31 @@ export function dotClass(state) {
 }
 
 // actions: which buttons a machine's row offers, in order.
+// "pair" (Set up access) shows when sign-in fails or the key was set up for another port; "start" needs a full SSH
+// sign-in, which HobStack's own key (paired, tunnel only) does not have.
 export function actions(m) {
   const out = [];
   if (m.state === "connected") out.push("open");
-  if (m.state === "noapp") out.push("start");
+  if (m.state === "noapp" && !m.paired) out.push("start");
+  if (m.state === "failed" || m.rePair) out.push("pair");
   if (m.state === "off") out.push("connect");
   else out.push("disconnect");
   if (m.state === "failed") out.push("retry");
   return out;
+}
+
+// sshTargets: what to type on another computer to reach this one: user@address, the local network first.
+export function sshTargets(here) {
+  if (!here?.user) return [];
+  return (here.addresses || []).map((a) => ({ target: `${here.user}@${a.ip}`, label: a.label }));
+}
+
+// hereText: the state line of "Let other computers connect".
+export function hereText(here) {
+  if (!here) return "";
+  if (here.enabling) return "Turning SSH on… answer the system's prompt.";
+  if (here.listening) return "SSH is on: other computers can open this HobStack with their key.";
+  return "SSH is off: other computers cannot reach this HobStack.";
 }
 
 // checkInput: the problems the server would refuse, caught before sending (one message, "" = fine).

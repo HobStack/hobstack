@@ -83,12 +83,14 @@ func remotePort(m appprefs.Machine) int {
 	return m.RemotePort
 }
 
-// sshArgs: the arguments of the tunnel. BatchMode: HobStack cannot answer a password or a host key
-// question, so those fail with ssh's own message. ExitOnForwardFailure: a busy local port ends ssh at once.
+// sshArgs: the arguments of the tunnel. BatchMode: HobStack cannot answer a password, so that fails with ssh's own
+// message. accept-new: a host seen for the first time is remembered in known_hosts (no terminal step); a host whose
+// key changed is still refused. ExitOnForwardFailure: a busy local port ends ssh at once.
 func sshArgs(target string, local, remote int) []string {
 	return []string{
 		"-N", "-T",
 		"-o", "BatchMode=yes",
+		"-o", "StrictHostKeyChecking=accept-new",
 		"-o", "ExitOnForwardFailure=yes",
 		"-o", "ServerAliveInterval=15",
 		"-o", "ServerAliveCountMax=3",
@@ -132,9 +134,9 @@ func sshHint(line, target string) string {
 	l := strings.ToLower(line)
 	switch {
 	case strings.Contains(l, "host key verification failed"):
-		return fmt.Sprintf("run `ssh %s` once in a terminal to accept the host key", target)
+		return fmt.Sprintf("its host key changed since the last connection; if that is expected, remove the old one with `ssh-keygen -R <host>` (the host of %s)", target)
 	case strings.Contains(l, "permission denied"):
-		return "HobStack needs key-based sign-in (ssh-agent or a key in ~/.ssh/config); passwords cannot be typed here"
+		return "use Set up access to install HobStack's key with your password once"
 	case strings.Contains(l, "address already in use") || strings.Contains(l, "cannot listen to port"):
 		return "the local port is taken by another program"
 	}

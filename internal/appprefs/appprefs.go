@@ -68,6 +68,8 @@ type Machine struct {
 	RemotePort int    `json:"remotePort,omitempty"` // 0 = 7777
 	LocalPort  int    `json:"localPort,omitempty"`  // chosen once, so the remote UI keeps its origin; 0 = not chosen yet
 	Auto       *bool  `json:"auto,omitempty"`       // connect at startup; nil = on
+	Paired     bool   `json:"paired,omitempty"`     // HobStack's own key is installed there, restricted to the tunnel
+	PairedPort int    `json:"pairedPort,omitempty"` // the port that key may forward to (another port needs a new pairing)
 }
 
 // AutoOn: connect at startup (nil = on).

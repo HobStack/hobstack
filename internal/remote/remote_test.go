@@ -17,9 +17,15 @@ import (
 // TestMain lets the test binary act as a fake ssh: with REMOTE_FAKE_SSH set it forwards the -L port
 // locally (what a real tunnel does, minus the network), or fails like ssh when asked to.
 func TestMain(m *testing.M) {
+	if IsAskPass() && os.Getenv("REMOTE_FAKE_SSH") == "" { // ssh's SSH_ASKPASS, while a test pairs (fakePair)
+		AskPass()
+		return
+	}
 	switch os.Getenv("REMOTE_FAKE_SSH") {
 	case "":
 		os.Exit(m.Run())
+	case "pair":
+		fakePair(os.Args[1:])
 	case "fail":
 		fmt.Fprintln(os.Stderr, "user@box: Permission denied (publickey).")
 		os.Exit(255)
@@ -153,7 +159,7 @@ func TestSSHFailureHasHint(t *testing.T) {
 	m := fakeManager(t, "fail")
 	st, _ := m.Add(Input{Name: "Locked", Target: "user@box"})
 	s := waitState(t, m, st.ID, StateFailed)
-	if !strings.Contains(s.Error, "Permission denied") || !strings.Contains(s.Error, "key-based") {
+	if !strings.Contains(s.Error, "Permission denied") || !strings.Contains(s.Error, "Set up access") {
 		t.Fatal(s.Error)
 	}
 }
@@ -208,7 +214,7 @@ func TestHelpers(t *testing.T) {
 	if lastLine("a\nb\n\n") != "b" {
 		t.Fatal("lastLine")
 	}
-	if !strings.Contains(sshHint("Host key verification failed.", "h"), "ssh h") {
+	if !strings.Contains(sshHint("Host key verification failed.", "h"), "ssh-keygen -R") {
 		t.Fatal("hint")
 	}
 }

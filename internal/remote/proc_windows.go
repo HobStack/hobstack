@@ -22,3 +22,5 @@ func killTree(cmd *exec.Cmd) error {
 	}
 	return cmd.Process.Kill()
 }
+
+func detachTerminal(cmd *exec.Cmd) { setProcessGroup(cmd) }

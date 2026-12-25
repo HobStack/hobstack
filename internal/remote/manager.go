@@ -40,6 +40,8 @@ type Status struct {
 	Version    string `json:"version,omitempty"` // the remote HobStack's version (newer remotes only)
 	Host       string `json:"host,omitempty"`    // the remote machine's hostname (newer remotes only)
 	URL        string `json:"url,omitempty"`     // where its UI opens, once connected
+	Paired     bool   `json:"paired"`            // HobStack's key is installed there (tunnel only: no "Start HobStack there")
+	RePair     bool   `json:"rePair,omitempty"`  // paired for another port: the key cannot reach the current one
 }
 
 // tunnel: the live side of one machine (only while it is connecting / connected / retrying).
@@ -62,9 +64,11 @@ type Manager struct {
 	probeEvery time.Duration
 	patience   time.Duration // how long "connecting" waits before saying "noapp"
 
-	mu      sync.Mutex
-	tunnels map[string]*tunnel
-	closed  bool
+	mu        sync.Mutex
+	tunnels   map[string]*tunnel
+	closed    bool
+	enabling  bool   // EnableSSH is running
+	enableErr string // its last failure
 }
 
 func New(root string) *Manager {
@@ -153,7 +157,8 @@ func (m *Manager) Get(id string) (Status, error) {
 
 func (m *Manager) statusLocked(mc appprefs.Machine) Status {
 	s := Status{ID: mc.ID, Name: mc.Name, Target: mc.Target, RemotePort: remotePort(mc), LocalPort: mc.LocalPort,
-		Auto: mc.AutoOn(), State: StateOff}
+		Auto: mc.AutoOn(), State: StateOff, Paired: mc.Paired}
+	s.RePair = mc.Paired && mc.PairedPort != 0 && mc.PairedPort != remotePort(mc)
 	if t := m.tunnels[mc.ID]; t != nil {
 		s.State, s.Error, s.Version, s.Host = t.state, t.err, t.version, t.host
 	}
@@ -354,7 +359,7 @@ func (m *Manager) loop(ctx context.Context, mc appprefs.Machine, t *tunnel) {
 // once runs one ssh process until it exits. ok = the remote HobStack answered at some point;
 // stop = do not retry (the port is not a HobStack).
 func (m *Manager) once(ctx context.Context, mc appprefs.Machine, t *tunnel) (ok, stop bool) {
-	cmd := exec.CommandContext(ctx, m.ssh, sshArgs(mc.Target, mc.LocalPort, remotePort(mc))...)
+	cmd := exec.CommandContext(ctx, m.ssh, append(m.keyArgs(), sshArgs(mc.Target, mc.LocalPort, remotePort(mc))...)...)
 	setProcessGroup(cmd)
 	errs := &tail{}
 	cmd.Stderr = errs

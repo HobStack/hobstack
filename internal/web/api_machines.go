@@ -24,6 +24,7 @@ func (s *Server) machineRoutes(mux *http.ServeMux) {
 	for _, m := range []string{"GET", "POST", "PUT", "DELETE"} {
 		mux.HandleFunc(m+" /api/machines/{id}/api/{path...}", s.machineProxy)
 	}
+	mux.HandleFunc("POST /api/machines/here/ssh", s.enableHereSSH)
 	mux.HandleFunc("POST /api/machines", s.addMachine)
 	mux.HandleFunc("PUT /api/machines/{id}", s.updateMachine)
 	mux.HandleFunc("DELETE /api/machines/{id}", s.removeMachine)
@@ -31,7 +32,7 @@ func (s *Server) machineRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) machinesView() map[string]any {
-	return map[string]any{"machines": s.machines.List(), "sshFound": s.machines.SSHFound()}
+	return map[string]any{"machines": s.machines.List(), "sshFound": s.machines.SSHFound(), "here": s.machines.Here()}
 }
 
 func (s *Server) machinesOK(w http.ResponseWriter) bool {
@@ -123,6 +124,18 @@ func (s *Server) machineAction(w http.ResponseWriter, r *http.Request) {
 		}
 	case "start-remote":
 		err = s.machines.StartThere(id)
+	case "pair":
+		// the password is used for this sign-in only: never saved, never logged
+		var in struct {
+			Password string `json:"password"`
+		}
+		if r.ContentLength != 0 {
+			if err := decode(r, &in); err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		err = s.machines.Pair(id, in.Password)
 	default:
 		writeErr(w, http.StatusNotFound, "unknown action")
 		return
@@ -133,6 +146,18 @@ func (s *Server) machineAction(w http.ResponseWriter, r *http.Request) {
 	}
 	st, _ := s.machines.Get(id)
 	writeJSON(w, http.StatusOK, st)
+}
+
+// enableHereSSH turns on this computer's SSH server (202; the result comes with the "machines" event).
+func (s *Server) enableHereSSH(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesOK(w) {
+		return
+	}
+	if err := s.machines.EnableSSH(); err != nil {
+		machineErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
 }
 
 // machineProjects: every machine with the project list of its HobStack (GET /api/projects there, through the tunnel).

@@ -1011,7 +1011,27 @@ and every hashchange / title is posted {type "hobstack-embed", hash, title} to t
 machine's origin and its own frame (machines-logic.js embedMessage), replaceStates #/m/<id>/..., opens the tab and sets the title
 "<page> · <machine>". Project tabs (project-tabs.js) take "<machine>:<pid>" ids (parseTabId / remoteTabId) beside the numbers, read the
 remote list for names / need you, keep an offline machine's tab ("Project N"), mark it ⇄. projectHref, the bell's projectLink and ⌘K
-now open #/m/<id>/p/<pid> here; Settings > Machines / the ⇄ menu have Open (here) and ↗ (browser tab). Later: Windows remote start.
+now open #/m/<id>/p/<pid> here; Settings > Machines / the ⇄ menu have Open (here) and ↗ (browser tab).
+Setup without a terminal (internal/remote/key.go, sshd.go): HobStack's own key <data>/ssh/id_ed25519 (ssh-keygen next to ssh, made on
+first Pair); the tunnel adds -i <it> when it exists and -o StrictHostKeyChecking=accept-new (a changed host key still fails). Pair
+(POST /api/machines/{id}/pair {password}; "" = the user's own keys, BatchMode) signs in with the password through SSH_ASKPASS = this
+binary (main checks remote.IsAskPass first: HOBSTACK_ASKPASS=1, the password in HOBSTACK_ASKPASS_SECRET, SSH_ASKPASS_REQUIRE=force +
+DISPLAY, Setsid so an old ssh does not read the terminal; PubkeyAuthentication=no, one prompt; never saved or logged), runs `uname -s`
+(answers = Unix: `sh -s` with unixInstall; fails = Windows: powershell -EncodedCommand windowsInstall, Administrators ->
+%ProgramData%\ssh\administrators_authorized_keys + icacls) and writes the line restrict,port-forwarding,permitopen="127.0.0.1:<port>",
+command="exit 1" <key> (an older line of the same key replaced). Verified with a user-mode /usr/sbin/sshd (OpenSSH, macOS): the
+tunnel works with only that key, a command / sftp / a forward to another port are refused; `restrict` alone still ran commands,
+hence command="exit 1" (valid in sh, cmd and PowerShell). The real ssh called the askpass (sshd logged "Failed password": a
+non-root sshd cannot check passwords, so a password sign-in itself is unverified). app.json machines paired / pairedPort; Status
+paired, rePair (the port changed since): actions offer "pair" (Set up access) on failed / rePair and drop "start" when paired.
+This computer (GET /api/machines "here", POST /api/machines/here/ssh 202): listening = a dial to 127.0.0.1:22; EnableSSH in the
+background: macOS osascript "with administrator privileges" launchctl enable + bootstrap com.openssh.sshd (on failure opens System
+Settings > Sharing), Windows Start-Process -Verb RunAs PowerShell: OpenSSH.Server capability, sshd automatic + started, firewall
+rule; Linux: the distro's command to copy (linuxSSHCommand). Addresses: up non-loopback IPv4, Local network / Tailscale
+(100.64.0.0/10) first. UI: the Add form's optional password (add, then pair), the row's Set up access form, the box "Let other
+computers connect to this one" (Turn on SSH, user@address with Copy, the port from location.port when not 7777). Unverified:
+EnableSSH on macOS 15 / Windows, the password sign-in on a real sshd, Windows ssh.exe with SSH_ASKPASS. Later: Windows remote
+start, Tailscale peers in Add machine.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed

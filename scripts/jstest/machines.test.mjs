@@ -20,7 +20,7 @@ test("actions per state", () => {
   assert.deepEqual(actions({ state: "connected" }), ["open", "disconnect"]);
   assert.deepEqual(actions({ state: "noapp" }), ["start", "disconnect"]);
   assert.deepEqual(actions({ state: "off" }), ["connect"]);
-  assert.deepEqual(actions({ state: "failed" }), ["disconnect", "retry"]);
+  assert.deepEqual(actions({ state: "failed" }), ["pair", "disconnect", "retry"]);
 });
 
 test("input checks", () => {
@@ -88,4 +88,22 @@ test("embed url and messages", () => {
   assert.equal(embedMessage(ok, "http://127.0.0.1:7802", "http://127.0.0.1:7801/"), null); // another origin
   assert.equal(embedMessage({ type: "x", hash: "#/" }, "http://127.0.0.1:7801", "http://127.0.0.1:7801/"), null);
   assert.equal(embedMessage({ type: "hobstack-embed", hash: "javascript:1" }, "http://127.0.0.1:7801", "http://127.0.0.1:7801/"), null);
+});
+
+import { sshTargets, hereText, actions as rowActions } from "../../internal/web/static/js/machines-logic.js";
+
+test("set up access and the paired key", () => {
+  assert.deepEqual(rowActions({ state: "failed" }), ["pair", "disconnect", "retry"]);
+  assert.deepEqual(rowActions({ state: "noapp", paired: true }), ["disconnect"]); // no shell with HobStack's key
+  assert.deepEqual(rowActions({ state: "noapp" }), ["start", "disconnect"]);
+  assert.deepEqual(rowActions({ state: "connected", rePair: true }), ["open", "pair", "disconnect"]);
+});
+
+test("this computer's targets and state", () => {
+  const here = { user: "ana", addresses: [{ ip: "192.168.1.5", label: "Local network" }, { ip: "100.70.1.2", label: "Tailscale" }] };
+  assert.deepEqual(sshTargets(here), [{ target: "ana@192.168.1.5", label: "Local network" }, { target: "ana@100.70.1.2", label: "Tailscale" }]);
+  assert.deepEqual(sshTargets({ addresses: [] }), []);
+  assert.match(hereText({ listening: true }), /SSH is on/);
+  assert.match(hereText({ listening: false }), /SSH is off/);
+  assert.match(hereText({ enabling: true }), /Turning/);
 });

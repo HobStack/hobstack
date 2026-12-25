@@ -3065,3 +3065,15 @@ html[data-remote-view] .tb-row2 { display: none; }
 @media (min-width: 1101px) {
   html[data-remote-view][data-nav="side"], html[data-remote-view][data-nav="rail"] { --topbar-h: 0px; }
 }
+/* Settings > Machines: this computer as the one others connect to, and Set up access */
+.machines-here { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; margin-top: 18px; }
+.machines-here p { margin: 0; }
+.machines-here-actions, .machines-here-cmd, .machines-here-target { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.machines-here-targets { display: flex; flex-direction: column; gap: 8px; }
+.machines-here-grid { display: grid; grid-template-columns: repeat(3, max-content); gap: 6px 14px; align-items: center; }
+.machines-here-target { display: contents; }
+.machines-here code { font-family: var(--mono); font-size: 13px; padding: 3px 8px; border-radius: var(--radius-sm, 6px); background: var(--deep); }
+.machine-pair { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 260px; }
+.machine-pair p { margin: 0; }
+.machine-pair-row { display: flex; gap: 8px; align-items: center; }
+.machine-pair-row input { flex: 1; min-width: 160px; }
