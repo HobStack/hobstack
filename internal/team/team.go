@@ -122,16 +122,6 @@ func (t *Team) setRequest(agentID int64, m store.Message) {
 	}
 }
 
-// setReplyTask marks the agent's active run as answering on a task (replyTaskOf).
-func (t *Team) setReplyTask(agentID, taskID int64) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if ar, ok := t.active[agentID]; ok {
-		ar.replyTask = taskID
-		t.active[agentID] = ar
-	}
-}
-
 // markCommented: the agent's active run left a comment on a task itself (its final text is not posted again).
 func (t *Team) markCommented(agentID int64) {
 	t.mu.Lock()
@@ -348,6 +338,17 @@ func (t *Team) ActiveRuns(projectID int64) []RunInfo {
 
 // ActiveTaskID: the task the agent is working on now (0 = none); for the board.
 func (t *Team) ActiveTaskID(agentID int64) int64 { return t.activeTaskID(agentID) }
+
+// ActiveReplyTask: the task whose comment the agent's active run is answering (0 = none): the chat shows only a short
+// line for it, not the run's live text, since the answer goes on the task.
+func (t *Team) ActiveReplyTask(agentID int64) int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ar, ok := t.active[agentID]; ok && ar.taskID == 0 {
+		return ar.replyTask
+	}
+	return 0
+}
 
 // WorkingOn says whether the assigned agent has an active run on the given task now.
 func (t *Team) WorkingOn(taskID, assigneeID int64) bool {

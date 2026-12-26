@@ -29,6 +29,8 @@ type runOpts struct {
 	Handover bool
 	// Asks: the texts of the user's messages in the turn; a leading "/<skill>" asks for that skill to be loaded
 	Asks []string
+	// ReplyTask != 0: a run with no task that only answers replies on this task (replyTaskOf)
+	ReplyTask int64
 }
 
 // startRunOpts starts a run for the agent (TaskID 0 = run without a task: chat, notifications). Called with t.work locked.
@@ -261,7 +263,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	t.mu.Lock()
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
-		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now()}
+		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask}
 	t.mu.Unlock()
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a

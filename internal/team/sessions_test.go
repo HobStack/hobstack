@@ -206,6 +206,9 @@ func TestContextRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)
+	if got := f.tm.ActiveReplyTask(f.rook.ID); got != 0 {
+		t.Fatalf("a chat run answers in chat: %d", got)
+	}
 	chat := f.fs.last(t, f.rook)
 	f.fs.finish(chat.ID, runner.Outcome{Status: store.RunDone, SessionID: "s1", ContextTokens: 182000, ContextWindow: 1000000})
 	if got := ctx(chat.ID); got != 182000 {
@@ -859,6 +862,9 @@ func TestCommentAnsweredOnTheTask(t *testing.T) {
 	if !strings.Contains(run.Prompt, "why red?") {
 		t.Fatalf("the comment reaches the agent:\n%s", run.Prompt)
 	}
+	if got := f.tm.ActiveReplyTask(f.rook.ID); got != done.ID {
+		t.Fatalf("while it runs, the chat knows it answers on %d (the live text stays out of chat): %d", done.ID, got)
+	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Red marks the failed checks."})
 	if got := chatVisible(t, f, f.rook.ID); len(got) != 0 {
 		t.Fatalf("nothing of the comment shows in chat: %q", got)
@@ -890,6 +896,9 @@ func TestCommentAnsweredOnTheTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustReconcile(t, f)
+	if got := f.tm.ActiveReplyTask(f.rook.ID); got != 0 {
+		t.Fatalf("a chat run answers in chat: %d", got)
+	}
 	f.fs.finish(f.fs.last(t, f.rook).ID, runner.Outcome{Status: store.RunDone, Result: "Hi."})
 	if got := chatVisible(t, f, f.rook.ID); len(got) != 2 || got[1] != f.rook.Name+": Hi." {
 		t.Fatalf("chat stays chat: %q", got)

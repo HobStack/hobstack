@@ -200,7 +200,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			}
 		}
 		turn := prompt.NotifyTurn(ctxFor(a, 0), t.texts(p.ID, notes), parents)
-		if err := t.startRunOpts(p, a, agents, runOpts{Turn: turn, Asks: userAsks(notes)}); err != nil {
+		if err := t.startRunOpts(p, a, agents, runOpts{Turn: turn, Asks: userAsks(notes), ReplyTask: replyTaskOf(notes)}); err != nil {
 			failed = true
 			return t.startFailed(p, notify, a, err)
 		}
@@ -212,7 +212,6 @@ func (t *Team) Reconcile(projectID int64) error {
 				break
 			}
 		}
-		t.setReplyTask(a.ID, replyTaskOf(notes))
 		t.markAnswering(a.ID, notes)
 		if err := t.delivered(p.ID, notes); err != nil {
 			return err

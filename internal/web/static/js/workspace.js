@@ -2442,6 +2442,14 @@ export async function workspaceView(root, projectId, route) {
     thread.append(box);
     renderLiveHook();
     scrollDown();
+    // a run that answers the user's comment on a task: its answer goes on the task, so the chat shows only this line
+    const replyTask = a.replyTaskId ? (state.project.tasks || []).find((t) => t.id === a.replyTaskId) : null;
+    if (a.replyTaskId) {
+      label.replaceChildren(`${a.name} is answering your comment on `,
+        replyTask ? el("a", { href: `#/p/${projectId}/tasks/${replyTask.id}` }, ref(replyTask)) : "a task",
+        " (the answer goes on the task)");
+      return;
+    }
     const render = liveRenderer(box);
     const es = new EventSource(`/api/runs/${runId}/events`);
     state.liveStream = es;
