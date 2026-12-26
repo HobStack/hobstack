@@ -95,6 +95,17 @@ export function whereMatches(p, where) {
   return p.remote?.machineId === where;
 }
 
+// categoryOptions: [value, label, count] for the category filter of the projects in one location (whereMatches): all,
+// then each category in it by name, "" (Uncategorized) last. [] when no project there has a category (no filter shown).
+export function categoryOptions(projects, where, all) {
+  const here = projects.filter((p) => whereMatches(p, where));
+  if (!here.some((p) => p.category)) return [];
+  const cats = [...new Set(here.map((p) => p.category || ""))]
+    .sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, undefined, { sensitivity: "base" }));
+  const count = (c) => here.filter((p) => (p.category || "") === c).length;
+  return [[all, "All", here.length], ...cats.map((c) => [c, c || "Uncategorized", count(c)])];
+}
+
 // whereOptions: [value, label, count] for the location filter: All, This computer, then each machine with projects.
 export function whereOptions(projects) {
   const machines = new Map();

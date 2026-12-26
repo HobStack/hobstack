@@ -109,3 +109,18 @@ test("this computer's targets and state", () => {
   assert.equal(hereText({ enabling: true, step: "Starting the SSH service" }), "Turning SSH on… Starting the SSH service.");
   assert.equal(hereText({ disabling: true, listening: true, step: "Stopping the SSH service" }), "Turning SSH off… Stopping the SSH service.");
 });
+
+import { categoryOptions } from "../../internal/web/static/js/machines-logic.js";
+
+test("the category filter follows the location", () => {
+  const ps = [
+    { name: "a", category: "Work" }, { name: "b", category: "" },
+    { name: "c", category: "Games", remote: { machineId: "m1" } }, { name: "d", category: "Work", remote: { machineId: "m1" } },
+  ];
+  assert.deepEqual(categoryOptions(ps, "", "*"), [["*", "All", 4], ["Games", "Games", 1], ["Work", "Work", 2], ["", "Uncategorized", 1]]);
+  // This computer: no "Games" (it lives only on m1)
+  assert.deepEqual(categoryOptions(ps, "here", "*"), [["*", "All", 2], ["Work", "Work", 1], ["", "Uncategorized", 1]]);
+  assert.deepEqual(categoryOptions(ps, "m1", "*"), [["*", "All", 2], ["Games", "Games", 1], ["Work", "Work", 1]]);
+  // a location with no category: no filter
+  assert.deepEqual(categoryOptions([{ name: "x" }, { name: "y", category: "Work", remote: { machineId: "m1" } }], "here", "*"), []);
+});

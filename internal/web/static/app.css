@@ -3181,3 +3181,9 @@ html[data-remote-view] .tb-row2 { display: none; }
 .machine-pair p { margin: 0; }
 .machine-pair-row { display: flex; gap: 8px; align-items: center; }
 .machine-pair-row input { flex: 1; min-width: 160px; }
+
+/* another machine's project tab while its machine connects after a start (project-tabs.js): the last known name, a spinner;
+   once the wait is over and it still does not answer, faded ("<machine> is not connected" in the tooltip) */
+.ptab.connecting .ptab-name { opacity: .7; }
+.ptab .ptab-spin { margin-left: 0; opacity: .7; }
+.ptab.offline { opacity: .5; }

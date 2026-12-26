@@ -8,7 +8,7 @@ import { libraryInstalls } from "./library-cards.js";
 import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from "./category.js";
 import { rememberProjects, rememberRemoteProjects } from "./project-cache.js";
 import { confirmDialog } from "./dialog.js";
-import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions } from "./machines-logic.js";
+import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions, categoryOptions } from "./machines-logic.js";
 import { teamSettings } from "./team-settings.js";
 
 export async function projectsView(root) {
@@ -76,15 +76,17 @@ export async function projectsView(root) {
     if (!whereBox) return;
     whereBox.replaceChildren(...whereOpts.map(([value, label, n]) => el("button", {
       type: "button", class: "seg" + (value === where ? " active" : ""), "aria-pressed": String(value === where),
-      onclick: () => { where = value; localStorage.setItem("hobstack-where", value); drawWhere(); filter(); },
+      onclick: () => { where = value; localStorage.setItem("hobstack-where", value); drawWhere(); drawChips(); filter(); },
     }, value && value !== "here" ? "⇄ " + label : label, el("span", { class: "cat-count" }, n))));
   }
   const awayLine = away.length ? el("p", { class: "hint machines-away" },
     away.map((m, i) => [i ? " · " : "", el("a", { href: "#/settings/machines" }, m.name), `: ${m.why}`])) : null;
+  // the categories of the chosen location only (This computer shows no category that exists only on another machine)
   function drawChips() {
     if (!chips) return;
-    const count = (c) => projects.filter((p) => (p.category || "") === c).length;
-    const opts = [[ALL, "All", projects.length], ...cats.map((c) => [c, c || "Uncategorized", count(c)])];
+    const opts = categoryOptions(projects, where, ALL);
+    if (!opts.some(([value]) => value === current)) current = ALL;
+    chips.hidden = !opts.length;
     chips.replaceChildren(...opts.map(([value, label, n]) => el("button", {
       type: "button", class: "seg" + (value === current ? " active" : ""), "aria-pressed": String(value === current),
       onclick: () => pickCategory(value),
