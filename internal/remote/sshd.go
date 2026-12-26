@@ -70,15 +70,19 @@ func listening(addr string) bool {
 	return true
 }
 
-// addresses: this computer's IPv4 addresses on interfaces that are up (no loopback, no link-local), the local network
-// first, then Tailscale (100.64.0.0/10), then the rest.
+// addresses: the IPv4 addresses another computer can use to reach this one, labelled by their network (addrLabel): the
+// local network first, then Tailscale, then VPNs, then any interface not recognised (by its name). Loopback,
+// link-local and the virtual networks of VMs and containers (only this computer reaches them) are left out.
 func addresses() []Address {
 	ifs, err := net.Interfaces()
 	if err != nil {
 		return nil
 	}
-	_, tailnet, _ := net.ParseCIDR("100.64.0.0/10")
-	var out []Address
+	type ranked struct {
+		Address
+		rank int
+	}
+	var out []ranked
 	for _, in := range ifs {
 		if in.Flags&net.FlagUp == 0 || in.Flags&net.FlagLoopback != 0 {
 			continue
@@ -89,28 +93,67 @@ func addresses() []Address {
 			if !ok || n.IP.To4() == nil || n.IP.IsLinkLocalUnicast() {
 				continue
 			}
-			label := in.Name
-			switch {
-			case tailnet.Contains(n.IP):
-				label = "Tailscale"
-			case n.IP.IsPrivate():
-				label = "Local network"
+			label, rank, show := addrLabel(runtime.GOOS, in.Name, in.Flags, n.IP)
+			if show {
+				out = append(out, ranked{Address{IP: n.IP.String(), Label: label}, rank})
 			}
-			out = append(out, Address{IP: n.IP.String(), Label: label})
 		}
 	}
-	rank := func(a Address) int {
-		return map[string]int{"Local network": 0, "Tailscale": 1}[a.Label] + boolInt(a.Label != "Local network" && a.Label != "Tailscale")*2
+	slices.SortStableFunc(out, func(a, b ranked) int { return a.rank - b.rank })
+	list := make([]Address, len(out))
+	for i, r := range out {
+		list[i] = r.Address
 	}
-	slices.SortStableFunc(out, func(a, b Address) int { return rank(a) - rank(b) })
-	return out
+	return list
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
+// The labels of addresses (Settings > Machines shows them next to user@address).
+const (
+	labelLocal     = "Local network"
+	labelTailscale = "Tailscale"
+	labelVPN       = "VPN"
+)
+
+// addrLabel names the network of one address from its interface: Tailscale by its range (100.64.0.0/10); the
+// virtual networks of VMs and containers hidden (show = false); tunnels (point-to-point, wg / tun / tap, a Windows
+// name with WireGuard or VPN) VPN; Wi-Fi and Ethernet the local network (macOS Thunderbolt Bridge, bridge0, too: a
+// cable between two computers). Anything else keeps the interface's name, last, so nothing reachable is hidden by mistake.
+func addrLabel(goos, name string, flags net.Flags, ip net.IP) (label string, rank int, show bool) {
+	_, tailnet, _ := net.ParseCIDR("100.64.0.0/10")
+	if tailnet.Contains(ip) {
+		return labelTailscale, 1, true
 	}
-	return 0
+	n := strings.ToLower(name)
+	has := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(n, w) {
+				return true
+			}
+		}
+		return false
+	}
+	prefix := func(ps ...string) bool {
+		for _, p := range ps {
+			if strings.HasPrefix(n, p) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case goos == "darwin" && n == "bridge0":
+		return labelLocal, 0, true
+	case prefix("bridge", "vmnet", "vnic", "docker", "br-", "veth", "virbr", "vboxnet", "lxc", "lxd", "podman", "cni", "flannel", "cali", "vethernet") ||
+		has("virtualbox", "vmware", "hyper-v", "default switch", "(wsl"):
+		return "", 0, false
+	case flags&net.FlagPointToPoint != 0 || prefix("utun", "wg", "tun", "tap", "ppp", "ipsec") || has("wireguard", "vpn", "openvpn", "tailscale"):
+		return labelVPN, 2, true
+	case goos == "darwin" && prefix("en"),
+		goos == "linux" && prefix("eth", "en", "wl"),
+		goos == "windows" && prefix("wi-fi", "wifi", "ethernet", "wlan", "local area connection", "wireless"):
+		return labelLocal, 0, true
+	}
+	return name, 3, true
 }
 
 // osRelease: the ID and ID_LIKE of /etc/os-release, lowercased ("ubuntu debian").

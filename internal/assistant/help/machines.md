@@ -39,7 +39,7 @@ connected are named in a line under it, with why (click = Settings → Machines)
    on (the Windows prompt, installing OpenSSH Server, starting the service, the firewall rule); **Stop waiting** stops
    waiting (Windows may still finish in the background), and a failure shows Windows' own message. **Turn off SSH**
    (after a confirm) turns it off the same way; any SSH use of that computer stops, not only HobStack's. On Linux it shows the command to run in a terminal. Once SSH is on, the box lists what
-   to type here: `user@address` per network (Local network, Tailscale) with Copy, and the HobStack port when it is not 7777.
+   to type here: `user@address` per network (Local network, Tailscale, VPN; the virtual networks of VMs and containers are left out) with Copy, and the HobStack port when it is not 7777.
 2. Here, **+ Add machine**: **Name**, **SSH target** (what the other computer showed, or a Host from ~/.ssh/config),
    **HobStack port there** (empty = 7777), **Password (optional)** and **Connect when HobStack starts** (on by default).
    With the password, HobStack signs in once and installs its own SSH key there; the password is not saved anywhere.
