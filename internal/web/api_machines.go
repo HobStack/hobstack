@@ -26,6 +26,7 @@ func (s *Server) machineRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("POST /api/machines/here/ssh", s.enableHereSSH)
 	mux.HandleFunc("DELETE /api/machines/here/ssh", s.stopHereSSH)
+	mux.HandleFunc("POST /api/machines/here/ssh/off", s.disableHereSSH)
 	mux.HandleFunc("POST /api/machines", s.addMachine)
 	mux.HandleFunc("PUT /api/machines/{id}", s.updateMachine)
 	mux.HandleFunc("DELETE /api/machines/{id}", s.removeMachine)
@@ -155,6 +156,18 @@ func (s *Server) enableHereSSH(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.machines.EnableSSH(); err != nil {
+		machineErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+// disableHereSSH turns this computer's SSH server off (202; the result comes with the "machines" event).
+func (s *Server) disableHereSSH(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesOK(w) {
+		return
+	}
+	if err := s.machines.DisableSSH(); err != nil {
 		machineErr(w, err)
 		return
 	}

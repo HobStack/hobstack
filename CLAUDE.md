@@ -1154,7 +1154,9 @@ background: macOS osascript "with administrator privileges" launchctl enable + b
 Settings > Sharing), Windows Start-Process -Verb RunAs PowerShell (hidden): OpenSSH.Server capability, sshd automatic + started, firewall
 rule; the elevated script writes "step: ..." / "done" / "error: <message>" to a temp file that HobStack reads every 500 ms (parseEnableLog),
 so Here.step shows the current step and a failure shows Windows' own message; DELETE /api/machines/here/ssh (Stop waiting, StopEnableSSH)
-cancels the wait (the elevated install may still finish); each result goes to hobstack.log; Linux: the distro's command to copy (linuxSSHCommand). Addresses: up non-loopback IPv4, Local network / Tailscale
+cancels the wait (the elevated install may still finish); each result goes to hobstack.log. Turn off SSH (POST /api/machines/here/ssh/off,
+DisableSSH, after a confirm; the same switchSSH path): macOS launchctl bootout + disable com.openssh.sshd, Windows Stop-Service sshd +
+StartupType Disabled (OpenSSH Server and the firewall rule stay); Here.disabling. Linux: the distro's command to copy (linuxSSHCommand). Addresses: up non-loopback IPv4, Local network / Tailscale
 (100.64.0.0/10) first. UI: the Add form's optional password (add, then pair), the row's Set up access form, the box "Let other
 computers connect to this one" (Turn on SSH, user@address with Copy, the port from location.port when not 7777). Unverified:
 EnableSSH on macOS 15 / Windows, the password sign-in on a real sshd, Windows ssh.exe with SSH_ASKPASS. Later: Windows remote

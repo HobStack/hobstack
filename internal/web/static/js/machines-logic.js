@@ -40,6 +40,7 @@ export function sshTargets(here) {
 export function hereText(here) {
   if (!here) return "";
   if (here.enabling) return `Turning SSH on… ${here.step || "answer the system's prompt"}.`;
+  if (here.disabling) return `Turning SSH off… ${here.step || "answer the system's prompt"}.`;
   if (here.listening) return "SSH is on: other computers can open this HobStack with their key.";
   return "SSH is off: other computers cannot reach this HobStack.";
 }

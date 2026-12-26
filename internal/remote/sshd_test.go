@@ -25,23 +25,30 @@ func TestParseEnableLog(t *testing.T) {
 }
 
 func TestWindowsScriptQuotesTheLogPath(t *testing.T) {
-	s := windowsScript(`C:\Users\o'neil\AppData\Local\Temp\hobstack-ssh-1.log`)
+	s := windowsScript(`C:\Users\o'neil\AppData\Local\Temp\hobstack-ssh-1.log`, true)
 	if !strings.HasPrefix(s, `$log = 'C:\Users\o''neil\AppData\Local\Temp\hobstack-ssh-1.log'`+"\n") {
 		t.Fatalf("first line: %q", strings.SplitN(s, "\n", 2)[0])
 	}
-	for _, want := range []string{"Note 'done'", "Note ('error: '", "Add-WindowsCapability", "Start-Service sshd"} {
+	for _, want := range []string{"try {\n  Note 'step: Checking", "Note 'done'", "Note ('error: '", "Add-WindowsCapability", "Start-Service sshd"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("script lacks %q", want)
 		}
 	}
+	off := windowsScript(`C:\t.log`, false)
+	if !strings.Contains(off, "Stop-Service sshd") || !strings.Contains(off, "StartupType Disabled") || strings.Contains(off, "Add-WindowsCapability") || strings.Contains(off, "%s") {
+		t.Errorf("off script: %s", off)
+	}
 }
 
 func TestEnableMessage(t *testing.T) {
-	if m := enableMessage(errStopped, "windows"); !strings.Contains(m, "may still finish") {
+	if m := enableMessage(errStopped, "windows", true); !strings.Contains(m, "may still finish") {
 		t.Errorf("windows stop: %q", m)
 	}
-	if m := enableMessage(errors.New("Access is denied."), "windows"); m != "Could not turn SSH on: Access is denied." {
+	if m := enableMessage(errors.New("Access is denied."), "windows", true); m != "Could not turn SSH on: Access is denied." {
 		t.Errorf("failure: %q", m)
+	}
+	if m := enableMessage(errors.New("x"), "darwin", false); m != "Could not turn SSH off: x" {
+		t.Errorf("off failure: %q", m)
 	}
 }
 

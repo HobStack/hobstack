@@ -107,4 +107,5 @@ test("this computer's targets and state", () => {
   assert.match(hereText({ listening: false }), /SSH is off/);
   assert.match(hereText({ enabling: true }), /Turning SSH on… answer the system's prompt\./);
   assert.equal(hereText({ enabling: true, step: "Starting the SSH service" }), "Turning SSH on… Starting the SSH service.");
+  assert.equal(hereText({ disabling: true, listening: true, step: "Stopping the SSH service" }), "Turning SSH off… Stopping the SSH service.");
 });

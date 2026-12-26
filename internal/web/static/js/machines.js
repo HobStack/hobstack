@@ -89,27 +89,36 @@ function hereSection() {
   if (!h) return null;
   const port = location.port && location.port !== "7777" ? location.port : "";
   const targets = sshTargets(h);
+  const busy = h.enabling || h.disabling;
   return el("div", { class: "set-group machines-here" },
     el("strong", {}, "Let other computers connect to this one"),
     el("p", { class: "hint" }, hereText(h)),
-    h.error && !h.enabling ? el("p", { class: "hint machine-error" }, h.error) : null,
-    !h.listening && !h.enabling && h.canEnable ? el("div", { class: "machines-here-actions" },
+    h.error && !busy ? el("p", { class: "hint machine-error" }, h.error) : null,
+    !h.listening && !busy && h.canEnable ? el("div", { class: "machines-here-actions" },
       el("button", { type: "button", class: "btn primary", onclick: async () => {
         try { await api("/api/machines/here/ssh", { method: "POST" }); } catch (err) { toast(err.message); }
       } }, "Turn on SSH"),
       el("span", { class: "hint" }, h.os === "windows" ? "Windows asks to allow the change; installing can take a few minutes."
         : "macOS asks for an administrator password.")) : null,
-    h.enabling ? el("div", { class: "machines-here-actions" },
+    busy ? el("div", { class: "machines-here-actions" },
       el("button", { type: "button", class: "btn", onclick: async () => {
         try { await api("/api/machines/here/ssh", { method: "DELETE" }); } catch (err) { toast(err.message); }
       } }, "Stop waiting")) : null,
     !h.listening && h.command ? el("div", { class: "machines-here-cmd" },
       el("span", { class: "hint" }, "Run this in a terminal:"), el("code", {}, h.command), copyButton(h.command)) : null,
     h.listening && targets.length ? el("div", { class: "machines-here-targets" },
-      el("span", { class: "hint" }, "On the other computer: Settings → Machines → + Add machine, with SSH target"
-        + (port ? ` and HobStack port ${port}` : "") + ":"),
+      port ? el("span", { class: "hint" }, `HobStack port: ${port}`) : null,
       el("div", { class: "machines-here-grid" }, ...targets.map((t) => el("div", { class: "machines-here-target" },
-        el("code", {}, t.target), el("span", { class: "hint" }, t.label), copyButton(t.target))))) : null);
+        el("code", {}, t.target), el("span", { class: "hint" }, t.label), copyButton(t.target))))) : null,
+    h.listening && !busy && h.canEnable ? el("div", { class: "machines-here-actions" },
+      el("button", { type: "button", class: "btn", onclick: async () => {
+        const ok = await confirmDialog("Turn off SSH? Other computers can no longer open this HobStack, and anything else "
+          + "that uses SSH to reach this computer stops too.", { ok: "Turn off SSH", danger: true });
+        if (!ok) return;
+        try { await api("/api/machines/here/ssh/off", { method: "POST" }); } catch (err) { toast(err.message); }
+      } }, "Turn off SSH"),
+      el("span", { class: "hint" }, h.os === "windows" ? "Windows asks to allow the change." : "macOS asks for an administrator password."))
+      : null);
 }
 
 function dot(state) {

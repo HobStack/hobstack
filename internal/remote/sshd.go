@@ -30,6 +30,7 @@ type Here struct {
 	OS        string    `json:"os"`
 	Listening bool      `json:"listening"`         // something answers on port 22
 	Enabling  bool      `json:"enabling"`          // Turn on is running (an admin prompt may be open)
+	Disabling bool      `json:"disabling"`         // Turn off is running
 	Step      string    `json:"step,omitempty"`    // what Turn on is doing now
 	Error     string    `json:"error,omitempty"`   // the last Turn on failure
 	CanEnable bool      `json:"canEnable"`         // macOS / Windows: a button; Linux: Command
@@ -54,7 +55,8 @@ func (m *Manager) Here() Here {
 	}
 	h.Host, _ = os.Hostname()
 	m.mu.Lock()
-	h.Enabling, h.Error, h.Step = m.enabling, m.enableErr, m.enableStep
+	h.Enabling, h.Disabling = m.enabling && !m.enableOff, m.enabling && m.enableOff
+	h.Error, h.Step = m.enableErr, m.enableStep
 	m.mu.Unlock()
 	return h
 }
@@ -159,10 +161,18 @@ var errStopped = errors.New("stopped")
 // EnableSSH turns on this computer's SSH server in the background (macOS: Remote Login through the system's admin
 // prompt; Windows: OpenSSH Server installed and started through the UAC prompt). Each step is shown under "Turning SSH
 // on" (Here.Step); OnChange tells the UI of every step and of the end. The result goes to hobstack.log.
-func (m *Manager) EnableSSH() error {
+func (m *Manager) EnableSSH() error { return m.switchSSH(true) }
+
+// DisableSSH turns this computer's SSH server off the same way (macOS: Remote Login off; Windows: sshd stopped and
+// disabled; OpenSSH Server stays installed, the firewall rule stays). Any SSH use of this computer stops, not only
+// HobStack's.
+func (m *Manager) DisableSSH() error { return m.switchSSH(false) }
+
+func (m *Manager) switchSSH(on bool) error {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return errors.New("on this system, run the command shown in a terminal")
 	}
+	verb := map[bool]string{true: "on", false: "off"}[on]
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute) // installing the capability takes minutes
 	m.mu.Lock()
 	if m.enabling {
@@ -170,16 +180,16 @@ func (m *Manager) EnableSSH() error {
 		cancel()
 		return ErrBusy
 	}
-	m.enabling, m.enableErr, m.enableStep, m.enableCancel, m.enableStop = true, "", "", cancel, false
+	m.enabling, m.enableErr, m.enableStep, m.enableCancel, m.enableStop, m.enableOff = true, "", "", cancel, false, !on
 	m.mu.Unlock()
 	m.changed()
 	go func() {
 		defer cancel()
-		err := enableSSH(ctx, m.setEnableStep)
+		err := switchSSH(ctx, on, m.setEnableStep)
 		if err == nil {
-			m.setEnableStep("Waiting for SSH to start")
-			if !waitListening(ctx, 20*time.Second) {
-				err = errors.New("SSH did not start")
+			m.setEnableStep(map[bool]string{true: "Waiting for SSH to start", false: "Waiting for SSH to stop"}[on])
+			if !waitListening(ctx, on, 20*time.Second) {
+				err = errors.New(map[bool]string{true: "SSH did not start", false: "SSH is still on"}[on])
 			}
 		}
 		m.mu.Lock()
@@ -194,18 +204,18 @@ func (m *Manager) EnableSSH() error {
 		if err != nil && !stopped && runtime.GOOS == "darwin" {
 			// the command can be refused on newer macOS: the switch in System Settings always works
 			exec.Command("open", "x-apple.systempreferences:com.apple.Sharing-Settings.extension").Run()
-			err = errors.New(err.Error() + ". Turn on Remote Login in System Settings → General → Sharing (opened for you)")
+			err = errors.New(err.Error() + ". Turn " + verb + " Remote Login in System Settings → General → Sharing (opened for you)")
 		}
 		if err != nil {
-			log.Printf("turn on SSH: %v", err)
+			log.Printf("turn %s SSH: %v", verb, err)
 		} else {
-			log.Printf("turn on SSH: on")
+			log.Printf("turn %s SSH: done", verb)
 		}
 		m.mu.Lock()
 		m.enabling, m.enableStep, m.enableCancel = false, "", nil
 		m.enableErr = ""
 		if err != nil {
-			m.enableErr = enableMessage(err, runtime.GOOS)
+			m.enableErr = enableMessage(err, runtime.GOOS, on)
 		}
 		m.mu.Unlock()
 		m.changed()
@@ -213,7 +223,7 @@ func (m *Manager) EnableSSH() error {
 	return nil
 }
 
-// StopEnableSSH stops waiting for Turn on (the Windows install may still finish on its own: the page shows SSH on then).
+// StopEnableSSH stops waiting for Turn on / off (the Windows install may still finish on its own: the page shows SSH on then).
 func (m *Manager) StopEnableSSH() {
 	m.mu.Lock()
 	cancel := m.enableCancel
@@ -236,20 +246,21 @@ func (m *Manager) setEnableStep(step string) {
 	}
 }
 
-// enableMessage: the line Settings shows for a failed Turn on.
-func enableMessage(err error, goos string) string {
+// enableMessage: the line Settings shows for a failed Turn on / off.
+func enableMessage(err error, goos string, on bool) string {
 	switch {
 	case errors.Is(err, errStopped) && goos == "windows":
-		return "Stopped waiting. Windows may still finish in the background: if SSH turns on, this page shows it."
+		return "Stopped waiting. Windows may still finish in the background: if SSH turns " + map[bool]string{true: "on", false: "off"}[on] + ", this page shows it."
 	case errors.Is(err, errStopped):
 		return "Stopped waiting."
 	}
-	return "Could not turn SSH on: " + err.Error()
+	return "Could not turn SSH " + map[bool]string{true: "on", false: "off"}[on] + ": " + err.Error()
 }
 
-func waitListening(ctx context.Context, d time.Duration) bool {
+// waitListening: true once port 22 answers (want) or stops answering (!want), within d.
+func waitListening(ctx context.Context, want bool, d time.Duration) bool {
 	for end := time.Now().Add(d); time.Now().Before(end) && ctx.Err() == nil; time.Sleep(500 * time.Millisecond) {
-		if listening("127.0.0.1:22") {
+		if listening("127.0.0.1:22") == want {
 			return true
 		}
 	}
@@ -259,14 +270,14 @@ func waitListening(ctx context.Context, d time.Duration) bool {
 // macEnable: Remote Login is the launchd job com.openssh.sshd; enabling and loading it needs an admin.
 const macEnable = `do shell script "/bin/launchctl enable system/com.openssh.sshd; /bin/launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>/dev/null; exit 0" with administrator privileges with prompt "HobStack wants to turn on Remote Login (SSH), so your other computers can open this HobStack."`
 
+// macDisable: Remote Login off: the job unloaded and disabled (it stays off after a restart).
+const macDisable = `do shell script "/bin/launchctl bootout system/com.openssh.sshd 2>/dev/null; /bin/launchctl disable system/com.openssh.sshd; exit 0" with administrator privileges with prompt "HobStack wants to turn off Remote Login (SSH): other computers will no longer connect to this one."`
+
 // windowsEnable runs elevated, in a hidden window: the OpenSSH Server capability, the service on automatic start, the
 // firewall rule (the capability adds one; made here if it is missing). It writes its progress to $log, which HobStack
 // reads while it waits: "step: <text>" before each step, then "done" or "error: <message>" (parseEnableLog). A log it
 // cannot write (an admin account with another profile) only loses the progress.
-const windowsEnable = `$ErrorActionPreference = 'Stop'
-function Note($s) { try { Add-Content -LiteralPath $log -Value $s -Encoding UTF8 -ErrorAction Stop } catch {} }
-try {
-  Note 'step: Checking OpenSSH Server'
+const windowsEnable = `  Note 'step: Checking OpenSSH Server'
   $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
   if (-not $cap) { throw 'this Windows does not offer OpenSSH Server (Settings > System > Optional features)' }
   if ($cap.State -ne 'Installed') {
@@ -283,16 +294,33 @@ try {
   if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) {
     New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 | Out-Null
   }
-  Note 'done'
+`
+
+// windowsDisable: sshd stopped and kept from starting again (OpenSSH Server and the firewall rule stay).
+const windowsDisable = `  Note 'step: Stopping the SSH service'
+  Stop-Service sshd
+  Set-Service -Name sshd -StartupType Disabled
+`
+
+// windowsFrame wraps a body: $log, Note, errors as "error: <message>" and "done" at the end (parseEnableLog).
+const windowsFrame = `$ErrorActionPreference = 'Stop'
+function Note($s) { try { Add-Content -LiteralPath $log -Value $s -Encoding UTF8 -ErrorAction Stop } catch {} }
+try {
+%s  Note 'done'
 } catch {
   Note ('error: ' + $_.Exception.Message)
   exit 1
 }
 `
 
-// windowsScript: windowsEnable with $log set to the progress file (a PowerShell single-quoted string).
-func windowsScript(logPath string) string {
-	return "$log = '" + strings.ReplaceAll(logPath, "'", "''") + "'\n" + windowsEnable
+// windowsScript: windowsEnable / windowsDisable in windowsFrame, with $log set to the progress file (a PowerShell
+// single-quoted string).
+func windowsScript(logPath string, on bool) string {
+	body := windowsDisable
+	if on {
+		body = windowsEnable
+	}
+	return "$log = '" + strings.ReplaceAll(logPath, "'", "''") + "'\n" + strings.Replace(windowsFrame, "%s", body, 1)
 }
 
 // parseEnableLog reads windowsEnable's progress file: the last step, the error (if any) and whether it finished.
@@ -311,10 +339,15 @@ func parseEnableLog(s string) (step, errMsg string, done bool) {
 	return
 }
 
-func enableSSH(ctx context.Context, step func(string)) error {
+// switchSSH runs the elevated command that turns SSH on or off, reporting its steps.
+func switchSSH(ctx context.Context, on bool, step func(string)) error {
 	if runtime.GOOS == "darwin" {
 		step("Waiting for your administrator password")
-		cmd := exec.CommandContext(ctx, "osascript", "-e", macEnable)
+		script := macDisable
+		if on {
+			script = macEnable
+		}
+		cmd := exec.CommandContext(ctx, "osascript", "-e", script)
 		setProcessGroup(cmd)
 		out, err := cmd.CombinedOutput()
 		return cmdError(ctx, out, err)
@@ -323,7 +356,7 @@ func enableSSH(ctx context.Context, step func(string)) error {
 	defer os.Remove(logPath)
 	step("Waiting for you to allow the change (the Windows prompt)")
 	// Start-Process -Verb RunAs shows the UAC prompt; -Wait so the result is known
-	inner := strings.TrimPrefix(encodedPowerShell(windowsScript(logPath)), "powershell ")
+	inner := strings.TrimPrefix(encodedPowerShell(windowsScript(logPath, on)), "powershell ")
 	outer := "$p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '" + inner + "'; exit $p.ExitCode"
 	cmd := exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-Command", outer)
 	setProcessGroup(cmd)

@@ -72,6 +72,7 @@ type Manager struct {
 	enableStep   string             // what it is doing now ("Installing OpenSSH Server…"), shown under Turning SSH on
 	enableCancel context.CancelFunc // stops the wait (Stop waiting)
 	enableStop   bool               // the user stopped the wait
+	enableOff    bool               // the running switch turns SSH off (Turn off SSH)
 }
 
 func New(root string) *Manager {
