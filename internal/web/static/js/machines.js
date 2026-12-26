@@ -49,16 +49,11 @@ function openLink(m, label = "Open") {
   return el("a", { class: "btn small primary", href: `#/m/${m.id}`, onclick: () => close() }, label);
 }
 
-// browserLink: the same UI in its own browser tab (http://127.0.0.1:<port>/; in the app window: the system browser)
-function browserLink(m) {
-  return el("a", { class: "btn small ghost", href: m.url, target: "_blank", rel: "noopener", title: "Open in a browser tab" }, "\u2197");
-}
-
 const LABELS = { connect: "Connect", disconnect: "Disconnect", start: "Start HobStack there", retry: "Retry now", pair: "Set up access" };
 
 // rowButtons: onPair opens the row's password form (Settings); elsewhere "pair" is left out
 function rowButtons(m, onPair) {
-  return actions(m).flatMap((a) => a === "open" ? [openLink(m), browserLink(m)]
+  return actions(m).flatMap((a) => a === "open" ? [openLink(m)]
     : a === "pair" ? (onPair ? el("button", { type: "button", class: "btn small primary", onclick: onPair }, LABELS.pair) : [])
       : el("button", { type: "button", class: "btn small", onclick: () => act(m, a) }, LABELS[a]));
 }
@@ -225,7 +220,7 @@ export function machinesSettings() {
       editing === "new" ? form(null)
         : el("button", { type: "button", class: "btn", disabled: !data.sshFound, onclick: () => { editing = "new"; draw(); } }, "+ Add machine"),
       el("p", { class: "hint" }, "The other computer needs HobStack and SSH turned on (its own Settings → Machines does it). "
-        + "Open shows its HobStack here, under this top bar; ↗ opens it in a browser tab (a local port that stays the same for that machine)."),
+        + "Open shows its HobStack here, under this top bar."),
       hereSection()].filter(Boolean));
   }
   listeners.add(draw);

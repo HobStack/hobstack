@@ -9,8 +9,7 @@ machines with their state; the number on it counts the connected ones.
   known_hosts) and opens a tunnel to the other machine's HobStack on its 127.0.0.1. Nothing is opened to the network:
   whoever can ssh into that machine can use its HobStack, nobody else. A machine seen for the first time is
   trusted and remembered (known_hosts); a changed host key is refused.
-- **Open** shows that machine's whole HobStack here, under this top bar; **↗**
-  opens it in a browser tab instead, at http://127.0.0.1:<port>. The port is chosen once per machine and stays the same.
+- **Open** shows that machine's whole HobStack here, under this top bar.
 - A project of another machine opens as a project tab here, with "⇄" before its name: the first row (tabs, bell) stays
   this computer's, the second row (Tasks, Team, ..., its search) and the page are the other machine's. Moving around in
   it updates the address and the tabs; ⌘1..9 and closing work as for any tab. With the machine off, its tab shows why,

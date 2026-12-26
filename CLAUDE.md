@@ -1136,7 +1136,7 @@ and every hashchange / title is posted {type "hobstack-embed", hash, title} to t
 machine's origin and its own frame (machines-logic.js embedMessage), replaceStates #/m/<id>/..., opens the tab and sets the title
 "<page> · <machine>". Project tabs (project-tabs.js) take "<machine>:<pid>" ids (parseTabId / remoteTabId) beside the numbers, read the
 remote list for names / need you, keep an offline machine's tab ("Project N"), mark it ⇄. projectHref, the bell's projectLink and ⌘K
-now open #/m/<id>/p/<pid> here; Settings > Machines / the ⇄ menu have Open (here) and ↗ (browser tab).
+now open #/m/<id>/p/<pid> here; Settings > Machines / the ⇄ menu have Open (here); the ↗ browser-tab link was removed (the tunnel's URL stays: the frame uses it).
 Setup without a terminal (internal/remote/key.go, sshd.go): HobStack's own key <data>/ssh/id_ed25519 (ssh-keygen next to ssh, made on
 first Pair); the tunnel adds -i <it> when it exists and -o StrictHostKeyChecking=accept-new (a changed host key still fails). Pair
 (POST /api/machines/{id}/pair {password}; "" = the user's own keys, BatchMode) signs in with the password through SSH_ASKPASS = this
