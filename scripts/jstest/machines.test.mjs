@@ -105,5 +105,6 @@ test("this computer's targets and state", () => {
   assert.deepEqual(sshTargets({ addresses: [] }), []);
   assert.match(hereText({ listening: true }), /SSH is on/);
   assert.match(hereText({ listening: false }), /SSH is off/);
-  assert.match(hereText({ enabling: true }), /Turning/);
+  assert.match(hereText({ enabling: true }), /Turning SSH on… answer the system's prompt\./);
+  assert.equal(hereText({ enabling: true, step: "Starting the SSH service" }), "Turning SSH on… Starting the SSH service.");
 });

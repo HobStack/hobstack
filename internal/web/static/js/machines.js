@@ -99,6 +99,10 @@ function hereSection() {
       } }, "Turn on SSH"),
       el("span", { class: "hint" }, h.os === "windows" ? "Windows asks to allow the change; installing can take a few minutes."
         : "macOS asks for an administrator password.")) : null,
+    h.enabling ? el("div", { class: "machines-here-actions" },
+      el("button", { type: "button", class: "btn", onclick: async () => {
+        try { await api("/api/machines/here/ssh", { method: "DELETE" }); } catch (err) { toast(err.message); }
+      } }, "Stop waiting")) : null,
     !h.listening && h.command ? el("div", { class: "machines-here-cmd" },
       el("span", { class: "hint" }, "Run this in a terminal:"), el("code", {}, h.command), copyButton(h.command)) : null,
     h.listening && targets.length ? el("div", { class: "machines-here-targets" },

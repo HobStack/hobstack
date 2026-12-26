@@ -1151,8 +1151,10 @@ non-root sshd cannot check passwords, so a password sign-in itself is unverified
 paired, rePair (the port changed since): actions offer "pair" (Set up access) on failed / rePair and drop "start" when paired.
 This computer (GET /api/machines "here", POST /api/machines/here/ssh 202): listening = a dial to 127.0.0.1:22; EnableSSH in the
 background: macOS osascript "with administrator privileges" launchctl enable + bootstrap com.openssh.sshd (on failure opens System
-Settings > Sharing), Windows Start-Process -Verb RunAs PowerShell: OpenSSH.Server capability, sshd automatic + started, firewall
-rule; Linux: the distro's command to copy (linuxSSHCommand). Addresses: up non-loopback IPv4, Local network / Tailscale
+Settings > Sharing), Windows Start-Process -Verb RunAs PowerShell (hidden): OpenSSH.Server capability, sshd automatic + started, firewall
+rule; the elevated script writes "step: ..." / "done" / "error: <message>" to a temp file that HobStack reads every 500 ms (parseEnableLog),
+so Here.step shows the current step and a failure shows Windows' own message; DELETE /api/machines/here/ssh (Stop waiting, StopEnableSSH)
+cancels the wait (the elevated install may still finish); each result goes to hobstack.log; Linux: the distro's command to copy (linuxSSHCommand). Addresses: up non-loopback IPv4, Local network / Tailscale
 (100.64.0.0/10) first. UI: the Add form's optional password (add, then pair), the row's Set up access form, the box "Let other
 computers connect to this one" (Turn on SSH, user@address with Copy, the port from location.port when not 7777). Unverified:
 EnableSSH on macOS 15 / Windows, the password sign-in on a real sshd, Windows ssh.exe with SSH_ASKPASS. Later: Windows remote

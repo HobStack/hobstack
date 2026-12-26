@@ -35,7 +35,9 @@ connected are named in a line under it, with why (click = Settings → Machines)
 1. On the other computer, in its own Settings → Machines, the box **Let other computers connect to this one** shows
    whether SSH is on. **Turn on SSH** turns it on: macOS asks for an administrator password (if macOS refuses, System
    Settings → General → Sharing opens, where Remote Login is the switch); Windows asks to allow the change and installs
-   OpenSSH Server (a few minutes). On Linux it shows the command to run in a terminal. Once SSH is on, the box lists what
+   OpenSSH Server (a few minutes, sometimes longer through Windows Update). While it works, the box says which step it is
+   on (the Windows prompt, installing OpenSSH Server, starting the service, the firewall rule); **Stop waiting** stops
+   waiting (Windows may still finish in the background), and a failure shows Windows' own message. On Linux it shows the command to run in a terminal. Once SSH is on, the box lists what
    to type here: `user@address` per network (Local network, Tailscale) with Copy, and the HobStack port when it is not 7777.
 2. Here, **+ Add machine**: **Name**, **SSH target** (what the other computer showed, or a Host from ~/.ssh/config),
    **HobStack port there** (empty = 7777), **Password (optional)** and **Connect when HobStack starts** (on by default).

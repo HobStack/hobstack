@@ -25,6 +25,7 @@ func (s *Server) machineRoutes(mux *http.ServeMux) {
 		mux.HandleFunc(m+" /api/machines/{id}/api/{path...}", s.machineProxy)
 	}
 	mux.HandleFunc("POST /api/machines/here/ssh", s.enableHereSSH)
+	mux.HandleFunc("DELETE /api/machines/here/ssh", s.stopHereSSH)
 	mux.HandleFunc("POST /api/machines", s.addMachine)
 	mux.HandleFunc("PUT /api/machines/{id}", s.updateMachine)
 	mux.HandleFunc("DELETE /api/machines/{id}", s.removeMachine)
@@ -158,6 +159,15 @@ func (s *Server) enableHereSSH(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// stopHereSSH stops waiting for Turn on SSH (204; the end comes with the "machines" event).
+func (s *Server) stopHereSSH(w http.ResponseWriter, r *http.Request) {
+	if !s.machinesOK(w) {
+		return
+	}
+	s.machines.StopEnableSSH()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // machineProjects: every machine with the project list of its HobStack (GET /api/projects there, through the tunnel).

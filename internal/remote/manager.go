@@ -64,11 +64,14 @@ type Manager struct {
 	probeEvery time.Duration
 	patience   time.Duration // how long "connecting" waits before saying "noapp"
 
-	mu        sync.Mutex
-	tunnels   map[string]*tunnel
-	closed    bool
-	enabling  bool   // EnableSSH is running
-	enableErr string // its last failure
+	mu           sync.Mutex
+	tunnels      map[string]*tunnel
+	closed       bool
+	enabling     bool               // EnableSSH is running
+	enableErr    string             // its last failure
+	enableStep   string             // what it is doing now ("Installing OpenSSH Server…"), shown under Turning SSH on
+	enableCancel context.CancelFunc // stops the wait (Stop waiting)
+	enableStop   bool               // the user stopped the wait
 }
 
 func New(root string) *Manager {
