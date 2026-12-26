@@ -1,0 +1,70 @@
+# Machines (HobStack on another computer)
+Use the HobStack that runs on another computer (a desktop at home, a server, a second laptop) from this one.
+
+Open it: Settings → Machines (`#/settings/machines`). Once a machine exists, the ⇄ button on the top bar lists the
+machines with their state; the number on it counts the connected ones.
+
+## How it works
+- HobStack connects with your own `ssh` (the same keys, ssh-agent, ~/.ssh/config Host aliases, ProxyJump and
+  known_hosts) and opens a tunnel to the other machine's HobStack on its 127.0.0.1. Nothing is opened to the network:
+  whoever can ssh into that machine can use its HobStack, nobody else. A machine seen for the first time is
+  trusted and remembered (known_hosts); a changed host key is refused.
+- **Open** shows that machine's whole HobStack here, under this top bar; **↗**
+  opens it in a browser tab instead, at http://127.0.0.1:<port>. The port is chosen once per machine and stays the same.
+- A project of another machine opens as a project tab here, with "⇄" before its name: the first row (tabs, bell) stays
+  this computer's, the second row (Tasks, Team, ..., its search) and the page are the other machine's. Moving around in
+  it updates the address and the tabs; ⌘1..9 and closing work as for any tab. With the machine off, its tab shows why,
+  with Connect / Start HobStack there.
+- The tunnel closes when HobStack here quits. It reconnects by itself when the connection drops.
+
+## Projects on other machines
+The Projects page (`#/`) also lists the projects of every connected machine, after this computer's, each with a blue
+"⇄ <machine>" label. Clicking one opens it as a tab here. Above the list, **All** /
+**This computer** / **⇄ <machine>** shows only the projects of one place (kept between visits). Machines that are not
+connected are named in a line under it, with why (click = Settings → Machines). Their star stays on the other machine.
+
+## Needs you and ⌘K across machines
+- The Needs you bell on the top bar counts what waits on every connected machine too. Their projects carry the
+  "⇄ <machine>" label in the panel, and the one-click buttons (answers, Approve, Allow, Nudge...) act on that machine
+  directly; Open and the project's name open it as a tab here. A new item there brings a toast
+  "<Project> (<machine>): ...".
+- ⌘K finds the other machines' projects when you type (after this computer's, with the "⇄ <machine>" label); Enter opens
+  them as a tab here. The empty field keeps this computer's recent projects.
+
+## Setting up both computers (no terminal needed)
+1. On the other computer, in its own Settings → Machines, the box **Let other computers connect to this one** shows
+   whether SSH is on. **Turn on SSH** turns it on: macOS asks for an administrator password (if macOS refuses, System
+   Settings → General → Sharing opens, where Remote Login is the switch); Windows asks to allow the change and installs
+   OpenSSH Server (a few minutes). On Linux it shows the command to run in a terminal. Once SSH is on, the box lists what
+   to type here: `user@address` per network (Local network, Tailscale) with Copy, and the HobStack port when it is not 7777.
+2. Here, **+ Add machine**: **Name**, **SSH target** (what the other computer showed, or a Host from ~/.ssh/config),
+   **HobStack port there** (empty = 7777), **Password (optional)** and **Connect when HobStack starts** (on by default).
+   With the password, HobStack signs in once and installs its own SSH key there; the password is not saved anywhere.
+   Without it, HobStack uses your own SSH keys (and can still install its key with them: **Set up access**, empty password).
+
+Only SSH (port 22) has to be reachable on the other computer; HobStack's own port is never opened. Across different
+networks use a VPN such as Tailscale (its addresses are listed), or forward port 22 on the router.
+
+## HobStack's key
+HobStack makes its own key once (in its data folder, ssh/id_ed25519) and installs it on each machine you set up, in
+`~/.ssh/authorized_keys` (Windows administrators: `C:\ProgramData\ssh\administrators_authorized_keys`), restricted:
+it can only open the tunnel to that machine's HobStack port. A shell, a command, file transfer or any other port is
+refused, so a copy of the key gives nobody a shell there. The row then says "HobStack key", and **Start HobStack there** is
+not offered (it needs a shell): HobStack starts at login on that machine anyway. Changing **HobStack port there** later
+needs **Set up access** again (the key only reaches the old port). Your own keys keep working beside it.
+
+## States and fixes
+- **Connected · vX**: **Open** works.
+- **Connecting…**: ssh is starting.
+- **HobStack is not running there**: the tunnel is up but nothing answers. **Start HobStack there** (only with your own
+  keys, not with HobStack's) starts it over ssh
+  (macOS: the HobStack app; Linux: `hobstack` from PATH or ~/.local/bin). On Linux with systemd, a HobStack started
+  this way may stop when you log out of that machine; turn on start at login there instead.
+- **Failed** with ssh's message:
+  - "Permission denied": **Set up access** asks for your password on that computer once (or none, to use your own
+    keys) and installs HobStack's key.
+  - "Host key verification failed": a machine seen for the first time is remembered by itself; this means its key
+    changed since. If that is expected (reinstalled), remove the old key with `ssh-keygen -R <host>` and retry.
+  - "not HobStack": the port on that machine is another program; fix **HobStack port there**.
+  - **Retry now** reconnects at once (otherwise HobStack retries by itself, waiting up to a minute).
+- "No ssh client found": install OpenSSH (built into macOS, Linux and Windows 10+).

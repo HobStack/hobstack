@@ -34,6 +34,7 @@ export function taskMatcher(query) {
 // With text: the name starts with the text, the name contains it, the category contains it; ties keep the order above.
 export function rankProjects(projects, q, recent, currentId) {
   const base = (p) => {
+    if (p.remote) return 3000; // another machine's project: after this computer's (its ids say nothing here)
     const r = recent.indexOf(p.id);
     return (p.id === currentId ? 1e6 : 0) + (r >= 0 ? r : (p.favorite ? 1000 : 2000));
   };
@@ -64,7 +65,8 @@ export function rankProjects(projects, q, recent, currentId) {
 export function omniRows({ q, tasks = [], projects = [], recent = [], currentId = null, root = null, commands = [], ask = false }) {
   const text = String(q || "").trim();
   if (!text) {
-    return [...rankProjects(projects, "", recent, currentId).slice(0, MAX_RECENT).map((project) => ({ kind: "project", project })),
+    // the other machines' projects only answer a search: the empty field stays this computer's recents
+    return [...rankProjects(projects.filter((p) => !p.remote), "", recent, currentId).slice(0, MAX_RECENT).map((project) => ({ kind: "project", project })),
       { kind: "new" }];
   }
   const match = taskMatcher(text);
@@ -93,7 +95,8 @@ export function enterAction(rows, active, { newTab = false } = {}) {
   const row = rows[active] ?? rows[0];
   switch (row.kind) {
     case "task": return { type: "task", id: row.task.id };
-    case "project": return { type: "project", id: row.project.id, newTab };
+    case "project": return { type: "project", id: row.project.id, newTab,
+      ...(row.project.remote ? { route: `#/m/${row.project.remote.machineId}/p/${row.project.id}` } : {}) };
     case "ask": return { type: "ask", text: row.text };
     case "send": return { type: "send", text: row.text, agentId: row.root.id };
     case "command": return { type: "command", command: row.command };

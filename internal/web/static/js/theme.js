@@ -3,6 +3,7 @@
 // is cached in localStorage "hobstack-appearance" so the inline script in index.html can put the attributes and
 // variables on <html> before the first paint. The merge and the CSS text are in theme-logic.js (tested).
 import { api } from "./api.js";
+import { EMBEDDED } from "./embed.js";
 import { mergeAppearance, fontFaceCSS, backgroundCSS, themeURL, forcedDefault, THEME_VARS } from "./theme-logic.js";
 
 const CACHE_KEY = "hobstack-appearance";
@@ -21,7 +22,8 @@ function paint(merged, assets, cssHref) {
   const root = document.documentElement;
   // only when the value differs: a no-op setAttribute still fires MutationObservers (the Projects page watches data-projects)
   for (const name of ATTRS) {
-    const want = merged.attrs[name] ?? "";
+    // inside another HobStack (embed.js) the navigation stays on top: the parent's window has the sidebar's place
+    const want = EMBEDDED && (name === "data-nav" || name === "data-menu") ? "top" : merged.attrs[name] ?? "";
     if (root.getAttribute(name) !== want) root.setAttribute(name, want);
   }
   for (const v of THEME_VARS) root.style.removeProperty(v);

@@ -111,6 +111,9 @@ export function setTopbarExtra(fn) { topbarExtra = fn; }
 // topbarBell: the Needs you bell (needs-bell.js), put in every top bar just before topbarExtra
 let topbarBell = null;
 export function setTopbarBell(fn) { topbarBell = fn; }
+// topbarMachines: the other machines' button (machines.js), hidden while there are none; just before the bell
+let topbarMachines = null;
+export function setTopbarMachines(fn) { topbarMachines = fn; }
 
 // topbar: each page's top bar: logo, breadcrumbs (crumbs: [text, href?]),
 // then what it gets on the right (buttons, tabs).
@@ -129,6 +132,7 @@ function barRow1(team) {
       "aria-label": "Open a project or search", onclick: () => focusOmnibox() }, "+"),
     el("span", { class: "grow" }),
     team || el("div", { class: "tb-team" }, modSidebar()),
+    topbarMachines && topbarMachines(),
     topbarBell && topbarBell(),
     topbarExtra && topbarExtra(),
     sideMenu());

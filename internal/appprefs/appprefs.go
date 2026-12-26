@@ -55,7 +55,25 @@ type Prefs struct {
 
 	// the assistant (Settings > Assistant); nil = nothing chosen yet
 	Assistant *Assistant `json:"assistant,omitempty"`
+
+	// other machines reached through an SSH tunnel (Settings > Machines; internal/remote)
+	Machines []Machine `json:"machines,omitempty"`
 }
+
+// Machine: another computer whose HobStack is opened through `ssh -L`.
+type Machine struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Target     string `json:"target"`               // what goes to ssh: user@host or a Host alias from ~/.ssh/config
+	RemotePort int    `json:"remotePort,omitempty"` // 0 = 7777
+	LocalPort  int    `json:"localPort,omitempty"`  // chosen once, so the remote UI keeps its origin; 0 = not chosen yet
+	Auto       *bool  `json:"auto,omitempty"`       // connect at startup; nil = on
+	Paired     bool   `json:"paired,omitempty"`     // HobStack's own key is installed there, restricted to the tunnel
+	PairedPort int    `json:"pairedPort,omitempty"` // the port that key may forward to (another port needs a new pairing)
+}
+
+// AutoOn: connect at startup (nil = on).
+func (m Machine) AutoOn() bool { return m.Auto == nil || *m.Auto }
 
 // How much the assistant does without asking.
 const (

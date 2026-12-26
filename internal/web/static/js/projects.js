@@ -6,20 +6,26 @@ import { avatarField } from "./avatar-field.js";
 import { projectCommands } from "./commands.js";
 import { libraryInstalls } from "./library-cards.js";
 import { ALL, savedCategory, saveCategory, loadCategories, categoryInput } from "./category.js";
-import { rememberProjects } from "./project-cache.js";
+import { rememberProjects, rememberRemoteProjects } from "./project-cache.js";
 import { confirmDialog } from "./dialog.js";
+import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions } from "./machines-logic.js";
 import { teamSettings } from "./team-settings.js";
 
 export async function projectsView(root) {
-  const [projects, setups] = await Promise.all([api("/api/projects"), api("/api/setup").catch(() => [])]);
-  rememberProjects([...projects]); // the switcher (Cmd/Ctrl+K) takes it from here, without a new request
+  const [local, setups, listings] = await Promise.all([api("/api/projects"), api("/api/setup").catch(() => []),
+    api("/api/machines/projects").catch(() => [])]);
+  rememberProjects([...local]); // the switcher (Cmd/Ctrl+K) takes it from here, without a new request
+  // favorites first; otherwise the server's order (by id). Then the other machines' projects (machines.js), marked p.remote.
+  local.sort((a, b) => Number(b.favorite) - Number(a.favorite));
+  const remote = remoteProjects(listings);
+  rememberRemoteProjects(remote); // ⌘K finds them too
+  const projects = [...local, ...remote];
+  const away = unreachable(listings); // machines whose projects are missing, with why
   const setupBox = el("div", { class: "setups" });
   const search = el("input", {
     type: "search", class: "search", placeholder: "Search projects", "aria-label": "Search projects",
     oninput: () => filter(),
   });
-  // favorites first; otherwise the server's order (by id)
-  projects.sort((a, b) => Number(b.favorite) - Number(a.favorite));
   const peak = Math.max(1, ...projects.flatMap((p) => p.activity || [])); // the same scale on all rows
   const onCategory = (c) => pickCategory(c);
   // rows: one {p, node} per project in the current view (a table row, a card or a list row); filter() hides the nodes.
@@ -61,6 +67,20 @@ export async function projectsView(root) {
       tbody);
   }
   const chips = hasCats ? el("div", { class: "cat-filter", role: "group", "aria-label": "Categories" }) : null;
+  // where: the location filter (All / This computer / a machine), only when another machine brought projects
+  const whereOpts = whereOptions(projects);
+  let where = localStorage.getItem("hobstack-where") || "";
+  if (!whereOpts.some(([v]) => v === where)) where = "";
+  const whereBox = whereOpts.length > 2 ? el("div", { class: "cat-filter where-filter", role: "group", "aria-label": "Location" }) : null;
+  function drawWhere() {
+    if (!whereBox) return;
+    whereBox.replaceChildren(...whereOpts.map(([value, label, n]) => el("button", {
+      type: "button", class: "seg" + (value === where ? " active" : ""), "aria-pressed": String(value === where),
+      onclick: () => { where = value; localStorage.setItem("hobstack-where", value); drawWhere(); filter(); },
+    }, value && value !== "here" ? "⇄ " + label : label, el("span", { class: "cat-count" }, n))));
+  }
+  const awayLine = away.length ? el("p", { class: "hint machines-away" },
+    away.map((m, i) => [i ? " · " : "", el("a", { href: "#/settings/machines" }, m.name), `: ${m.why}`])) : null;
   function drawChips() {
     if (!chips) return;
     const count = (c) => projects.filter((p) => (p.category || "") === c).length;
@@ -80,7 +100,7 @@ export async function projectsView(root) {
     const q = search.value.trim().toLowerCase();
     let shown = 0;
     for (const r of rows) {
-      const on = (current === ALL || (r.p.category || "") === current) && (!q || r.p.name.toLowerCase().includes(q) ||
+      const on = whereMatches(r.p, where) && (current === ALL || (r.p.category || "") === current) && (!q || r.p.name.toLowerCase().includes(q) ||
         (r.p.goal || "").toLowerCase().includes(q) || (r.p.category || "").toLowerCase().includes(q));
       r.node.hidden = !on;
       if (on) shown++;
@@ -88,6 +108,7 @@ export async function projectsView(root) {
     if (none) none.hidden = shown > 0;
   }
   drawChips();
+  drawWhere();
   let shownView = projects.length ? view() : null;
   root.append(
     topbar("projects",
@@ -96,7 +117,9 @@ export async function projectsView(root) {
       el("a", { class: "btn primary", href: "#/setup", title: "Pick a folder; the AI proposes the project and the team" }, "New project")),
     el("div", { class: "page projects-page" },
       setupBox,
+      whereBox,
       chips,
+      awayLine,
       projects.length
         ? shownView
         : el("div", { class: "empty-state" },
@@ -193,6 +216,7 @@ const stateOf = (p) => (p.status === "Paused" ? "paused" : p.status === "Running
 
 // starButton: the favorite star; the change is shown at once and rolled back if the server refuses it
 function starButton(p) {
+  if (p.remote) return el("span", { class: "p-star p-star-none", "aria-hidden": "true" });
   const star = el("button", { type: "button", class: "p-star" });
   const paintStar = () => {
     star.textContent = p.favorite ? "★" : "☆";
@@ -219,6 +243,7 @@ function starButton(p) {
 // projectBadges: "N need you", "autonomous" and the Claude account, next to the name
 function projectBadges(p, asks) {
   return [
+    p.remote ? el("span", { class: "badge-remote", title: `On ${p.remote.machine}` }, "⇄ " + p.remote.machine) : null,
     asks ? el("span", { class: "badge-needs-you" }, `${asks} ${asks === 1 ? "needs" : "need"} you`) : null,
     p.autonomy ? el("span", { class: "badge-auto", title: "Agents don't ask you questions" }, "autonomous") : null,
     p.accountName ? el("span", { class: "badge-account", title: "Claude account used by this project" }, p.accountName) : null,
@@ -283,10 +308,15 @@ function projectInitial(p, cls = "proj-ini") {
 // openOnClick: a click anywhere that is not a link or a button opens the project
 const openOnClick = (href) => (e) => { if (!e.target.closest("a, button")) location.hash = href; };
 
+// nameLink: the project's name as a link (another machine's opens framed in a tab here: remote-view.js)
+function nameLink(p, cls, ...kids) {
+  return el("a", { class: cls, href: projectHref(p) }, ...kids);
+}
+
 // projectRow: a row of the Projects table (data-projects="table"); onCategory(category) on click of the category label
 function projectRow(p, peak, onCategory) {
   const asks = needsCount(p);
-  const href = `#/p/${p.id}`;
+  const href = projectHref(p);
   const lead = leadOf(p);
   return el("tr", {
     class: asks > 0 ? "needs-you-row" : null,
@@ -296,7 +326,7 @@ function projectRow(p, peak, onCategory) {
     el("td", {}, el("div", { class: "p-name" },
       el("div", { class: "p-title" },
         projectInitial(p, "proj-ini small"),
-        el("a", { href }, p.name, projectBadges(p, asks)),
+        nameLink(p, null, p.name, projectBadges(p, asks)),
         categoryLabel(p, onCategory)),
       statusLine(p))),
     el("td", { class: "hide-xs" }, lead ? el("span", { class: "p-lead" }, avatar(lead.name, kindOf(lead), 30), lead.name) : el("span", { class: "hint" }, "—")),
@@ -310,13 +340,13 @@ function projectRow(p, peak, onCategory) {
 // projectCard: a tile of the Projects grid (data-projects="cards")
 function projectCard(p, peak, onCategory) {
   const asks = needsCount(p);
-  const href = `#/p/${p.id}`;
+  const href = projectHref(p);
   const lead = leadOf(p);
   return el("article", { class: "card proj-card" + (asks > 0 ? " proj-needs" : ""), onclick: openOnClick(href) },
     el("div", { class: "pc-top" },
       projectInitial(p),
       el("div", { class: "pc-head" },
-        el("a", { class: "pc-name", href }, p.name),
+        nameLink(p, "pc-name", p.name),
         el("div", { class: "pc-badges" }, projectBadges(p, asks), categoryLabel(p, onCategory))),
       starButton(p)),
     statusLine(p),
@@ -330,13 +360,13 @@ function projectCard(p, peak, onCategory) {
 // projectListRow: one line of the Projects list (data-projects="list")
 function projectListRow(p, peak, onCategory) {
   const asks = needsCount(p);
-  const href = `#/p/${p.id}`;
+  const href = projectHref(p);
   return el("div", { class: "proj-row" + (asks > 0 ? " proj-needs" : ""), onclick: openOnClick(href) },
     starButton(p),
     projectInitial(p),
     el("div", { class: "pr-main" },
       el("div", { class: "p-title" },
-        el("a", { class: "pr-name", href }, p.name),
+        nameLink(p, "pr-name", p.name),
         projectBadges(p, asks),
         categoryLabel(p, onCategory)),
       statusLine(p)),

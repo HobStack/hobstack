@@ -113,7 +113,7 @@ export function needRows(p) {
 // needKeys: the keys of every row, by project id
 export function needKeys(resp) {
   const m = new Map();
-  for (const p of resp?.projects || []) m.set(p.id, new Set(needRows(p).map((r) => r.key)));
+  for (const p of resp?.projects || []) m.set(p.uid ?? p.id, new Set(bellRows(p).map((r) => r.key)));
   return m;
 }
 
@@ -123,13 +123,48 @@ export function toastFor(prev, resp, currentPid) {
   if (!prev) return null;
   const fresh = []; // [{ project, rows }]
   for (const p of resp?.projects || []) {
-    if (p.id === currentPid) continue;
-    const seen = prev.get(p.id) || new Set();
-    const rows = needRows(p).filter((r) => !seen.has(r.key));
+    if (!p.remote && p.id === currentPid) continue;
+    const seen = prev.get(p.uid ?? p.id) || new Set();
+    const rows = bellRows(p).filter((r) => !seen.has(r.key));
     if (rows.length) fresh.push({ project: p, rows });
   }
   if (!fresh.length) return null;
   if (fresh.length > 1) return `${fresh.length} projects need you`;
   const { project, rows } = fresh[0];
-  return rows.length === 1 ? `${project.name}: ${rows[0].text}` : `${project.name}: ${rows.length} new items`;
+  const name = project.remote ? `${project.name} (${project.remote.machine})` : project.name;
+  return rows.length === 1 ? `${name}: ${rows[0].text}` : `${name}: ${rows.length} new items`;
+}
+
+// mergeRemote: this computer's GET /api/needs plus every machine's (GET /api/machines/needs: [{machine, data}]).
+// A remote project gets remote = {machineId, machine, url} and uid "<machine id>:<project id>" (project ids repeat
+// between machines); its rows' keys get the same prefix and their action paths go through /api/machines/<id>.
+export function mergeRemote(local, listings) {
+  const projects = (local?.projects || []).map((p) => ({ ...p, uid: String(p.id) }));
+  let total = local?.total || 0;
+  for (const l of listings || []) {
+    const d = l.data;
+    if (!d || !Array.isArray(d.projects) || !l.machine?.url) continue;
+    total += d.total || 0;
+    for (const p of d.projects) {
+      projects.push({ ...p, avatar: "", uid: `${l.machine.id}:${p.id}`,
+        remote: { machineId: l.machine.id, machine: l.machine.name, url: l.machine.url } });
+    }
+  }
+  return { total, projects };
+}
+
+// bellRows: needRows for any project; a remote one's keys are prefixed and its actions go through the proxy.
+export function bellRows(p) {
+  const rows = needRows(p);
+  if (!p.remote) return rows;
+  const via = `/api/machines/${p.remote.machineId}`;
+  return rows.map((r) => ({ ...r, key: `${p.remote.machineId}/${r.key}`,
+    actions: r.actions.map((a) => ({ ...a, path: via + a.path })),
+    ...(r.href ? { href: `#/m/${p.remote.machineId}/${r.href.replace(/^#\//, "")}` } : {}),
+    ...(r.answer ? { answer: { ...r.answer, via } } : {}) }));
+}
+
+// projectLink: where a bell row opens its project: #/p/<id>, or #/m/<machine>/p/<id> (the machine's page in a tab here).
+export function projectLink(p) {
+  return p.remote ? `#/m/${p.remote.machineId}/p/${p.id}` : `#/p/${p.id}`;
 }

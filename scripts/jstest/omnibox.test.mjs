@@ -104,3 +104,14 @@ test("New project: matched words, its row and Enter", () => {
   assert.deepEqual(enterAction([{ kind: "new" }], 0), { type: "new", newTab: false });
   assert.deepEqual(enterAction([{ kind: "new" }], 0, { newTab: true }), { type: "new", newTab: true });
 });
+
+test("other machines' projects answer a search only, after this computer's, and open their own UI", () => {
+  const remote = { id: 1, name: "Shop remote", remote: { machineId: "m1", machine: "Desk", url: "http://127.0.0.1:7801/" } };
+  const projects = [remote, { id: 1, name: "Shop here" }, { id: 2, name: "Blog" }];
+  const empty = omniRows({ q: "", projects, recent: [1] });
+  assert.ok(!empty.some((r) => r.project === remote));
+  const rows = omniRows({ q: "shop", projects, recent: [] });
+  assert.deepEqual(rows.filter((r) => r.kind === "project").map((r) => r.project.name), ["Shop here", "Shop remote"]);
+  const i = rows.findIndex((r) => r.project === remote);
+  assert.deepEqual(enterAction(rows, i), { type: "project", id: 1, newTab: false, route: "#/m/m1/p/1" });
+});

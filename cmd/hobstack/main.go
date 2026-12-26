@@ -40,6 +40,7 @@ import (
 	"hobstack/internal/mods"
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
+	"hobstack/internal/remote"
 	"hobstack/internal/runner"
 	"hobstack/internal/selfupdate"
 	"hobstack/internal/setup"
@@ -64,6 +65,12 @@ func main() {
 	// stdin / stdout stay as claude gave them), and it never starts the server
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))
+	}
+	// ssh runs this binary as SSH_ASKPASS while Settings > Machines sets up access with a password (remote.Pair):
+	// print the password and exit, nothing else starts
+	if remote.IsAskPass() {
+		remote.AskPass()
+		return
 	}
 	// no command (double-click on Windows / macOS) or only flags: it is "start"
 	if len(os.Args) < 2 || strings.HasPrefix(os.Args[1], "-") && os.Args[1] != "--version" && os.Args[1] != "-v" {
@@ -398,6 +405,8 @@ func start(args []string) error {
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
 	webSrv.SetSetup(sm)
 	webSrv.SetAssistant(am)
+	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
+	webSrv.SetMachines(machines)
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
 	webSrv.SetMap(cm)
@@ -533,6 +542,7 @@ func start(args []string) error {
 	if !*noOpen || *showWin {
 		openUI(paths.Root, url)
 	}
+	go machines.Start() // the machines that connect at startup
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
@@ -543,6 +553,7 @@ func start(args []string) error {
 		if !errors.Is(err, http.ErrServerClosed) {
 			hookMgr.KillAll() // the process ends here too
 			am.Close()        // a queued assistant message must not start a run after the shutdown
+			machines.Close()
 			mgr.Shutdown()
 			return err
 		}
@@ -553,7 +564,8 @@ func start(args []string) error {
 	// KillAll is permanent, so it must not come earlier
 	hookMgr.KillAll()
 	log.Println("stopping active agents...")
-	am.Close() // the assistant's finish would otherwise start a queued message's run after the shutdown
+	am.Close()       // the assistant's finish would otherwise start a queued message's run after the shutdown
+	machines.Close() // the ssh tunnels end with HobStack
 	mgr.Shutdown()
 	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
