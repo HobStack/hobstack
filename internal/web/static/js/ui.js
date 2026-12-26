@@ -2,6 +2,7 @@ import { tabStrip } from "./project-tabs.js";
 import { omnibox, focusOmnibox } from "./omnibox.js";
 import { menuSection } from "./menu-logic.js";
 import { modPages, modSidebar } from "./mods.js";
+import { EMBEDDED } from "./embed.js";
 // Small utilities for building the DOM without a framework.
 
 // el("div", { class: "x", onclick: fn }, children...) creates an element.
@@ -235,9 +236,11 @@ export function topbar(crumbs, ...right) {
 // projectTopbar: the bar of a project page. sections = the project's sections (row 2, left); team + teamActions go on
 // row 1, right; right = the buttons on row 2, right; omni = the shared field's context getter (omnibox.js).
 export function projectTopbar({ sections, team, teamActions, right, omni }) {
-  return el("header", { class: "topbar" },
-    barRow1(el("div", { class: "tb-team" }, modSidebar(), team, teamActions)),
-    barRow2(sections, right, true, omni));
+  const teamBox = el("div", { class: "tb-team" }, modSidebar(), team, teamActions);
+  // shown inside another machine's HobStack (embed.js), row 1 is hidden: the team (the root lead's chip that opens the
+  // chat, Start / Stop team) moves to row 2, before the page's buttons
+  if (EMBEDDED) return el("header", { class: "topbar" }, barRow1(null), barRow2(sections, [teamBox, ...right], true, omni));
+  return el("header", { class: "topbar" }, barRow1(teamBox), barRow2(sections, right, true, omni));
 }
 
 export const STATUS_LABELS = {

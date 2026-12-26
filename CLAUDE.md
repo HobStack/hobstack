@@ -1159,7 +1159,7 @@ DisableSSH, after a confirm; the same switchSSH path): macOS launchctl bootout +
 StartupType Disabled (OpenSSH Server and the firewall rule stay); Here.disabling. Linux: the distro's command to copy (linuxSSHCommand). Addresses: up non-loopback IPv4, Local network / Tailscale
 (100.64.0.0/10) first. UI: the Add form's optional password (add, then pair), the row's Set up access form, the box "Let other
 computers connect to this one" (Turn on SSH, user@address with Copy, the port from location.port when not 7777). Unverified:
-EnableSSH on macOS 15 / Windows, the password sign-in on a real sshd, Windows ssh.exe with SSH_ASKPASS. Later: Windows remote
+EnableSSH on macOS 15 / Windows, the password sign-in on a real sshd, Windows ssh.exe with SSH_ASKPASS. Later: Windows remote Inside another machine's frame (embed.js EMBEDDED) the project's row 1 is hidden, so ui.projectTopbar moves the team box (the root lead's chip that opens the chat, Start / Stop team) to row 2, before Open / Settings / + Task.
 start, Tailscale peers in Add machine.
 Next (separate sub-projects, each with spec + plan):
 2. Library of agents reused between projects
