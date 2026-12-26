@@ -1091,6 +1091,10 @@ func toolsFor(c Caller) []Tool {
 	if has(reportTool.Name) {
 		out = append(out, tickLeftTool, commentTaskTool)
 	}
+	// anyone can answer the user's comment on a task it has (a root has no report_done in chat): the answer stays on the task
+	if !has(commentTaskTool.Name) {
+		out = append(out, commentTaskTool)
+	}
 	if c.CanWrite {
 		out = append(out, proposeLibraryTool)
 		// on a task, the agent can delete the files it created itself

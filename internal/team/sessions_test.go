@@ -813,3 +813,85 @@ func TestHandoverFailedNote(t *testing.T) {
 		t.Fatal("handover failed: no \"lessons saved\"")
 	}
 }
+
+// commentsOn: the "comment" events of a task, as "<actor>: <body>"
+func commentsOn(t *testing.T, f *fixture, taskID int64) []string {
+	t.Helper()
+	events, err := f.st.ListTaskEvents(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range events {
+		if e.Kind == "comment" {
+			out = append(out, e.Actor+": "+e.Body)
+		}
+	}
+	return out
+}
+
+// chatVisible: the agent's messages the chat shows (a reply tied to a task stays on the task)
+func chatVisible(t *testing.T, f *fixture, agentID int64) []string {
+	t.Helper()
+	msgs, err := f.st.ListMessages(agentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, m := range msgs {
+		if m.Kind == store.KindMsg && !(m.Reply && m.TaskID != nil) {
+			out = append(out, m.Author+": "+m.Text)
+		}
+	}
+	return out
+}
+
+// The user's comment on a task is answered on the task, never in chat: also for a root, which has no
+// report_done (and so had no comment_task) in a run with no task.
+func TestCommentAnsweredOnTheTask(t *testing.T) {
+	f := setup(t)
+	done := f.task(t, "Old job", f.rook, store.StatusDone)
+	if err := f.tm.UserComment(done.ID, "why red?"); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, f)
+	run := f.fs.last(t, f.rook)
+	if !strings.Contains(run.Prompt, "why red?") {
+		t.Fatalf("the comment reaches the agent:\n%s", run.Prompt)
+	}
+	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Red marks the failed checks."})
+	if got := chatVisible(t, f, f.rook.ID); len(got) != 0 {
+		t.Fatalf("nothing of the comment shows in chat: %q", got)
+	}
+	got := commentsOn(t, f, done.ID)
+	if len(got) != 2 || got[1] != f.rook.Name+": Red marks the failed checks." {
+		t.Fatalf("the answer goes on the task as a comment: %q", got)
+	}
+
+	// an agent that commented itself: its final text is not posted a second time
+	if err := f.tm.UserComment(done.ID, "and green?"); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, f)
+	run = f.fs.last(t, f.rook)
+	if _, err := f.tm.CommentTask(f.caller(t, run), done.Ref(), "Green = passed."); err != nil {
+		t.Fatal(err)
+	}
+	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: "Answered on the task."})
+	if got := commentsOn(t, f, done.ID); len(got) != 4 || got[3] != f.rook.Name+": Green = passed." {
+		t.Fatalf("one answer per comment: %q", got)
+	}
+	if got := chatVisible(t, f, f.rook.ID); len(got) != 0 {
+		t.Fatalf("still nothing in chat: %q", got)
+	}
+
+	// a chat message from the user keeps answering in chat
+	if _, err := f.tm.UserMessage(f.rook.ID, "hello", nil); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, f)
+	f.fs.finish(f.fs.last(t, f.rook).ID, runner.Outcome{Status: store.RunDone, Result: "Hi."})
+	if got := chatVisible(t, f, f.rook.ID); len(got) != 2 || got[1] != f.rook.Name+": Hi." {
+		t.Fatalf("chat stays chat: %q", got)
+	}
+}

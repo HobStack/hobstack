@@ -426,6 +426,16 @@ func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 		return nil
 	}
 	m := store.Message{ProjectID: ar.projectID, AgentID: a.ID, Kind: store.KindMsg, Author: a.Name, Text: text, RunID: o.RunID, Delivered: true}
+	if ar.taskID == 0 && ar.replyTask != 0 {
+		// the run only answered on a task (the user's comment): the answer stays on the task. Kept as a reply tied to
+		// the task (hidden from chat, like the user's answers), and posted as the agent's comment unless it commented itself
+		id := ar.replyTask
+		m.Reply, m.TaskID = true, &id
+		if task, err := t.st.GetTask(id); err == nil && !ar.commented && task.Status != store.StatusArchived {
+			t.taskMsg(task, "comment", a.Name, actorUser, a.Name+" commented", text)
+			t.emit(ar.projectID, "task", task)
+		}
+	}
 	if err := t.st.AddMessage(&m); err != nil {
 		return err
 	}

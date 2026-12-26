@@ -36,7 +36,8 @@ list (files the task changed; click one to see the file and its diff) and the ta
 Commands (when commands ran), Files, Hooks (when hooks ran), Flow (the delegation tree).
 Actions, depending on the state: Accept / Send back (when you decide; with Decide questions and quick reasons),
 Accept / Unblock (Blocked), Stop / Resume, Nudge (nobody is moving it), Restore (deleted), Delete, and the
-Comment box (reply to the agent). Copy link copies the task's address.
+Comment box (reply to the agent; its answer comes back as a comment on the task, in Conversation, never in the chat).
+Copy link copies the task's address.
 
 ## Deleting
 Delete archives the task (its run stops); the toast has Undo, and Deleted (N) above the board lists them with Restore.

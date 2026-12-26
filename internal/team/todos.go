@@ -191,6 +191,7 @@ func (t *Team) CommentTask(c mcp.Caller, ref, text string) (string, error) {
 		return "", err
 	}
 	t.taskMsg(task, "comment", a.Name, actorUser, a.Name+" commented", text)
+	t.markCommented(a.ID)
 	t.emit(c.ProjectID, "task", task)
 	return "Comment added to " + task.Ref() + ".", nil
 }
@@ -241,7 +242,9 @@ func (t *Team) UserComment(taskID int64, text string) error {
 		msg += "\n" + o + "."
 	}
 	// the boss gets no note: it cannot tick, and an extra run would be pointless
-	if _, err := t.addUserMessage(a, clip(msg), nil, true, true); err != nil {
+	// tied to the task: it stays out of the chat (the comment is on the task), a Queued / In progress task's own run
+	// takes it, otherwise a run with no task whose answer goes back on the task (agentReply, replyTask)
+	if _, err := t.addUserMessageOn(a, clip(msg), nil, true, true, &task.ID); err != nil {
 		t.work.Unlock()
 		return err
 	}

@@ -98,6 +98,8 @@ type activeRun struct {
 	token       string
 	accountID   int64             // the run's Claude account; 0 = Default
 	request     *store.Message    // the user's last message delivered at start (chat runs only)
+	replyTask   int64             // != 0 = a run with no task that only delivered replies on this task (a comment): its answer goes on the task, not in chat
+	commented   bool              // the run commented on a task itself (comment_task)
 	questions   []int64           // questions from other projects delivered to the run: it cannot ask in turn (anti-loop), and they are closed at the end
 	snap        *gitsnap.Snapshot // the folder's git state at start (run on a task that can write); nil = no repo
 	userStop    bool              // the user pressed Stop on the agent / task: the task stays stopped in the queue
@@ -118,6 +120,39 @@ func (t *Team) setRequest(agentID int64, m store.Message) {
 		ar.request = &m
 		t.active[agentID] = ar
 	}
+}
+
+// setReplyTask marks the agent's active run as answering on a task (replyTaskOf).
+func (t *Team) setReplyTask(agentID, taskID int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ar, ok := t.active[agentID]; ok {
+		ar.replyTask = taskID
+		t.active[agentID] = ar
+	}
+}
+
+// markCommented: the agent's active run left a comment on a task itself (its final text is not posted again).
+func (t *Team) markCommented(agentID int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ar, ok := t.active[agentID]; ok {
+		ar.commented = true
+		t.active[agentID] = ar
+	}
+}
+
+// replyTaskOf: the task whose replies alone a run with no task delivers (the user's comment on it, an answer tied to
+// it), or 0 when any note has no task, the notes span tasks, or one is not a reply.
+func replyTaskOf(notes []store.Message) int64 {
+	var id int64
+	for _, m := range notes {
+		if !m.Reply || m.TaskID == nil || (id != 0 && *m.TaskID != id) {
+			return 0
+		}
+		id = *m.TaskID
+	}
+	return id
 }
 
 // addQuestions keeps the questions (request ids) delivered to the agent's active run.

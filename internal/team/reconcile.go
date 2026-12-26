@@ -212,6 +212,7 @@ func (t *Team) Reconcile(projectID int64) error {
 				break
 			}
 		}
+		t.setReplyTask(a.ID, replyTaskOf(notes))
 		t.markAnswering(a.ID, notes)
 		if err := t.delivered(p.ID, notes); err != nil {
 			return err
