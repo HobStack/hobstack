@@ -344,7 +344,7 @@ func (m *Manager) set(id string, t *tunnel, fn func(*tunnel)) {
 func (m *Manager) loop(ctx context.Context, mc appprefs.Machine, t *tunnel) {
 	defer close(t.done)
 	for attempt := 1; ; attempt++ {
-		ok, stop := m.once(ctx, mc, t)
+		ok, stop := m.once(ctx, &mc, t)
 		if stop || ctx.Err() != nil {
 			return
 		}
@@ -362,8 +362,17 @@ func (m *Manager) loop(ctx context.Context, mc appprefs.Machine, t *tunnel) {
 
 // once runs one ssh process until it exits. ok = the remote HobStack answered at some point;
 // stop = do not retry (the port is not a HobStack).
-func (m *Manager) once(ctx context.Context, mc appprefs.Machine, t *tunnel) (ok, stop bool) {
-	cmd := exec.CommandContext(ctx, m.ssh, append(m.keyArgs(), sshArgs(mc.Target, mc.LocalPort, remotePort(mc))...)...)
+func (m *Manager) once(ctx context.Context, mc *appprefs.Machine, t *tunnel) (ok, stop bool) {
+	// ssh opens the local port only once it reached the machine (up to ConnectTimeout): until then a probe would ask
+	// whatever else listens there (another program, a second HobStack) and take it for the machine. A busy port is
+	// replaced by a free one first.
+	if !portFree(mc.LocalPort) {
+		if err := m.movePort(mc); err != nil {
+			m.set(mc.ID, t, func(t *tunnel) { t.state, t.err = StateFailed, err.Error() })
+			return false, false
+		}
+	}
+	cmd := exec.CommandContext(ctx, m.ssh, append(m.keyArgs(), sshArgs(mc.Target, mc.LocalPort, remotePort(*mc))...)...)
 	setProcessGroup(cmd)
 	errs := &tail{}
 	cmd.Stderr = errs
@@ -407,7 +416,7 @@ func (m *Manager) once(ctx context.Context, mc appprefs.Machine, t *tunnel) (ok,
 		case kind == probeOther:
 			m.set(mc.ID, t, func(t *tunnel) {
 				t.state = StateFailed
-				t.err = fmt.Sprintf("port %d on %s answers, but it is not HobStack: check the remote port", remotePort(mc), mc.Target)
+				t.err = fmt.Sprintf("port %d on %s answers, but it is not HobStack: check the remote port", remotePort(*mc), mc.Target)
 			})
 			killTree(cmd)
 			<-exited
@@ -418,10 +427,41 @@ func (m *Manager) once(ctx context.Context, mc appprefs.Machine, t *tunnel) (ok,
 				tick.Reset(5 * time.Second)
 			}
 			m.set(mc.ID, t, func(t *tunnel) {
-				t.state, t.err = StateNoApp, fmt.Sprintf("connected to %s, but HobStack is not running there (port %d)", mc.Target, remotePort(mc))
+				t.state, t.err = StateNoApp, fmt.Sprintf("connected to %s, but HobStack is not running there (port %d)", mc.Target, remotePort(*mc))
 			})
 		}
 	}
+}
+
+// movePort gives the machine a free local port (its own is taken by another program) and saves it.
+func (m *Manager) movePort(mc *appprefs.Machine) error {
+	old := mc.LocalPort
+	var port int
+	var fail error
+	err := appprefs.Update(m.root, func(p *appprefs.Prefs) {
+		taken := map[int]bool{old: true}
+		for _, x := range p.Machines {
+			taken[x.LocalPort] = true
+		}
+		if port, fail = pickPort(taken, portFree); fail != nil {
+			return
+		}
+		for i := range p.Machines {
+			if p.Machines[i].ID == mc.ID {
+				p.Machines[i].LocalPort = port
+			}
+		}
+	})
+	if err == nil {
+		err = fail
+	}
+	if err != nil {
+		return fmt.Errorf("local port %d is used by another program, and no other port is free: %v", old, err)
+	}
+	mc.LocalPort = port
+	log.Printf("machine %s: local port %d is used by another program; the tunnel moves to %d", mc.ID, old, port)
+	m.changed()
+	return nil
 }
 
 // remoteInfo: what /api/info tells about the remote HobStack.

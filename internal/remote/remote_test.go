@@ -267,3 +267,35 @@ func TestProxyForwardsOnlyAPI(t *testing.T) {
 		}
 	}
 }
+
+// Another program on the machine's local port (a second HobStack, say) is never taken for the machine: the tunnel
+// moves to a free port before ssh starts.
+func TestBusyLocalPortMovesTheTunnel(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"name":"HobStack","version":"v9.9.9","host":"box"}`)
+	}))
+	defer srv.Close()
+	m := fakeManager(t, "forward")
+	st, err := m.Add(Input{Name: "Box", Target: "user@box", RemotePort: port(t, srv.URL), Auto: off()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", st.LocalPort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	impostor := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"name":"HobStack","version":"v0.0.1","host":"impostor"}`)
+	})}
+	go impostor.Serve(l)
+	defer impostor.Close()
+
+	m.Connect(st.ID)
+	s := waitState(t, m, st.ID, StateConnected)
+	if s.Host != "box" || s.LocalPort == st.LocalPort {
+		t.Fatalf("connected to the program on the old port: host %q, port %d (was %d)", s.Host, s.LocalPort, st.LocalPort)
+	}
+	if got, _ := m.machine(st.ID); got.LocalPort != s.LocalPort {
+		t.Fatalf("the new port is saved: %d, want %d", got.LocalPort, s.LocalPort)
+	}
+}
