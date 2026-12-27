@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 69 {
-			t.Fatalf("user_version = %d, want 69", v)
+		if v != 70 {
+			t.Fatalf("user_version = %d, want 70", v)
 		}
 		s.Close()
 	}
@@ -503,6 +503,9 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		`ALTER TABLE project_folders DROP COLUMN compose_profile_id`,
 		// 069 (blocked commands a task needs)
 		`ALTER TABLE access_requests DROP COLUMN reason`, `ALTER TABLE command_grants DROP COLUMN unblock`,
+		// 070 (git events in hooks)
+		// (project_hooks and hook_runs were dropped above with 056)
+		`DROP TABLE git_seen`, `DROP TABLE git_seen_checkouts`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)

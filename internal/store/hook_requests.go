@@ -185,12 +185,17 @@ func (s *Store) ApplyHookRequest(id int64) (Hook, error) {
 		if !cur.UpdatedAt.Equal(h.UpdatedAt) {
 			return Hook{}, ErrHookChanged
 		}
+		h.ProjectID = r.ProjectID
+		if err := checkHookFolder(tx, &h); err != nil {
+			return Hook{}, err
+		}
 		if err := mustAffect(tx.Exec(`UPDATE project_hooks SET name = ?, event = ?, matcher = ?, from_col = ?, to_col = ?, col = ?,
-			action = ?, text = ?, enabled = ?, updated_at = ? WHERE id = ?`,
-			h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, ts, h.ID)); err != nil {
+			action = ?, text = ?, enabled = ?, branch = ?, folder_id = ?, updated_at = ? WHERE id = ?`,
+			h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Branch, h.FolderID, ts, h.ID)); err != nil {
 			return Hook{}, err
 		}
 		cur.Name, cur.Event, cur.Matcher, cur.FromCol, cur.ToCol, cur.Column = h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column
+		cur.Branch, cur.FolderID = h.Branch, h.FolderID
 		cur.Action, cur.Text, cur.Enabled, cur.UpdatedAt = h.Action, h.Text, h.Enabled, parseTime(ts)
 		h = cur
 	} else {
@@ -203,9 +208,12 @@ func (s *Store) ApplyHookRequest(id int64) (Hook, error) {
 		}
 		by := r.AgentID
 		h.ProjectID, h.CreatedBy, h.Position = r.ProjectID, &by, last+1
-		res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, by, ts, ts)
+		if err := checkHookFolder(tx, &h); err != nil {
+			return Hook{}, err
+		}
+		res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at, branch, folder_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, by, ts, ts, h.Branch, h.FolderID)
 		if err != nil {
 			return Hook{}, err
 		}

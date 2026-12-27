@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"hobstack/internal/gitcmd"
 )
 
 // Project hooks: rules per project that run a command or add an instruction when an event happens.
@@ -40,6 +42,18 @@ const (
 	HookEnteredColumn = "entered_column"
 )
 
+// Git events (git_*): commits and pushes of the project's agents (and the git bar's push), new commits and
+// new tags on the remote. The two Before events compile into claude's --settings like group A; the others
+// are fired by HobStack (internal/hooks Manager.Git).
+const (
+	HookGitBeforeCommit  = "git_before_commit"
+	HookGitAfterCommit   = "git_after_commit"
+	HookGitBeforePush    = "git_before_push"
+	HookGitAfterPush     = "git_after_push"
+	HookGitRemoteCommits = "git_remote_commits"
+	HookGitNewVersion    = "git_new_version" // a new tag on the remote; Branch holds the tag pattern
+)
+
 // Limits.
 const (
 	MaxHooks      = 50
@@ -53,6 +67,7 @@ var ErrHooksFull = errors.New("a project can have at most 50 hooks")
 
 var claudeHookEvents = []string{HookPreToolUse, HookPostToolUse, HookStop, HookSessionStart, HookUserPromptSubmit, HookPreCompact}
 var boardHookEvents = []string{HookTaskCreated, HookReportSent, HookSentBack, HookNeedsYou, HookRunFailed, HookBeforeMove, HookEnteredColumn}
+var gitHookEvents = []string{HookGitBeforeCommit, HookGitAfterCommit, HookGitBeforePush, HookGitAfterPush, HookGitRemoteCommits, HookGitNewVersion}
 
 func inList(list []string, v string) bool {
 	for _, x := range list {
@@ -66,6 +81,17 @@ func inList(list []string, v string) bool {
 // IsClaudeHookEvent: the event is one of Claude Code's (group A).
 func IsClaudeHookEvent(event string) bool { return inList(claudeHookEvents, event) }
 
+// IsGitHookEvent: one of the git_* events.
+func IsGitHookEvent(event string) bool { return inList(gitHookEvents, event) }
+
+// IsGitBeforeEvent: Before commit / Before push (they can stop the git command).
+func IsGitBeforeEvent(event string) bool {
+	return event == HookGitBeforeCommit || event == HookGitBeforePush
+}
+
+// IsCompiledHookEvent: the rule goes into claude's --settings (group A and the git Before events).
+func IsCompiledHookEvent(event string) bool { return IsClaudeHookEvent(event) || IsGitBeforeEvent(event) }
+
 // Hook is one rule of a project.
 type Hook struct {
 	ID        int64     `json:"id"`
@@ -76,6 +102,8 @@ type Hook struct {
 	FromCol   string    `json:"from"`    // before_move only; "" = any column
 	ToCol     string    `json:"to"`      // before_move only; "" = any column
 	Column    string    `json:"column"`  // entered_column only (required)
+	Branch    string    `json:"branch"`   // git events only: the branch (New version: the tag) pattern; "" = any
+	FolderID  *int64    `json:"folderId"` // git events only: one of the project's folders; nil = any
 	Action    string    `json:"action"`  // HookActionCommand or HookActionInstruction
 	Text      string    `json:"text"`    // the command, or the instruction
 	Enabled   bool      `json:"enabled"`
@@ -110,7 +138,7 @@ func CheckHook(h Hook, stages []Stage) error {
 	if n := utf8.RuneCountInString(strings.TrimSpace(h.Name)); n < 1 || n > MaxHookName {
 		add("name must be 1 to %d characters", MaxHookName)
 	}
-	if !IsClaudeHookEvent(h.Event) && !inList(boardHookEvents, h.Event) {
+	if !IsClaudeHookEvent(h.Event) && !inList(boardHookEvents, h.Event) && !IsGitHookEvent(h.Event) {
 		add("event %q is not known", h.Event)
 	}
 	if h.Action != HookActionCommand && h.Action != HookActionInstruction {
@@ -149,20 +177,50 @@ func CheckHook(h Hook, stages []Stage) error {
 	} else if h.Column != "" {
 		add("column is only for entered_column")
 	}
+	if !IsGitHookEvent(h.Event) {
+		if h.Branch != "" {
+			add("branch is only for git events")
+		}
+		if h.FolderID != nil {
+			add("folder is only for git events")
+		}
+	} else if err := gitcmd.ValidPattern(h.Branch); err != nil {
+		add("%s", err.Error())
+	}
 	if len(problems) == 0 {
 		return nil
 	}
 	return errors.New(strings.Join(problems, "; "))
 }
 
-const hookCols = `id, project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at`
+// errHookFolder: a rule names a folder of another project.
+var errHookFolder = errors.New("folder is not a folder of this project")
+
+// checkHookFolder: a rule's folder must be one of its project's folders.
+func checkHookFolder(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, h *Hook) error {
+	if h.FolderID == nil {
+		return nil
+	}
+	var n int
+	if err := q.QueryRow(`SELECT COUNT(*) FROM project_folders WHERE id = ? AND project_id = ?`, *h.FolderID, h.ProjectID).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return errHookFolder
+	}
+	return nil
+}
+
+const hookCols = `id, project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at, branch, folder_id`
 
 func scanHook(sc scanner) (Hook, error) {
 	var h Hook
 	var created, updated string
-	var by sql.NullInt64
+	var by, folder sql.NullInt64
 	err := sc.Scan(&h.ID, &h.ProjectID, &h.Name, &h.Event, &h.Matcher, &h.FromCol, &h.ToCol, &h.Column,
-		&h.Action, &h.Text, &h.Enabled, &h.Position, &by, &created, &updated)
+		&h.Action, &h.Text, &h.Enabled, &h.Position, &by, &created, &updated, &h.Branch, &folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Hook{}, ErrNotFound
 	}
@@ -171,6 +229,9 @@ func scanHook(sc scanner) (Hook, error) {
 	}
 	if by.Valid {
 		h.CreatedBy = &by.Int64
+	}
+	if folder.Valid {
+		h.FolderID = &folder.Int64
 	}
 	h.CreatedAt, h.UpdatedAt = parseTime(created), parseTime(updated)
 	return h, nil
@@ -217,11 +278,14 @@ func (s *Store) CreateHook(h *Hook) error {
 	if count >= MaxHooks {
 		return ErrHooksFull
 	}
+	if err := checkHookFolder(tx, h); err != nil {
+		return err
+	}
 	ts := now()
 	h.Position = last + 1
-	res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, h.CreatedBy, ts, ts)
+	res, err := tx.Exec(`INSERT INTO project_hooks (project_id, name, event, matcher, from_col, to_col, col, action, text, enabled, position, created_by, created_at, updated_at, branch, folder_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		h.ProjectID, h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Position, h.CreatedBy, ts, ts, h.Branch, h.FolderID)
 	if err != nil {
 		return err
 	}
@@ -234,10 +298,23 @@ func (s *Store) CreateHook(h *Hook) error {
 
 // UpdateHook saves the rule's fields (not its project or position).
 func (s *Store) UpdateHook(h *Hook) error {
+	if h.FolderID != nil {
+		if h.ProjectID == 0 { // callers that only loaded the id: the project comes from the row
+			if err := s.db.QueryRow(`SELECT project_id FROM project_hooks WHERE id = ?`, h.ID).Scan(&h.ProjectID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return ErrNotFound
+				}
+				return err
+			}
+		}
+		if err := checkHookFolder(s.db, h); err != nil {
+			return err
+		}
+	}
 	ts := now()
 	err := mustAffect(s.db.Exec(`UPDATE project_hooks SET name = ?, event = ?, matcher = ?, from_col = ?, to_col = ?, col = ?,
-		action = ?, text = ?, enabled = ?, updated_at = ? WHERE id = ?`,
-		h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, ts, h.ID))
+		action = ?, text = ?, enabled = ?, branch = ?, folder_id = ?, updated_at = ? WHERE id = ?`,
+		h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, h.Branch, h.FolderID, ts, h.ID))
 	if err != nil {
 		return err
 	}
@@ -282,11 +359,13 @@ const (
 	HookStatusInterrupted = "interrupted"
 )
 
-// HookRun is one execution of a command rule on a task.
+// HookRun is one execution of a command rule, on a task or (git events) with no task (TaskID 0, NULL in the table).
 type HookRun struct {
 	ID        int64      `json:"id"`
 	ProjectID int64      `json:"projectId"`
 	TaskID    int64      `json:"taskId"`
+	Folder    string     `json:"folder"` // git runs: the checkout
+	Branch    string     `json:"branch"` // git runs: the branch (or tag)
 	HookID    int64      `json:"hookId"`
 	HookName  string     `json:"hookName"`
 	Event     string     `json:"event"`
@@ -299,7 +378,7 @@ type HookRun struct {
 	EndedAt   *time.Time `json:"endedAt"`
 }
 
-const hookRunCols = `id, project_id, task_id, hook_id, hook_name, event, from_col, to_col, status, exit_code, output, started_at, ended_at`
+const hookRunCols = `id, project_id, COALESCE(task_id, 0), hook_id, hook_name, event, from_col, to_col, status, exit_code, output, started_at, ended_at, folder, branch`
 
 func scanHookRun(sc scanner) (HookRun, error) {
 	var r HookRun
@@ -307,7 +386,7 @@ func scanHookRun(sc scanner) (HookRun, error) {
 	var started string
 	var ended sql.NullString
 	if err := sc.Scan(&r.ID, &r.ProjectID, &r.TaskID, &r.HookID, &r.HookName, &r.Event, &r.FromCol, &r.ToCol,
-		&r.Status, &exit, &r.Output, &started, &ended); err != nil {
+		&r.Status, &exit, &r.Output, &started, &ended, &r.Folder, &r.Branch); err != nil {
 		return HookRun{}, err
 	}
 	r.StartedAt = parseTime(started)
@@ -325,8 +404,12 @@ func scanHookRun(sc scanner) (HookRun, error) {
 // CreateHookRun records a run (usually Status "waiting"); StartedAt is set to now.
 func (s *Store) CreateHookRun(r *HookRun) error {
 	ts := now()
-	res, err := s.db.Exec(`INSERT INTO hook_runs (project_id, task_id, hook_id, hook_name, event, from_col, to_col, status, started_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ProjectID, r.TaskID, r.HookID, r.HookName, r.Event, r.FromCol, r.ToCol, r.Status, ts)
+	var task any // 0 = no task: NULL
+	if r.TaskID != 0 {
+		task = r.TaskID
+	}
+	res, err := s.db.Exec(`INSERT INTO hook_runs (project_id, task_id, hook_id, hook_name, event, from_col, to_col, status, started_at, folder, branch)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.ProjectID, task, r.HookID, r.HookName, r.Event, r.FromCol, r.ToCol, r.Status, ts, r.Folder, r.Branch)
 	if err != nil {
 		return err
 	}
@@ -361,7 +444,16 @@ func (s *Store) FinishHookRun(id int64, status string, exit *int, output string)
 
 // ListHookRuns returns the runs of a task, newest first.
 func (s *Store) ListHookRuns(taskID int64) ([]HookRun, error) {
-	rows, err := s.db.Query(`SELECT `+hookRunCols+` FROM hook_runs WHERE task_id = ? ORDER BY id DESC`, taskID)
+	return s.queryHookRuns(`SELECT `+hookRunCols+` FROM hook_runs WHERE task_id = ? ORDER BY id DESC`, taskID)
+}
+
+// ListHookRunsByHook returns a rule's latest runs (with or without a task), newest first.
+func (s *Store) ListHookRunsByHook(hookID int64, limit int) ([]HookRun, error) {
+	return s.queryHookRuns(`SELECT `+hookRunCols+` FROM hook_runs WHERE hook_id = ? ORDER BY id DESC LIMIT ?`, hookID, limit)
+}
+
+func (s *Store) queryHookRuns(q string, args ...any) ([]HookRun, error) {
+	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err
 	}
