@@ -13,6 +13,7 @@ import (
 	"hobstack/internal/appprefs"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"hobstack/internal/store"
 )
 
@@ -24,7 +25,7 @@ type fakeStarter struct {
 	fail    error // the next Start fails with it
 }
 
-func (f *fakeStarter) Start(s runner.Spec, d func(runner.Outcome)) (*runner.Run, error) {
+func (f *fakeStarter) Start(req runner.Request, d func(runner.Outcome)) (*runner.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
@@ -32,6 +33,7 @@ func (f *fakeStarter) Start(s runner.Spec, d func(runner.Outcome)) (*runner.Run,
 		f.fail = nil
 		return nil, err
 	}
+	s := claude.MustSpec(req)
 	f.specs = append(f.specs, s)
 	f.done[s.ID] = d
 	return nil, nil

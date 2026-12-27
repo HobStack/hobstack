@@ -11,6 +11,7 @@ import (
 	"hobstack/internal/events"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"hobstack/internal/store"
 )
 
@@ -68,7 +69,7 @@ func newFakeStarter() *fakeStarter {
 	return &fakeStarter{onDone: map[string]func(runner.Outcome){}}
 }
 
-func (f *fakeStarter) Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error) {
+func (f *fakeStarter) Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failErr != nil {
@@ -76,6 +77,7 @@ func (f *fakeStarter) Start(spec runner.Spec, onDone func(runner.Outcome)) (*run
 		f.failErr = nil
 		return nil, err
 	}
+	spec := claude.MustSpec(req)
 	f.specs = append(f.specs, spec)
 	f.onDone[spec.ID] = onDone
 	return nil, nil

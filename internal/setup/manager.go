@@ -18,7 +18,6 @@ import (
 	"hobstack/internal/agentnames"
 	"hobstack/internal/mcp"
 	"hobstack/internal/models"
-	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -49,7 +48,7 @@ type ChatMessage struct {
 
 // Starter is the part of runner.Manager that we need (replaced in tests).
 type Starter interface {
-	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
 }
 
@@ -172,13 +171,9 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 	m.tokens[s.token] = s.ID
 	m.mu.Unlock()
 
-	spec := runner.Spec{
-		ID: s.RunID, Key: "setup-" + s.ID, Dir: s.cwd,
-		Args:   m.args(s, model, turnPrompt(s)),
-		Prompt: turnPrompt(s),
-		Env:    s.env,
-	}
-	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
+	req := m.request(s, model, turnPrompt(s), "")
+	req.ID, req.Key = s.RunID, "setup-"+s.ID
+	if _, err := m.starter.Start(req, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
 		m.finish(s.ID, runner.Outcome{RunID: s.RunID, Status: "failed", Error: err.Error()})
 		return Session{}, err
 	}
@@ -271,41 +266,28 @@ func (m *Manager) StartFolder(in FolderInput, description, model string) (Sessio
 	m.tokens[s.token] = s.ID
 	m.mu.Unlock()
 
-	spec := runner.Spec{ID: s.RunID, Key: "setup-" + s.ID, Dir: s.cwd, Args: m.args(s, model, turnPrompt(s)), Prompt: turnPrompt(s), Env: s.env}
-	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
+	req := m.request(s, model, turnPrompt(s), "")
+	req.ID, req.Key = s.RunID, "setup-"+s.ID
+	if _, err := m.starter.Start(req, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
 		m.finish(s.ID, runner.Outcome{RunID: s.RunID, Status: "failed", Error: err.Error()})
 		return Session{}, err
 	}
 	return m.snapshot(s), nil
 }
 
-// args: the analyst's arguments for a turn (analysis or chat). turn is the turn's message.
-func (m *Manager) args(s *Session, model, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_setup"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
-			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
+// request: the analyst's run for a turn (analysis or chat). resume is the Claude session to continue ("" = new).
+func (m *Manager) request(s *Session, model, turn, resume string) runner.Request {
 	system := systemPrompt
 	if s.ProjectID != 0 {
 		system += "\n\n" + folderSystemPrompt
 	}
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", model,
-		"--append-system-prompt", system,
-		"--setting-sources", "user",
-		// without it, a tool that is not allowed blocks the run waiting for an approval
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+s.token, nil),
-		"--strict-mcp-config",
+	return runner.Request{
+		Dir: s.cwd, ExtraDirs: s.addDirs, Prompt: turn, SystemPrompt: system, Model: model,
+		Resume: resume, MCPURL: m.baseURL + "/mcp/" + s.token, Env: s.env,
+		AllowTools: []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_setup"},
+		DenyTools: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
 	}
-	for _, dir := range s.addDirs {
-		out = append(out, "--add-dir", dir) // the analyst also reads the other folders
-	}
-	return out
 }
 
 // finish is called by the runner when the analyst has stopped.
@@ -430,12 +412,12 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 	delete(m.tokens, s.token)
 	s.token = randomHex(16)
 	m.tokens[s.token] = s.ID
-	args := append(m.args(s, s.Model, turn), "--resume", s.claudeSession)
-	spec := runner.Spec{ID: s.ChatRunID, Key: "setup-" + s.ID, Dir: s.cwd, Args: args, Prompt: turn, Env: s.env}
+	req := m.request(s, s.Model, turn, s.claudeSession)
+	req.ID, req.Key = s.ChatRunID, "setup-"+s.ID
 	m.mu.Unlock()
 
-	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
-		m.finish(s.ID, runner.Outcome{RunID: spec.ID, Status: "failed", Error: err.Error()})
+	if _, err := m.starter.Start(req, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
+		m.finish(s.ID, runner.Outcome{RunID: req.ID, Status: "failed", Error: err.Error()})
 		return Session{}, err
 	}
 	return m.snapshot(s), nil

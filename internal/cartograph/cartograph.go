@@ -19,7 +19,6 @@ import (
 
 	"hobstack/internal/mcp"
 	"hobstack/internal/models"
-	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -55,7 +54,7 @@ var keyRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 var diagramTypes = []string{"flowchart", "graph", "sequenceDiagram", "classDiagram", "stateDiagram", "stateDiagram-v2", "erDiagram"}
 
 type Starter interface {
-	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
 }
 
@@ -183,9 +182,19 @@ func (m *Manager) Start(in Input) (Status, error) {
 	m.mu.Unlock()
 
 	turn := turnPrompt(in, current)
-	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("map-%d", in.ProjectID), Dir: in.Folders[0].Path,
-		Args: m.args(r, in, turn), Prompt: turn, Env: in.Env}
-	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
+	var extra []string
+	for _, f := range in.Folders[1:] {
+		extra = append(extra, f.Path) // the other folders and the linked projects' folders, read-only
+	}
+	req := runner.Request{
+		ID: r.runID, Key: fmt.Sprintf("map-%d", in.ProjectID), Dir: in.Folders[0].Path,
+		ExtraDirs: extra, Prompt: turn, SystemPrompt: systemPrompt, Model: in.Model,
+		MCPURL: m.baseURL + "/mcp/" + r.token, Env: in.Env,
+		AllowTools: []string{"Read", "Glob", "Grep", "LS", "mcp__team__save_diagram", "mcp__team__delete_diagram"},
+		DenyTools: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
+	}
+	if _, err := m.starter.Start(req, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
 		m.mu.Lock()
 		m.drop(r)
 		m.mu.Unlock()
@@ -204,29 +213,6 @@ func (m *Manager) Start(in Input) (Status, error) {
 	})
 	m.publish(in.ProjectID)
 	return st, nil
-}
-
-func (m *Manager) args(r *run, in Input, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS", "mcp__team__save_diagram", "mcp__team__delete_diagram"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
-			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", in.Model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
-	}
-	for _, f := range in.Folders[1:] {
-		out = append(out, "--add-dir", f.Path) // the other folders and the linked projects' folders, read-only
-	}
-	return out
 }
 
 // drop forgets the run; called with m.mu held

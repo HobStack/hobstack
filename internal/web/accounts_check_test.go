@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 )
 
 // withFakeClaude: the server's runner uses the fake claude from runner/testdata.
@@ -18,6 +19,7 @@ func withFakeClaude(t *testing.T, e *env) {
 		t.Fatal(err)
 	}
 	e.srv.runs = runner.NewManager(bin, t.TempDir())
+	claude.Attach(e.srv.runs)
 }
 
 func TestAccountCheckAndDefault(t *testing.T) {

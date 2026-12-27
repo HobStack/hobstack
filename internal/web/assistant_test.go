@@ -22,7 +22,7 @@ type asstStarter struct {
 	fail  error // every Start fails with it
 }
 
-func (f *asstStarter) Start(runner.Spec, func(runner.Outcome)) (*runner.Run, error) {
+func (f *asstStarter) Start(runner.Request, func(runner.Outcome)) (*runner.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {

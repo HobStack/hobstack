@@ -46,6 +46,6 @@ env)
 *)
   echo '{"type":"system","subtype":"init","session_id":"sess-1"}'
   echo "un avertisment" >&2
-  echo "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"gata: $*\",\"total_cost_usd\":0.25,\"session_id\":\"sess-1\"}"
+  echo '{"type":"result","subtype":"success","is_error":false,"result":"gata","total_cost_usd":0.25,"session_id":"sess-1"}'
   ;;
 esac

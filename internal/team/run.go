@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,14 +52,14 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	}
 
 	// the project's other folders: the agent can read them (it writes only in its own)
-	var extraArgs []string
+	var extraDirs []string
 	for _, f := range p.Folders {
 		if f.ID == home.ID {
 			continue
 		}
 		// a folder deleted from disk must not break the run
 		if info, err := os.Stat(f.Path); err == nil && info.IsDir() {
-			extraArgs = append(extraArgs, "--add-dir", f.Path)
+			extraDirs = append(extraDirs, f.Path)
 		}
 	}
 	// the project's files: the agent may read the folder and sees them in the turn
@@ -68,7 +67,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		extraArgs = append(extraArgs, "--add-dir", dir)
+		extraDirs = append(extraDirs, dir)
 		files, err := t.st.ListProjectFiles(p.ID)
 		if err != nil {
 			return err
@@ -89,7 +88,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		extraArgs = append(extraArgs, "--add-dir", dir)
+		extraDirs = append(extraDirs, dir)
 	}
 	// brainstorming: the topics' attachments live in the project's data folder
 	if card != nil && t.filesRoot != "" {
@@ -97,7 +96,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		extraArgs = append(extraArgs, "--add-dir", dir)
+		extraDirs = append(extraDirs, dir)
 	}
 
 	// Library: the project's plugin (skills, scripts) and the installed MCP servers.
@@ -109,9 +108,6 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		} else {
 			libBuild = b
 		}
-	}
-	if libBuild.PluginDir != "" {
-		extraArgs = append(extraArgs, "--plugin-dir", libBuild.PluginDir)
 	}
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
@@ -309,18 +305,41 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	} else {
 		runAgent.Tools = plusTools(runTools, extra)
 	}
-	runAgent.SessionID = sessionID // args puts --resume with it (in brainstorming, the topic's session)
-	spec := runner.Spec{
-		ID:      runID,
-		Key:     fmt.Sprintf("agent-%d", a.ID),
-		Dir:     home.Path,
-		Args:    append(t.args(p, runAgent, system, turn, mcpCfg, resume, fork, libBuild, cmdDeny, granted, hookCmds), extraArgs...),
-		Prompt:  turn,
-		Env:     env,
-		HookEnv: hookEnv,
+	resumeID := ""
+	if resume {
+		resumeID = sessionID // in brainstorming, the topic's session
+	}
+	hooks := make([]runner.Hook, len(hookCmds))
+	for i, h := range hookCmds {
+		hooks[i] = runner.Hook{Event: h.Event, Matcher: h.Matcher, Command: h.Command}
+	}
+	req := runner.Request{
+		ID:             runID,
+		Key:            fmt.Sprintf("agent-%d", a.ID),
+		Dir:            home.Path,
+		ExtraDirs:      extraDirs,
+		Prompt:         turn,
+		SystemPrompt:   system,
+		Model:          runAgent.Model,
+		Effort:         runAgent.Effort,
+		Resume:         resumeID,
+		Fork:           fork,
+		MCPURL:         t.baseURL + "/mcp/" + token,
+		MCPConfig:      mcpCfg,
+		LibraryServers: libBuild.MCPServers,
+		Tools:          runAgent.Tools,
+		WriteDirs:      t.writeDirs(p, runAgent),
+		MCPAllow:       libBuild.Allow,
+		CmdDeny:        cmdDeny,
+		CmdAllow:       granted,
+		Hooks:          hooks,
+		PluginDir:      libBuild.PluginDir,
+		BudgetUSD:      p.BudgetUSD,
+		Env:            env,
+		HookEnv:        hookEnv,
 	}
 	agentID := a.ID
-	if _, err := t.runs.Start(spec, func(o runner.Outcome) { t.finish(agentID, hash, o) }); err != nil {
+	if _, err := t.runs.Start(req, func(o runner.Outcome) { t.finish(agentID, hash, o) }); err != nil {
 		t.mu.Lock()
 		delete(t.tokens, token)
 		delete(t.active, a.ID)
@@ -349,39 +368,6 @@ func (t *Team) writeDirs(p store.Project, a store.Agent) []string {
 		dirs = append(dirs, dir)
 	}
 	return dirs
-}
-
-// args builds the command line for claude.
-func (t *Team) args(p store.Project, a store.Agent, system, turn, mcpCfg string, resume, fork bool, lb library.Build, cmdDeny, granted []string, hooks []prompt.HookCmd) []string {
-	args := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", a.Model,
-		"--append-system-prompt", system,
-		// the user's global settings stay; the project repo's
-		// .claude/settings.json is not loaded (permissions come only from us)
-		"--setting-sources", "user",
-		"--settings", prompt.Settings(a.Tools, t.writeDirs(p, a), lb.Allow, cmdDeny, granted, hooks),
-		// without it, a disallowed tool blocks the run waiting for an approval
-		"--permission-mode", "dontAsk",
-		"--mcp-config", mcpCfg,
-		"--strict-mcp-config",
-	}
-	// effort is optional: without it claude uses its default for the model
-	if a.Effort != "" {
-		args = append(args, "--effort", a.Effort)
-	}
-	// the budget is optional: with a Claude subscription you do not pay per run
-	if p.BudgetUSD > 0 {
-		args = append(args, "--max-budget-usd", strconv.FormatFloat(p.BudgetUSD, 'f', 2, 64))
-	}
-	if resume {
-		args = append(args, "--resume", a.SessionID)
-		if fork {
-			args = append(args, "--fork-session") // new session started from the resumed one
-		}
-	}
-	return args
 }
 
 // finish is called by the runner when the claude process has ended.

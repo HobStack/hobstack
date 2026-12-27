@@ -10,7 +10,6 @@ package moderator
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -22,7 +21,6 @@ import (
 	"unicode/utf8"
 
 	"hobstack/internal/mcp"
-	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -48,7 +46,7 @@ const (
 var ErrBusy = errors.New("the moderator is already running on this round")
 
 type Starter interface {
-	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
 }
 
@@ -132,9 +130,15 @@ func (m *Manager) Start(in Input) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fail(err)
 	}
-	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("moderator-%d", r.moderationID), Dir: dir,
-		Args: m.args(r), Prompt: in.Turn, Env: in.Env}
-	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
+	req := runner.Request{
+		ID: r.runID, Key: fmt.Sprintf("moderator-%d", r.moderationID), Dir: dir,
+		Prompt: in.Turn, SystemPrompt: systemPrompt, Model: Model,
+		MCPURL: m.baseURL + "/mcp/" + r.token, Env: in.Env,
+		AllowTools: []string{"mcp__team__brainstorm_moderate"},
+		DenyTools: []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
+			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"},
+	}
+	if _, err := m.starter.Start(req, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
 		return fail(err)
 	}
 	m.after(Timeout, func() {
@@ -150,26 +154,6 @@ func (m *Manager) Start(in Input) error {
 	})
 	m.publish(r.projectID, r.topicID)
 	return nil
-}
-
-func (m *Manager) args(r *run) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"mcp__team__brainstorm_moderate"},
-		// no built-in tool: everything it needs is in the turn
-		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"},
-	}})
-	return []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", Model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
-	}
 }
 
 // drop forgets the run; called with m.mu held

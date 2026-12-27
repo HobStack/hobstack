@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -297,9 +298,10 @@ type chatStarter struct {
 	done  map[string]func(runner.Outcome)
 }
 
-func (c *chatStarter) Start(s runner.Spec, d func(runner.Outcome)) (*runner.Run, error) {
+func (c *chatStarter) Start(req runner.Request, d func(runner.Outcome)) (*runner.Run, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	s := claude.MustSpec(req)
 	c.specs = append(c.specs, s)
 	c.done[s.ID] = d
 	return nil, nil

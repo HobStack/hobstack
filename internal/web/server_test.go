@@ -18,6 +18,7 @@ import (
 	"hobstack/internal/events"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"hobstack/internal/store"
 	"hobstack/internal/team"
 )
@@ -25,8 +26,8 @@ import (
 // nopStarter: the runs "start" but never finish.
 type nopStarter struct{}
 
-func (nopStarter) Start(runner.Spec, func(runner.Outcome)) (*runner.Run, error) { return nil, nil }
-func (nopStarter) Stop(string) error                                            { return nil }
+func (nopStarter) Start(runner.Request, func(runner.Outcome)) (*runner.Run, error) { return nil, nil }
+func (nopStarter) Stop(string) error                                               { return nil }
 
 type env struct {
 	st       *store.Store
@@ -52,7 +53,9 @@ func setup(t *testing.T) *env {
 	tm.SetFilesRoot(dirs.Projects)
 	e := &env{st: st, tm: tm, dirs: dirs}
 	pick := func(context.Context) (string, error) { return e.pickPath, e.pickErr }
-	srv := New(st, tm, runner.NewManager("claude-inexistent", t.TempDir()), hub, mcp.NewServer(tm), dirs, pick, true)
+	runs := runner.NewManager("claude-inexistent", t.TempDir())
+	claude.Attach(runs)
+	srv := New(st, tm, runs, hub, mcp.NewServer(tm), dirs, pick, true)
 	e.srv = srv
 	e.ts = httptest.NewServer(srv.Handler())
 	t.Cleanup(e.ts.Close)

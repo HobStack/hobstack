@@ -1,6 +1,7 @@
-// Package runner starts `claude -p` processes, reads their stream-json output,
-// writes it to the log and streams it live to subscribers (SSE). It knows nothing about
-// projects or agents: it receives the arguments ready-built.
+// Package runner starts provider CLI processes, reads their live output,
+// writes it to the log and streams it to subscribers (SSE). It knows nothing about
+// projects or agents: callers send a provider-neutral Request, and the registered
+// Runner compiles it (Claude Code flags, stream-json, ...) .
 package runner
 
 import (
@@ -25,18 +26,11 @@ import (
 var (
 	ErrBusy     = errors.New("the agent already has an active run")
 	ErrNotFound = errors.New("run not found")
+	// ErrNoRunner: Start was called before a provider was registered on the Manager.
+	ErrNoRunner = errors.New("no runner is registered")
+	// ErrAPIRunner: KindAPI is reserved for a later provider; this Manager only hosts CLI processes.
+	ErrAPIRunner = errors.New("API runners are not supported yet")
 )
-
-// Spec describes a run: what arguments claude gets and where it runs.
-type Spec struct {
-	ID      string   // the run's id (NewID()); generated if empty
-	Key     string   // one active run per key (e.g. "agent-12")
-	Dir     string   // working directory
-	Args    []string // the arguments for claude, without the binary
-	Prompt  string   // the turn message: sent to claude -p on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
-	Env     []string // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
-	HookEnv []string // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
-}
 
 // Command is a Bash command run by the agent; OK is false when the result was is_error (failed or blocked).
 type Command struct {
@@ -44,7 +38,7 @@ type Command struct {
 	OK   bool
 }
 
-// Outcome is the result of a finished run, extracted from stream-json.
+// Outcome is the result of a finished run, extracted from the provider's stream.
 type Outcome struct {
 	RunID         string
 	Status        string // "done", "failed" or "stopped"
@@ -72,7 +66,33 @@ type RateLimit struct {
 	SevenDayResets time.Time
 }
 
-// Run is a single `claude -p` execution. It keeps the event history in
+// Denial is an action refused by permissions in the run (from permission_denials).
+type Denial struct {
+	Tool    string
+	Detail  string // shortened, for display and saving
+	Command string // the whole Bash command (limited), for classification; "" for other tools
+}
+
+// Hunk is a block from a structured patch.
+// Lines have prefix "-", "+" or " " (context).
+type Hunk struct {
+	OldStart int      `json:"oldStart"`
+	OldLines int      `json:"oldLines"`
+	NewStart int      `json:"newStart"`
+	NewLines int      `json:"newLines"`
+	Lines    []string `json:"lines"`
+}
+
+// FileChange is a file change made by a tool (Write, Edit, ...).
+type FileChange struct {
+	Tool      string // "Write", "Edit", "MultiEdit", "NotebookEdit"
+	Path      string // absolute, as in the input
+	Kind      string // "create", "update" (Write over an existing one), "edit"
+	Patch     []Hunk
+	Truncated bool
+}
+
+// Run is a single provider execution. It keeps the event history in
 // memory, so an SSE client that connects late receives everything.
 type Run struct {
 	ID        string    `json:"id"`
@@ -86,7 +106,7 @@ type Run struct {
 	done    bool
 	status  string
 	stopped bool
-	reaped  bool // stopped by HobStack after the result (claude did not exit on its own)
+	reaped  bool // stopped by HobStack after the result (the CLI did not exit on its own)
 	log     *os.File
 	cancel  context.CancelFunc
 
@@ -164,7 +184,8 @@ func (r *Run) Status() string {
 	return r.status
 }
 
-// Manager keeps track of the runs in the current process.
+// Manager keeps track of the runs in the current process. It is the process / SSE / log
+// host: it does not assemble Claude CLI flags or parse stream-json itself.
 type Manager struct {
 	logDir string
 
@@ -172,6 +193,8 @@ type Manager struct {
 	claudeBin string // "" = Claude Code is not installed yet (SetClaude sets it after installation)
 	runs      map[string]*Run
 	active    map[string]string // Key -> the active run's id
+	runners   map[string]Runner
+	defaultID string
 }
 
 func NewManager(claudeBin, logDir string) *Manager {
@@ -180,7 +203,47 @@ func NewManager(claudeBin, logDir string) *Manager {
 		logDir:    logDir,
 		runs:      map[string]*Run{},
 		active:    map[string]string{},
+		runners:   map[string]Runner{},
 	}
+}
+
+// Register adds a provider. The first registered runner becomes the default.
+func (m *Manager) Register(r Runner) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.runners == nil {
+		m.runners = map[string]Runner{}
+	}
+	m.runners[r.ID()] = r
+	if m.defaultID == "" {
+		m.defaultID = r.ID()
+	}
+}
+
+// Use sets the default runner (and registers it if needed).
+func (m *Manager) Use(r Runner) {
+	m.Register(r)
+	m.mu.Lock()
+	m.defaultID = r.ID()
+	m.mu.Unlock()
+}
+
+// Lookup returns a registered runner by id.
+func (m *Manager) Lookup(id string) (Runner, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.runners[id]
+	return r, ok
+}
+
+// Default returns the runner Start uses (nil if none is registered).
+func (m *Manager) Default() Runner {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.defaultID == "" {
+		return nil
+	}
+	return m.runners[m.defaultID]
 }
 
 // RemoveEmptyLogs deletes the empty run logs in dir, left by runs that never started (versions before 1.6
@@ -241,27 +304,54 @@ func (m *Manager) ChangedFiles(id string) ([]string, bool) {
 	return out, true
 }
 
-// Start starts claude with the arguments from spec. onDone (can be nil) is
-// called once, from a goroutine, after the process has ended.
-func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
-	if spec.ID == "" {
-		spec.ID = NewID()
+// Start compiles req with the default runner and starts the CLI process.
+// onDone (can be nil) is called once, from a goroutine, after the process has ended.
+func (m *Manager) Start(req Request, onDone func(Outcome)) (*Run, error) {
+	if req.ID == "" {
+		req.ID = NewID()
 	}
 	m.mu.Lock()
-	if _, busy := m.active[spec.Key]; busy {
+	if _, busy := m.active[req.Key]; busy {
 		m.mu.Unlock()
 		return nil, ErrBusy
 	}
-	m.active[spec.Key] = spec.ID // we reserve the slot before unlocking
+	m.active[req.Key] = req.ID // we reserve the slot before unlocking
 	m.mu.Unlock()
 
 	release := func() {
 		m.mu.Lock()
-		delete(m.active, spec.Key)
+		delete(m.active, req.Key)
 		m.mu.Unlock()
 	}
 
-	bin := m.Claude()
+	rnr := m.Default()
+	if rnr == nil {
+		release()
+		return nil, ErrNoRunner
+	}
+	if rnr.Kind() != KindCLI {
+		release()
+		return nil, ErrAPIRunner
+	}
+	spec, err := rnr.Compile(req)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	if spec.ID == "" {
+		spec.ID = req.ID
+	}
+	if spec.Key == "" {
+		spec.Key = req.Key
+	}
+	if spec.Dir == "" {
+		spec.Dir = req.Dir
+	}
+	if spec.Prompt == "" {
+		spec.Prompt = req.Prompt
+	}
+
+	bin := rnr.Binary()
 	if bin == "" {
 		release()
 		return nil, ErrNoClaude
@@ -271,7 +361,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 	cmd.Dir = spec.Dir
 	cmd.Env = procEnv(spec.Env, spec.HookEnv)
 	if spec.Prompt != "" {
-		cmd.Stdin = strings.NewReader(spec.Prompt) // claude -p without a text argument reads the turn from stdin
+		cmd.Stdin = strings.NewReader(spec.Prompt) // CLI -p without a text argument reads the turn from stdin
 	}
 	setProcessGroup(cmd)
 
@@ -320,11 +410,11 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 	m.mu.Unlock()
 
 	run.publish(mustJSON(map[string]any{"type": "app_start", "prompt": spec.Prompt}))
-	go m.pump(run, cmd, stdout, stderr, onDone)
+	go m.pump(run, cmd, stdout, stderr, rnr.NewTracker(), onDone)
 	return run, nil
 }
 
-// AfterResultGrace: how long we wait for claude to exit after the "result" event. In -p, claude does not exit while it
+// AfterResultGrace: how long we wait for the CLI to exit after the "result" event. In -p, claude does not exit while it
 // has a command started in the background (e.g. a dev server); the run would stay "working" forever, and new messages
 // would sit in the queue. After the grace we stop the process (a variable, for tests).
 // A result is not always the last one: when a resumed session has a background task that finished, claude answers
@@ -332,8 +422,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 // result (system init, or the assistant writing) cancels the grace; it starts again at the next result.
 var AfterResultGrace = 10 * time.Second
 
-func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone func(Outcome)) {
-	var tr tracker // used only by the stdout goroutine, read after wg.Wait
+func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, tr Tracker, onDone func(Outcome)) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
@@ -377,12 +466,14 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 		for sc.Scan() {
 			line := append([]byte(nil), sc.Bytes()...)
-			tr.observe(line)
-			onEvent(eventKind(line))
-			run.activity.Store(int64(len(tr.changes) + len(tr.commands)))
+			tr.Observe(line)
+			onEvent(tr.EventKind(line))
+			changes, commands := tr.Activity()
+			run.activity.Store(int64(changes + commands))
 			run.changedMu.Lock()
-			for _, c := range tr.changes[len(run.changed):] {
-				run.changed = append(run.changed, c.Path)
+			paths := tr.ChangedPaths()
+			for _, p := range paths[len(run.changed):] {
+				run.changed = append(run.changed, p)
 			}
 			run.changedMu.Unlock()
 			run.publish(line)
@@ -413,7 +504,7 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 	}
 	run.mu.Unlock()
 
-	out := tr.outcome(run.ID, waitErr, stopped)
+	out := tr.Outcome(run.ID, waitErr, stopped)
 	done := map[string]any{"type": "app_done", "status": out.Status}
 	if out.Error != "" {
 		done["error"] = out.Error
@@ -492,25 +583,6 @@ func NewID() string {
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)
 	return b
-}
-
-// eventKind: "result" for a result event, "turn" for what only a turn in progress writes (system init, an assistant
-// message), "" for the rest (hooks, notifications, rate limits...), which do not change the grace.
-func eventKind(line []byte) string {
-	var ev struct {
-		Type    string `json:"type"`
-		Subtype string `json:"subtype"`
-	}
-	if json.Unmarshal(line, &ev) != nil {
-		return ""
-	}
-	switch {
-	case ev.Type == "result":
-		return "result"
-	case ev.Type == "assistant", ev.Type == "system" && ev.Subtype == "init":
-		return "turn"
-	}
-	return ""
 }
 
 // winCmdLineMax: CreateProcess refuses a longer command line ("The filename or extension is too long").

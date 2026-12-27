@@ -18,7 +18,6 @@ import (
 	"hobstack/internal/agentnames"
 	"hobstack/internal/mcp"
 	"hobstack/internal/models"
-	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -39,7 +38,7 @@ var (
 )
 
 type Starter interface {
-	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
 }
 
@@ -134,8 +133,14 @@ func (m *Manager) Start(in Input) (Draft, error) {
 		m.mu.Unlock()
 	}
 	turn := turnPrompt(in.Brief, ask, agentnames.Pick(offeredNames, in.Names))
-	spec := runner.Spec{ID: d.runID, Key: "draft-" + d.ID, Dir: dir, Args: m.args(d, in.Model, turn), Prompt: turn, Env: in.Env}
-	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(d.ID, o) }); err != nil {
+	req := runner.Request{
+		ID: d.runID, Key: "draft-" + d.ID, Dir: dir, Prompt: turn, SystemPrompt: systemPrompt,
+		Model: in.Model, MCPURL: m.baseURL + "/mcp/" + d.token, Env: in.Env,
+		AllowTools: []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_agent"},
+		DenyTools: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
+	}
+	if _, err := m.starter.Start(req, func(o runner.Outcome) { m.finish(d.ID, o) }); err != nil {
 		m.fail(d.ID, err.Error())
 		return Draft{}, err
 	}
@@ -153,25 +158,6 @@ func (m *Manager) Start(in Input) (Draft, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.snapshot(d), nil
-}
-
-func (m *Manager) args(d *Draft, model, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_agent"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
-			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
-	return []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+d.token, nil),
-		"--strict-mcp-config",
-	}
 }
 
 func (m *Manager) fail(id, msg string) {

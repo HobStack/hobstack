@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"hobstack/internal/codenotes"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"os"
 	"path/filepath"
 	"strings"
@@ -254,7 +255,7 @@ func TestMemoryMapAPI(t *testing.T) {
 // stopStarter: a run that ends when it is stopped.
 type stopStarter struct{ done func(runner.Outcome) }
 
-func (f *stopStarter) Start(_ runner.Spec, d func(runner.Outcome)) (*runner.Run, error) {
+func (f *stopStarter) Start(_ runner.Request, d func(runner.Outcome)) (*runner.Run, error) {
 	f.done = d
 	return nil, nil
 }
@@ -323,16 +324,16 @@ func writeCode(t *testing.T, dir string, files ...string) {
 
 type chanStarter struct{ started chan runner.Spec }
 
-func (f *chanStarter) Start(s runner.Spec, _ func(runner.Outcome)) (*runner.Run, error) {
-	f.started <- s
+func (f *chanStarter) Start(req runner.Request, _ func(runner.Outcome)) (*runner.Run, error) {
+	f.started <- claude.MustSpec(req)
 	return nil, nil
 }
 func (f *chanStarter) Stop(string) error { return nil }
 
 type specStarter struct{ spec runner.Spec }
 
-func (f *specStarter) Start(s runner.Spec, _ func(runner.Outcome)) (*runner.Run, error) {
-	f.spec = s
+func (f *specStarter) Start(req runner.Request, _ func(runner.Outcome)) (*runner.Run, error) {
+	f.spec = claude.MustSpec(req)
 	return nil, nil
 }
 func (f *specStarter) Stop(string) error { return nil }

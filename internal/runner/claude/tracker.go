@@ -1,19 +1,18 @@
-package runner
+package claude
 
 import (
-	"bufio"
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
+
+	"hobstack/internal/runner"
 )
 
 // tracker collects from stream-json what we need at the end of the run:
 // the session (for --resume), the final text, the cost and any errors.
 type tracker struct {
-	rateLimit *RateLimit // the last rate_limit_event
+	rateLimit *runner.RateLimit // the last rate_limit_event
 	sessionID string
 	result    string
 	cost      float64
@@ -23,11 +22,11 @@ type tracker struct {
 	hasResult bool
 	isError   bool
 	errText   string
-	denials   []Denial
+	denials   []runner.Denial
 
 	pending  map[string]pendingCall // tool_uses without a result yet, by id
-	changes  []FileChange
-	commands []Command
+	changes  []runner.FileChange
+	commands []runner.Command
 	toolUses []string // names of the tool_uses, in order (with repeats)
 
 	needsAuth []string // MCP servers whose status in the init event is "needs-auth"
@@ -42,40 +41,6 @@ type usage struct {
 }
 
 func (u usage) total() int64 { return u.Input + u.CacheCreation + u.CacheRead + u.Output }
-
-// LogTokens reads the tokens from the last "result" of a run log (logs/runs/<id>.jsonl).
-// ok = false if the log is missing or has no result.
-func LogTokens(path string) (int64, bool) {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, false
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 64*1024*1024) // lines with tool results can be large
-	var n int64
-	found := false
-	for sc.Scan() {
-		line := sc.Bytes()
-		if !bytes.Contains(line, []byte(`"type":"result"`)) {
-			continue
-		}
-		var ev struct {
-			Usage usage `json:"usage"`
-		}
-		if json.Unmarshal(line, &ev) == nil {
-			n, found = ev.Usage.total(), true
-		}
-	}
-	return n, found
-}
-
-// Denial is an action refused by permissions in the run (from permission_denials).
-type Denial struct {
-	Tool    string
-	Detail  string // shortened, for display and saving
-	Command string // the whole Bash command (limited), for classification; "" for other tools
-}
 
 // maxDenialCommand limits the command kept whole for classification.
 const maxDenialCommand = 4000
@@ -105,6 +70,8 @@ func denialDetail(tool string, in map[string]any) string {
 	}
 	return d
 }
+
+func (t *tracker) Observe(line []byte) { t.observe(line) }
 
 func (t *tracker) observe(line []byte) {
 	var ev struct {
@@ -169,7 +136,7 @@ func (t *tracker) observe(line []byte) {
 	t.isError = ev.IsError
 	t.denials = nil
 	for _, d := range ev.PermissionDenials {
-		den := Denial{Tool: d.ToolName, Detail: denialDetail(d.ToolName, d.ToolInput)}
+		den := runner.Denial{Tool: d.ToolName, Detail: denialDetail(d.ToolName, d.ToolInput)}
 		if cmd, ok := d.ToolInput["command"].(string); ok && d.ToolName == "Bash" {
 			if r := []rune(cmd); len(r) > maxDenialCommand {
 				cmd = string(r[:maxDenialCommand])
@@ -228,7 +195,7 @@ func (t *tracker) observeRateLimit(line []byte) {
 	if json.Unmarshal(line, &ev) != nil || ev.Info.Status == "" {
 		return
 	}
-	rl := &RateLimit{Status: ev.Info.Status}
+	rl := &runner.RateLimit{Status: ev.Info.Status}
 	if w := ev.Info.Windows.FiveHour; w != nil {
 		rl.FiveHourUsed, rl.FiveHourResets = w.Utilization, unixTime(w.ResetsAt)
 	}
@@ -246,10 +213,14 @@ func unixTime(sec int64) time.Time {
 	return time.Unix(sec, 0)
 }
 
+func (t *tracker) Outcome(runID string, waitErr error, stopped bool) runner.Outcome {
+	return t.outcome(runID, waitErr, stopped)
+}
+
 // outcome decides the final state. Order matters: the manual stop wins,
 // then the error reported by claude (e.g. budget exceeded), then the exit code.
-func (t *tracker) outcome(runID string, waitErr error, stopped bool) Outcome {
-	o := Outcome{RunID: runID, Status: "done", SessionID: t.sessionID, Result: t.result, CostUSD: t.cost, Tokens: t.tokens, ContextTokens: t.ctxTokens, ContextWindow: t.ctxWindow, Denials: t.denials, Changes: t.changes, Commands: t.commands, ToolUses: t.toolUses, RateLimit: t.rateLimit, NeedsAuth: t.needsAuth}
+func (t *tracker) outcome(runID string, waitErr error, stopped bool) runner.Outcome {
+	o := runner.Outcome{RunID: runID, Status: "done", SessionID: t.sessionID, Result: t.result, CostUSD: t.cost, Tokens: t.tokens, ContextTokens: t.ctxTokens, ContextWindow: t.ctxWindow, Denials: t.denials, Changes: t.changes, Commands: t.commands, ToolUses: t.toolUses, RateLimit: t.rateLimit, NeedsAuth: t.needsAuth}
 	switch {
 	case stopped:
 		o.Status, o.Error = "stopped", "stopped"
@@ -261,4 +232,35 @@ func (t *tracker) outcome(runID string, waitErr error, stopped bool) Outcome {
 		o.Status, o.Error = "failed", "claude exited without a result"
 	}
 	return o
+}
+
+func (t *tracker) Activity() (int, int) {
+	return len(t.changes), len(t.commands)
+}
+
+func (t *tracker) ChangedPaths() []string {
+	out := make([]string, len(t.changes))
+	for i, c := range t.changes {
+		out[i] = c.Path
+	}
+	return out
+}
+
+// EventKind: "result" for a result event, "turn" for what only a turn in progress writes (system init, an assistant
+// message), "" for the rest (hooks, notifications, rate limits...), which do not change the grace.
+func (t *tracker) EventKind(line []byte) string {
+	var ev struct {
+		Type    string `json:"type"`
+		Subtype string `json:"subtype"`
+	}
+	if json.Unmarshal(line, &ev) != nil {
+		return ""
+	}
+	switch {
+	case ev.Type == "result":
+		return "result"
+	case ev.Type == "assistant", ev.Type == "system" && ev.Subtype == "init":
+		return "turn"
+	}
+	return ""
 }

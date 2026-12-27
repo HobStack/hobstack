@@ -1,14 +1,14 @@
-package runner
+package claude
 
 import (
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+
+	"hobstack/internal/runner"
 )
 
-func denialsOf(line string) []Denial {
+func denialsOf(line string) []runner.Denial {
 	var tr tracker
 	tr.observe([]byte(line))
 	return tr.outcome("r", nil, false).Denials
@@ -19,7 +19,7 @@ func TestTrackerDenials(t *testing.T) {
 		`{"tool_name":"Bash","tool_input":{"command":"ls /","description":"x"}},` +
 		`{"tool_name":"Edit","tool_input":{"file_path":"/a/b.go","old_string":"x"}},` +
 		`{"tool_name":"Foo","tool_input":{"a":1}}]}`)
-	if len(d) != 3 || d[0] != (Denial{"Bash", "ls /", "ls /"}) || d[1] != (Denial{"Edit", "/a/b.go", ""}) || d[2] != (Denial{"Foo", `{"a":1}`, ""}) {
+	if len(d) != 3 || d[0] != (runner.Denial{Tool: "Bash", Detail: "ls /", Command: "ls /"}) || d[1] != (runner.Denial{Tool: "Edit", Detail: "/a/b.go"}) || d[2] != (runner.Denial{Tool: "Foo", Detail: `{"a":1}`}) {
 		t.Fatalf("%+v", d)
 	}
 	if d := denialsOf(`{"type":"result","result":"ok"}`); d != nil {
@@ -37,22 +37,6 @@ func TestTrackerTokens(t *testing.T) {
 	tr.observe([]byte(`{"type":"result","total_cost_usd":0.5,"usage":{"input_tokens":8,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":20}}`))
 	if o := tr.outcome("r", nil, false); o.Tokens != 1128 || o.CostUSD != 0.5 {
 		t.Fatalf("%+v", o)
-	}
-}
-
-func TestLogTokens(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "r.jsonl")
-	os.WriteFile(path, []byte(`{"type":"system"}`+"\n"+`{"type":"result","usage":{"input_tokens":1,"output_tokens":2}}`+"\n"), 0o644)
-	if n, ok := LogTokens(path); !ok || n != 3 {
-		t.Fatalf("%d %v", n, ok)
-	}
-	os.WriteFile(path, []byte(`{"type":"assistant"}`+"\n"), 0o644)
-	if _, ok := LogTokens(path); ok {
-		t.Fatal("log without a result")
-	}
-	if _, ok := LogTokens(filepath.Join(dir, "missing.jsonl")); ok {
-		t.Fatal("log missing")
 	}
 }
 
@@ -115,6 +99,16 @@ func TestTrackerContextIgnoresZeroUsage(t *testing.T) {
 	tr.observe([]byte(`{"type":"assistant","message":{"id":"m2","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}}`))
 	if o := tr.outcome("r", nil, false); o.ContextTokens != 700105 {
 		t.Fatalf("%+v", o)
+	}
+}
+
+func TestTrackerWithoutResult(t *testing.T) {
+	var tr tracker
+	tr.observe([]byte("not json"))
+	tr.observe([]byte(`{"type":"system","session_id":"s"}`))
+	o := tr.outcome("r", nil, false)
+	if o.Status != "failed" || o.SessionID != "s" || o.Error == "" {
+		t.Fatalf("outcome = %+v", o)
 	}
 }
 

@@ -30,10 +30,10 @@ const (
 	StatusIdle    = "Idle"
 )
 
-// Starter starts and stops claude processes. In production it is *runner.Manager,
+// Starter starts and stops provider processes. In production it is *runner.Manager,
 // in tests a fake that only records the calls.
 type Starter interface {
-	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
 }
 

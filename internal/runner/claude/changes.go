@@ -1,33 +1,16 @@
-package runner
+package claude
 
 import (
 	"encoding/json"
 	"strings"
+
+	"hobstack/internal/runner"
 )
 
 const (
 	maxPatchChars = 200000 // sum of the line lengths in a patch
 	maxCommandLen = 2000
 )
-
-// Hunk is a block from claude's structuredPatch.
-// Lines have prefix "-", "+" or " " (context).
-type Hunk struct {
-	OldStart int      `json:"oldStart"`
-	OldLines int      `json:"oldLines"`
-	NewStart int      `json:"newStart"`
-	NewLines int      `json:"newLines"`
-	Lines    []string `json:"lines"`
-}
-
-// FileChange is a file change made by a tool (Write, Edit, ...).
-type FileChange struct {
-	Tool      string // "Write", "Edit", "MultiEdit", "NotebookEdit"
-	Path      string // absolute, as in the input
-	Kind      string // "create", "update" (Write over an existing one), "edit"
-	Patch     []Hunk
-	Truncated bool
-}
 
 // pendingCall is a tool_use seen, waiting for the result.
 type pendingCall struct {
@@ -108,7 +91,7 @@ func (t *tracker) observeUser(line []byte) {
 				if r := []rune(cmd); len(r) > maxCommandLen {
 					cmd = string(r[:maxCommandLen]) + "..."
 				}
-				t.commands = append(t.commands, Command{Text: cmd, OK: !failed})
+				t.commands = append(t.commands, runner.Command{Text: cmd, OK: !failed})
 			}
 			continue
 		}
@@ -125,18 +108,18 @@ func (t *tracker) observeUser(line []byte) {
 }
 
 // buildChange makes a FileChange from the call and, if present, tool_use_result.
-func buildChange(call pendingCall, raw json.RawMessage) FileChange {
+func buildChange(call pendingCall, raw json.RawMessage) runner.FileChange {
 	in := call.input
 	str := func(k string) string { s, _ := in[k].(string); return s }
-	fc := FileChange{Tool: call.name, Path: str("file_path"), Kind: "edit"}
+	fc := runner.FileChange{Tool: call.name, Path: str("file_path"), Kind: "edit"}
 	if call.name == "NotebookEdit" {
 		fc.Path = str("notebook_path")
 	}
 
 	var res struct {
-		Type            string `json:"type"`
-		Content         string `json:"content"`
-		StructuredPatch []Hunk `json:"structuredPatch"`
+		Type            string        `json:"type"`
+		Content         string        `json:"content"`
+		StructuredPatch []runner.Hunk `json:"structuredPatch"`
 	}
 	hasRes := len(raw) > 0 && json.Unmarshal(raw, &res) == nil
 
@@ -184,28 +167,28 @@ func prefixed(prefix, s string) []string {
 }
 
 // createHunk: a single block {0,0,1,N} with all the lines "+".
-func createHunk(content string) []Hunk {
+func createHunk(content string) []runner.Hunk {
 	lines := prefixed("+", content)
 	if len(lines) == 0 {
 		return nil
 	}
-	return []Hunk{{OldStart: 0, OldLines: 0, NewStart: 1, NewLines: len(lines), Lines: lines}}
+	return []runner.Hunk{{OldStart: 0, OldLines: 0, NewStart: 1, NewLines: len(lines), Lines: lines}}
 }
 
 // fallbackPatch builds the patch from the input when tool_use_result is missing:
 // blocks without line numbers, "-" for old_string and "+" for new_string.
-func fallbackPatch(call pendingCall) []Hunk {
+func fallbackPatch(call pendingCall) []runner.Hunk {
 	in := call.input
 	str := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
-	block := func(oldS, newS string) Hunk {
+	block := func(oldS, newS string) runner.Hunk {
 		old, nw := prefixed("-", oldS), prefixed("+", newS)
-		return Hunk{OldLines: len(old), NewLines: len(nw), Lines: append(old, nw...)}
+		return runner.Hunk{OldLines: len(old), NewLines: len(nw), Lines: append(old, nw...)}
 	}
 	switch call.name {
 	case "Edit":
-		return []Hunk{block(str(in, "old_string"), str(in, "new_string"))}
+		return []runner.Hunk{block(str(in, "old_string"), str(in, "new_string"))}
 	case "MultiEdit":
-		var out []Hunk
+		var out []runner.Hunk
 		edits, _ := in["edits"].([]any)
 		for _, e := range edits {
 			if m, ok := e.(map[string]any); ok {
@@ -214,14 +197,14 @@ func fallbackPatch(call pendingCall) []Hunk {
 		}
 		return out
 	case "NotebookEdit":
-		return []Hunk{block("", str(in, "new_source"))}
+		return []runner.Hunk{block("", str(in, "new_source"))}
 	}
 	return nil
 }
 
 // truncatePatch cuts the patch to maxPatchChars (sum of the line lengths):
 // removes the blocks from the end and shortens the last kept block.
-func truncatePatch(p []Hunk) ([]Hunk, bool) {
+func truncatePatch(p []runner.Hunk) ([]runner.Hunk, bool) {
 	total := 0
 	for _, h := range p {
 		for _, l := range h.Lines {
@@ -231,13 +214,13 @@ func truncatePatch(p []Hunk) ([]Hunk, bool) {
 	if total <= maxPatchChars {
 		return p, false
 	}
-	var out []Hunk
+	var out []runner.Hunk
 	left := maxPatchChars
 	for _, h := range p {
 		if left <= 0 {
 			break
 		}
-		kept := Hunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines}
+		kept := runner.Hunk{OldStart: h.OldStart, OldLines: h.OldLines, NewStart: h.NewStart, NewLines: h.NewLines}
 		for _, l := range h.Lines {
 			r := []rune(l)
 			if len(r) > left {

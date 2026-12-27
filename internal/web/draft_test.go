@@ -9,13 +9,14 @@ import (
 
 	"hobstack/internal/draft"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"hobstack/internal/store"
 )
 
 type draftStarter struct{ specs []runner.Spec }
 
-func (d *draftStarter) Start(s runner.Spec, _ func(runner.Outcome)) (*runner.Run, error) {
-	d.specs = append(d.specs, s)
+func (d *draftStarter) Start(req runner.Request, _ func(runner.Outcome)) (*runner.Run, error) {
+	d.specs = append(d.specs, claude.MustSpec(req))
 	return nil, nil
 }
 func (d *draftStarter) Stop(string) error { return nil }

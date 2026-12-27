@@ -12,6 +12,7 @@ import (
 	"hobstack/internal/mcp"
 	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"hobstack/internal/store"
 )
 
@@ -22,9 +23,10 @@ type fakeStarter struct {
 	stopped []string
 }
 
-func (f *fakeStarter) Start(s runner.Spec, d func(runner.Outcome)) (*runner.Run, error) {
+func (f *fakeStarter) Start(req runner.Request, d func(runner.Outcome)) (*runner.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	s := claude.MustSpec(req)
 	f.specs = append(f.specs, s)
 	f.done[s.ID] = d
 	return nil, nil

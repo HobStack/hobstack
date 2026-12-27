@@ -1,10 +1,12 @@
-package runner
+package claude
 
 import (
 	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
+
+	"hobstack/internal/runner"
 )
 
 func use(id, name, input string) string {
@@ -19,7 +21,7 @@ func res(id, isErr, tur string) string {
 	return s + `}`
 }
 
-func feed(lines ...string) Outcome {
+func feed(lines ...string) runner.Outcome {
 	var tr tracker
 	for _, l := range lines {
 		tr.observe([]byte(l))
@@ -32,8 +34,8 @@ func TestChangesWriteCreate(t *testing.T) {
 		use("w1", "Write", `{"file_path":"/p/a.txt","content":"hello\nworld\n"}`),
 		res("w1", "", `{"type":"create","filePath":"/p/a.txt","content":"hello\nworld\n","structuredPatch":[],"originalFile":null}`),
 	)
-	want := []FileChange{{Tool: "Write", Path: "/p/a.txt", Kind: "create",
-		Patch: []Hunk{{0, 0, 1, 2, []string{"+hello", "+world"}}}}}
+	want := []runner.FileChange{{Tool: "Write", Path: "/p/a.txt", Kind: "create",
+		Patch: []runner.Hunk{{OldStart: 0, OldLines: 0, NewStart: 1, NewLines: 2, Lines: []string{"+hello", "+world"}}}}}
 	if !reflect.DeepEqual(o.Changes, want) {
 		t.Fatalf("%+v", o.Changes)
 	}
@@ -44,8 +46,8 @@ func TestChangesWriteUpdate(t *testing.T) {
 		use("w1", "Write", `{"file_path":"/p/a.txt","content":"new"}`),
 		res("w1", `,"is_error":null`, `{"type":"update","filePath":"/p/a.txt","content":"new","structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-old","+new"]}],"originalFile":"old"}`),
 	)
-	want := []FileChange{{Tool: "Write", Path: "/p/a.txt", Kind: "update",
-		Patch: []Hunk{{1, 1, 1, 1, []string{"-old", "+new"}}}}}
+	want := []runner.FileChange{{Tool: "Write", Path: "/p/a.txt", Kind: "update",
+		Patch: []runner.Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1, Lines: []string{"-old", "+new"}}}}}
 	if !reflect.DeepEqual(o.Changes, want) {
 		t.Fatalf("%+v", o.Changes)
 	}
@@ -97,10 +99,10 @@ func TestChangesFallback(t *testing.T) {
 	if len(o.Changes) != 3 {
 		t.Fatalf("%+v", o.Changes)
 	}
-	if h := o.Changes[0].Patch; !reflect.DeepEqual(h, []Hunk{{0, 2, 0, 1, []string{"-a", "-b", "+c"}}}) {
+	if h := o.Changes[0].Patch; !reflect.DeepEqual(h, []runner.Hunk{{OldStart: 0, OldLines: 2, NewStart: 0, NewLines: 1, Lines: []string{"-a", "-b", "+c"}}}) {
 		t.Fatalf("%+v", h)
 	}
-	if c := o.Changes[1]; c.Kind != "create" || !reflect.DeepEqual(c.Patch, []Hunk{{0, 0, 1, 2, []string{"+x", "+y"}}}) {
+	if c := o.Changes[1]; c.Kind != "create" || !reflect.DeepEqual(c.Patch, []runner.Hunk{{OldStart: 0, OldLines: 0, NewStart: 1, NewLines: 2, Lines: []string{"+x", "+y"}}}) {
 		t.Fatalf("%+v", c)
 	}
 	if c := o.Changes[2]; c.Path != "/p/n.ipynb" || c.Kind != "edit" || c.Patch[0].Lines[0] != "+print(1)" {
@@ -133,8 +135,8 @@ func TestCommands(t *testing.T) {
 		use("b3", "Bash", `{"command":`+string(cmd)+`}`),
 		res("b3", "", ""),
 	)
-	if len(o.Commands) != 3 || o.Commands[0] != (Command{"ls", true}) || o.Commands[1] != (Command{"false", false}) ||
-		o.Commands[2] != (Command{long[:2000] + "...", true}) || len(o.Changes) != 0 {
+	if len(o.Commands) != 3 || o.Commands[0] != (runner.Command{Text: "ls", OK: true}) || o.Commands[1] != (runner.Command{Text: "false", OK: false}) ||
+		o.Commands[2] != (runner.Command{Text: long[:2000] + "...", OK: true}) || len(o.Changes) != 0 {
 		t.Fatalf("%+v", o.Commands)
 	}
 }

@@ -1,6 +1,6 @@
 //go:build !windows
 
-package runner
+package runner_test
 
 import (
 	"errors"
@@ -9,45 +9,56 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 )
 
-func fakeManager(t *testing.T) *Manager {
+func fakeManager(t *testing.T) *runner.Manager {
 	t.Helper()
 	bin, err := filepath.Abs("testdata/fakeclaude.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewManager(bin, t.TempDir())
+	m := runner.NewManager(bin, t.TempDir())
+	claude.Attach(m)
+	return m
 }
 
 // start starts a run and returns a channel on which the Outcome arrives.
-func start(t *testing.T, m *Manager, spec Spec) (*Run, chan Outcome) {
+func start(t *testing.T, m *runner.Manager, req runner.Request) (*runner.Run, chan runner.Outcome) {
 	t.Helper()
-	done := make(chan Outcome, 1)
-	run, err := m.Start(spec, func(o Outcome) { done <- o })
+	done := make(chan runner.Outcome, 1)
+	run, err := m.Start(req, func(o runner.Outcome) { done <- o })
 	if err != nil {
 		t.Fatal(err)
 	}
 	return run, done
 }
 
-func wait(t *testing.T, done chan Outcome) Outcome {
+func wait(t *testing.T, done chan runner.Outcome) runner.Outcome {
 	t.Helper()
 	select {
 	case o := <-done:
 		return o
 	case <-time.After(10 * time.Second):
 		t.Fatal("the run did not finish in 10s")
-		return Outcome{}
+		return runner.Outcome{}
 	}
 }
 
 func TestRunSuccess(t *testing.T) {
 	t.Setenv("FAKE_MODE", "")
-	m := fakeManager(t)
-	run, done := start(t, m, Spec{ID: "r1", Key: "agent-1", Dir: t.TempDir(), Args: []string{"-p", "hello"}, Prompt: "hello"})
+	bin, err := filepath.Abs("testdata/fakeclaude.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logDir := t.TempDir()
+	m := runner.NewManager(bin, logDir)
+	claude.Attach(m)
+	run, done := start(t, m, runner.Request{ID: "r1", Key: "agent-1", Dir: t.TempDir(), Prompt: "hello"})
 	o := wait(t, done)
-	if o.RunID != "r1" || o.Status != "done" || o.SessionID != "sess-1" || o.CostUSD != 0.25 || !strings.Contains(o.Result, "hello") || o.Error != "" {
+	if o.RunID != "r1" || o.Status != "done" || o.SessionID != "sess-1" || o.CostUSD != 0.25 || o.Error != "" {
 		t.Fatalf("outcome = %+v", o)
 	}
 	if run.Status() != "done" {
@@ -55,7 +66,7 @@ func TestRunSuccess(t *testing.T) {
 	}
 	replay, _, finished := run.Subscribe()
 	all := string(joinLines(replay))
-	for _, want := range []string{`"type":"app_start"`, `"type":"app_stderr"`, `"type":"result"`, `"type":"app_done"`} {
+	for _, want := range []string{`"type":"app_start"`, `"prompt":"hello"`, `"type":"app_stderr"`, `"type":"result"`, `"type":"app_done"`} {
 		if !strings.Contains(all, want) {
 			t.Errorf("the history does not contain %s", want)
 		}
@@ -63,7 +74,7 @@ func TestRunSuccess(t *testing.T) {
 	if !finished {
 		t.Error("Subscribe after the end must return done=true")
 	}
-	logBytes, err := os.ReadFile(filepath.Join(m.logDir, "r1.jsonl"))
+	logBytes, err := os.ReadFile(filepath.Join(logDir, "r1.jsonl"))
 	if err != nil || strings.Count(string(logBytes), "\n") < 4 {
 		t.Fatalf("incomplete log: %v\n%s", err, logBytes)
 	}
@@ -71,7 +82,7 @@ func TestRunSuccess(t *testing.T) {
 
 func TestRunBudgetExceeded(t *testing.T) {
 	t.Setenv("FAKE_MODE", "budget")
-	o := wait(t, second(start(t, fakeManager(t), Spec{Key: "a", Dir: t.TempDir()})))
+	o := wait(t, second(start(t, fakeManager(t), runner.Request{Key: "a", Dir: t.TempDir()})))
 	if o.Status != "failed" || !strings.Contains(o.Error, "Reached maximum budget") || o.CostUSD != 1.2 || o.Result != "" {
 		t.Fatalf("outcome = %+v", o)
 	}
@@ -79,7 +90,7 @@ func TestRunBudgetExceeded(t *testing.T) {
 
 func TestRunErrorWithoutErrorsList(t *testing.T) {
 	t.Setenv("FAKE_MODE", "notlogged")
-	o := wait(t, second(start(t, fakeManager(t), Spec{Key: "a", Dir: t.TempDir()})))
+	o := wait(t, second(start(t, fakeManager(t), runner.Request{Key: "a", Dir: t.TempDir()})))
 	if o.Status != "failed" || !strings.Contains(o.Error, "Not logged in") {
 		t.Fatalf("outcome = %+v", o)
 	}
@@ -87,7 +98,7 @@ func TestRunErrorWithoutErrorsList(t *testing.T) {
 
 func TestRunCrash(t *testing.T) {
 	t.Setenv("FAKE_MODE", "crash")
-	o := wait(t, second(start(t, fakeManager(t), Spec{Key: "a", Dir: t.TempDir()})))
+	o := wait(t, second(start(t, fakeManager(t), runner.Request{Key: "a", Dir: t.TempDir()})))
 	if o.Status != "failed" || o.Error == "" {
 		t.Fatalf("outcome = %+v", o)
 	}
@@ -96,8 +107,8 @@ func TestRunCrash(t *testing.T) {
 func TestRunBusyAndStop(t *testing.T) {
 	t.Setenv("FAKE_MODE", "slow")
 	m := fakeManager(t)
-	run, done := start(t, m, Spec{Key: "agent-7", Dir: t.TempDir()})
-	if _, err := m.Start(Spec{Key: "agent-7", Dir: t.TempDir()}, nil); !errors.Is(err, ErrBusy) {
+	run, done := start(t, m, runner.Request{Key: "agent-7", Dir: t.TempDir()})
+	if _, err := m.Start(runner.Request{Key: "agent-7", Dir: t.TempDir()}, nil); !errors.Is(err, runner.ErrBusy) {
 		t.Fatalf("second run on the same key: %v", err)
 	}
 	if err := m.Stop(run.ID); err != nil {
@@ -107,18 +118,8 @@ func TestRunBusyAndStop(t *testing.T) {
 		t.Fatalf("after Stop: %+v", o)
 	}
 	t.Setenv("FAKE_MODE", "")
-	if o := wait(t, second(start(t, m, Spec{Key: "agent-7", Dir: t.TempDir()}))); o.Status != "done" {
+	if o := wait(t, second(start(t, m, runner.Request{Key: "agent-7", Dir: t.TempDir()}))); o.Status != "done" {
 		t.Fatalf("after release: %+v", o)
-	}
-}
-
-func TestTrackerWithoutResult(t *testing.T) {
-	var tr tracker
-	tr.observe([]byte("not json"))
-	tr.observe([]byte(`{"type":"system","session_id":"s"}`))
-	o := tr.outcome("r", nil, false)
-	if o.Status != "failed" || o.SessionID != "s" || o.Error == "" {
-		t.Fatalf("outcome = %+v", o)
 	}
 }
 
@@ -126,18 +127,18 @@ func TestTrackerWithoutResult(t *testing.T) {
 // the grace restarts only at the last result.
 func TestRunNotEndedByAnEarlierTurnsResult(t *testing.T) {
 	t.Setenv("FAKE_MODE", "twoturns")
-	old := AfterResultGrace
-	AfterResultGrace = 300 * time.Millisecond
-	t.Cleanup(func() { AfterResultGrace = old })
+	old := runner.AfterResultGrace
+	runner.AfterResultGrace = 300 * time.Millisecond
+	t.Cleanup(func() { runner.AfterResultGrace = old })
 	m := fakeManager(t)
-	_, done := start(t, m, Spec{ID: "r2", Key: "agent-2", Dir: t.TempDir(), Args: []string{"-p", "x"}, Prompt: "x"})
+	_, done := start(t, m, runner.Request{ID: "r2", Key: "agent-2", Dir: t.TempDir(), Prompt: "x"})
 	o := wait(t, done)
 	if o.Status != "done" || o.Error != "" || o.Result != "the answer" {
 		t.Fatalf("outcome = %+v", o)
 	}
 }
 
-func second(_ *Run, ch chan Outcome) chan Outcome { return ch }
+func second(_ *runner.Run, ch chan runner.Outcome) chan runner.Outcome { return ch }
 
 func joinLines(lines [][]byte) []byte {
 	var out []byte
@@ -150,11 +151,11 @@ func joinLines(lines [][]byte) []byte {
 
 func TestRunEndsAfterResultWhenClaudeLingers(t *testing.T) {
 	t.Setenv("FAKE_MODE", "lingers")
-	old := AfterResultGrace
-	AfterResultGrace = 300 * time.Millisecond
-	t.Cleanup(func() { AfterResultGrace = old })
+	old := runner.AfterResultGrace
+	runner.AfterResultGrace = 300 * time.Millisecond
+	t.Cleanup(func() { runner.AfterResultGrace = old })
 	m := fakeManager(t)
-	_, done := start(t, m, Spec{ID: "rl", Key: "agent-l", Dir: t.TempDir(), Args: []string{"-p", "x"}, Prompt: "x"})
+	_, done := start(t, m, runner.Request{ID: "rl", Key: "agent-l", Dir: t.TempDir(), Prompt: "x"})
 	o := wait(t, done)
 	if o.Status != "done" || o.Error != "" || o.Result != "server started" || o.SessionID != "sess-l" {
 		t.Fatalf("outcome = %+v", o)

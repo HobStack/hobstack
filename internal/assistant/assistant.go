@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"hobstack/internal/appprefs"
-	"hobstack/internal/prompt"
 	"hobstack/internal/redact"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -55,7 +54,7 @@ var errDeletedAccount = errors.New("the chosen Claude account was deleted")
 var ErrClosed = errors.New("HobStack is stopping; the assistant takes no more messages")
 
 type Starter interface {
-	Start(spec runner.Spec, onDone func(runner.Outcome)) (*runner.Run, error)
+	Start(req runner.Request, onDone func(runner.Outcome)) (*runner.Run, error)
 	Stop(runID string) error
 }
 
@@ -296,12 +295,12 @@ func (m *Manager) start(r *run) error {
 			t = recap + "\n\n" + t
 		}
 	}
-	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
-	_, err = m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
+	req := m.request(r, p, state, t, env)
+	_, err = m.d.Starter.Start(req, func(o runner.Outcome) { m.finish(r, o) })
 	return err
 }
 
-func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState) []string {
+func (m *Manager) request(r *run, p appprefs.Assistant, state store.AssistantState, turn string, env []string) runner.Request {
 	var allow []string
 	for _, n := range append(append([]string{}, toolNames...), changeTools...) {
 		allow = append(allow, "mcp__team__"+n)
@@ -310,35 +309,22 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	// defers WebFetch: it is loaded through ToolSearch first, and with ToolSearch denied claude tries a subagent
 	// instead (Agent, denied), so both are allowed (verified with claude 2.1.353).
 	allow = append(allow, "WebFetch", "ToolSearch")
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": allow,
-		// no built-in tool but WebFetch: it cannot read files, run commands or search the web
-		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-			"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"},
-	}})
 	model := p.Model
 	if model == "" {
 		model = DefaultModel
 	}
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", model,
-	}
-	if p.Effort != "" {
-		out = append(out, "--effort", p.Effort)
-	}
+	resume := ""
 	if resumes(state) {
-		out = append(out, "--resume", state.SessionID)
+		resume = state.SessionID
 	}
-	return append(out,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.d.BaseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
-	)
+	return runner.Request{
+		ID: r.id, Key: "assistant", Dir: m.d.Dir, Prompt: turn, SystemPrompt: systemPrompt,
+		Model: model, Effort: p.Effort, Resume: resume,
+		MCPURL: m.d.BaseURL + "/mcp/" + r.token, Env: env,
+		AllowTools: allow,
+		DenyTools: []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
+			"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"},
+	}
 }
 
 // resumes: the next run continues the saved session (one started with another system prompt is not resumed).

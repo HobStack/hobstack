@@ -42,6 +42,7 @@ import (
 	"hobstack/internal/picker"
 	"hobstack/internal/remote"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/claude"
 	"hobstack/internal/selfupdate"
 	"hobstack/internal/setup"
 	"hobstack/internal/skillsrc"
@@ -329,6 +330,7 @@ func start(args []string) error {
 		log.Printf("removed %d empty run logs (runs that never started)", n)
 	}
 	mgr := runner.NewManager(claudeBin, paths.Logs)
+	claude.Attach(mgr)
 	tm := team.New(st, mgr, hub, url)
 	if claudeBin == "" {
 		tm.Hold(true) // until the user installs it (web.SetClaude releases)
