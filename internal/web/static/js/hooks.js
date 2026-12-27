@@ -4,18 +4,54 @@
 // Spec: docs/superpowers/specs/2026-12-14-hobstack-project-hooks-design.md
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
+import { ago } from "./devbar-logic.js";
 import { confirmDialog } from "./dialog.js";
 import {
   EVENTS, MAX_HOOKS, MAX_NAME, MAX_TEXT, groups, eventOf, columnOptions, ruleSummary, validate, normalize,
-  groupByEvent, reorderIds, authorLabel, MATCHER_TOOLS, parseMatcher, joinMatcher,
+  groupByEvent, reorderIds, authorLabel, MATCHER_TOOLS, parseMatcher, joinMatcher, folderLabel,
+  formatDuration, runStatusText,
 } from "./hooks-logic.js";
 
-const EMPTY = { name: "", event: "PostToolUse", matcher: "", from: "", to: "", column: "", action: "command", text: "", enabled: true };
+const EMPTY = { name: "", event: "PostToolUse", matcher: "", from: "", to: "", column: "", branch: "", folderId: null, action: "command", text: "", enabled: true };
 
-// hooksPane(projectId, getStages, getAgents): the section's content. getStages() returns the project's current stages,
-// getAgents() its agents (to name who created a rule).
-export function hooksPane(projectId, getStages, getAgents = () => []) {
+// hooksPane(projectId, getStages, getAgents, getFolders): the section's content. getStages() returns the project's current
+// stages, getAgents() its agents (to name who created a rule), getFolders() its folders (the git rules' Folder filter).
+export function hooksPane(projectId, getStages, getAgents = () => [], getFolders = () => []) {
   const root = el("div", { class: "hooks-pane" });
+  const runBoxes = new Map(); // hook id -> its "Last runs" box (git rules), re-read on the SSE hook_run event
+
+  // lastRuns: a git rule's latest runs (when, status, duration, the output folded, Stop on a running one)
+  function lastRuns(r) {
+    const box = el("div", { class: "hook-runs" });
+    let busy = false;
+    async function fill() {
+      if (busy) return;
+      busy = true;
+      let runs = [];
+      try { runs = (await api(`/api/hooks/${r.id}/runs`)).runs || []; } catch { busy = false; return; }
+      busy = false;
+      if (!runs.length) { box.replaceChildren(); return; }
+      box.replaceChildren(el("div", { class: "hook-runs-head" }, "Last runs"), ...runs.map((x) => {
+        const live = x.status === "running" || x.status === "waiting";
+        return el("details", { class: "hook-lastrun" },
+          el("summary", {},
+            el("span", { class: "hook-run-status " + x.status }, runStatusText(x)),
+            el("span", { class: "hint" }, [x.branch, ago(x.startedAt), formatDuration(x.startedAt, x.endedAt)].filter(Boolean).join(" \u00b7 ")),
+            live ? el("button", { type: "button", class: "btn small ghost", onclick: async (e) => {
+              e.preventDefault();
+              try { await api(`/api/hook-runs/${x.id}/stop`, { method: "POST" }); } catch (err) { toast(err.message); }
+              fill();
+            } }, "Stop") : null),
+          el("pre", { class: "hook-lastrun-out" }, x.output ? x.output : "(no output)"));
+      }));
+    }
+    box.refresh = fill;
+    fill();
+    runBoxes.set(r.id, box);
+    return box;
+  }
+  // runChanged: a run of a rule with no task started or ended (SSE hook_run)
+  root.runChanged = (hookId) => { runBoxes.get(hookId)?.refresh(); };
   let rules = [];
   let editing = null; // a rule id, "new" or null
   let draft = null; // the form's values while editing
@@ -87,8 +123,9 @@ export function hooksPane(projectId, getStages, getAgents = () => []) {
         el("span", { class: "switch-track", "aria-hidden": "true" })),
       el("div", { class: "hook-main" },
         el("div", { class: "hook-name" }, r.name),
-        el("div", { class: "hint" }, [ruleSummary(r, getStages()), authorLabel(r, getAgents())].filter(Boolean).join(" · ")),
-        el("code", { class: "hook-text" }, r.text.length > 140 ? r.text.slice(0, 140) + "…" : r.text)),
+        el("div", { class: "hint" }, [ruleSummary(r, getStages(), getFolders()), authorLabel(r, getAgents())].filter(Boolean).join(" · ")),
+        el("code", { class: "hook-text" }, r.text.length > 140 ? r.text.slice(0, 140) + "…" : r.text),
+        eventOf(r.event)?.git ? lastRuns(r) : null),
       el("button", { type: "button", class: "btn small ghost", onclick: () => startEdit(r) }, "Edit"),
       el("button", { type: "button", class: "btn small ghost danger", onclick: () => remove(r) }, "Delete"));
     node.addEventListener("dragstart", (e) => {
@@ -181,6 +218,20 @@ export function hooksPane(projectId, getStages, getAgents = () => []) {
         e.move ? el("div", { class: "hook-fields" },
           el("div", { class: "field" }, el("label", {}, "From"), colSelect("from", true), gone("from") ? el("p", { class: "hint warn" }, "This column was removed.") : null),
           el("div", { class: "field" }, el("label", {}, "To"), colSelect("to", true), gone("to") ? el("p", { class: "hint warn" }, "This column was removed.") : null)) : null,
+        e.git ? el("div", { class: "hook-fields" },
+          el("div", { class: "field" }, el("label", {}, e.tag ? "Tag \u00b7 optional" : "Branch \u00b7 optional"),
+            el("input", { type: "text", value: d.branch || "", maxlength: 200, spellcheck: "false",
+              placeholder: e.tag ? "v*" : "main, release/*", oninput: (x) => { d.branch = x.target.value; } }),
+            el("p", { class: "hint" }, e.tag ? "Empty = any tag. * matches within a part, ** across parts." :
+              (d.event === "git_before_push" || d.event === "git_after_push" ? "The branch pushed to. " : "") + "Empty = any branch. * matches within a part, ** across parts."),
+            err("branch")),
+          getFolders().length > 1 || d.folderId != null ? el("div", { class: "field" }, el("label", {}, "Folder"),
+            el("select", { onchange: (x) => { d.folderId = x.target.value ? Number(x.target.value) : null; } },
+              el("option", { value: "", selected: d.folderId == null }, "Any folder"),
+              d.folderId != null && !getFolders().some((f) => f.id === d.folderId)
+                ? el("option", { value: String(d.folderId), selected: true }, folderLabel(d.folderId, getFolders())) : null,
+              getFolders().map((f) => el("option", { value: String(f.id), selected: f.id === d.folderId }, f.name))),
+            err("folder")) : null) : null,
         e.column ? el("div", { class: "field" }, el("label", {}, "Column"), colSelect("column", false),
           gone("column") ? el("p", { class: "hint warn" }, "This column was removed. Choose another.") : null, err("column")) : null,
         el("div", { class: "field" }, el("label", {}, "What it does"), action, err("action")),
@@ -207,6 +258,7 @@ export function hooksPane(projectId, getStages, getAgents = () => []) {
 
   function draw() {
     root.replaceChildren();
+    runBoxes.clear();
     const atMax = rules.length >= MAX_HOOKS;
     root.append(el("div", { class: "section-head" },
       el("div", {}, el("h2", {}, "Hooks"),
@@ -227,6 +279,9 @@ export function hooksPane(projectId, getStages, getAgents = () => []) {
       root.append(wrap);
       // the note under the last Claude Code group
       if (g === lastA) root.append(el("p", { class: "hint" }, "Runs inside every agent run of this project. A hook can block a tool, never approve one."));
+      if (g.event.group === groups()[2] && g === grouped.filter((x) => x.event.group === groups()[2]).pop()) {
+        root.append(el("p", { class: "hint" }, "Git rules run in the rule's folder (any folder: each one the event happened in). A failing Before command stops the commit or the push."));
+      }
     }
   }
 

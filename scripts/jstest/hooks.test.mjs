@@ -1,10 +1,10 @@
 // Tests for the Hooks tab's pure logic (hooks-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { EVENTS, columnOptions, ruleSummary, validate, normalize, groupByEvent, enabledCount, reorderIds, authorLabel } from "../../internal/web/static/js/hooks-logic.js";
+import { EVENTS, eventOf, groups, GROUP_A, GROUP_B, GROUP_GIT, columnOptions, ruleSummary, validate, normalize, groupByEvent, enabledCount, reorderIds, authorLabel } from "../../internal/web/static/js/hooks-logic.js";
 
-test("EVENTS: the 13 keys, PreCompact is command only", () => {
-  assert.equal(EVENTS.length, 13);
+test("EVENTS: the 19 keys, PreCompact is command only", () => {
+  assert.equal(EVENTS.length, 19);
   assert.equal(EVENTS.find((e) => e.key === "PreCompact").instruction, false);
   assert.ok(EVENTS.find((e) => e.key === "PreToolUse").matcher);
   assert.ok(EVENTS.find((e) => e.key === "before_move").move);
@@ -47,7 +47,7 @@ test("validate", () => {
 
 test("normalize clears the filters that do not belong to the event", () => {
   const n = normalize({ name: " A ", event: "Stop", matcher: "Bash", from: "queued", to: "done", column: "done", action: "command", text: "x" });
-  assert.deepEqual(n, { name: "A", event: "Stop", matcher: "", from: "", to: "", column: "", action: "command", text: "x", enabled: true });
+  assert.deepEqual(n, { name: "A", event: "Stop", matcher: "", from: "", to: "", column: "", branch: "", folderId: null, action: "command", text: "x", enabled: true });
   const m = normalize({ name: "m", event: "before_move", from: "queued", to: "done", column: "done", action: "command", text: "x", enabled: false });
   assert.equal(m.from, "queued");
   assert.equal(m.column, "");
@@ -165,4 +165,38 @@ test("liveHookText: the agent's running hooks", () => {
   assert.equal(liveHookText([{ agentId: 2, name: "Guard", event: "PreToolUse", tool: "Bash" }], 2), "Hook Guard running before Bash");
   assert.equal(liveHookText([{ agentId: 2, name: "Notes", event: "Stop", tool: "" }], 2), "Hook Notes running");
   assert.equal(liveHookText([{ agentId: 2, name: "A" }, { agentId: 2, name: "B" }, { agentId: 3, name: "C" }], 2), "Hooks A, B running");
+});
+
+// ---- git events ----
+test("git events are in the Git group", () => {
+  assert.equal(eventOf("git_before_push").group, GROUP_GIT);
+  assert.equal(GROUP_GIT, "Git");
+  assert.deepEqual(groups(), [GROUP_A, GROUP_B, "Git"]);
+  for (const k of ["git_before_commit", "git_after_commit", "git_before_push", "git_after_push", "git_remote_commits", "git_new_version"]) {
+    assert.ok(eventOf(k)?.git, k);
+  }
+  assert.equal(eventOf("git_new_version").tag, true);
+});
+
+test("ruleSummary shows branch and folder", () => {
+  const folders = [{ id: 3, name: "api" }];
+  assert.match(ruleSummary({ event: "git_before_push", branch: "main", action: "command" }, [], folders), /main/);
+  assert.match(ruleSummary({ event: "git_after_push", branch: "", action: "command" }, [], folders), /any branch/);
+  assert.match(ruleSummary({ event: "git_new_version", branch: "", action: "command" }, [], folders), /any tag/);
+  assert.match(ruleSummary({ event: "git_after_push", branch: "", folderId: 3, action: "command" }, [], folders), /api/);
+});
+
+test("validate refuses branch and folder on board events, long branches", () => {
+  assert.ok(validate({ name: "a", event: "task_created", action: "command", text: "x", branch: "main" }).branch);
+  assert.ok(validate({ name: "a", event: "task_created", action: "command", text: "x", folderId: 2 }).folder);
+  assert.ok(validate({ name: "a", event: "git_after_push", action: "command", text: "x", branch: "b".repeat(201) }).branch);
+  assert.deepEqual(validate({ name: "a", event: "git_after_push", action: "command", text: "x", branch: "release/*" }), {});
+});
+
+test("normalize keeps branch and folder only on git events", () => {
+  assert.equal(normalize({ name: "a", event: "git_after_push", action: "command", text: "x", branch: " main ", folderId: 4 }).branch, "main");
+  assert.equal(normalize({ name: "a", event: "git_after_push", action: "command", text: "x", folderId: 4 }).folderId, 4);
+  const b = normalize({ name: "a", event: "task_created", action: "command", text: "x", branch: "main", folderId: 4 });
+  assert.equal(b.branch, "");
+  assert.equal(b.folderId, null);
 });

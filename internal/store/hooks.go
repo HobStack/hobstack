@@ -195,8 +195,8 @@ func CheckHook(h Hook, stages []Stage) error {
 	return errors.New(strings.Join(problems, "; "))
 }
 
-// errHookFolder: a rule names a folder of another project.
-var errHookFolder = errors.New("folder is not a folder of this project")
+// ErrHookFolder: a rule names a folder of another project (web: 400).
+var ErrHookFolder = errors.New("folder is not a folder of this project")
 
 // checkHookFolder: a rule's folder must be one of its project's folders.
 func checkHookFolder(q interface {
@@ -210,7 +210,7 @@ func checkHookFolder(q interface {
 		return err
 	}
 	if n == 0 {
-		return errHookFolder
+		return ErrHookFolder
 	}
 	return nil
 }

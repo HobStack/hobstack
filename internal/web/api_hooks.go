@@ -24,13 +24,15 @@ type hookInput struct {
 	Column  string `json:"column"`
 	Action  string `json:"action"`
 	Text    string `json:"text"`
-	Enabled *bool  `json:"enabled"` // omitted = on
+	Branch  string `json:"branch"`   // git events only: the branch (New version: the tag pattern)
+	Folder  *int64 `json:"folderId"` // git events only: one of the project's folders; nil = any
+	Enabled *bool  `json:"enabled"`  // omitted = on
 }
 
 // apply copies the input into the rule and validates it against the project's stages.
 func (in hookInput) apply(st *store.Store, h *store.Hook) error {
 	h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column = in.Name, in.Event, in.Matcher, in.From, in.To, in.Column
-	h.Action, h.Text = in.Action, in.Text
+	h.Action, h.Text, h.Branch, h.FolderID = in.Action, in.Text, in.Branch, in.Folder
 	if in.Enabled != nil {
 		h.Enabled = *in.Enabled
 	} else if h.ID == 0 {
@@ -53,7 +55,7 @@ func (s *Server) hooksChanged(projectID int64) {
 
 // hookFail: the "too many rules" error is a 400, the rest goes through fail.
 func hookFail(w http.ResponseWriter, err error) {
-	if errors.Is(err, store.ErrHooksFull) {
+	if errors.Is(err, store.ErrHooksFull) || errors.Is(err, store.ErrHookFolder) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -133,7 +135,7 @@ func (s *Server) updateHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.st.UpdateHook(&h); err != nil {
-		fail(w, err)
+		hookFail(w, err)
 		return
 	}
 	s.hooksChanged(h.ProjectID)
@@ -339,4 +341,35 @@ func (s *Server) hookReportEnd(w http.ResponseWriter, r *http.Request) {
 	}
 	s.team.HookEnded(in)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// GET /api/hooks/{id}/runs: the rule's latest 5 runs, newest first (the Hooks tab's "Last runs" of a git rule).
+func (s *Server) hookRuns(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if _, err := s.st.GetHook(id); err != nil {
+		fail(w, err)
+		return
+	}
+	runs, err := s.st.ListHookRunsByHook(id, 5)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if runs == nil {
+		runs = []store.HookRun{}
+	}
+	if s.hooks != nil {
+		for i := range runs {
+			if runs[i].Status == store.HookStatusRunning {
+				if out, ok := s.hooks.LiveOutput(runs[i].ID); ok {
+					runs[i].Output = out
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"runs": runs})
 }

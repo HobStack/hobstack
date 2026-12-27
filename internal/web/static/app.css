@@ -2823,6 +2823,15 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hook-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm, 10px); background: var(--card); }
 .hook-row.off .hook-main { opacity: .55; }
 .hook-row.dragging { opacity: .5; }
+/* a git rule's "Last runs" (latest 5, the output folded; the status pill is the task window's .hook-run-status) */
+.hook-runs { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.hook-runs:empty { display: none; }
+.hook-runs-head { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.hook-lastrun summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; list-style: none; }
+.hook-lastrun summary::-webkit-details-marker { display: none; }
+.hook-lastrun-out { margin: 4px 0 2px; max-height: 200px; overflow: auto; padding: 6px 8px; border-radius: var(--radius-sm, 6px);
+  background: var(--deep); font: 11px/1.45 var(--mono, monospace); white-space: pre-wrap; }
+.hook-row:has(.hook-runs:not(:empty)) { align-items: flex-start; }
 .hook-row.drop-target { border-color: var(--amber); }
 .hook-grip { color: var(--dim); cursor: grab; letter-spacing: -2px; user-select: none; }
 .hook-main { display: grid; gap: 3px; flex: 1; min-width: 0; }

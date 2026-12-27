@@ -367,7 +367,7 @@ export async function workspaceView(root, projectId, route) {
   const hooksBody = el("div", { class: "tab-body hooks-body" });
   const enterHooks = () => {
     if (hooks) return;
-    hooks = hooksPane(projectId, () => state.project.stages || [], () => state.project.agents || []);
+    hooks = hooksPane(projectId, () => state.project.stages || [], () => state.project.agents || [], () => state.project.folders || []);
     hooksBody.append(hooks);
   };
   // a mod's project tab (mods.js): drawn while it is the open tab
@@ -2578,6 +2578,7 @@ export async function workspaceView(root, projectId, route) {
       if (ev.type === "brainstorm") { brainstorm.refresh(ev.data?.topicId || 0); return; }
       if (ev.type === "memory") { memory.refresh(); return; }
       if (ev.type === "hooks") { hooks?.refresh(); return; }
+      if (ev.type === "hook_run") { hooks?.runChanged?.(ev.data?.hookId); return; }
       if (ev.type === "map") { map.refresh(); return; }
       // a git / Docker action or a background fetch changed a folder's state
       if (ev.type === "devstate") { devbar.refresh(); return; }

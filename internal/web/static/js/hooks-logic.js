@@ -3,13 +3,16 @@
 
 export const GROUP_A = "While an agent works (Claude Code)";
 export const GROUP_B = "On tasks (HobStack)";
+export const GROUP_GIT = "Git";
+export const MAX_BRANCH = 200;
 
 export const MAX_HOOKS = 50;
 export const MAX_TEXT = 4000;
 export const MAX_NAME = 60;
 
 // EVENTS, in the order the tab lists them. matcher: the tool filter (Pre/PostToolUse); move: from / to selects
-// (Before move); column: one required column (Entered column); instruction: false = only a command.
+// (Before move); column: one required column (Entered column); instruction: false = only a command; git: the
+// Branch / Folder filters (tag: the branch field is the tag pattern).
 export const EVENTS = [
   { key: "PreToolUse", label: "Before a tool", group: GROUP_A, matcher: true, instruction: true,
     hint: "Runs before the agent uses a tool. A command can deny the call." },
@@ -33,10 +36,22 @@ export const EVENTS = [
     hint: "Runs right before a task changes column. The move waits for it." },
   { key: "entered_column", label: "Entered column", group: GROUP_B, column: true, instruction: true,
     hint: "Runs after a task arrived in a column." },
+  { key: "git_before_commit", label: "Before commit", group: GROUP_GIT, git: true, instruction: true,
+    hint: "Runs before an agent commits. A failing command stops the commit." },
+  { key: "git_after_commit", label: "After commit", group: GROUP_GIT, git: true, instruction: true,
+    hint: "Runs after an agent made a commit." },
+  { key: "git_before_push", label: "Before push", group: GROUP_GIT, git: true, instruction: true,
+    hint: "Runs before a push to the branch, by an agent or the git bar. A failing command stops the push." },
+  { key: "git_after_push", label: "After push", group: GROUP_GIT, git: true, instruction: true,
+    hint: "Runs after a push to the branch." },
+  { key: "git_remote_commits", label: "New commits on remote", group: GROUP_GIT, git: true, instruction: true,
+    hint: "Runs when the remote branch got commits from somewhere else (checked every 10 minutes)." },
+  { key: "git_new_version", label: "New version", group: GROUP_GIT, git: true, tag: true, instruction: true,
+    hint: "Runs when a new tag (a version) appears on the remote: pushed by an agent, the git bar or anyone else." },
 ];
 
 export const eventOf = (key) => EVENTS.find((e) => e.key === key) || null;
-export const groups = () => [GROUP_A, GROUP_B];
+export const groups = () => [GROUP_A, GROUP_B, GROUP_GIT];
 
 // columnOptions: [{key, label}] of the board's columns in board order: Queued, In progress, the stages, Review, Done.
 export function columnOptions(stages) {
@@ -55,10 +70,20 @@ export function columnLabel(key, stages) {
   return columnOptions(stages).find((c) => c.key === key)?.label || "removed column";
 }
 
-// ruleSummary: "Before move · In progress → Review · command"
-export function ruleSummary(rule, stages) {
+// folderLabel: a rule's folder by id ("" when any; a folder that no longer exists = "removed folder")
+export function folderLabel(id, folders) {
+  if (id == null) return "";
+  return (folders || []).find((f) => f.id === id)?.name || "removed folder";
+}
+
+// ruleSummary: "Before move · In progress → Review · command", "Before push · main · api · command"
+export function ruleSummary(rule, stages, folders) {
   const ev = eventOf(rule.event);
   const parts = [ev ? ev.label : rule.event];
+  if (ev?.git) {
+    parts.push(rule.branch || (ev.tag ? "any tag" : "any branch"));
+    if (rule.folderId != null) parts.push(folderLabel(rule.folderId, folders));
+  }
   if (rule.event === "before_move") parts.push(`${columnLabel(rule.from, stages)} → ${columnLabel(rule.to, stages)}`);
   else if (rule.event === "entered_column") parts.push(columnLabel(rule.column, stages));
   else if (rule.matcher && ev?.matcher) parts.push(rule.matcher);
@@ -87,6 +112,10 @@ export function validate(rule) {
   const t = len(rule.text);
   if (t < 1 || t > MAX_TEXT) out.text = `Text must be 1 to ${MAX_TEXT} characters`;
   if (ev?.column && !rule.column) out.column = "Choose a column";
+  const branch = String(rule.branch || "").trim();
+  if (branch && !ev?.git) out.branch = "Branch is only for git events";
+  else if ([...branch].length > MAX_BRANCH) out.branch = `Branch must be at most ${MAX_BRANCH} characters`;
+  if (rule.folderId != null && !ev?.git) out.folder = "Folder is only for git events";
   return out;
 }
 
@@ -100,6 +129,8 @@ export function normalize(rule) {
     from: ev?.move ? rule.from || "" : "",
     to: ev?.move ? rule.to || "" : "",
     column: ev?.column ? rule.column || "" : "",
+    branch: ev?.git ? String(rule.branch || "").trim() : "",
+    folderId: ev?.git && rule.folderId != null ? rule.folderId : null,
     action: ev && !ev.instruction ? "command" : rule.action,
     text: String(rule.text || ""),
     enabled: rule.enabled !== false,
