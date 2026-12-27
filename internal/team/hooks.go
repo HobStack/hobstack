@@ -1,6 +1,12 @@
 package team
 
-import "hobstack/internal/store"
+import (
+	"context"
+	"errors"
+
+	"hobstack/internal/hooks"
+	"hobstack/internal/store"
+)
 
 // HookSink receives the task events project hooks react to (internal/hooks); nil = no hooks.
 type HookSink interface {
@@ -8,6 +14,9 @@ type HookSink interface {
 	Event(task store.Task, event string)    // task_created, report_sent, sent_back, needs_you, run_failed
 	Held(taskID int64) bool                 // a before-move hook is holding the task
 	StopTask(taskID int64)                  // Stop task / Delete: the task's hooks stop, its queued moves are dropped
+	Git(ev hooks.GitEvent)                  // a git event (commit, push, remote commits, new version): runs its rules
+	GitBlocking(ctx context.Context, ev hooks.GitEvent) (blockedBy, output string) // the git bar's Before push
+	GitAfterRunning(dir string) bool        // an After / remote git command runs in dir (the refs check waits)
 }
 
 // HookNotifier is what the hooks manager gets as its Notifier (hooks.Notifier). It never takes t.work:
@@ -27,6 +36,22 @@ func (n *HookNotifier) NoteOnTask(task store.Task, text string) error {
 		return err
 	}
 	n.t.Kick(cur.ProjectID)
+	return nil
+}
+
+// NoteToRoot leaves the project's root lead a chat note (a git hook's instruction with no task) and wakes it.
+func (n *HookNotifier) NoteToRoot(projectID int64, text string) error {
+	root, ok, err := n.t.rootOf(projectID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("the project has no root lead")
+	}
+	if err := n.t.note(projectID, root.ID, text, false); err != nil {
+		return err
+	}
+	n.t.Kick(projectID)
 	return nil
 }
 

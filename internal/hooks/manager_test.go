@@ -54,6 +54,7 @@ type note struct {
 type fakeNotifier struct {
 	notes chan note
 	kicks chan int64
+	roots chan note // NoteToRoot: taskID holds the project id
 }
 
 func (n *fakeNotifier) NoteOnTask(task store.Task, text string) error {
@@ -62,6 +63,11 @@ func (n *fakeNotifier) NoteOnTask(task store.Task, text string) error {
 }
 
 func (n *fakeNotifier) Kick(projectID int64) { n.kicks <- projectID }
+
+func (n *fakeNotifier) NoteToRoot(projectID int64, text string) error {
+	n.roots <- note{projectID, text}
+	return nil
+}
 
 type env struct {
 	st      *store.Store
@@ -89,7 +95,7 @@ func setup(t *testing.T) *env {
 	}
 	p, _ = st.GetProject(p.ID)
 	e := &env{st: st, ex: &fakeExec{started: make(chan *fakeProc, 100)},
-		n: &fakeNotifier{notes: make(chan note, 100), kicks: make(chan int64, 100)}, project: p, lead: lead, dbPath: dbPath}
+		n: &fakeNotifier{notes: make(chan note, 100), kicks: make(chan int64, 100), roots: make(chan note, 100)}, project: p, lead: lead, dbPath: dbPath}
 	e.m = New(st, e.n, func(int64, string, any) {}, e.ex)
 	e.m.finished = make(chan int64, 100)
 	t.Cleanup(e.m.KillAll)

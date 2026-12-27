@@ -154,7 +154,7 @@ func (m *Manager) execute(r *liveRun) (code int, startErr, waitErr error) {
 	r.run.Status, r.run.StartedAt = store.HookStatusRunning, time.Now().UTC()
 	stop := r.stopReq
 	m.mu.Unlock()
-	m.statusChanged(r.run.ProjectID, r.run.TaskID)
+	m.runChanged(r)
 	if stop { // stopped between getting the slot and starting
 		return -1, nil, nil
 	}
@@ -212,7 +212,11 @@ func (m *Manager) finish(r *liveRun, ran bool, code int, startErr, waitErr error
 	if ran {
 		took = time.Since(r.run.StartedAt)
 	}
-	m.taskEvent(r.run.TaskID, fmt.Sprintf("Hook %s · %s · %s", r.run.HookName, how, formatDuration(took)))
+	if r.run.TaskID != 0 {
+		m.taskEvent(r.run.TaskID, fmt.Sprintf("Hook %s · %s · %s", r.run.HookName, how, formatDuration(took)))
+	} else if status != store.HookStatusDone {
+		log.Printf("hooks: project %d: hook %s (%s) %s", r.run.ProjectID, r.run.HookName, r.run.Event, how)
+	}
 
 	failed := status != store.HookStatusDone
 	m.mu.Lock()
@@ -224,12 +228,12 @@ func (m *Manager) finish(r *liveRun, ran bool, code int, startErr, waitErr error
 		r.trans.failed = r.run.HookName
 	}
 	m.mu.Unlock()
-	if failed && !inTransition {
+	if failed && !inTransition && r.run.TaskID != 0 {
 		if err := m.st.SetTaskHookFailed(r.run.TaskID, r.run.HookName); err != nil {
 			log.Printf("hooks: task %d: %v", r.run.TaskID, err)
 		}
 	}
-	m.statusChanged(r.run.ProjectID, r.run.TaskID)
+	m.runChanged(r)
 	if m.finished != nil {
 		m.finished <- r.run.ID
 	}

@@ -24,6 +24,7 @@ import (
 type Notifier interface {
 	NoteOnTask(task store.Task, text string) error // a note to the task's assignee on the task; wakes it
 	Kick(projectID int64)                          // the team looks again at the project's tasks
+	NoteToRoot(projectID int64, text string) error // a chat note to the project's root lead (git events with no task); wakes it
 }
 
 // MaxRunning: at most this many hook commands run at once per project; the rest wait in order.
@@ -55,6 +56,7 @@ type liveRun struct {
 	dir     string
 	env     []string
 	trans   *transition // the before-move transition it belongs to; nil = other events
+	gitAfter bool       // an After / remote git run: the agents' refs check pauses in its folder (GitAfterRunning)
 
 	state     int
 	stopReq   bool          // Stop hook / StopTask / KillAll asked it to end
@@ -94,6 +96,16 @@ func New(st *store.Store, n Notifier, emit func(projectID int64, typ string, dat
 // statusChanged tells the task's pages to reload its hooks state.
 func (m *Manager) statusChanged(projectID, taskID int64) {
 	m.emit(projectID, "hook", map[string]any{"taskId": taskID})
+}
+
+// runChanged: a run started or ended. A run on a task redraws the task; a run with no task (git events)
+// tells the Hooks tab ("hook_run").
+func (m *Manager) runChanged(r *liveRun) {
+	if r.run.TaskID != 0 {
+		m.statusChanged(r.run.ProjectID, r.run.TaskID)
+		return
+	}
+	m.emit(r.run.ProjectID, "hook_run", map[string]any{"projectId": r.run.ProjectID, "hookId": r.run.HookID, "runId": r.run.ID})
 }
 
 // rulesFor returns the project's enabled rules of event that pass keep (nil = all), in list order.
@@ -259,6 +271,9 @@ func (m *Manager) Recover() error {
 	}
 	last := map[int64]string{} // task -> the name of its last interrupted run (the runs come in id order)
 	for _, r := range runs {
+		if r.TaskID == 0 {
+			continue // a git run with no task: only its row changes
+		}
 		last[r.TaskID] = r.HookName
 		m.taskEvent(r.TaskID, fmt.Sprintf("Hook %s · interrupted", r.HookName))
 	}

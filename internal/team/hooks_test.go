@@ -1,13 +1,16 @@
 package team
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"hobstack/internal/hooks"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -20,6 +23,9 @@ type sink struct {
 	holdAll bool     // every Moved holds the task until release
 	held    map[int64]bool
 	stopped []int64 // StopTask calls
+	gitMu   sync.Mutex
+	gits    []hooks.GitEvent // Git calls (from goroutines)
+	gitBusy map[string]bool  // GitAfterRunning answers
 }
 
 // release ends the hold of the task.
@@ -39,6 +45,24 @@ func (s *sink) Event(task store.Task, event string) {
 }
 func (s *sink) Held(id int64) bool { return s.held[id] }
 func (s *sink) StopTask(id int64)  { s.stopped = append(s.stopped, id); delete(s.held, id) }
+func (s *sink) Git(ev hooks.GitEvent) {
+	s.gitMu.Lock()
+	defer s.gitMu.Unlock()
+	s.gits = append(s.gits, ev)
+}
+func (s *sink) GitBlocking(ctx context.Context, ev hooks.GitEvent) (string, string) { return "", "" }
+func (s *sink) GitAfterRunning(dir string) bool {
+	s.gitMu.Lock()
+	defer s.gitMu.Unlock()
+	return s.gitBusy[dir]
+}
+
+// gitEvents: the Git calls so far.
+func (s *sink) gitEvents() []hooks.GitEvent {
+	s.gitMu.Lock()
+	defer s.gitMu.Unlock()
+	return append([]hooks.GitEvent(nil), s.gits...)
+}
 
 // wantMoves checks the recorded moves and clears them.
 func wantMoves(t *testing.T, s *sink, what string, want ...string) {
