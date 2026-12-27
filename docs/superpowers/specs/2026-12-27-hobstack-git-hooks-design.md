@@ -17,6 +17,8 @@ see pushes made elsewhere.
   - **Before push** and **After push**: pushes made by the project's agents and by the git bar's Push button.
   - **New commits on remote**: a branch on the remote got commits this checkout did not have (someone else pushed,
     a PR was merged on GitHub, the user pushed from another machine).
+  - **New version** (added by the user on 2026-12-27): a new tag appeared on the remote, pushed from HobStack (an agent,
+    the git bar) or from anywhere else.
 - A failing Before rule stops the commit / push, and the agent (or the git bar) sees the hook's output as the reason.
 - Filters: the branch (exact name or a glob such as `release/*`; empty = any) and the folder (one of the project's
   folders; empty = any).
@@ -69,6 +71,7 @@ see pushes made elsewhere.
 | `git_before_push` | Before push | folder, branch | yes |
 | `git_after_push` | After push | folder, branch | no |
 | `git_remote_commits` | New commits on remote | folder, branch | no |
+| `git_new_version` | New version | folder, tag | no |
 
 - New columns on project_hooks (one migration): `branch` (text, "" = any; a glob with `*` matching within a path
   segment and `**` across segments) and `folder_id` (NULL = any folder of the project). store.CheckHook refuses them on
@@ -77,7 +80,8 @@ see pushes made elsewhere.
 - For pushes it is the **destination** branch on the remote (decided by the user): `git push origin HEAD:main` from
   `feature-x` is a push to `main`. A push that updates several branches fires once per matching branch.
 - For a remote event it is the remote branch's name without the remote (`main`, not `origin/main`).
-- Tags are not branches: pushing tags fires nothing (`--tags` alone is ignored, `--follow-tags` only adds the branches).
+- For New version the same `branch` column holds the **tag** pattern (labelled Tag in the UI, e.g. `v*`; "" = any tag).
+- Tags are not branches: pushing tags fires no push rule (`--tags` alone is ignored, `--follow-tags` only adds the branches).
 - The Hooks tab gets a "Git" group with these events. The rule form shows Branch (a text field with the hint
   `main, release/*`) and Folder (a select, shown only when the project has several folders).
 
@@ -91,6 +95,7 @@ plus:
 - `HOBSTACK_GIT_REMOTE`: the remote (`origin`), for push and remote events.
 - `HOBSTACK_GIT_FROM` / `HOBSTACK_GIT_TO`: the old and new commit. After commit = HEAD before / after. After push =
   the remote-tracking branch before / after. Remote = the remote branch before / after the fetch. Empty on Before events.
+- `HOBSTACK_GIT_TAG`: the tag (New version only; TO = the commit it points to, FROM empty).
 - `HOBSTACK_GIT_COMMITS`: how many commits are in FROM..TO (After and remote events only).
 
 ### Before commit / Before push (agents)
@@ -175,6 +180,17 @@ plus:
 - Instruction action: a note to the project's root lead (a chat note, so the lead decides; it can call start_task).
   Command: runs in the folder, see "Runs without a task".
 - After a fetch that changed refs, the SSE event devstate goes out, so the git bar's ↓N updates.
+
+### New version
+
+- The tags on the remote are read with `git ls-remote --tags <remote>` (peeled `^{}` lines give the commit), only for
+  checkouts of projects with an enabled `git_new_version` rule. When: right after every push HobStack sees (an agent's
+  Bash command that runs `git push`, once its result comes back, and the git bar's push), and in the remote loop (every 10
+  minutes, with the fetch).
+- The tags are compared with the ones last seen (git_seen, refs `tags/<name>`); each new tag that matches a rule's pattern
+  fires once. On the first look HobStack records them without firing. A deleted tag is forgotten; a tag moved to another
+  commit fires again.
+- Instruction action: a note to the root lead. Command: runs in the folder, no task (see below).
 
 ### Runs without a task
 

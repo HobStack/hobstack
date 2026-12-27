@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Five new project hook events: Before / After commit, Before / After push, New commits on remote, with branch and folder filters.
+**Goal:** Six new project hook events: Before / After commit, Before / After push, New commits on remote, New version (a new tag on the remote), with branch (tag) and folder filters.
 
 **Architecture:** A pure package `internal/gitcmd` parses Bash commands and push destinations and matches branch globs. A pure
 package `internal/gitwatch` reads and compares git refs. Before rules compile into claude's --settings as PreToolUse on Bash and
@@ -15,13 +15,14 @@ a team loop that fetches. The git bar's push runs the rules itself. Runs with no
 
 ## Global Constraints
 
-- Event keys: `git_before_commit`, `git_after_commit`, `git_before_push`, `git_after_push`, `git_remote_commits`. UI labels:
-  Before commit, After commit, Before push, After push, New commits on remote. UI group: "Git".
+- Event keys: `git_before_commit`, `git_after_commit`, `git_before_push`, `git_after_push`, `git_remote_commits`,
+  `git_new_version`. UI labels: Before commit, After commit, Before push, After push, New commits on remote, New version.
+  UI group: "Git". For New version the branch field is the tag pattern, labelled "Tag" (placeholder `v*`).
 - Push rules match the **destination** branch. Commit rules match the current branch. Remote rules match the remote branch
   without the remote (`main`). Tags never match. Deletions never match.
 - Branch filter: "" = any; `*` within a path segment, `**` across segments. Folder filter: NULL = any folder of the project.
 - Env added to commands: `HOBSTACK_GIT_FOLDER`, `HOBSTACK_GIT_BRANCH`, `HOBSTACK_GIT_REMOTE`, `HOBSTACK_GIT_FROM`,
-  `HOBSTACK_GIT_TO`, `HOBSTACK_GIT_COMMITS` (FROM / TO / COMMITS empty on Before events).
+  `HOBSTACK_GIT_TO`, `HOBSTACK_GIT_COMMITS` (FROM / TO / COMMITS empty on Before events), and `HOBSTACK_GIT_TAG` on New version.
 - Before rules: `timeout` 1800 in the compiled settings; the wrapper kills the command at 1780 s and exits 2 with
   `Hook <name> took too long`. Any non-zero exit of a Before command becomes exit 2.
 - Remote fetch at most every 10 minutes per checkout, only for checkouts of projects with an enabled `git_remote_commits` rule;
@@ -147,7 +148,7 @@ git commit -m "gitcmd: parse git commands, push destinations and branch globs"
 - Consumes: `gitcmd.ValidPattern`.
 - Produces:
   - Constants `HookGitBeforeCommit = "git_before_commit"`, `HookGitAfterCommit`, `HookGitBeforePush`, `HookGitAfterPush`,
-    `HookGitRemoteCommits`.
+    `HookGitRemoteCommits`, `HookGitNewVersion = "git_new_version"`.
   - `func IsGitHookEvent(event string) bool`, `func IsGitBeforeEvent(event string) bool`.
   - `func IsCompiledHookEvent(event string) bool`: claude events plus the two git Before events (what goes into --settings).
   - `Hook.Branch string` (json `branch`) and `Hook.FolderID *int64` (json `folderId`).
@@ -297,6 +298,7 @@ git commit -m "hooks: Before commit / Before push rules for agents"
 - Consumes: `store.Hook.Branch / FolderID`, `store.HookRun.Folder / Branch`, `gitcmd.MatchBranch`.
 - Produces:
   - `type GitEvent struct { ProjectID, TaskID int64; Event, Folder string; FolderID int64; Branch, Remote, From, To string; Commits int }`
+    (for git_new_version, Branch holds the tag and the env gets `HOBSTACK_GIT_TAG` instead of `HOBSTACK_GIT_BRANCH`)
   - `func (m *Manager) Git(ev GitEvent)`: picks the project's enabled rules of ev.Event whose folder (nil or ev.FolderID) and
     branch match; runs the commands one after another in the background (one chain), and sends the instructions: TaskID != 0
     -> `Notifier.NoteOnTask`, else `Notifier.NoteToRoot(projectID int64, text string) error` (new Notifier method; text
@@ -462,6 +464,62 @@ git add internal/gitwatch internal/team/git_remote.go internal/team/git_remote_t
 git commit -m "team: New commits on remote"
 ```
 
+### Task 6b: New version (new tags on the remote)
+
+**Files:**
+- Modify: `internal/gitwatch/refs.go` (ParseLsRemoteTags, TagChanges), `internal/team/git_remote.go` (checkTags), `internal/team/git_after.go` (after a Bash result whose command runs `git push`, call checkTags for the folder)
+- Test: `internal/gitwatch/tags_test.go`, `internal/team/git_tags_test.go`
+
+**Interfaces:**
+- Consumes: `store.GitSeen / SetGitSeen` (refs stored as `tags/<name>` under the key `<checkout>#tags`, so branches and tags
+  are recorded separately), `gitcmd.Parse`, `hooks.GitEvent`.
+- Produces:
+  - `func gitwatch.ParseLsRemoteTags(out string) map[string]string`: tag -> commit (the peeled `^{}` sha wins over the tag object).
+  - `func gitwatch.TagChanges(seen, cur map[string]string) []Change`: new tags, and tags whose sha changed; Event
+    `git_new_version`, Branch = tag, To = commit.
+  - `func (t *Team) checkTags(projectID int64, checkout string)`: only when a project on that checkout has an enabled
+    git_new_version rule; `git ls-remote --tags <remote of the current upstream, else origin>` (1 min timeout); first time =
+    record only. Called by checkRemotes (with the fetch), by watchGit after a `git push` result, and by the git bar's push (Task 7).
+
+- [ ] **Step 1: Write the failing tests**
+
+```go
+func TestParseLsRemoteTags(t *testing.T) {
+	out := "aaa	refs/tags/v1.0
+bbb	refs/tags/v1.1
+ccc	refs/tags/v1.1^{}
+"
+	// -> {"v1.0":"aaa", "v1.1":"ccc"}
+}
+func TestTagChanges(t *testing.T) {
+	// seen {v1.0:a}; cur {v1.0:a, v1.1:c} -> one change Branch "v1.1", To "c"
+	// seen {v1:a}; cur {v1:b} -> one change (moved); seen {v1:a}; cur {} -> nothing
+}
+func TestCheckTagsEndToEnd(t *testing.T) {
+	// bare remote + clone; rule git_new_version Branch "v*"; checkTags records; tag v1.2 pushed from a second clone;
+	// checkTags -> one Git event with Branch "v1.2"; again -> nothing; tag "nightly" -> no event (pattern)
+}
+```
+
+- [ ] **Step 2: Run them to see them fail**
+
+Run: `go test ./internal/gitwatch/ ./internal/team/ -run 'Tag'`
+Expected: FAIL.
+
+- [ ] **Step 3: Implement.** The tag pattern uses `gitcmd.MatchBranch` (tags with `/` work like branches).
+
+- [ ] **Step 4: Run the tests**
+
+Run: `go test -race ./internal/gitwatch/ ./internal/team/`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add internal/gitwatch internal/team/git_remote.go internal/team/git_after.go internal/team/git_tags_test.go
+git commit -m "team: New version hook event (new tags on the remote)"
+```
+
 ### Task 7: The git bar's Push runs the rules
 
 **Files:**
@@ -474,7 +532,7 @@ git commit -m "team: New commits on remote"
 - Produces:
   - POST `/api/projects/{id}/git/{folder}/push` runs the Before push rules first (after the folder guard). Blocked ->
     `200 {ok: false, blockedBy, output, command: ""}`. Success -> After push fired with FROM / TO = the remote-tracking ref
-    before / after.
+    before / after, then `checkTags` (Task 6b) for the checkout.
   - POST `/api/projects/{id}/git/{folder}/push/stop`: cancels the Before rules of a push in flight on that checkout (404 when
     none).
   - devbar.js: while the push request is pending, the Git panel shows "Running hooks…" with a Stop button (calls push/stop).
@@ -561,7 +619,9 @@ git commit -m "hook tools: git events, branch and folder"
 
 **Interfaces:**
 - Produces:
-  - `GROUP_GIT = "Git"` in hooks-logic.js; EVENTS gains the five git events with `git: true`, `instruction: true`, and hints:
+  - `GROUP_GIT = "Git"` in hooks-logic.js; EVENTS gains the six git events (New version has `tag: true`: the branch field
+    is labelled "Tag", placeholder `v*`, hint "Runs when a new tag (a version) appears on the remote: pushed by an agent, the
+    git bar or anyone else.") with `git: true`, `instruction: true`, and hints:
     Before commit "Runs before an agent commits. A failing command stops the commit.", After commit "Runs after an agent
     made a commit.", Before push "Runs before a push to the branch, by an agent or the git bar. A failing command stops the
     push.", After push "Runs after a push to the branch.", New commits on remote "Runs when the remote branch got commits from
@@ -620,7 +680,7 @@ git commit -m "Hooks tab: Git events, branch and folder filters, Last runs"
 **Files:**
 - Modify: `internal/assistant/help/hooks.md`, `internal/assistant/help/git-and-docker.md` (one line pointing to the Git hooks), `CLAUDE.md` (stage only your hunk)
 
-- [ ] **Step 1: Write the help**: the Git group, the five events, Branch / Folder, the variables, the gaps (Before does not see
+- [ ] **Step 1: Write the help**: the Git group, the six events (New version: the Tag pattern), Branch / Folder, the variables, the gaps (Before does not see
   git inside scripts; the user's own terminal is not seen; remote events lag up to 10 minutes; a commit made while an After
   hook runs is not reported), the git bar's "Push stopped by hook".
 - [ ] **Step 2: Add the CLAUDE.md "Done (git events in hooks)" entry** after the project hooks entry, naming the spec and the
