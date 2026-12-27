@@ -28,16 +28,17 @@ type HookRequest struct {
 	DecidedAt *time.Time `json:"decidedAt"`
 }
 
-const hookRequestCols = `id, project_id, agent_id, hook_id, hook_updated_at, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at, decided_at`
+const hookRequestCols = `id, project_id, agent_id, hook_id, hook_updated_at, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at, decided_at, branch, folder_id`
 
 func scanHookRequest(sc scanner) (HookRequest, error) {
 	var r HookRequest
 	var hookID sql.NullInt64
 	var created string
 	var stamp, decided sql.NullString
+	var folder sql.NullInt64
 	h := &r.Hook
 	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &hookID, &stamp, &h.Name, &h.Event, &h.Matcher, &h.FromCol, &h.ToCol, &h.Column,
-		&h.Action, &h.Text, &h.Enabled, &r.Status, &created, &decided)
+		&h.Action, &h.Text, &h.Enabled, &r.Status, &created, &decided, &h.Branch, &folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return HookRequest{}, ErrNotFound
 	}
@@ -45,6 +46,10 @@ func scanHookRequest(sc scanner) (HookRequest, error) {
 		return HookRequest{}, err
 	}
 	h.ProjectID = r.ProjectID
+	if folder.Valid {
+		id := folder.Int64
+		h.FolderID = &id
+	}
 	if hookID.Valid {
 		h.ID = hookID.Int64
 		h.UpdatedAt = parseTime(stamp.String)
@@ -86,9 +91,10 @@ func (s *Store) AddHookRequest(r *HookRequest) error {
 	}
 	created := now()
 	h := r.Hook
-	res, err := tx.Exec(`INSERT INTO hook_requests (project_id, agent_id, hook_id, hook_updated_at, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
-		r.ProjectID, r.AgentID, nullID(h.ID), stampOf(h), h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, created)
+	res, err := tx.Exec(`INSERT INTO hook_requests (project_id, agent_id, hook_id, hook_updated_at, name, event, matcher, from_col, to_col, col, action, text, enabled, status, created_at, branch, folder_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+		r.ProjectID, r.AgentID, nullID(h.ID), stampOf(h), h.Name, h.Event, h.Matcher, h.FromCol, h.ToCol, h.Column, h.Action, h.Text, h.Enabled, created,
+		h.Branch, h.FolderID)
 	if err != nil {
 		return err
 	}

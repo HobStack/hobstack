@@ -23,6 +23,8 @@ type hookRequestView struct {
 	From      string    `json:"from"`
 	To        string    `json:"to"`
 	Column    string    `json:"column"`
+	Branch    string    `json:"branch"`   // git events: the branch (or tag) pattern
+	FolderID  *int64    `json:"folderId"` // git events: the folder; nil = any
 	Action    string    `json:"action"`
 	Text      string    `json:"text"`
 	Enabled   bool      `json:"enabled"`
@@ -38,7 +40,7 @@ func (s *Server) hookRequestViews(projectID int64, agents []store.Agent) ([]hook
 	for _, r := range reqs {
 		h := r.Hook
 		v := hookRequestView{ID: r.ID, AgentID: r.AgentID, Name: h.Name, Event: h.Event, Matcher: h.Matcher, From: h.FromCol,
-			To: h.ToCol, Column: h.Column, Action: h.Action, Text: h.Text, Enabled: h.Enabled, CreatedAt: r.CreatedAt}
+			To: h.ToCol, Column: h.Column, Branch: h.Branch, FolderID: h.FolderID, Action: h.Action, Text: h.Text, Enabled: h.Enabled, CreatedAt: r.CreatedAt}
 		if h.ID != 0 {
 			id := h.ID
 			v.HookID = &id

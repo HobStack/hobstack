@@ -3,6 +3,9 @@
 ALTER TABLE project_hooks ADD COLUMN branch TEXT NOT NULL DEFAULT '';
 -- no FK: a folder removed from the project leaves the id, and the rule then matches nothing
 ALTER TABLE project_hooks ADD COLUMN folder_id INTEGER;
+-- an agent's request for a git rule carries the same filters (the user approves exactly them)
+ALTER TABLE hook_requests ADD COLUMN branch TEXT NOT NULL DEFAULT '';
+ALTER TABLE hook_requests ADD COLUMN folder_id INTEGER;
 
 CREATE TABLE hook_runs_new (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

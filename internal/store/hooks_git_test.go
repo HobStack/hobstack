@@ -158,3 +158,33 @@ func TestGitSeen(t *testing.T) {
 		t.Fatal("other checkout recorded")
 	}
 }
+
+// an agent's command git rule keeps its branch and folder through the request and the approval (create and update)
+func TestHookRequestKeepsBranchFolder(t *testing.T) {
+	s := newStore(t)
+	p, lead := newProject(t, s)
+	fid := p.Folders[0].ID
+	req := HookRequest{ProjectID: p.ID, AgentID: lead.ID, Hook: Hook{ProjectID: p.ID, Name: "Tests", Event: HookGitBeforePush,
+		Action: HookActionCommand, Text: "make test", Enabled: true, Branch: "release/*", FolderID: &fid}}
+	if err := s.AddHookRequest(&req); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetHookRequest(req.ID)
+	if err != nil || got.Hook.Branch != "release/*" || got.Hook.FolderID == nil || *got.Hook.FolderID != fid {
+		t.Fatalf("request %+v %v", got.Hook, err)
+	}
+	h, err := s.ApplyHookRequest(req.ID)
+	if err != nil || h.Branch != "release/*" || h.FolderID == nil {
+		t.Fatalf("applied %+v %v", h, err)
+	}
+	// an update request of the text keeps the rule's filters
+	h.Text = "make test-all"
+	up := HookRequest{ProjectID: p.ID, AgentID: lead.ID, Hook: h}
+	if err := s.AddHookRequest(&up); err != nil {
+		t.Fatal(err)
+	}
+	h2, err := s.ApplyHookRequest(up.ID)
+	if err != nil || h2.Branch != "release/*" || h2.FolderID == nil || *h2.FolderID != fid || h2.Text != "make test-all" {
+		t.Fatalf("updated %+v %v", h2, err)
+	}
+}

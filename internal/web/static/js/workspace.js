@@ -683,7 +683,7 @@ export async function workspaceView(root, projectId, route) {
     const hKey = hookReqs.map((r) => r.id).join(",");
     if (hKey !== hookReqKey) {
       hookReqKey = hKey;
-      hookReqList.replaceChildren(...hookReqs.map((r) => hookRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), stages: state.project.stages || [], onDone: reload })));
+      hookReqList.replaceChildren(...hookReqs.map((r) => hookRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), stages: state.project.stages || [], folders: state.project.folders || [], onDone: reload })));
     }
     const dKey = modReqs.map((r) => `${r.id}:${r.version}`).join(",");
     if (dKey !== modReqKey) {

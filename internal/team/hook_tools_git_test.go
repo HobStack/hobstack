@@ -100,3 +100,23 @@ func TestHookEventChangeDropsGitFilters(t *testing.T) {
 		t.Fatalf("%+v", h)
 	}
 }
+
+// an agent's command git rule goes to Needs you and, approved, keeps its branch and folder
+func TestCreateHookGitCommandApproved(t *testing.T) {
+	f := setup(t)
+	twoFolders(t, f)
+	in := hookFields("Tests", store.HookGitBeforePush, "command", "make test")
+	in.Branch, in.Folder = sp("release/*"), sp("api")
+	text, err := f.tm.CreateHookFor(chatCaller(f, f.rook), in)
+	if err != nil || !strings.Contains(text, "approval") || !strings.Contains(text, "branch release/*") {
+		t.Fatalf("%q %v", text, err)
+	}
+	reqs, _ := f.st.ListOpenHookRequests(f.p.ID)
+	if len(reqs) != 1 {
+		t.Fatalf("requests %+v", reqs)
+	}
+	h, err := f.tm.ApproveHookRequest(reqs[0].ID)
+	if err != nil || h.Branch != "release/*" || h.FolderID == nil || *h.FolderID != f.p.Folders[1].ID {
+		t.Fatalf("%+v %v", h, err)
+	}
+}
