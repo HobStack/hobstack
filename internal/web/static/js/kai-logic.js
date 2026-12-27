@@ -1,0 +1,53 @@
+// kai-logic.js: the pure part of the work column on Kai's page (kai.js): the sections and rows made from GET /api/work and
+// GET /api/needs. No DOM; tested in scripts/jstest/kai.test.mjs.
+import { needRows } from "./needs-bell-logic.js";
+
+export const ROWS_SHOWN = 20; // a section's rows before "Show all"
+
+// SECTIONS: [key, label, starts folded]
+const SECTIONS = [["needs", "Needs you", false], ["in_progress", "In progress", false], ["review", "Review", false],
+  ["queued", "Queued", true], ["done", "Done", true]];
+
+// workSections: -> [{key, label, folded, rows}]. A Needs you row is {key, project, text, href}, the others {key, project,
+// task, href}. projectId 0 = every project. A blocked task that already waits in Needs you is not repeated.
+export function workSections(work, needs, projectId) {
+  const wanted = (id) => !projectId || id === projectId;
+  const projects = new Map((work?.projects || []).map((p) => [p.id, p]));
+  const rows = { needs: [], in_progress: [], review: [], queued: [], done: [] };
+  const waiting = new Set(); // the tasks' windows that Needs you opens
+  for (const p of needs?.projects || []) {
+    if (!wanted(p.id)) continue;
+    for (const r of needRows(p)) {
+      const href = r.href || `#/p/${p.id}`;
+      waiting.add(href);
+      rows.needs.push({ key: `${p.id}/${r.key}`, project: p, text: r.text, href });
+    }
+  }
+  for (const t of work?.tasks || []) {
+    if (!wanted(t.projectId) || !rows[t.group]) continue;
+    const href = `#/p/${t.projectId}/tasks/${t.id}`;
+    if (t.status === "blocked" && waiting.has(href)) continue;
+    rows[t.group].push({ key: "t" + t.id, project: projects.get(t.projectId) || { id: t.projectId, name: "", avatar: "" }, task: t, href });
+  }
+  return SECTIONS.map(([key, label, folded]) => ({ key, label, folded, rows: rows[key] }));
+}
+
+// visibleRows: the rows to draw and how many "Show all" would add
+export function visibleRows(section, showAll) {
+  const rows = showAll ? section.rows : section.rows.slice(0, ROWS_SHOWN);
+  return { rows, more: section.rows.length - rows.length };
+}
+
+// taskState: a task row's state line and its tone (a CSS class)
+export function taskState(t) {
+  if (t.status === "blocked") return { text: "blocked", tone: "bad" };
+  if (t.group === "in_progress") return { text: t.stage || "in progress", tone: "work" };
+  if (t.group === "review") return { text: "in review", tone: "wait" };
+  if (t.group === "done") return { text: "done", tone: "done" };
+  return { text: "queued", tone: "off" };
+}
+
+// remoteNeeds: how many things wait on the other machines (GET /api/machines/needs: [{machine, data}])
+export function remoteNeeds(listings) {
+  return (listings || []).reduce((n, l) => n + (l.data?.total || 0), 0);
+}

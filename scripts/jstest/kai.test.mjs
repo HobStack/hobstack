@@ -1,0 +1,76 @@
+// Tests for the work column of Kai's page. Run: node --test scripts/jstest/*.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { workSections, visibleRows, taskState, remoteNeeds, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
+
+const task = (id, group, extra) => ({ id, projectId: 1, ref: "T-" + id, title: "Task " + id, status: group, group, stage: "", agentName: "Nico", ...extra });
+const work = (tasks) => ({ projects: [{ id: 1, name: "Fernly", avatar: "" }, { id: 2, name: "Tansy", avatar: "" }], tasks });
+const needs = (projects) => ({ total: 0, projects });
+const by = (list, key) => list.find((x) => x.key === key);
+
+test("the sections, in order, with what starts folded", () => {
+  const out = workSections(work([]), needs([]), 0);
+  assert.deepEqual(out.map((x) => [x.key, x.label, x.folded]), [["needs", "Needs you", false], ["in_progress", "In progress", false],
+    ["review", "Review", false], ["queued", "Queued", true], ["done", "Done", true]]);
+  assert.ok(out.every((x) => x.rows.length === 0));
+});
+
+test("missing answers give empty sections", () => {
+  assert.equal(workSections(null, null, 0).length, 5);
+});
+
+test("tasks go to their group and link to their window, with the project", () => {
+  const out = workSections(work([task(7, "review"), task(8, "queued", { projectId: 2 })]), needs([]), 0);
+  const [r] = by(out, "review").rows;
+  assert.equal(r.href, "#/p/1/tasks/7");
+  assert.equal(r.project.name, "Fernly");
+  assert.equal(by(out, "queued").rows[0].project.name, "Tansy");
+});
+
+test("Needs you rows are links: the task's window, or the project", () => {
+  const p = { id: 1, name: "Fernly", agents: [{ id: 3, name: "Mara" }], needs: 2, questions: [{ id: 5, agentId: 3, text: "Stripe?", taskId: null, options: [] }],
+    stuck: [{ taskId: 9, ref: "T-9" }] };
+  const rows = by(workSections(work([]), needs([p]), 0), "needs").rows;
+  assert.deepEqual(rows.map((r) => [r.text, r.href]), [["Mara asks: Stripe?", "#/p/1"], ["T-9 is stuck", "#/p/1/tasks/9"]]);
+});
+
+test("a blocked task that is in Needs you is not repeated", () => {
+  const p = { id: 1, name: "Fernly", agents: [], stuck: [{ taskId: 9, ref: "T-9" }] };
+  const tasks = [task(9, "in_progress", { status: "blocked" }), task(10, "in_progress", { status: "blocked" }), task(11, "in_progress")];
+  const out = workSections(work(tasks), needs([p]), 0);
+  assert.deepEqual(by(out, "in_progress").rows.map((r) => r.task.id), [10, 11]);
+});
+
+test("a working task that has a question stays in In progress", () => {
+  const p = { id: 1, name: "Fernly", agents: [], stuck: [{ taskId: 9, ref: "T-9" }] };
+  assert.equal(by(workSections(work([task(9, "in_progress")]), needs([p]), 0), "in_progress").rows.length, 1);
+});
+
+test("the project filter covers tasks and Needs you", () => {
+  const p = (id) => ({ id, name: "P" + id, agents: [], stuck: [{ taskId: id * 10, ref: "T-1" }] });
+  const out = workSections(work([task(1, "review"), task(2, "review", { projectId: 2 })]), needs([p(1), p(2)]), 2);
+  assert.deepEqual(by(out, "review").rows.map((r) => r.task.id), [2]);
+  assert.deepEqual(by(out, "needs").rows.map((r) => r.project.id), [2]);
+});
+
+test("20 rows, then all", () => {
+  const section = { rows: Array.from({ length: 300 }, (_, i) => i) };
+  assert.equal(ROWS_SHOWN, 20);
+  assert.deepEqual([visibleRows(section, false).rows.length, visibleRows(section, false).more], [20, 280]);
+  assert.deepEqual([visibleRows(section, true).rows.length, visibleRows(section, true).more], [300, 0]);
+  assert.equal(visibleRows({ rows: [1] }, false).more, 0);
+});
+
+test("a task's state line", () => {
+  assert.deepEqual(taskState(task(1, "in_progress")), { text: "in progress", tone: "work" });
+  assert.deepEqual(taskState(task(1, "in_progress", { status: "blocked" })), { text: "blocked", tone: "bad" });
+  assert.deepEqual(taskState(task(1, "in_progress", { status: "review", stage: "Testing" })), { text: "Testing", tone: "work" });
+  assert.deepEqual(taskState(task(1, "review")), { text: "in review", tone: "wait" });
+  assert.deepEqual(taskState(task(1, "queued")), { text: "queued", tone: "off" });
+  assert.deepEqual(taskState(task(1, "done")), { text: "done", tone: "done" });
+});
+
+test("what waits on other machines", () => {
+  assert.equal(remoteNeeds([{ data: { total: 2 } }, { data: null }, { data: { total: 1 } }]), 3);
+  assert.equal(remoteNeeds(null), 0);
+});
