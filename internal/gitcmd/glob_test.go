@@ -3,6 +3,7 @@ package gitcmd
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMatchBranch(t *testing.T) {
@@ -36,5 +37,27 @@ func TestValidPattern(t *testing.T) {
 	}
 	if ValidPattern(strings.Repeat("a", 201)) == nil {
 		t.Error("201 chars accepted")
+	}
+}
+
+// many ** segments must not backtrack exponentially (an agent can save any pattern of 200 characters)
+func TestMatchBranchManyStars(t *testing.T) {
+	p := strings.Repeat("**/", 60) + "zz"
+	if ValidPattern(p) != nil {
+		t.Skip("pattern refused")
+	}
+	b := strings.Repeat("a/", 40) + "b"
+	done := make(chan bool)
+	go func() { done <- MatchBranch(p, b) }()
+	select {
+	case got := <-done:
+		if got {
+			t.Fatal("matched")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("MatchBranch took over a second")
+	}
+	if !MatchBranch("**/**/release/**/x", "release/1/x") || MatchBranch("**/**/release/*", "a/release/1/x") {
+		t.Fatal("** semantics changed")
 	}
 }

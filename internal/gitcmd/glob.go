@@ -15,26 +15,42 @@ func MatchBranch(pattern, branch string) bool {
 	if pattern == "" {
 		return true
 	}
-	return matchSegs(strings.Split(pattern, "/"), strings.Split(branch, "/"))
+	return matchSegs(collapseStars(strings.Split(pattern, "/")), strings.Split(branch, "/"))
 }
 
-func matchSegs(p, b []string) bool {
-	if len(p) == 0 {
-		return len(b) == 0
+// collapseStars: consecutive "**" segments mean the same as one.
+func collapseStars(p []string) []string {
+	out := p[:0:0]
+	for _, s := range p {
+		if s == "**" && len(out) > 0 && out[len(out)-1] == "**" {
+			continue
+		}
+		out = append(out, s)
 	}
-	if p[0] == "**" {
-		for i := 0; i <= len(b); i++ {
-			if matchSegs(p[1:], b[i:]) {
-				return true
+	return out
+}
+
+// matchSegs matches the segments with a table (dp[i][j]: p[i:] matches b[j:]), so many "**" cannot
+// backtrack exponentially: at most len(p) x len(b) segment comparisons.
+func matchSegs(p, b []string) bool {
+	dp := make([][]bool, len(p)+1)
+	for i := range dp {
+		dp[i] = make([]bool, len(b)+1)
+	}
+	dp[len(p)][len(b)] = true
+	for i := len(p) - 1; i >= 0; i-- {
+		for j := len(b); j >= 0; j-- {
+			if p[i] == "**" {
+				dp[i][j] = dp[i+1][j] || (j < len(b) && dp[i][j+1])
+				continue
+			}
+			if j < len(b) {
+				ok, err := path.Match(p[i], b[j])
+				dp[i][j] = err == nil && ok && dp[i+1][j+1]
 			}
 		}
-		return false
 	}
-	if len(b) == 0 {
-		return false
-	}
-	ok, err := path.Match(p[0], b[0])
-	return err == nil && ok && matchSegs(p[1:], b[1:])
+	return dp[0][0]
 }
 
 // ValidPattern checks a rule's branch / tag pattern.
