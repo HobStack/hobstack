@@ -12,6 +12,7 @@ function stored() {
 
 let current = null; // read at the first use
 const get = () => (current ||= parsePersona(stored()));
+let text = ""; // the personality: nobody draws it but its form, which follows the other tabs
 const listeners = new Set();
 
 export const personaName = () => get().name;
@@ -26,13 +27,15 @@ export function personaMark(cls) {
 
 export function setPersona(prefs) {
   const next = parsePersona(prefs);
-  if (samePersona(next, get())) return;
+  const nextText = prefs?.persona || "";
+  if (samePersona(next, get()) && text === nextText) return;
   current = next;
+  text = nextText;
   try { localStorage.setItem(STORE_KEY, JSON.stringify({ name: prefs?.name || "", avatar: prefs?.avatar || "" })); } catch { /* not kept */ }
-  for (const fn of listeners) fn();
+  for (const fn of listeners) fn(prefs || {});
 }
 
-// onPersona: fn at every change -> stop()
+// onPersona: fn(prefs) at every change of the name, the picture or the personality -> stop()
 export function onPersona(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);

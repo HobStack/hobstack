@@ -225,7 +225,10 @@ async function route() {
 }
 
 // the assistant got another name or picture (here or in another tab)
-onPersona(() => { refreshMainNav(); updateTitle(location.hash || "#/"); });
+onPersona(() => {
+  refreshMainNav();
+  if (sectionOf(location.hash) === personaName()) updateTitle(location.hash);
+});
 
 // firstRouteDone: after the first page is drawn, the app-level stream opens and the mods load (they never hold up
 // the first page). The app stream carries the changes of the mods, the appearance and the project list.

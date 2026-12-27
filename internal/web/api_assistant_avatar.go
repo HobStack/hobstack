@@ -27,6 +27,7 @@ func (s *Server) saveAssistantAvatar(w http.ResponseWriter, value string) {
 		p.Assistant = &a
 	})
 	if err != nil {
+		cleanAvatarDir(s.assistantAvatarDir(), strings.TrimPrefix(s.assistantPrefs().Avatar, "image:")) // the new file is not used
 		fail(w, err)
 		return
 	}

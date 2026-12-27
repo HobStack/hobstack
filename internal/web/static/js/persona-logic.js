@@ -12,3 +12,17 @@ export function parsePersona(prefs) {
 }
 
 export const samePersona = (a, b) => a.name === b.name && a.avatar === b.avatar;
+
+// changedFields: the form against the saved prefs -> only the fields the user edited, so a Save never puts back what
+// another tab changed meanwhile
+export function changedFields(saved, name, persona) {
+  const out = {};
+  if (name.trim() !== (saved?.name || "")) out.name = name;
+  if (persona.trim() !== (saved?.persona || "")) out.persona = persona;
+  return out;
+}
+
+// followSaved: a field's new text when the saved value went from before to now: an untouched field follows, an edited one stays
+export function followSaved(text, before, now) {
+  return before !== now && text.trim() === (before || "") ? now || "" : text;
+}

@@ -4,9 +4,10 @@ import { api, upload } from "./api.js";
 import { el, toast } from "./ui.js";
 import { squareBlob } from "./avatar-field.js";
 import { confirmDialog } from "./dialog.js";
-import { parsePersona, DEFAULT_NAME } from "./persona-logic.js";
+import { parsePersona, changedFields, followSaved, DEFAULT_NAME } from "./persona-logic.js";
+import { onPersona } from "./persona.js";
 
-const MAX_TEXT = 4000;
+const MAX_TEXT = 4000, MAX_NAME = 40;
 
 // EXAMPLES: they only fill the field; the user edits and saves
 const EXAMPLES = [
@@ -23,16 +24,17 @@ export function personaSettings(prefs, onSaved) {
   const face = el("span", { class: "avatar-mark" });
   const file = el("input", { type: "file", accept: "image/*", hidden: true });
   const removeBtn = el("button", { type: "button", class: "btn small ghost", onclick: () => run(() => api("/api/assistant/avatar", { method: "DELETE" })) }, "Remove");
-  const name = el("input", { type: "text", id: "persona-name", maxlength: 80, placeholder: DEFAULT_NAME, autocomplete: "off", value: prefs.name || "" });
+  const name = el("input", { type: "text", id: "persona-name", "aria-describedby": "persona-name-count", placeholder: DEFAULT_NAME, autocomplete: "off", value: prefs.name || "" });
   const text = el("textarea", { id: "persona-text", rows: 7, "aria-describedby": "persona-hint persona-count",
     placeholder: "For example: short answers, dry humor, always start with what is blocked." });
   text.value = prefs.persona || "";
+  const nameCount = el("span", { class: "hint persona-count", id: "persona-name-count" });
   const count = el("span", { class: "hint persona-count", id: "persona-count" });
   const saveBtn = el("button", { type: "button", class: "btn small primary", onclick: save }, "Save");
   const resetBtn = el("button", { type: "button", class: "btn small ghost", onclick: reset }, `Reset to ${DEFAULT_NAME}`);
 
   const clean = (t) => t.trim();
-  const dirty = () => clean(name.value) !== (saved.name || "") || clean(text.value) !== (saved.persona || "");
+  const changes = () => changedFields(saved, name.value, text.value);
 
   function draw() {
     const { avatar } = parsePersona(saved);
@@ -41,9 +43,13 @@ export function personaSettings(prefs, onSaved) {
     const n = chars(clean(text.value));
     count.textContent = `${n} / ${MAX_TEXT}`;
     count.classList.toggle("over", n > MAX_TEXT);
+    const m = chars(clean(name.value));
+    nameCount.textContent = `${m} / ${MAX_NAME}`;
+    nameCount.classList.toggle("over", m > MAX_NAME);
+    name.readOnly = text.readOnly = busy; // what is typed during a save would be lost
     removeBtn.hidden = !avatar;
     for (const b of root.querySelectorAll("button")) b.disabled = busy;
-    saveBtn.disabled = busy || !dirty() || n > MAX_TEXT || chars(clean(name.value)) > 40;
+    saveBtn.disabled = busy || !Object.keys(changes()).length || n > MAX_TEXT || m > MAX_NAME;
     resetBtn.hidden = !saved.name && !saved.persona && !saved.avatar;
   }
 
@@ -62,7 +68,7 @@ export function personaSettings(prefs, onSaved) {
   }
 
   async function save() {
-    if (await run(() => api("/api/assistant/settings", { method: "PUT", body: { name: name.value, persona: text.value } }))) {
+    if (await run(() => api("/api/assistant/settings", { method: "PUT", body: changes() }))) {
       name.value = saved.name || ""; text.value = saved.persona || "";
       draw();
       toast("Saved. It applies from your next message.", "ok");
@@ -73,8 +79,8 @@ export function personaSettings(prefs, onSaved) {
     if (!(await confirmDialog("The name, the picture and the personality go back to the default. The conversation stays.",
       { title: `Reset to ${DEFAULT_NAME}?`, ok: "Reset", danger: true }))) return;
     if (await run(async () => {
-      await api("/api/assistant/settings", { method: "PUT", body: { name: "", persona: "" } });
-      return api("/api/assistant/avatar", { method: "DELETE" });
+      saved = await api("/api/assistant/avatar", { method: "DELETE" }); // first: if it fails, the text is still there
+      return api("/api/assistant/settings", { method: "PUT", body: { name: "", persona: "" } });
     })) { name.value = ""; text.value = ""; draw(); }
   }
 
@@ -108,12 +114,21 @@ export function personaSettings(prefs, onSaved) {
           el("button", { type: "button", class: "btn small", onclick: () => file.click() }, "Upload image…"), removeBtn, file),
         el("span", { class: "hint" }, "Saved right away.")),
       el("div", { class: "field" }, el("label", { class: "label", for: "persona-name" }, "Name"), name,
-        el("span", { class: "hint" }, "40 characters at most.")),
+        nameCount),
       el("div", { class: "field" }, el("label", { class: "label", for: "persona-text" }, "Personality and instructions"), text,
         el("div", { class: "persona-under" }, el("span", { class: "hint", id: "persona-hint" }, "How it talks and what it puts first. It does not change what it may do or what it asks you before doing."), count),
         el("div", { class: "persona-examples" }, el("span", { class: "hint" }, "Examples:"),
           EXAMPLES.map(([label, value]) => el("button", { type: "button", class: "hsa-suggest", onclick: () => example(value) }, label)))),
       el("div", { class: "persona-actions" }, saveBtn, resetBtn)));
   draw();
+  // another tab changed it: the fields not edited here follow
+  const stop = onPersona((now) => {
+    if (!root.isConnected) { stop(); return; }
+    name.value = followSaved(name.value, saved.name, now.name);
+    text.value = followSaved(text.value, saved.persona, now.persona);
+    saved = now;
+    draw();
+    onSaved(now);
+  });
   return root;
 }

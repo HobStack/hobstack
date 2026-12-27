@@ -24,8 +24,8 @@ and the avatar, and everything that names Kai reads it.
 - Two open tabs show the new name at once (Task 4).
 
 ### Tasks
-- [ ] 1. `appprefs.Assistant` name / persona / avatar with checks; `promptFor(prefs)`; each run keeps its hash.
-- [ ] 2. PUT / DELETE / GET `/api/assistant/avatar`, sharing the image checks with the project avatars.
-- [ ] 3. Settings → Assistant → Persona: avatar, name, text with counter, examples, Save, Reset to Kai.
-- [ ] 4. The name and the avatar everywhere Kai is named, live in every tab.
-- [ ] 5. Guide, docs/themes.md, every test and build, browser check, review.
+- [x] 1. `appprefs.Assistant` name / persona / avatar with checks; `promptFor(prefs)`; each run keeps its hash.
+- [x] 2. PUT / DELETE / GET `/api/assistant/avatar`, sharing the image checks with the project avatars.
+- [x] 3. Settings → Assistant → Persona: avatar, name, text with counter, examples, Save, Reset to Kai.
+- [x] 4. The name and the avatar everywhere Kai is named, live in every tab.
+- [x] 5. Guide, docs/themes.md, every test and build, browser check, review.

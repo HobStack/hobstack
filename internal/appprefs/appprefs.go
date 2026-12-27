@@ -148,7 +148,7 @@ func (a *Assistant) Clean() error {
 	switch {
 	case utf8.RuneCountInString(a.Name) > maxAssistantName:
 		return errors.New("the name is too long (40 characters at most)")
-	case strings.ContainsFunc(a.Name, unicode.IsControl):
+	case strings.ContainsFunc(a.Name, unicode.IsControl), a.Name != "" && !strings.ContainsFunc(a.Name, unicode.IsGraphic):
 		return errors.New("the name has characters that cannot be shown")
 	case utf8.RuneCountInString(a.Persona) > maxAssistantPersona:
 		return errors.New("the personality is too long (4000 characters at most)")

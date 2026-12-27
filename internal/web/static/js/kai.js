@@ -37,16 +37,17 @@ export async function kaiView(root) {
   function drawPersona() {
     face.replaceChildren(personaMark("kai-avatar"));
     title.textContent = title.title = personaName();
+    chat.setAttribute("aria-label", `Chat with ${personaName()}`);
     offText.textContent = `${personaName()} is not available right now. The work of your projects still shows here.`;
   }
-  drawPersona();
-  const stopPersona = onPersona(drawPersona);
   const host = el("div", { class: "kai-chat-body" });
-  const chat = el("section", { class: "kai-chat", "aria-label": "Chat" },
+  const chat = el("section", { class: "kai-chat" }, // named in drawPersona
     el("header", { class: "kai-head" }, face,
       el("div", { class: "kai-who" }, title, state),
       tools, newBtn),
     host);
+  drawPersona();
+  const stopPersona = onPersona(drawPersona);
 
   // ---- the work ----
   const filter = el("select", { class: "kai-filter", "aria-label": "Project", onchange: () => { savePrefs({ project: Number(filter.value) }); draw(); } });

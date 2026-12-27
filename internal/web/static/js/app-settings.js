@@ -188,7 +188,7 @@ export function assistantSettings() {
         api("/api/accounts").catch(() => []),
       ]);
     } catch (err) { failed = err.message; }
-    if (d) persona = personaSettings(d.prefs || {}, (prefs) => { d.prefs = prefs; setPersona(prefs); refreshAssistant(); draw(); });
+    if (d) persona = personaSettings(d.prefs || {}, (prefs) => { d.prefs = prefs; setPersona(prefs); draw(); });
     draw();
   }
   async function put(body) {
@@ -241,6 +241,7 @@ export function assistantSettings() {
       limits.some(([v]) => v === cur) ? null : el("option", { value: String(cur) }, `${Math.round(cur / 1000)}K tokens`));
     context.value = String(cur);
 
+    const focused = box.contains(document.activeElement) ? document.activeElement : null; // the persona form is moved, not rebuilt
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
     fill(box,
@@ -267,6 +268,7 @@ export function assistantSettings() {
           el("button", { type: "button", class: "btn small", disabled: busy, onclick: async () => {
             if (await newChat()) toast("New chat started", "ok");
           } }, "New chat"))));
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   }
   draw();
   load();

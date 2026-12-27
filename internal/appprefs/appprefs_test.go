@@ -165,7 +165,7 @@ func TestAssistantPersonaClean(t *testing.T) {
 	if err := ok.Clean(); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []Assistant{{Name: strings.Repeat("a", 41)}, {Persona: strings.Repeat("a", 4001)}, {Name: "a\x00b"}, {Persona: "a\x00b"}} {
+	for _, bad := range []Assistant{{Name: strings.Repeat("a", 41)}, {Persona: strings.Repeat("a", 4001)}, {Name: "a\x00b"}, {Name: "\u200b\u200b"}, {Persona: "a\x00b"}} {
 		if bad.Clean() == nil {
 			t.Errorf("accepted %.20q %.20q", bad.Name, bad.Persona)
 		}

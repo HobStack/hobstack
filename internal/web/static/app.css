@@ -2973,7 +2973,10 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hsa-star.persona-image { flex: none; width: 26px; height: 26px; border-radius: 50%; }
 .omni-ask-mark.persona-image { width: 18px; height: 18px; border-radius: 50%; }
 .side-persona { width: 16px; height: 16px; border-radius: 50%; }
-.hsa-title { min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hsa-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-assistant-panel .hsa-tools { flex: 1 0 auto; } /* a long name gives way, the mode stays readable */
+.hsa-input::placeholder { white-space: nowrap; }
+.hsa-input:placeholder-shown { text-overflow: ellipsis; overflow: hidden; }
 .hsa-btn-label { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .navlink[data-id="kai"] { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .persona-form { padding: var(--sp-4); display: grid; gap: 18px; }

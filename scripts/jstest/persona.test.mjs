@@ -1,7 +1,7 @@
 // Tests for the assistant's name and avatar. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePersona, samePersona } from "../../internal/web/static/js/persona-logic.js";
+import { parsePersona, samePersona, changedFields, followSaved } from "../../internal/web/static/js/persona-logic.js";
 
 test("no persona is Kai with the star", () => {
   assert.deepEqual(parsePersona(null), { name: "Kai", avatar: "" });
@@ -18,4 +18,19 @@ test("samePersona", () => {
   assert.ok(samePersona({ name: "A", avatar: "" }, { name: "A", avatar: "" }));
   assert.ok(!samePersona({ name: "A", avatar: "" }, { name: "B", avatar: "" }));
   assert.ok(!samePersona({ name: "A", avatar: "" }, { name: "A", avatar: "/x" }));
+});
+
+test("changedFields: only what the user edited is sent", () => {
+  const saved = { name: "Ada", persona: "Be brief." };
+  assert.deepEqual(changedFields(saved, " Ada ", "Be brief.\n"), {});
+  assert.deepEqual(changedFields(saved, "Ada", "Be kind."), { persona: "Be kind." });
+  assert.deepEqual(changedFields({}, "Ada", ""), { name: "Ada" });
+  assert.deepEqual(changedFields(saved, "", "Be brief."), { name: "" });
+});
+
+test("followSaved: an untouched field takes the new value, an edited one stays", () => {
+  assert.equal(followSaved("", "", "Ada"), "Ada");
+  assert.equal(followSaved(" Old ", "Old", "New"), "New");
+  assert.equal(followSaved("my draft", "Old", "New"), "my draft");
+  assert.equal(followSaved("Old ", "Old", "Old"), "Old "); // nothing changed: the space being typed stays
 });

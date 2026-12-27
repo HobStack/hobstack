@@ -55,7 +55,7 @@ and tokens never pass through the assistant (you type them on the card or in Set
   at once; the personality applies from the next message, in a fresh session with a short recap. It never changes what the
   assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Kai.
 - Settings → Assistant also has Model, Effort, Claude account, Start a fresh session after, Show the floating button (off:
-  only ⌘K opens it), Spend (this month / all time) and New chat.
+  its page and ⌘K still open it), Spend (this month / all time) and New chat.
 - **Start a fresh session after** (50K, 100K, 150K by default, 200K tokens or Never): a small ring in the panel's head
   (next to ⋯) fills as the conversation grows; hover it for the numbers. It turns amber near the limit, red at it. Past the limit, the next message starts a fresh Claude session that gets a short
   recap of the last messages; the chat in the panel stays. A smaller context is cheaper and faster.
