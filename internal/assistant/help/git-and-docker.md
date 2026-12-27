@@ -44,6 +44,11 @@ The Docker panel opens the same way: at once with what it found last, while HobS
   **Start N services**. "modified, unsaved" when the ticks differ from the saved profile; `Save "<name>"` updates it.
 - **Agents start this same profile**: agents get the profile's start / stop commands in their turn while it is active.
 
+## Git hooks
+The project's git rules (Hooks section, Git group) also run on the bar's **Push**: "Running hooks…" with Stop while the Before push
+commands run, "Push stopped by hook <name>" with the output when one fails, and the After push rules after a push that worked.
+A **Fetch** that brings commits from elsewhere fires New commits on remote.
+
 ## While an agent works
 Pull, Push, switching branches and every Docker action are refused while an agent (or a project hook) works in the same folder:
 "An agent is working in <folder>: wait until it finishes (or Stop it)." The panels show "agent working" and keep Fetch.

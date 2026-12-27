@@ -23,6 +23,16 @@ On tasks (HobStack):
 - **Task created**, **Report sent**, **Sent back**, **Needs you** (a task starts waiting for you), **Run failed**.
 - **Before move**: From / To column (or Any column); the move waits for the command.
 - **Entered column**: one Column; runs after the task arrived.
+Git (in the project's folders):
+- **Before commit** / **Before push**: run before an agent's `git commit` / `git push` (and before the git bar's Push). A failing
+  command stops the commit or the push, and the agent gets the command's output.
+- **After commit** / **After push**: after an agent made a commit or pushed (and after the git bar's Push).
+- **New commits on remote**: the remote branch got commits from somewhere else (someone else's push). HobStack looks every
+  10 minutes, only for projects with such a rule, and also after a Fetch in the git bar.
+- **New version**: a new tag appeared on the remote (pushed by an agent, the git bar or anyone else).
+Each git rule has an optional **Branch** (e.g. `main`, `release/*`; `*` matches within a part, `**` across parts; for pushes it is
+the branch pushed to), for New version a **Tag** pattern instead (e.g. `v*`), and, when the project has several folders, a
+**Folder** (Any folder by default). A git rule's row lists its **Last runs** (status, branch, when, how long, the output).
 
 ## What to expect
 - A command runs with your user's permissions, without asking. A hook can block a tool, never approve one.
@@ -37,6 +47,11 @@ On tasks (HobStack):
   ("A hook is running on T-N").
 - An instruction on a task is a note to the assignee; with no assignee it is skipped.
 - Commands get HOBSTACK_PROJECT, HOBSTACK_TASK, HOBSTACK_AGENT and similar variables.
+- Git commands also get HOBSTACK_GIT_FOLDER, HOBSTACK_GIT_BRANCH (New version: HOBSTACK_GIT_TAG), HOBSTACK_GIT_REMOTE,
+  HOBSTACK_GIT_FROM, HOBSTACK_GIT_TO and HOBSTACK_GIT_COMMITS; a git rule can fire with no task (the git bar, the remote), then
+  an instruction goes to the root lead.
+- What git rules do not see: git run inside a script the agent starts (Before rules read the command line), git in your own
+  terminal or editor, and a commit made while one of the folder's After commands still runs. Remote events can lag up to 10 minutes.
 
 ## Agents and hooks
 Agents can list hooks, and change them when you ask in chat. A hook an agent wants that runs a command always comes to
@@ -47,3 +62,5 @@ Needs you with the exact command (Approve / Decline), even with Full autonomy.
   clears on the next move.
 - A move seems stuck: a Before move command is still running; Stop it from the card or the task's Hooks tab.
 - "This column was removed. Choose another.": the rule points to a column you deleted.
+- "Push stopped by hook <name>" in the git bar's Git panel: a Before push command failed; its output is shown under it. Fix
+  the problem (or the rule) and push again. **Stop** next to "Running hooks…" ends a slow Before push command (no push).
