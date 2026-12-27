@@ -66,19 +66,19 @@ func TestWatchGitEndToEnd(t *testing.T) {
 	}
 	defer stop()
 	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "two")
-	onBash()
+	onBash("git commit -m two")
 	waitGits(t, s, 1)
 	ev := s.gitEvents()[0]
 	if ev.Event != store.HookGitAfterCommit || ev.Branch != "main" || ev.TaskID != 77 || ev.FolderID != 5 || ev.Commits != 1 || ev.Folder != repo {
 		t.Fatalf("commit event %+v", ev)
 	}
 	gitT(t, repo, "push", "-q")
-	onBash()
+	onBash("git push")
 	waitGits(t, s, 2)
 	if ev := s.gitEvents()[1]; ev.Event != store.HookGitAfterPush || ev.Branch != "main" || ev.Remote != "origin" {
 		t.Fatalf("push event %+v", ev)
 	}
-	onBash() // nothing changed
+	onBash("ls") // nothing changed
 	time.Sleep(100 * time.Millisecond)
 	waitGits(t, s, 2)
 }
@@ -97,18 +97,18 @@ func TestWatchGitPausesWhileHookRuns(t *testing.T) {
 	s.gitBusy[repo] = true
 	s.gitMu.Unlock()
 	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "by the hook")
-	onBash()
+	onBash("git push")
 	time.Sleep(100 * time.Millisecond)
 	s.gitMu.Lock()
 	s.gitBusy[repo] = false
 	s.gitMu.Unlock()
-	onBash() // re-reads the baseline: the hook's commit is not reported
-	time.Sleep(100 * time.Millisecond)
+	onBash("ls") // re-reads the baseline: the hook's commit is not reported
+	time.Sleep(600 * time.Millisecond) // the watcher sees the hook end (it looks every gitHookPoll)
 	if n := len(s.gitEvents()); n != 0 {
 		t.Fatalf("events %+v", s.gitEvents())
 	}
 	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "by the agent")
-	onBash()
+	onBash("git push")
 	waitGits(t, s, 1)
 }
 
@@ -117,5 +117,131 @@ func TestWatchGitNoRules(t *testing.T) {
 	f.tm.SetHooks(&sink{})
 	if onBash, _ := f.tm.watchGit(f.p.ID, 1, t.TempDir(), 0); onBash != nil {
 		t.Fatal("a watcher without After rules")
+	}
+}
+
+// afterRules: a project with After commit / After push rules and a watched clone (a second clone pushes)
+func afterRules(t *testing.T, events ...string) (*fixture, *sink, string, string) {
+	t.Helper()
+	f := setup(t)
+	s := &sink{gitBusy: map[string]bool{}}
+	f.tm.SetHooks(s)
+	repo, bare := gitClone(t)
+	other := filepath.Join(t.TempDir(), "other")
+	gitT(t, filepath.Dir(other), "clone", "-q", bare, other)
+	p, _ := f.st.GetProject(f.p.ID)
+	p.Folders[0].Path = repo
+	if err := f.st.UpdateProject(p); err != nil {
+		t.Fatal(err)
+	}
+	f.p, _ = f.st.GetProject(f.p.ID)
+	if len(events) == 0 {
+		events = []string{store.HookGitAfterCommit, store.HookGitAfterPush}
+	}
+	for _, ev := range events {
+		h := store.Hook{ProjectID: f.p.ID, Name: ev, Event: ev, Action: store.HookActionCommand, Text: "true", Enabled: true}
+		if err := f.st.CreateHook(&h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f, s, repo, other
+}
+
+func settle() { time.Sleep(150 * time.Millisecond) }
+
+// a pull brings commits onto the branch and moves origin/main: neither a commit nor a push of the agent
+func TestWatchGitPullIsNotCommit(t *testing.T) {
+	f, s, repo, other := afterRules(t)
+	onBash, stop := f.tm.watchGit(f.p.ID, 1, repo, 0)
+	defer stop()
+	settle()
+	gitT(t, other, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+	gitT(t, other, "push", "-q")
+	gitT(t, repo, "pull", "-q", "--ff-only")
+	onBash("git pull --ff-only")
+	settle()
+	if evs := s.gitEvents(); len(evs) != 0 {
+		t.Fatalf("pull fired %+v", evs)
+	}
+}
+
+// switching to a branch that is ahead is not a commit
+func TestWatchGitCheckoutIsNotCommit(t *testing.T) {
+	f, s, repo, _ := afterRules(t)
+	gitT(t, repo, "switch", "-q", "-c", "feat")
+	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "feat work")
+	gitT(t, repo, "switch", "-q", "main")
+	onBash, stop := f.tm.watchGit(f.p.ID, 1, repo, 0)
+	defer stop()
+	settle()
+	gitT(t, repo, "switch", "-q", "feat")
+	onBash("git switch feat")
+	settle()
+	gitT(t, repo, "switch", "-q", "main")
+	gitT(t, repo, "merge", "-q", "--ff-only", "feat")
+	onBash("git merge --ff-only feat")
+	settle()
+	if evs := s.gitEvents(); len(evs) != 0 {
+		t.Fatalf("checkout / merge fired %+v", evs)
+	}
+}
+
+// when the folder's After command ends, the baseline is read again at once: the agent's next commit fires
+// even when no Bash call came after the hook ended
+func TestWatchGitRereadsWhenHookEnds(t *testing.T) {
+	f, s, repo, _ := afterRules(t, store.HookGitAfterCommit)
+	onBash, stop := f.tm.watchGit(f.p.ID, 1, repo, 0)
+	defer stop()
+	settle()
+	s.gitMu.Lock()
+	s.gitBusy[repo] = true
+	s.gitMu.Unlock()
+	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "by the hook")
+	onBash("ls") // lands while the hook runs
+	settle()
+	s.gitMu.Lock()
+	s.gitBusy[repo] = false
+	s.gitMu.Unlock()
+	time.Sleep(time.Second) // the watcher notices the end by itself
+	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "by the agent")
+	onBash("git commit -m x")
+	waitGits(t, s, 1)
+	if ev := s.gitEvents()[0]; ev.Commits != 1 {
+		t.Fatalf("%+v", ev)
+	}
+}
+
+// two runs in one folder: a commit fires once
+func TestWatchGitTwoRunsOneFolder(t *testing.T) {
+	f, s, repo, _ := afterRules(t, store.HookGitAfterCommit)
+	a, stopA := f.tm.watchGit(f.p.ID, 1, repo, 0)
+	defer stopA()
+	b, stopB := f.tm.watchGit(f.p.ID, 2, repo, 0)
+	defer stopB()
+	settle()
+	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "by A")
+	a("git commit -m x")
+	settle()
+	b("ls")
+	settle()
+	waitGits(t, s, 1)
+	if ev := s.gitEvents()[0]; ev.TaskID != 1 {
+		t.Fatalf("%+v", ev)
+	}
+}
+
+// a push of only a tag moves no branch, yet the New version check runs right away
+func TestWatchGitTagPush(t *testing.T) {
+	f, s, repo, _ := afterRules(t, store.HookGitNewVersion)
+	f.tm.checkTags(f.p.ID, repo) // the first look records
+	onBash, stop := f.tm.watchGit(f.p.ID, 1, repo, 0)
+	defer stop()
+	settle()
+	gitT(t, repo, "tag", "v2.0.0")
+	gitT(t, repo, "push", "-q", "origin", "v2.0.0")
+	onBash("git push origin v2.0.0 2>&1")
+	waitGits(t, s, 1)
+	if ev := s.gitEvents()[0]; ev.Event != store.HookGitNewVersion || ev.Branch != "v2.0.0" {
+		t.Fatalf("%+v", ev)
 	}
 }

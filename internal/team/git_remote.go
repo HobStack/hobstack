@@ -3,7 +3,9 @@ package team
 import (
 	"context"
 	"log"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"hobstack/internal/devstate"
@@ -54,6 +56,7 @@ func (t *Team) projectFoldersOn(checkout string) []struct {
 // for each project / folder on it, then records them. The first look only records. Called after every fetch
 // HobStack makes (its own loop, the git bar's Fetch and background fetch).
 func (t *Team) GitFetched(checkout string) {
+	checkout = devstate.Toplevel(checkout)
 	t.gitSeenMu.Lock()
 	defer t.gitSeenMu.Unlock()
 	cur, err := gitwatch.Read(context.Background(), checkout)
@@ -97,28 +100,30 @@ func (t *Team) checkRemotes(now time.Time) {
 		return
 	}
 	for _, p := range projects {
-		commits := t.hasGitRules(p.ID, store.HookGitRemoteCommits)
-		tags := t.hasGitRules(p.ID, store.HookGitNewVersion)
-		if !commits && !tags {
+		all, ids := t.gitRuleFolders(p.ID, store.HookGitRemoteCommits, store.HookGitNewVersion)
+		if !all && len(ids) == 0 {
 			continue
 		}
 		for _, f := range p.Folders {
+			if !all && !ids[f.ID] {
+				continue // no rule watches this folder: never fetched
+			}
 			key := devstate.Toplevel(f.Path)
-			t.gitSeenMu.Lock()
+			t.remoteMu.Lock()
 			last, busy := t.remoteFetched[key], t.remoteBusy[key]
 			due := !busy && (last.IsZero() || now.Sub(last) >= remoteEvery)
 			if due {
 				t.remoteFetched[key], t.remoteBusy[key] = now, true
 			}
-			t.gitSeenMu.Unlock()
+			t.remoteMu.Unlock()
 			if !due {
 				continue
 			}
 			go func(key string, pid int64) {
 				defer func() {
-					t.gitSeenMu.Lock()
+					t.remoteMu.Lock()
 					delete(t.remoteBusy, key)
-					t.gitSeenMu.Unlock()
+					t.remoteMu.Unlock()
 				}()
 				if err := t.gitFetch(key); err != nil {
 					log.Printf("git hooks: fetch %s: %v", key, firstLine(err.Error(), 200))
@@ -135,6 +140,7 @@ func (t *Team) checkRemotes(now time.Time) {
 // each project / folder on it. Only when a project on the checkout has an enabled New version rule (it costs
 // a network call); the first look only records. The remote is the current branch's upstream's, else origin.
 func (t *Team) checkTags(projectID int64, checkout string) {
+	checkout = devstate.Toplevel(checkout)
 	on := t.projectFoldersOn(checkout)
 	wanted := false
 	for _, pf := range on {
@@ -146,6 +152,16 @@ func (t *Team) checkTags(projectID int64, checkout string) {
 	if !wanted || t.hooks == nil {
 		return
 	}
+	// one look at a time per checkout, so an older ls-remote never lands after a newer one
+	t.remoteMu.Lock()
+	lock := t.tagLocks[checkout]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		t.tagLocks[checkout] = lock
+	}
+	t.remoteMu.Unlock()
+	lock.Lock()
+	defer lock.Unlock()
 	remote := "origin"
 	if up, err := devstate.Git(context.Background(), checkout, 10*time.Second, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
 		if r, _, ok := strings.Cut(strings.TrimSpace(up), "/"); ok && r != "" {
@@ -173,4 +189,25 @@ func (t *Team) checkTags(projectID int64, checkout string) {
 				Branch: c.Branch, Remote: remote, To: c.To})
 		}
 	}
+}
+
+// gitRuleFolders: the folders the project's enabled rules of the events watch: all = a rule with any folder,
+// else the ids of the rules' folders.
+func (t *Team) gitRuleFolders(projectID int64, events ...string) (all bool, ids map[int64]bool) {
+	ids = map[int64]bool{}
+	rules, err := t.st.ListHooks(projectID)
+	if err != nil {
+		return false, ids
+	}
+	for _, h := range rules {
+		if !h.Enabled || !slices.Contains(events, h.Event) {
+			continue
+		}
+		if h.FolderID == nil {
+			all = true
+		} else {
+			ids[*h.FolderID] = true
+		}
+	}
+	return all, ids
 }

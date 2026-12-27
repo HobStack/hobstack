@@ -96,8 +96,20 @@ func Count(dir, from, to string) int {
 // Anything else (a reset, a checkout, a fetch, a deleted ref) gives nothing: the caller just keeps cur as the
 // new baseline.
 func AgentChanges(old, cur Refs, isAncestor func(a, b string) bool, count func(from, to string) int) []Change {
+	return AgentChangesLog(old, cur, isAncestor, count, nil)
+}
+
+// Entry is one reflog line: the commit the ref moved to and why ("commit: msg", "update by push", "pull: ...").
+type Entry struct{ Hash, Subject string }
+
+// AgentChangesLog is AgentChanges with the reflog (reflog(ref) = its entries, newest first; nil or empty = not
+// known, the refs alone decide). HEAD's move is a commit only when its reflog since the old HEAD has a commit
+// entry (not a pull, checkout, merge or reset); a tracking ref's move is a push only when its newest entry is
+// "update by push" (not a fetch or a pull).
+func AgentChangesLog(old, cur Refs, isAncestor func(a, b string) bool, count func(from, to string) int, reflog func(ref string) []Entry) []Change {
 	var out []Change
-	if cur.Head != old.Head && old.Head != "" && cur.Head != "" && cur.Branch != "" && isAncestor(old.Head, cur.Head) {
+	if cur.Head != old.Head && old.Head != "" && cur.Head != "" && cur.Branch != "" && isAncestor(old.Head, cur.Head) &&
+		headCommitted(reflog, old.Head) {
 		out = append(out, Change{Event: EventAfterCommit, Branch: cur.Branch, From: old.Head, To: cur.Head, Commits: count(old.Head, cur.Head)})
 	}
 	tips := map[string]bool{cur.Head: true}
@@ -112,7 +124,7 @@ func AgentChanges(old, cur Refs, isAncestor func(a, b string) bool, count func(f
 	for _, name := range names {
 		sha := cur.Remote[name]
 		was := old.Remote[name]
-		if sha == was || !tips[sha] {
+		if sha == was || !tips[sha] || !pushed(reflog, "refs/remotes/"+name) {
 			continue
 		}
 		remote, branch, ok := strings.Cut(name, "/")
@@ -216,4 +228,50 @@ func RemoteTags(dir, remote string) (map[string]string, error) {
 		return nil, err
 	}
 	return ParseLsRemoteTags(out), nil
+}
+
+// headCommitted: HEAD's reflog entries newer than old include a commit ("commit", "commit (amend)", "commit
+// (merge)"...). True when the reflog is not known.
+func headCommitted(reflog func(string) []Entry, old string) bool {
+	if reflog == nil {
+		return true
+	}
+	es := reflog("HEAD")
+	if len(es) == 0 {
+		return true
+	}
+	for _, e := range es {
+		if e.Hash == old {
+			break
+		}
+		if strings.HasPrefix(e.Subject, "commit") {
+			return true
+		}
+	}
+	return false
+}
+
+// pushed: the tracking ref's newest reflog entry is a push. True when the reflog is not known.
+func pushed(reflog func(string) []Entry, ref string) bool {
+	if reflog == nil {
+		return true
+	}
+	es := reflog(ref)
+	return len(es) == 0 || strings.HasPrefix(es[0].Subject, "update by push")
+}
+
+// Reflog reads a ref's reflog, newest first (at most 50 entries; nil when there is none).
+func Reflog(dir, ref string) []Entry {
+	out, err := devstate.Git(context.Background(), dir, gitTimeout, "reflog", "show", "-n", "50", "--format=%H %gs", ref, "--")
+	if err != nil {
+		return nil
+	}
+	var es []Entry
+	for _, line := range strings.Split(out, "\n") {
+		h, subj, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if ok {
+			es = append(es, Entry{h, subj})
+		}
+	}
+	return es
 }

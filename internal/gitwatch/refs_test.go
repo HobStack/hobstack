@@ -101,3 +101,34 @@ func TestWatchNotARepo(t *testing.T) {
 		t.Fatal("no error outside a repo")
 	}
 }
+
+// with the reflog: HEAD moved by a pull / checkout / merge is not a commit; a tracking ref moved by a fetch is not a push
+func TestAgentChangesReflog(t *testing.T) {
+	old := Refs{Head: "a", Branch: "main", Local: map[string]string{"main": "a"}, Remote: map[string]string{"origin/main": "a"}}
+	cur := Refs{Head: "b", Branch: "main", Local: map[string]string{"main": "b"}, Remote: map[string]string{"origin/main": "b"}}
+	yes := func(x, y string) bool { return true }
+	one := func(f, to string) int { return 1 }
+	pull := func(ref string) []Entry {
+		if ref == "HEAD" {
+			return []Entry{{"b", "pull --ff-only: Fast-forward"}, {"a", "commit: one"}}
+		}
+		return []Entry{{"b", "pull --ff-only: fast-forward"}, {"a", "update by push"}}
+	}
+	if got := AgentChangesLog(old, cur, yes, one, pull); len(got) != 0 {
+		t.Fatalf("pull: %+v", got)
+	}
+	commitPush := func(ref string) []Entry {
+		if ref == "HEAD" {
+			return []Entry{{"b", "commit: two"}, {"a", "commit: one"}}
+		}
+		return []Entry{{"b", "update by push"}}
+	}
+	got := AgentChangesLog(old, cur, yes, one, commitPush)
+	if len(got) != 2 || got[0].Event != EventAfterCommit || got[1].Event != EventAfterPush {
+		t.Fatalf("commit + push: %+v", got)
+	}
+	// no reflog (logging off): the refs alone decide, as before
+	if got := AgentChangesLog(old, cur, yes, one, func(string) []Entry { return nil }); len(got) != 2 {
+		t.Fatalf("no reflog: %+v", got)
+	}
+}

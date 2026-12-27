@@ -261,7 +261,8 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		caller = mcp.Caller{ProjectID: p.ID, AgentID: a.ID, RunID: runID, BrainstormCardID: card.ID, BrainstormKind: card.Kind}
 	}
 	// After commit / After push hooks: the folder's refs are checked after each Bash result (runs on a task only)
-	var onBash, gitStop func()
+	var onBash func(string)
+	var gitStop func()
 	if card == nil && taskID != 0 {
 		onBash, gitStop = t.watchGit(p.ID, taskID, home.Path, home.ID)
 	}

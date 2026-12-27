@@ -3,10 +3,12 @@ package team
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"hobstack/internal/devstate"
 	"hobstack/internal/store"
 )
 
@@ -39,7 +41,7 @@ func TestGitFetchedFirstTime(t *testing.T) {
 	if len(s.gitEvents()) != 0 {
 		t.Fatalf("events on the first look: %+v", s.gitEvents())
 	}
-	if _, ok, _ := f.st.GitSeen(repo); !ok {
+	if _, ok, _ := f.st.GitSeen(devstate.Toplevel(repo)); !ok {
 		t.Fatal("not recorded")
 	}
 }
@@ -100,4 +102,47 @@ func TestCheckRemotesOnlyWithRules(t *testing.T) {
 		t.Fatalf("fetched without rules: %d", fetches.Load())
 	}
 	_ = repo
+}
+
+// the team loop's remote step never waits for a comparison in progress
+func TestCheckRemotesDoesNotWaitOnComparison(t *testing.T) {
+	f, _, _, _ := remoteFixture(t)
+	f.tm.gitFetch = func(dir string) error { return nil }
+	f.tm.gitSeenMu.Lock() // a long comparison
+	defer f.tm.gitSeenMu.Unlock()
+	done := make(chan struct{})
+	go func() { f.tm.checkRemotes(time.Now()); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("checkRemotes waited for gitSeenMu")
+	}
+}
+
+// a rule limited to one folder fetches only that folder
+func TestCheckRemotesOnlyRuleFolders(t *testing.T) {
+	f, _, repo, _ := remoteFixture(t)
+	second, _ := gitClone(t)
+	p, _ := f.st.GetProject(f.p.ID)
+	p.Folders = append(p.Folders, store.Folder{Name: "second", Path: second})
+	if err := f.st.UpdateProject(p); err != nil {
+		t.Fatal(err)
+	}
+	f.p, _ = f.st.GetProject(f.p.ID)
+	hs, _ := f.st.ListHooks(f.p.ID)
+	h := hs[0]
+	h.FolderID = &f.p.Folders[1].ID
+	if err := f.st.UpdateHook(&h); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var dirs []string
+	f.tm.gitFetch = func(dir string) error { mu.Lock(); dirs = append(dirs, dir); mu.Unlock(); return nil }
+	f.tm.checkRemotes(time.Now())
+	time.Sleep(300 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if len(dirs) != 1 || !devstate.SameCheckout(dirs[0], second) || devstate.SameCheckout(dirs[0], repo) {
+		t.Fatalf("fetched %v", dirs)
+	}
 }

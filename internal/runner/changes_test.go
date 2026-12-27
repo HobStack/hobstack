@@ -180,7 +180,8 @@ func TestToolUses(t *testing.T) {
 
 func TestOnBashCalled(t *testing.T) {
 	calls := 0
-	tr := tracker{onBash: func() { calls++ }}
+	var cmds []string
+	tr := tracker{onBash: func(c string) { calls++; cmds = append(cmds, c) }}
 	for _, l := range []string{
 		use("b1", "Bash", `{"command":"git commit -m x"}`), res("b1", "", ""),
 		use("e1", "Edit", `{"file_path":"/p/a","old_string":"a","new_string":"b"}`), res("e1", "", ""),
@@ -190,5 +191,8 @@ func TestOnBashCalled(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("calls = %d, want 2 (both Bash results, failed included; not Edit)", calls)
+	}
+	if cmds[0] != "git commit -m x" || cmds[1] != "false" {
+		t.Fatalf("commands %q", cmds)
 	}
 }

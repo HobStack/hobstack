@@ -29,14 +29,14 @@ var (
 
 // Spec describes a run: what arguments claude gets and where it runs.
 type Spec struct {
-	ID      string   // the run's id (NewID()); generated if empty
-	Key     string   // one active run per key (e.g. "agent-12")
-	Dir     string   // working directory
-	Args    []string // the arguments for claude, without the binary
-	Prompt  string   // the turn message: sent to claude -p on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
-	Env     []string // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
-	HookEnv []string // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
-	OnBash  func()   // called after each Bash tool result, failed or not, from the reading goroutine: must not block; nil = none
+	ID      string               // the run's id (NewID()); generated if empty
+	Key     string               // one active run per key (e.g. "agent-12")
+	Dir     string               // working directory
+	Args    []string             // the arguments for claude, without the binary
+	Prompt  string               // the turn message: sent to claude -p on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
+	Env     []string             // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
+	HookEnv []string             // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
+	OnBash  func(command string) // called after each Bash tool result (failed or not) with its command, from the reading goroutine: must not block; nil = none
 }
 
 // Command is a Bash command run by the agent; OK is false when the result was is_error (failed or blocked).
@@ -106,8 +106,8 @@ type Run struct {
 	done    bool
 	status  string
 	stopped bool
-	reaped  bool   // stopped by HobStack after the result (claude did not exit on its own)
-	onBash  func() // Spec.OnBash
+	reaped  bool         // stopped by HobStack after the result (claude did not exit on its own)
+	onBash  func(string) // Spec.OnBash
 	log     *os.File
 	cancel  context.CancelFunc
 
