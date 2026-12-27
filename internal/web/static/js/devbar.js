@@ -237,6 +237,8 @@ function gitPanel(ctx) {
   let data = null;
   let tab = "local";   // the branches shown: local | remote
   let working = false; // an action is running from this panel
+  let pushing = false; // a push is waiting (its Before push hooks may run): the foot shows "Running hooks…" + Stop
+  let blocked = null;  // the last push stopped by a hook: {name, output}
 
   const cacheKey = panelCache.key("git", projectId, folderId);
   // always: redraw even when the answer is the same (after an action, to drop "working…")
@@ -254,9 +256,21 @@ function gitPanel(ctx) {
   async function act(action, body, okText) {
     if (working) return;
     working = true;
+    pushing = action === "push";
+    blocked = null;
     draw();
-    await runAction(`${base}/${action}`, body, okText);
+    if (pushing) {
+      // a push the project's hooks stopped answers {ok: false, blockedBy, output}: told in the panel, not a toast
+      try {
+        const r = await api(`${base}/push`, { method: "POST" });
+        if (r && r.blockedBy) blocked = { name: r.blockedBy, output: String(r.output || "").trim() };
+        else told(r, okText);
+      } catch (err) { toast(err.message); }
+    } else {
+      await runAction(`${base}/${action}`, body, okText);
+    }
     working = false;
+    pushing = false;
     await load(true);
     ctx.refreshBar();
   }
@@ -387,7 +401,12 @@ function gitPanel(ctx) {
           "Changed files", el("span", { class: "devbar-amber" }, String(changes.total)),
           added ? el("span", { class: "devbar-plus" }, `+${added}`) : null, deleted ? el("span", { class: "devbar-minus" }, `-${deleted}`) : null),
         busy ? el("span", { class: "devbar-busy", title: busy }, "agent working") : null,
-        working ? el("span", { class: "devbar-muted" }, "working…") : null),
+        pushing ? el("span", { class: "devbar-muted" }, "Running hooks…") : (working ? el("span", { class: "devbar-muted" }, "working…") : null),
+        pushing ? el("button", { type: "button", class: "btn small", title: "Stop the push's hooks (the push is not made)",
+          onclick: () => api(`${base}/push/stop`, { method: "POST" }).catch(() => {}) }, "Stop") : null),
+      blocked ? el("div", { class: "devbar-blocked" },
+        el("div", { class: "devbar-blocked-head" }, blocked.name === "(stopped)" ? "Push stopped" : `Push stopped by hook ${blocked.name}`),
+        blocked.output ? el("pre", { class: "devbar-blocked-out" }, blocked.output) : null) : null,
     ].filter(Boolean));
     ctx.place();
   }

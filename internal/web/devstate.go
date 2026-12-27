@@ -32,6 +32,7 @@ type devCache struct {
 	daemonAt time.Time
 	fetched  map[string]time.Time  // checkout -> last fetch (by the user or the panel)
 	config   *devstate.ConfigCache // `docker compose config` answers, kept until the compose files change
+	pushing  map[string]func()     // checkout -> cancels the Before push hooks of a push in flight (push/stop)
 }
 
 type devEntry struct {
@@ -67,7 +68,7 @@ type profileRef struct {
 
 func (s *Server) devc() *devCache {
 	s.devOnce.Do(func() {
-		s.dev = &devCache{entries: map[string]devEntry{}, fetched: map[string]time.Time{}, config: devstate.NewConfigCache()}
+		s.dev = &devCache{entries: map[string]devEntry{}, fetched: map[string]time.Time{}, config: devstate.NewConfigCache(), pushing: map[string]func(){}}
 	})
 	return s.dev
 }

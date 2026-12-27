@@ -7,10 +7,12 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"hobstack/internal/devstate"
+	"hobstack/internal/hooks"
 	"hobstack/internal/store"
 	"hobstack/internal/team"
 )
@@ -156,8 +158,78 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	if action == "push" {
+		s.pushWithHooks(w, ctx, p, f, st, args)
+		return
+	}
 	out, err := devstate.GitOutput(ctx, f.Path, gitActionTimeout, args...)
 	s.actionDone(w, p, f, "git", args, out, err)
+}
+
+// pushWithHooks is the git bar's push with the project's git hooks: the Before push rules of the destination
+// branch run first and a failing one stops the push ({ok: false, blockedBy, output}); after a push that worked
+// the After push rules run and the remote's tags are checked (New version).
+func (s *Server) pushWithHooks(w http.ResponseWriter, ctx context.Context, p store.Project, f store.Folder, st devstate.GitState, args []string) {
+	remote, branch := "origin", st.Branch
+	if r, b, ok := strings.Cut(st.Upstream, "/"); st.HasUpstream && ok {
+		remote, branch = r, b
+	}
+	key := devstate.Toplevel(f.Path)
+	ev := hooks.GitEvent{ProjectID: p.ID, Event: store.HookGitBeforePush, Folder: f.Path, FolderID: f.ID, Branch: branch, Remote: remote}
+	if s.team != nil {
+		hctx, cancel := context.WithCancel(ctx)
+		c := s.devc()
+		c.mu.Lock()
+		c.pushing[key] = cancel
+		c.mu.Unlock()
+		blockedBy, output := s.team.GitBefore(hctx, ev)
+		c.mu.Lock()
+		delete(c.pushing, key)
+		c.mu.Unlock()
+		cancel()
+		if blockedBy != "" {
+			log.Printf("devstate: project %d folder %s: push stopped by hook %s", p.ID, f.Name, blockedBy)
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "blockedBy": blockedBy, "output": tail4K(output), "command": ""})
+			return
+		}
+	}
+	tracking := "refs/remotes/" + remote + "/" + branch
+	from, _ := devstate.Git(ctx, f.Path, 10*time.Second, "rev-parse", "-q", "--verify", tracking)
+	out, err := devstate.GitOutput(ctx, f.Path, gitActionTimeout, args...)
+	s.actionDone(w, p, f, "git", args, out, err)
+	if err != nil || s.team == nil {
+		return
+	}
+	to, _ := devstate.Git(ctx, f.Path, 10*time.Second, "rev-parse", "-q", "--verify", tracking)
+	ev.Event, ev.From, ev.To = store.HookGitAfterPush, strings.TrimSpace(from), strings.TrimSpace(to)
+	if ev.From != "" && ev.To != "" && ev.From != ev.To {
+		if n, err := devstate.Git(ctx, f.Path, 10*time.Second, "rev-list", "--count", ev.From+".."+ev.To); err == nil {
+			ev.Commits, _ = strconv.Atoi(strings.TrimSpace(n))
+		}
+	}
+	if ev.To != "" && ev.To != ev.From {
+		s.team.GitAfter(ev)
+	}
+	s.team.GitPushed(p.ID, f.Path)
+}
+
+// POST /api/projects/{id}/git/{folder}/push/stop: stops the Before push hooks of a push in flight (the push is not made).
+func (s *Server) stopPush(w http.ResponseWriter, r *http.Request) {
+	_, f, err := s.devFolder(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	c := s.devc()
+	c.mu.Lock()
+	cancel := c.pushing[devstate.Toplevel(f.Path)]
+	c.mu.Unlock()
+	if cancel == nil {
+		writeErr(w, http.StatusNotFound, "no push is waiting for hooks here")
+		return
+	}
+	cancel()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // dockerBody: a selection (profileId, or files + composeProfiles + services); for stop / restart, services are the

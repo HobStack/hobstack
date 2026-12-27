@@ -201,3 +201,8 @@ button.devbar-branch-row:disabled { cursor: not-allowed; opacity: .6; }
 @media (min-width: 901px) {
   .ws[data-tab="brainstorm"] .ws-main { height: calc(100vh - var(--topbar-h) - 32px); }
 }
+
+/* a push stopped by a project hook (Before push): the hook's name and its output */
+.devbar-blocked { margin: 8px 12px 10px; border: 1px solid var(--red); border-radius: var(--radius-sm, 6px); padding: 8px 10px; }
+.devbar-blocked-head { color: var(--red); font-weight: 600; font-size: 12px; }
+.devbar-blocked-out { margin: 6px 0 0; max-height: 180px; overflow: auto; font: 11px/1.45 var(--mono, monospace); white-space: pre-wrap; color: var(--muted); }

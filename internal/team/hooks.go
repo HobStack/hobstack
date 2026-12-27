@@ -77,6 +77,21 @@ func (t *Team) stopHooks(taskID int64) {
 	}
 }
 
+// GitBefore runs the Before rules of a git event now (the git bar's push) and says which one stopped it ("" = none).
+func (t *Team) GitBefore(ctx context.Context, ev hooks.GitEvent) (blockedBy, output string) {
+	if t.hooks == nil {
+		return "", ""
+	}
+	return t.hooks.GitBlocking(ctx, ev)
+}
+
+// GitAfter runs the rules of a git event in the background (the git bar's push).
+func (t *Team) GitAfter(ev hooks.GitEvent) {
+	if t.hooks != nil {
+		t.hooks.Git(ev)
+	}
+}
+
 // SetHooks plugs the hooks manager in (nil = none).
 func (t *Team) SetHooks(h HookSink) { t.hooks = h }
 
