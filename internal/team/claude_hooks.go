@@ -24,7 +24,11 @@ func (t *Team) claudeHooks(p store.Project, a store.Agent, taskID int64) ([]prom
 		log.Printf("project %d: hooks: %v", p.ID, err)
 		return nil, nil
 	}
-	cmds, err := hooks.ClaudeHooks(config.ProjectHooksDir(t.filesRoot, p.ID), t.hookExe, rules)
+	folders := map[int64]string{}
+	for _, f := range p.Folders {
+		folders[f.ID] = f.Path
+	}
+	cmds, err := hooks.ClaudeHooks(config.ProjectHooksDir(t.filesRoot, p.ID), t.hookExe, rules, folders)
 	if err != nil {
 		log.Printf("project %d: hook files: %v", p.ID, err)
 		return nil, nil

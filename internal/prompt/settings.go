@@ -165,18 +165,25 @@ func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted [
 	return string(b)
 }
 
-// HookCmd is one Claude Code hook: the event, the tool matcher (PreToolUse / PostToolUse) and the
-// command claude runs.
-type HookCmd struct{ Event, Matcher, Command string }
+// HookCmd is one Claude Code hook: the event, the tool matcher (PreToolUse / PostToolUse), the
+// command claude runs and its timeout in seconds (0 = claude's default).
+type HookCmd struct {
+	Event, Matcher, Command string
+	Timeout                 int
+}
 
-// hooksJSON builds the "hooks" key: {Event: [{"matcher": m, "hooks": [{"type": "command", "command": c}]}]}.
-// No "timeout": claude's default applies.
+// hooksJSON builds the "hooks" key: {Event: [{"matcher": m, "hooks": [{"type": "command", "command": c}]}]},
+// with "timeout" only on the hooks that set one (the git Before rules).
 func hooksJSON(hooks []HookCmd) map[string][]map[string]any {
 	out := map[string][]map[string]any{}
 	for _, h := range hooks {
+		cmd := map[string]any{"type": "command", "command": h.Command}
+		if h.Timeout > 0 {
+			cmd["timeout"] = h.Timeout
+		}
 		out[h.Event] = append(out[h.Event], map[string]any{
 			"matcher": h.Matcher,
-			"hooks":   []map[string]any{{"type": "command", "command": h.Command}},
+			"hooks":   []map[string]any{cmd},
 		})
 	}
 	return out

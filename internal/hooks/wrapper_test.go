@@ -17,7 +17,7 @@ func ruleFile(t *testing.T, h store.Hook) string {
 	t.Helper()
 	h.ID, h.Enabled = 7, true
 	dir := t.TempDir()
-	if _, err := ClaudeHooks(dir, "/bin/hobstack", []store.Hook{h}); err != nil {
+	if _, err := ClaudeHooks(dir, "/bin/hobstack", []store.Hook{h}, nil); err != nil {
 		t.Fatal(err)
 	}
 	return filepath.Join(dir, "7.json")
@@ -130,7 +130,7 @@ func TestClaudeHooksFiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "9.json"), []byte("{}"), 0o600); err != nil { // a deleted rule's file
 		t.Fatal(err)
 	}
-	cmds, err := ClaudeHooks(dir, "/opt/hob stack/hobstack", rules)
+	cmds, err := ClaudeHooks(dir, "/opt/hob stack/hobstack", rules, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestClaudeHooksFiles(t *testing.T) {
 		}
 	}
 	// no rules at all: every file of a deleted rule goes, nothing is passed
-	if cmds, err := ClaudeHooks(dir, "/x", nil); err != nil || len(cmds) != 0 {
+	if cmds, err := ClaudeHooks(dir, "/x", nil, nil); err != nil || len(cmds) != 0 {
 		t.Fatalf("empty: %v %v", cmds, err)
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, "*.json")); len(left) != 0 {

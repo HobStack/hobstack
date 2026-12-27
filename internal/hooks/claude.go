@@ -20,13 +20,20 @@ type ruleData struct {
 	Event  string `json:"event"`
 	Action string `json:"action"`
 	Text   string `json:"text"`
+	Branch string `json:"branch,omitempty"` // git Before rules: the branch pattern ("" = any)
+	Folder string `json:"folder,omitempty"` // git Before rules: the folder's absolute path ("" = any folder)
 }
 
-// ClaudeHooks writes one file per enabled group A rule under dir (<projects>/<pid>/hooks/) and
-// returns the hooks for --settings: each runs `<exe> hook-run <file>`. Files of rules that are gone
+// gitBeforeTimeout: claude's timeout (seconds) for a git Before rule. A timed-out hook does not block in
+// claude, so the wrapper stops the command itself a little earlier (gitBeforeLimit) and blocks.
+const gitBeforeTimeout = 1800
+
+// ClaudeHooks writes one file per enabled group A rule (and git Before rule) under dir (<projects>/<pid>/hooks/) and
+// returns the hooks for --settings: each runs `<exe> hook-run <file>`. folders maps the project's folder ids to
+// their paths; a git rule whose folder is not among them (removed from the project) is left out. Files of rules that are gone
 // are removed. Every run start calls it, possibly several at once for one project, so each file
 // is written atomically (temp file + rename) and only when its content changed.
-func ClaudeHooks(dir, exe string, rules []store.Hook) ([]prompt.HookCmd, error) {
+func ClaudeHooks(dir, exe string, rules []store.Hook, folders map[int64]string) ([]prompt.HookCmd, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -36,19 +43,33 @@ func ClaudeHooks(dir, exe string, rules []store.Hook) ([]prompt.HookCmd, error) 
 		known[strconv.FormatInt(r.ID, 10)+".json"] = true
 	}
 	for _, r := range rules {
-		if !r.Enabled || !store.IsClaudeHookEvent(r.Event) || strings.TrimSpace(r.Text) == "" {
+		if !r.Enabled || !store.IsCompiledHookEvent(r.Event) || strings.TrimSpace(r.Text) == "" {
 			continue
+		}
+		rd := ruleData{ID: r.ID, Name: r.Name, Event: r.Event, Action: r.Action, Text: r.Text}
+		event, matcher, timeout := r.Event, r.Matcher, 0
+		if store.IsGitBeforeEvent(r.Event) {
+			// a git rule: a PreToolUse on Bash that the wrapper filters by the command (gitbefore.go)
+			event, matcher, timeout = store.HookPreToolUse, "Bash", gitBeforeTimeout
+			rd.Branch = r.Branch
+			if r.FolderID != nil {
+				p, ok := folders[*r.FolderID]
+				if !ok {
+					continue
+				}
+				rd.Folder = p
+			}
 		}
 		name := strconv.FormatInt(r.ID, 10) + ".json"
 		path := filepath.Join(dir, name)
-		data, err := json.Marshal(ruleData{ID: r.ID, Name: r.Name, Event: r.Event, Action: r.Action, Text: r.Text})
+		data, err := json.Marshal(rd)
 		if err != nil {
 			return nil, err
 		}
 		if err := writeIfChanged(path, data); err != nil {
 			return nil, err
 		}
-		cmds = append(cmds, prompt.HookCmd{Event: r.Event, Matcher: r.Matcher,
+		cmds = append(cmds, prompt.HookCmd{Event: event, Matcher: matcher, Timeout: timeout,
 			Command: quoteFor(runtime.GOOS, exe) + " hook-run " + quoteFor(runtime.GOOS, path)})
 	}
 	entries, err := os.ReadDir(dir)

@@ -29,6 +29,9 @@ func RunWrapper(file string, stdin io.Reader, stdout, stderr io.Writer, env []st
 		fmt.Fprintf(stderr, "hobstack hook-run: %v\n", err)
 		return 1 // not 2: a broken rule file must not block the agent
 	}
+	if store.IsGitBeforeEvent(rule.Event) {
+		return runGitBefore(rule, stdin, stdout, stderr, env)
+	}
 	if rule.Action == store.HookActionInstruction {
 		return runInstruction(rule, stdin, stdout)
 	}

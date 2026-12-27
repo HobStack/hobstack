@@ -37,3 +37,15 @@ func TestSettingsHooks(t *testing.T) {
 		t.Fatal("hooks key present without hooks")
 	}
 }
+
+func TestHooksJSONTimeout(t *testing.T) {
+	out := hooksJSON([]HookCmd{{Event: "PreToolUse", Matcher: "Bash", Command: "x", Timeout: 1800}, {Event: "Stop", Command: "y"}})
+	pre := out["PreToolUse"][0]["hooks"].([]map[string]any)[0]
+	if pre["timeout"] != 1800 {
+		t.Fatalf("timeout = %v", pre["timeout"])
+	}
+	stop := out["Stop"][0]["hooks"].([]map[string]any)[0]
+	if _, has := stop["timeout"]; has {
+		t.Fatal("timeout without Timeout")
+	}
+}
