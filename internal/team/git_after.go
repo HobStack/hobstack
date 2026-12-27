@@ -5,6 +5,7 @@ import (
 	"log"
 	"sync"
 
+	"hobstack/internal/devstate"
 	"hobstack/internal/gitwatch"
 	"hobstack/internal/hooks"
 	"hobstack/internal/store"
@@ -98,4 +99,9 @@ func (t *Team) watchGit(projectID, taskID int64, dir string, folderID int64) (on
 }
 
 // afterPush: a push HobStack saw (an agent's or the git bar's); the tags on the remote are checked (New version).
-func (t *Team) afterPush(projectID int64, dir string) {}
+func (t *Team) afterPush(projectID int64, dir string) {
+	t.checkTags(projectID, devstate.Toplevel(dir))
+}
+
+// GitPushed: the git bar pushed in dir (New version check).
+func (t *Team) GitPushed(projectID int64, dir string) { go t.afterPush(projectID, dir) }

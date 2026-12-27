@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"log"
+	"strings"
 	"time"
 
 	"hobstack/internal/devstate"
@@ -130,5 +131,46 @@ func (t *Team) checkRemotes(now time.Time) {
 	}
 }
 
-// checkTags: the New version check of a checkout (Task 6b).
-func (t *Team) checkTags(projectID int64, checkout string) {}
+// checkTags fires "New version" for the tags that appeared on the checkout's remote since the last look, for
+// each project / folder on it. Only when a project on the checkout has an enabled New version rule (it costs
+// a network call); the first look only records. The remote is the current branch's upstream's, else origin.
+func (t *Team) checkTags(projectID int64, checkout string) {
+	on := t.projectFoldersOn(checkout)
+	wanted := false
+	for _, pf := range on {
+		if t.hasGitRules(pf.p.ID, store.HookGitNewVersion) {
+			wanted = true
+			break
+		}
+	}
+	if !wanted || t.hooks == nil {
+		return
+	}
+	remote := "origin"
+	if up, err := devstate.Git(context.Background(), checkout, 10*time.Second, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"); err == nil {
+		if r, _, ok := strings.Cut(strings.TrimSpace(up), "/"); ok && r != "" {
+			remote = r
+		}
+	}
+	cur, err := gitwatch.RemoteTags(checkout, remote)
+	if err != nil {
+		log.Printf("git hooks: tags of %s: %v", checkout, firstLine(err.Error(), 200))
+		return
+	}
+	key := checkout + "#tags"
+	t.gitSeenMu.Lock()
+	defer t.gitSeenMu.Unlock()
+	seen, recorded, err := t.st.GitSeen(key)
+	if err != nil {
+		return
+	}
+	if err := t.st.SetGitSeen(key, cur); err != nil || !recorded {
+		return
+	}
+	for _, c := range gitwatch.TagChanges(seen, cur) {
+		for _, pf := range on {
+			t.hooks.Git(hooks.GitEvent{ProjectID: pf.p.ID, Event: c.Event, Folder: pf.f.Path, FolderID: pf.f.ID,
+				Branch: c.Branch, Remote: remote, To: c.To})
+		}
+	}
+}

@@ -172,3 +172,48 @@ func NewCommits(dir, from, to string) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(out))
 	return n
 }
+
+// ParseLsRemoteTags reads `git ls-remote --tags` output: tag -> commit (an annotated tag's peeled ^{} line wins).
+func ParseLsRemoteTags(out string) map[string]string {
+	tags := map[string]string{}
+	peeled := map[string]bool{}
+	for _, line := range strings.Split(out, "\n") {
+		sha, ref, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok || !strings.HasPrefix(ref, "refs/tags/") {
+			continue
+		}
+		name := strings.TrimPrefix(ref, "refs/tags/")
+		if strings.HasSuffix(name, "^{}") {
+			name = strings.TrimSuffix(name, "^{}")
+			tags[name], peeled[name] = sha, true
+		} else if !peeled[name] {
+			tags[name] = sha
+		}
+	}
+	return tags
+}
+
+// TagChanges: the tags that are new, or point to another commit, since the last look (deleted ones give nothing).
+func TagChanges(seen, cur map[string]string) []Change {
+	names := make([]string, 0, len(cur))
+	for name := range cur {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var out []Change
+	for _, name := range names {
+		if cur[name] != seen[name] {
+			out = append(out, Change{Event: EventNewVersion, Branch: name, To: cur[name]})
+		}
+	}
+	return out
+}
+
+// RemoteTags lists the tags on a remote (a network call, 1 minute at most).
+func RemoteTags(dir, remote string) (map[string]string, error) {
+	out, err := devstate.Git(context.Background(), dir, time.Minute, "ls-remote", "--tags", remote)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLsRemoteTags(out), nil
+}
