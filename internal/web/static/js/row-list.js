@@ -78,7 +78,7 @@ export function rowList(opts) {
   };
 }
 
-// headerList: the HTTP headers of a remote MCP server, a name and an optional (hidden) value per row. A pasted
+// headerList: the HTTP headers of a remote MCP server, a name and an optional value per row (shown as typed). A pasted
 // "Name: value" fills both fields, several lines fill several rows. headers() returns [{ name, value }].
 export function headerList() {
   const rows = el("div", { class: "row-list-rows" });
@@ -87,7 +87,8 @@ export function headerList() {
   function makeRow() {
     const attrs = { autocomplete: "off", spellcheck: "false", class: "mono" };
     const name = el("input", { ...attrs, type: "text", placeholder: "Authorization", "aria-label": "Header name" });
-    const value = el("input", { ...attrs, type: "password", autocomplete: "new-password", placeholder: "Bearer your-token", "aria-label": "Header value" });
+    // shown as typed (not a password field): a token pasted with a typo or a missing "Bearer " has to be visible to be fixed
+    const value = el("input", { ...attrs, type: "text", placeholder: "Bearer your-token", "aria-label": "Header value" });
     const remove = el("button", { type: "button", class: "row-list-remove", title: "Remove", "aria-label": "Remove" }, "×");
     const row = el("div", { class: "row-list-row header-row" }, name, value, remove);
     row.fields = { name, value };
