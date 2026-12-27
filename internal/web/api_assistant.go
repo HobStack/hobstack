@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -73,6 +76,7 @@ func (s *Server) assistantBatch(action func(*assistant.Manager, int64) (assistan
 func (s *Server) assistantApply(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Keys map[string]string `json:"keys"`
+		Page assistant.Page    `json:"page"` // where the user is: the assistant may go on from there
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
@@ -81,7 +85,7 @@ func (s *Server) assistantApply(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.assistantBatch(func(m *assistant.Manager, id int64) (assistant.BatchView, error) {
-		return m.ApplyWithKeys(id, in.Keys)
+		return m.ApplyFrom(id, in.Keys, in.Page)
 	})(w, r)
 }
 
@@ -343,7 +347,45 @@ func (s *Server) InternalDo(method, path string, body any) (int, []byte) {
 	if method != http.MethodGet {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	mark := s.markVia(method, path)
 	rec := httptest.NewRecorder()
 	s.handler.ServeHTTP(rec, req)
+	if rec.Code < 300 {
+		mark()
+	}
 	return rec.Code, rec.Body.Bytes()
+}
+
+var viaPathRe = regexp.MustCompile(`^/api/(tasks|questions)/(\d+)(/|$)`)
+
+// markVia: call before a request the assistant makes on a task or a question; the func it returns, called after it
+// succeeded, marks the steps it added to the task's history "(via Kai)".
+func (s *Server) markVia(method, path string) func() {
+	m := viaPathRe.FindStringSubmatch(path)
+	if method == http.MethodGet || m == nil {
+		return func() {}
+	}
+	id, _ := strconv.ParseInt(m[2], 10, 64)
+	taskOf := func() int64 {
+		if m[1] == "tasks" {
+			return id
+		}
+		if q, err := s.st.GetQuestion(id); err == nil && q.TaskID != nil {
+			return *q.TaskID
+		}
+		return 0 // a question asked in chat: its answer makes the task
+	}
+	var last int64
+	if task := taskOf(); task != 0 {
+		last, _ = s.st.LastTaskEventID(task)
+	}
+	return func() {
+		task := taskOf()
+		if task == 0 {
+			return
+		}
+		if err := s.st.MarkTaskEventsVia(task, last, "You", AssistantName); err != nil {
+			log.Printf("history of task %d: %v", task, err)
+		}
+	}
 }

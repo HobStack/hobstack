@@ -110,10 +110,11 @@ export function batchStatus(status) {
   return { text, tone };
 }
 
-// batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied)
-export function batchActions(status) {
+// batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied);
+// noUndo = a change that can't be taken back (a message sent, a decision made)
+export function batchActions(status, noUndo = false) {
   if (status === "proposed") return ["apply", "drop"];
-  if (status === "applied") return ["undo"];
+  if (status === "applied" && !noUndo) return ["undo"];
   return [];
 }
 

@@ -21,7 +21,7 @@ import (
 
 // toolNames: the assistant's read and navigation tools; with changeTools, mcp's assistantTools (the run allows only these).
 var toolNames = []string{"get_overview", "get_project", "api_get", "read_help", "search_help", "read_app_log",
-	"open_page", "draft_bug_report"}
+	"open_page", "draft_bug_report", "get_task", "get_agent_chat"}
 
 const (
 	apiMaxBytes    = 20 << 10 // api_get answers longer than this are cut
@@ -76,6 +76,8 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return searchHelp(argString(args, "query")), nil
 	case "read_app_log":
 		return b.m.readLog(args["lines"]), nil
+	case "get_task", "get_agent_chat":
+		return b.m.Read(name, args)
 	case "open_page":
 		return b.m.openPage(r, argString(args, "route"))
 	case "draft_bug_report":
@@ -301,14 +303,17 @@ func (m *Manager) project(arg any) (string, error) {
 	}
 
 	questions, _ := db.ListOpenQuestions(p.ID)
-	type question struct{ Agent, Task, Text string }
+	type question struct {
+		ID                int64 `json:"id"` // for answer_question
+		Agent, Task, Text string
+	}
 	qs := []question{}
 	for _, q := range questions {
 		task := ""
 		if q.TaskID != nil {
 			task = ref[*q.TaskID]
 		}
-		qs = append(qs, question{agentName[q.AgentID], task, cut(q.Text, textMax)})
+		qs = append(qs, question{q.ID, agentName[q.AgentID], task, cut(q.Text, textMax)})
 	}
 	access, _ := db.ListOpenAccessRequests(p.ID)
 	type request struct{ Agent, Tool, Detail string }

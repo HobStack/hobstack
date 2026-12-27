@@ -917,6 +917,11 @@ var ErrReplyTarget = errors.New("you can only reply to a message of this chat")
 // UserReply is UserMessage replying to an earlier message of the same chat (replyTo; 0 = not a reply):
 // the reply keeps the id and an excerpt of it (store.QuoteOf), and the agent's turn shows the excerpt above the text.
 func (t *Team) UserReply(agentID int64, text string, attachmentIDs []int64, replyTo int64) (store.Message, error) {
+	return t.UserReplyVia(agentID, text, attachmentIDs, replyTo, "")
+}
+
+// UserReplyVia: UserReply written for the user by HobStack's assistant (via = "Kai"); "" = by the user.
+func (t *Team) UserReplyVia(agentID int64, text string, attachmentIDs []int64, replyTo int64, via string) (store.Message, error) {
 	t.work.Lock()
 	a, err := t.st.GetAgent(agentID)
 	if err != nil {
@@ -932,7 +937,7 @@ func (t *Team) UserReply(agentID int64, text string, attachmentIDs []int64, repl
 		}
 		quoted = &q
 	}
-	m, err := t.addUserMessageFull(a, text, attachmentIDs, false, false, nil, quoted)
+	m, err := t.addUserMessageFull(a, text, attachmentIDs, false, false, nil, quoted, via)
 	t.work.Unlock()
 	if err != nil {
 		return store.Message{}, err
@@ -952,12 +957,12 @@ func (t *Team) addUserMessage(a store.Agent, text string, attachmentIDs []int64,
 // addUserMessageOn is addUserMessage with the note's task (answer to ask_user, approval): with a new session
 // per task, the note goes only into the turn of the run on that task. nil = chat.
 func (t *Team) addUserMessageOn(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64) (store.Message, error) {
-	return t.addUserMessageFull(a, text, attachmentIDs, reply, skipParent, taskID, nil)
+	return t.addUserMessageFull(a, text, attachmentIDs, reply, skipParent, taskID, nil, "")
 }
 
 // addUserMessageFull is addUserMessageOn with the message it replies to (nil = not a reply).
-func (t *Team) addUserMessageFull(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64, quoted *store.Message) (store.Message, error) {
-	m := store.Message{ProjectID: a.ProjectID, AgentID: a.ID, Kind: store.KindMsg, Author: store.AuthorUser, Text: text, Reply: reply, TaskID: taskID}
+func (t *Team) addUserMessageFull(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64, quoted *store.Message, via string) (store.Message, error) {
+	m := store.Message{ProjectID: a.ProjectID, AgentID: a.ID, Kind: store.KindMsg, Author: store.AuthorUser, Text: text, Reply: reply, TaskID: taskID, Via: via}
 	if quoted != nil {
 		m.ReplyToID = &quoted.ID
 		m.ReplyQuote = store.QuoteOf(quoted.Text)

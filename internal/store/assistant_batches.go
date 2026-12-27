@@ -17,8 +17,9 @@ type AssistantBatch struct {
 	Title     string     `json:"title"`
 	Ops       string     `json:"-"`
 	Changes   string     `json:"-"`
-	Note      string     `json:"note"`  // e.g. "Always asks you: it turns on Full autonomy"
-	Error     string     `json:"error"` // why Apply / Undo failed
+	Then      string     `json:"then,omitempty"` // what the assistant goes on with after the user's Apply
+	Note      string     `json:"note"`           // e.g. "Always asks you: it turns on Full autonomy"
+	Error     string     `json:"error"`          // why Apply / Undo failed
 	DecidedAt *time.Time `json:"decidedAt"`
 }
 
@@ -31,14 +32,14 @@ const (
 	BatchFailed   = "failed"
 )
 
-const batchCols = `id, created_at, status, tool, project_id, title, ops, changes, note, error, decided_at`
+const batchCols = `id, created_at, status, tool, project_id, title, ops, changes, note, error, decided_at, then_text`
 
 func scanBatch(sc scanner) (AssistantBatch, error) {
 	var b AssistantBatch
 	var created string
 	var project sql.NullInt64
 	var decided sql.NullString
-	if err := sc.Scan(&b.ID, &created, &b.Status, &b.Tool, &project, &b.Title, &b.Ops, &b.Changes, &b.Note, &b.Error, &decided); err != nil {
+	if err := sc.Scan(&b.ID, &created, &b.Status, &b.Tool, &project, &b.Title, &b.Ops, &b.Changes, &b.Note, &b.Error, &decided, &b.Then); err != nil {
 		return b, err
 	}
 	b.CreatedAt = parseTime(created)
@@ -57,8 +58,8 @@ func (s *Store) AddAssistantBatch(b *AssistantBatch) error {
 	if b.ProjectID != 0 {
 		project = b.ProjectID
 	}
-	res, err := s.db.Exec(`INSERT INTO assistant_batches (created_at, status, tool, project_id, title, ops, changes, note, error)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ts, b.Status, b.Tool, project, b.Title, b.Ops, b.Changes, b.Note, b.Error)
+	res, err := s.db.Exec(`INSERT INTO assistant_batches (created_at, status, tool, project_id, title, ops, changes, note, error, then_text)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ts, b.Status, b.Tool, project, b.Title, b.Ops, b.Changes, b.Note, b.Error, b.Then)
 	if err != nil {
 		return err
 	}

@@ -49,6 +49,8 @@ test("change cards: status, actions, clipped values", async () => {
   assert.deepEqual(batchActions("proposed"), ["apply", "drop"]);
   assert.deepEqual(batchActions("applied"), ["undo"]);
   assert.deepEqual(batchActions("undone"), []);
+  assert.deepEqual(batchActions("applied", true), []); // can't be undone
+  assert.deepEqual(batchActions("proposed", true), ["apply", "drop"]);
   assert.deepEqual(clipValue("Go"), { short: "Go", cut: false, full: "Go" });
   const long = "word ".repeat(60);
   const c = clipValue(long, 20);

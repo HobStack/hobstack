@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1198,9 +1199,18 @@ func TestAssistantToolsOnly(t *testing.T) {
 	}
 	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
 		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
-		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill"
+		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill," +
+		"get_task,get_agent_chat,create_project,delete_project,message_agent,answer_question,comment_task,decide_task,move_task," +
+		"stop_task,resume_task,delete_task"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)
+	}
+	// every change can carry what comes next; the reads cannot
+	for _, tl := range toolsFor(Caller{AssistantRunID: "r"}) {
+		_, then := tl.InputSchema["properties"].(map[string]any)["then"]
+		if then == slices.Contains(assistantReads, tl.Name) {
+			t.Fatalf("%s: then = %v", tl.Name, then)
+		}
 	}
 	// its create_task is its own (answered by AssistantTool), and it has none of the agents' team tools
 	for _, team := range []string{"report_done", "ask_user", "start_task", "remember"} {

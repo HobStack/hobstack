@@ -32,6 +32,8 @@ type Message struct {
 
 	ReplyToID  *int64 `json:"replyToId"`  // the chat message this one replies to; nil = not a reply
 	ReplyQuote string `json:"replyQuote"` // an excerpt of that message (QuoteOf), saved with the reply
+
+	Via string `json:"via,omitempty"` // "Kai" = the user had the assistant write it; "" = they wrote it
 }
 
 // MaxReplyQuote: the longest excerpt of a quoted message kept on a reply, in characters.
@@ -52,13 +54,13 @@ func QuoteOf(text string) string {
 	return strings.TrimRight(cut, " \n.,;:") + "…"
 }
 
-const messageCols = `id, project_id, agent_id, kind, author, text, run_id, delivered, reply, created_at, request_id, task_id, reply_to, reply_quote`
+const messageCols = `id, project_id, agent_id, kind, author, text, run_id, delivered, reply, created_at, request_id, task_id, reply_to, reply_quote, via`
 
 func scanMessage(sc scanner) (Message, error) {
 	var m Message
 	var run sql.NullString
 	var created string
-	if err := sc.Scan(&m.ID, &m.ProjectID, &m.AgentID, &m.Kind, &m.Author, &m.Text, &run, &m.Delivered, &m.Reply, &created, &m.RequestID, &m.TaskID, &m.ReplyToID, &m.ReplyQuote); err != nil {
+	if err := sc.Scan(&m.ID, &m.ProjectID, &m.AgentID, &m.Kind, &m.Author, &m.Text, &run, &m.Delivered, &m.Reply, &created, &m.RequestID, &m.TaskID, &m.ReplyToID, &m.ReplyQuote, &m.Via); err != nil {
 		return Message{}, err
 	}
 	m.RunID = run.String
@@ -73,9 +75,9 @@ func (s *Store) AddMessage(m *Message) error {
 	if m.RunID != "" {
 		run = m.RunID
 	}
-	res, err := s.db.Exec(`INSERT INTO messages (project_id, agent_id, kind, author, text, run_id, delivered, reply, request_id, task_id, created_at, reply_to, reply_quote)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ProjectID, m.AgentID, m.Kind, m.Author, m.Text, run, m.Delivered, m.Reply, nullPtr(m.RequestID), nullPtr(m.TaskID), ts,
-		nullPtr(m.ReplyToID), m.ReplyQuote)
+	res, err := s.db.Exec(`INSERT INTO messages (project_id, agent_id, kind, author, text, run_id, delivered, reply, request_id, task_id, created_at, reply_to, reply_quote, via)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ProjectID, m.AgentID, m.Kind, m.Author, m.Text, run, m.Delivered, m.Reply, nullPtr(m.RequestID), nullPtr(m.TaskID), ts,
+		nullPtr(m.ReplyToID), m.ReplyQuote, m.Via)
 	if err != nil {
 		return err
 	}

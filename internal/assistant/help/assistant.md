@@ -28,8 +28,18 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   GitHub repository; creates tasks (their history says "Created by you (via Kai)"); starts and stops a team. Every
   change is a card in the chat that shows exactly what changes ("Goal: old → new"): **Apply** / **Drop** while it waits
   for you, **Undo** once it is done (Undo is refused when the value was changed again since; a new Library item is only
-  turned off in the project, it stays in the Library). Hooks, the keys of items already installed, linked projects and
-  Claude accounts it does not change: it opens the page and says what to press.
+  turned off in the project, it stays in the Library). It also:
+  - creates a project with its folders and first agents (Undo works while the project has no tasks, messages or runs; folders
+    on disk stay) and deletes one (the card says how many agents and tasks go; not while its team works; no Undo);
+  - writes to an agent in its chat (the root lead unless you name another), answers an agent's question, comments on a
+    task, accepts it or sends it back when the decision is yours, moves it to another column, stops, resumes or deletes it.
+    The card shows the whole text sent; the agent's chat and the task's history say "(via Kai)";
+  - reads a task and an agent's last messages, to tell you how the work goes.
+  Only deleting a task has Undo among these; the others say **Can't be undone** on the card. A card about a task that
+  changed since is refused, so an old Apply never decides on new work. A card may end with **Then**: what Kai goes on with
+  by itself after your Apply (Drop starts nothing). Hooks, the keys of items already installed, linked projects and
+  Claude accounts it does not change, and access, commands, hooks or MCP servers that agents
+  ask for it cannot approve: it opens the page and says what to press.
 - **Troubleshooter**: reads the app log, the project's pause reason and the latest failed runs, explains the cause and
   the fix, and can prepare a bug report (Report a bug), which you send yourself.
 - It knows which page you are on, so "this" means the open project, task or agent.
@@ -41,11 +51,11 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 At first use a card above the input asks how it should work (the input works before you choose); change it later in
 Settings → Assistant (`#/settings/assistant`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
-- **Mixed**: new tasks and Start / Stop team happen directly; configuration changes are proposed.
+- **Mixed**: new tasks, messages, comments and starting / stopping (a team or a task) happen directly; the rest is proposed.
 - **Direct**: what you ask happens directly.
 Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
-turning on a Library item in a project, adding a new MCP server or skill, and adding, removing or moving a folder; keys
-and tokens never pass through the assistant (you type them on the card or in Settings).
+turning on a Library item in a project, adding a new MCP server or skill, adding, removing or moving a folder, and creating or
+deleting a project; keys and tokens never pass through the assistant (you type them on the card or in Settings).
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.

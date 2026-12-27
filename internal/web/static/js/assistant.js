@@ -21,13 +21,14 @@ const CLIENT_KEY = "hobstack-client-id"; // this tab's id: open_page / draft_bug
 // MODES: the three ways the assistant may act; the texts are the spec's, shared with Settings → Assistant
 export const MODES = [
   ["ask", "Ask me every time", "Every change is proposed first; nothing changes until you Apply."],
-  ["mixed", "Mixed", "New tasks and Start / Stop team happen directly; configuration changes are proposed."],
+  ["mixed", "Mixed", "New tasks, messages, comments and starting / stopping happen directly; the rest is proposed."],
   ["direct", "Direct", "What you ask happens directly."],
 ];
 // MODES_NOW: the line under the modes (first-use card, Settings → Assistant): what Kai can change, and what always asks
 export const MODES_NOW = "I can change projects' settings, agents, columns, recurring tasks, folders, Library items (and add new " +
-  "MCP servers and skills), tasks and start / stop teams. Full autonomy, new or turned-on Library items and folders always ask you first; " +
-  "keys and Claude accounts stay with you.";
+  "MCP servers and skills), create projects, work on tasks, write to agents, answer their questions and start / stop teams. Full autonomy, new " +
+  "or turned-on Library items, folders and creating or deleting a project always ask you first; keys, Claude accounts and " +
+  "what agents ask permission for stay with you.";
 export const modeLabel = (m) => MODES.find(([k]) => k === m)?.[1] || "Mode not chosen";
 
 const s = {
@@ -439,7 +440,7 @@ function batchNode(b, m) {
     el("span", { class: "hsa-change-label" }, c.label),
     c.from ? value(c.from, "hsa-from") : null,
     c.from ? el("span", { class: "hsa-arrow", "aria-hidden": "true" }, "→") : null,
-    value(c.to, "hsa-to")));
+    c.full ? el("span", { class: "hsa-to full" }, c.to) : value(c.to, "hsa-to")));
   // the keys an MCP server needs: typed here and sent only with Apply (kept in memory while the panel redraws)
   const keys = b.status === "proposed" ? b.keys || [] : [];
   const typed = s.keyDrafts.get(b.id) || {};
@@ -448,7 +449,7 @@ function batchNode(b, m) {
     el("input", { type: "password", class: "hsa-key-input", autocomplete: "off", spellcheck: "false", value: typed[k] || "",
       placeholder: "value", "aria-label": `Value of ${k}`,
       oninput: (e) => { s.keyDrafts.set(b.id, { ...(s.keyDrafts.get(b.id) || {}), [k]: e.target.value }); } })));
-  const buttons = batchActions(b.status).map((a) => el("button", {
+  const buttons = batchActions(b.status, b.noUndo).map((a) => el("button", {
     type: "button", class: "btn small" + (a === "apply" ? " primary" : a === "drop" ? " ghost" : ""),
     onclick: (e) => decide(b, a, e.currentTarget),
   }, ACTION_TEXT[a]));
@@ -460,7 +461,10 @@ function batchNode(b, m) {
     lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
     keyRows.length ? el("div", { class: "hsa-keys" },
       el("p", { class: "hsa-keys-hint" }, `Keys for this server. They go only to HobStack's Library, never to ${personaName()}.`), keyRows) : null,
+    b.then && (b.status === "proposed" || b.status === "applied")
+      ? el("p", { class: "hsa-card-then" }, el("span", { class: "hsa-change-label" }, "Then"), " ", b.then) : null,
     b.note ? el("p", { class: "hsa-card-note" }, b.note) : null,
+    b.noUndo && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, "Can't be undone") : null,
     b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
     buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);
 }
@@ -470,7 +474,8 @@ async function decide(b, action, btn) {
   const card = btn.closest(".hsa-card");
   card?.querySelectorAll("button").forEach((x) => { x.disabled = true; });
   try {
-    const body = action === "apply" && b.keys?.length ? { keys: s.keyDrafts.get(b.id) || {} } : {};
+    // the page goes along: the assistant may go on from here after an Apply
+    const body = action !== "apply" ? {} : { page: currentPage(), ...(b.keys?.length ? { keys: s.keyDrafts.get(b.id) || {} } : {}) };
     const v = await api(`/api/assistant/batches/${b.id}/${action}`, { method: "POST", body });
     if (v?.id) s.batches.set(v.id, v);
     if (v?.status && v.status !== "proposed") s.keyDrafts.delete(b.id);

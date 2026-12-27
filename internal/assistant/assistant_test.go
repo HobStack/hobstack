@@ -711,3 +711,53 @@ func TestPersonaCannotLoosen(t *testing.T) {
 		t.Error("the persona changed what asks")
 	}
 }
+
+// `then`: the user's Apply starts a run that goes on with what the assistant said comes next; Drop does not.
+func TestApplyGoesOnWithThen(t *testing.T) {
+	e := newEnv(t)
+	e.m.d.APIDo = func(method, path string, body any) (int, []byte) { return 200, []byte(`{}`) }
+	p := store.Project{Name: "Shop", Workdir: t.TempDir()}
+	if _, err := e.st.CreateProject(&p); err != nil {
+		t.Fatal(err)
+	}
+	propose := func(goal, then string) int64 {
+		if _, err := e.m.Change("r", "update_project", map[string]any{"project": "Shop", "goal": goal, "then": then}); err != nil {
+			t.Fatal(err)
+		}
+		rows := e.messages(t)
+		return rows[len(rows)-1].BatchID
+	}
+	if _, err := e.m.Drop(propose("a", "Tell the lead")); err != nil || len(e.f.specs) != 0 {
+		t.Fatalf("Drop started %d runs (%v)", len(e.f.specs), err)
+	}
+	if _, err := e.m.ApplyFrom(propose("b", ""), nil, Page{}); err != nil || len(e.f.specs) != 0 {
+		t.Fatalf("Apply with nothing left started %d runs (%v)", len(e.f.specs), err)
+	}
+	id := propose("c", "Tell the lead")
+	b, _ := e.st.GetAssistantBatch(id)
+	if e.m.View(b).Then != "Tell the lead" {
+		t.Fatal("the card does not show it")
+	}
+	if _, err := e.m.ApplyFrom(id, nil, Page{Route: "#/kai", ClientID: "tab-9"}); err != nil || len(e.f.specs) != 1 {
+		t.Fatalf("runs = %d (%v)", len(e.f.specs), err)
+	}
+	turn := e.f.specs[0].Prompt
+	if !strings.Contains(turn, "Tell the lead") || !strings.Contains(turn, "applied") || strings.Contains(turn, "The user's message:") || !strings.Contains(turn, "#/kai") {
+		t.Fatalf("turn: %s", turn)
+	}
+	if e.m.cur.clientID != "tab-9" {
+		t.Fatalf("client %q", e.m.cur.clientID)
+	}
+	// while a run works, the next one waits for it
+	e.m.ApplyFrom(propose("d", "And the docs"), nil, Page{})
+	if len(e.f.specs) != 1 {
+		t.Fatal("two runs at once")
+	}
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok", SessionID: "s"})
+	if len(e.f.specs) != 2 || !strings.Contains(e.f.specs[1].Prompt, "And the docs") {
+		t.Fatal("the second one was lost")
+	}
+	if _, err := e.m.Change("r", "update_project", map[string]any{"project": "Shop", "goal": "e", "then": strings.Repeat("x", 1001)}); err == nil {
+		t.Fatal("a then over 1000 characters")
+	}
+}

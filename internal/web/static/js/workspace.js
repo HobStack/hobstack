@@ -2156,7 +2156,7 @@ export async function workspaceView(root, projectId, route) {
     const reply = !mine && m.text && el("button", { type: "button", class: "msg-reply", title: "Reply to this message",
       "aria-label": `Reply to ${m.author}'s message`, onclick: () => startReply(m) }, "\u21A9 Reply");
     return el("div", { class: "msg" + (mine ? " me" : ""), "data-id": m.id },
-      el("span", { class: "msg-meta" }, `${mine ? "You" : m.author} · ${clock(m.createdAt)}`, reply),
+      el("span", { class: "msg-meta" }, `${mine ? "You" : m.author}${m.via ? ` (via ${m.via})` : ""} · ${clock(m.createdAt)}`, reply),
       m.replyQuote ? quoteNode(m) : null,
       m.text ? messageBody(m.text, mine) : null,
       m.attachments && m.attachments.length > 0 && el("div", { class: "attachments" }, m.attachments.map(attachmentNode)),

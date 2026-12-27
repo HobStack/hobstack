@@ -269,7 +269,7 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 	for _, a := range saved {
 		ids = append(ids, a.ID)
 	}
-	m, err := s.team.UserReply(id, text, ids, replyTo)
+	m, err := s.team.UserReplyVia(id, text, ids, replyTo, viaOf(r))
 	if err != nil {
 		s.discardUploads(saved)
 		if errors.Is(err, team.ErrReplyTarget) {

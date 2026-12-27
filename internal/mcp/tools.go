@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"slices"
+
 	"hobstack/internal/models"
 	"hobstack/internal/store"
 )
@@ -498,6 +500,134 @@ var assistantTools = []Tool{
 			"name":    str("Library name (default: the skill id)"),
 		}),
 	},
+	{
+		Name:        "get_task",
+		Description: "Returns one task: where it stands and why, its goal, result, last steps, open questions (with their ids) and what is left for the user.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name:        "get_agent_chat",
+		Description: "Returns the last 20 messages of an agent's chat with the user.",
+		InputSchema: schema([]string{"project", "agent"}, map[string]any{
+			"project": str("The project's name or numeric id"), "agent": str("The agent's name"),
+		}),
+	},
+	{
+		Name: "create_project",
+		Description: "Creates a project with its folders and first agents. Always waits for the user's Apply. Without agents it gets one, " +
+			"named Lead. For a proposal made by reading an existing folder's code, open New project (#/setup) instead.",
+		InputSchema: schema([]string{"name"}, map[string]any{
+			"name":     str("The project's name, max 80"),
+			"goal":     str("Goal: what done looks like"),
+			"context":  str("Shared context: what every agent reads (stack, conventions, commands)"),
+			"category": str("Category, max 40"),
+			"folders": map[string]any{"type": "array", "description": "Working folders, the first is the default; empty = a new one in ~/HobStack", "items": map[string]any{
+				"type": "object", "properties": map[string]any{
+					"path":    str("Absolute path (or ~/...); created if missing. Empty = a new folder in ~/HobStack"),
+					"name":    str("Short name, max 40"),
+					"context": str("What is in this folder"),
+				},
+			}},
+			"agents": map[string]any{"type": "array", "description": "The first agents; one of them, with no lead, is the root lead", "items": map[string]any{
+				"type": "object", "required": []string{"name", "role"}, "properties": map[string]any{
+					"name":             str("The agent's name, unique in the project"),
+					"role":             str("Role, e.g. Go Backend Developer"),
+					"model":            str("Model id (e.g. sonnet, opus, haiku); default sonnet"),
+					"lead":             str("The name of the agent it reports to; empty = a root (talks to the user)"),
+					"responsibilities": str("What it takes: the area it owns"),
+					"folder":           str("The name of the folder it works in; empty = the first"),
+				},
+			}},
+		}),
+	},
+	{
+		Name: "delete_project",
+		Description: "Deletes a project from HobStack with its agents, tasks and chats; the working folders on disk stay. Always waits for " +
+			"the user's Apply and can't be undone. Refused while its team works.",
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
+	},
+	{
+		Name:        "message_agent",
+		Description: "Writes a message in an agent's chat for the user (marked via Kai). The agent answers in its chat. Can't be undone.",
+		InputSchema: schema([]string{"project", "text"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"agent":   str("The agent's name; empty = the root lead"),
+			"text":    str("The whole message, self-contained"),
+		}),
+	},
+	{
+		Name:        "answer_question",
+		Description: "Answers an agent's open question for the user; the agent goes on with it. Can't be undone.",
+		InputSchema: schema([]string{"project", "question", "answer"}, map[string]any{
+			"project":  str("The project's name or numeric id"),
+			"question": map[string]any{"type": "integer", "description": "The question's id, from get_project or get_task"},
+			"answer":   str("The answer"),
+		}),
+	},
+	{
+		Name:        "comment_task",
+		Description: "Adds a comment to a task for the user; its agent reads it and replies there. Can't be undone.",
+		InputSchema: schema([]string{"project", "task", "text"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"), "text": str("The comment"),
+		}),
+	},
+	{
+		Name:        "decide_task",
+		Description: "Accepts a task that waits for the user's decision, or sends it back to its agent with feedback. Can't be undone.",
+		InputSchema: schema([]string{"project", "task", "decision"}, map[string]any{
+			"project":  str("The project's name or numeric id"),
+			"task":     str("The task's T-number, e.g. T-12"),
+			"decision": map[string]any{"type": "string", "enum": []string{"accept", "send_back"}},
+			"feedback": str("send_back: what to change (required); accept: an optional note"),
+		}),
+	},
+	{
+		Name:        "move_task",
+		Description: "Moves a task to another column, as a drag on the board: Queued, Done or one of the project's own columns. Can't be undone.",
+		InputSchema: schema([]string{"project", "task", "to"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"task":    str("The task's T-number, e.g. T-12"),
+			"to":      str("The column's name"),
+			"reason":  str("Required when a task in Review or Done goes back: what to change"),
+		}),
+	},
+	{
+		Name:        "stop_task",
+		Description: "Stops work on a task: it waits in Queued until resumed.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name:        "resume_task",
+		Description: "Resumes a stopped task.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name:        "delete_task",
+		Description: "Deletes a task with its sub-tasks from the board; the user can restore it.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+}
+
+// assistantReads: the assistant's tools that change nothing in HobStack
+var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
+	"read_app_log", "open_page", "draft_bug_report"}
+
+// every change tool takes "then": what the assistant goes on with after the user's Apply
+func init() {
+	for _, t := range assistantTools {
+		if !slices.Contains(assistantReads, t.Name) {
+			t.InputSchema["properties"].(map[string]any)["then"] = str("Optional: what you still have to do once this is applied, max 1000. " +
+				"Shown on the card; after the user's Apply you are started again to do it")
+		}
+	}
 }
 
 // kaiSchedule: the assistant's recurring schedule (its own copy: the agents' scheduleArg may change on its own)

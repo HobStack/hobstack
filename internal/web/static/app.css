@@ -3163,6 +3163,9 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hsa-arrow { color: var(--muted); }
 .hsa-more { border: 0; background: none; color: var(--amber); font: 600 12px var(--sans); padding: 0 2px; cursor: pointer; }
 .hsa-card-note { margin: 0; font-size: 12px; color: var(--amber); }
+.hsa-card-then { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.hsa-card-final { margin: 0; font-size: 12px; color: var(--muted); }
+.hsa-to.full { overflow-wrap: anywhere; min-width: 0; }
 .hsa-card-error { margin: 0; font-size: 12.5px; color: var(--red); }
 .hsa-card-actions { display: flex; gap: 6px; justify-content: flex-end; }
 
