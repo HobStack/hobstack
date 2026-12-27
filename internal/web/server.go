@@ -38,6 +38,7 @@ import (
 	"hobstack/internal/mods"
 	"hobstack/internal/remote"
 	"hobstack/internal/runner"
+	"hobstack/internal/runner/opencode"
 	wizard "hobstack/internal/setup" // alias: in package web, "setup" is the helper from the tests
 	"hobstack/internal/skillsrc"
 	"hobstack/internal/store"
@@ -175,6 +176,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/update/skip", s.skipUpdate)
 	mux.HandleFunc("GET /api/claude", s.getClaude)
 	mux.HandleFunc("GET /api/opencode", s.getOpenCode)
+	mux.HandleFunc("GET /api/opencode/models", s.getOpenCodeModels)
 	mux.HandleFunc("GET /api/app", s.getApp)
 	mux.HandleFunc("PUT /api/app/autostart", s.setAutostart)
 	mux.HandleFunc("POST /api/app/quit", s.quitApp)
@@ -476,7 +478,7 @@ func guard(next http.Handler) http.Handler {
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
-		"version": config.Version, "host": hostname(), "runners": s.runnerInfo()})
+		"version": config.Version, "host": hostname(), "runners": s.runnerInfo(), "opencodeModels": s.peekOpenCodeModels()})
 }
 
 func (s *Server) runnerInfo() []map[string]any {
@@ -493,6 +495,18 @@ func (s *Server) runnerInfo() []map[string]any {
 		{"id": "opencode", "name": "OpenCode", "installed": openBin != "", "freeformModel": true,
 			"caps": map[string]bool{"writeFiles": true, "shell": true, "mcp": true, "resume": true, "hooks": false}},
 	}
+}
+
+// peekOpenCodeModels returns the in-memory list only. /api/info never waits on `opencode models`.
+func (s *Server) peekOpenCodeModels() []opencode.Model {
+	if s.opencode == nil || s.opencode.models == nil {
+		return []opencode.Model{}
+	}
+	got := s.opencode.models.Peek()
+	if got == nil {
+		return []opencode.Model{}
+	}
+	return got
 }
 
 // hostname: this machine's name, so another HobStack connected through a tunnel can show it.

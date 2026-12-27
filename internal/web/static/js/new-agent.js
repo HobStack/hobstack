@@ -70,7 +70,8 @@ export async function newAgentView(root, projectId, parentHint) {
   // fields touched by the user are not overwritten by the AI proposal
   const touched = new Set();
   for (const [key, node] of Object.entries({ name, role, takes, model, instructions, background, doneDef, parent, reviewer })) {
-    node.addEventListener(node.tagName === "SELECT" ? "change" : "input", () => touched.add(key));
+    const ev = node.tagName === "SELECT" || node.classList?.contains("oc-model") ? "change" : "input";
+    node.addEventListener(ev, () => touched.add(key));
   }
   for (const t of tools) t.box.addEventListener("change", () => touched.add("tools"));
   const ask = el("input", { type: "text", maxlength: 1000, placeholder: "e.g. someone to own the e-mail templates", "aria-label": "What is the team missing" });
@@ -148,7 +149,7 @@ export async function newAgentView(root, projectId, parentHint) {
           el("span", { class: "hint" }, "Empty inherits the project's runner."),
           runnerInstall(runner, info.runners, p.runnerId)),
         el("div", { class: "field" }, el("label", { class: "label" }, "Model"), modelWrap,
-          el("span", { class: "hint" }, "Claude: listed models. OpenCode: provider/model.")),
+          el("span", { class: "hint" }, "Claude: listed models. OpenCode: models on this computer, or Custom model.")),
         el("div", { class: "field" }, el("label", { class: "label" }, "Effort"), effort,
           el("span", { class: "hint" }, EFFORT_HINT))),
       el("div", { class: "field" }, el("label", { class: "label" }, "Extra instructions ", el("span", { class: "np-dim" }, "· optional")), instructions),

@@ -22,12 +22,13 @@ type opencodeSetup struct {
 
 	mu      sync.Mutex
 	version map[string]string
+	models  *opencode.ModelCache
 }
 
 // SetOpenCode activates the OpenCode install routes. ctx lives as long as the app.
 func (s *Server) SetOpenCode(ctx context.Context, home string) {
 	s.opencode = &opencodeSetup{home: home, ctx: ctx, install: opencode.NewInstaller(), find: opencode.Find,
-		version: map[string]string{}}
+		version: map[string]string{}, models: opencode.NewModelCache()}
 }
 
 // refindOpenCode searches for opencode again; if it exists now, the runner receives it and runs can start.
@@ -164,4 +165,45 @@ func (s *Server) checkOpenCode(w http.ResponseWriter, r *http.Request) {
 	s.opencode.mu.Unlock()
 	s.refindOpenCode()
 	writeJSON(w, http.StatusOK, s.opencodeState(r.Context()))
+}
+
+type opencodeModelsView struct {
+	Models []opencode.Model      `json:"models"`
+	Groups []opencode.ModelGroup `json:"groups"`
+	Cached bool                  `json:"cached"`
+	Error  string                `json:"error,omitempty"`
+}
+
+// getOpenCodeModels lists the models OpenCode currently offers on this machine.
+// refresh=1 skips the short cache. A slow or failed CLI returns the last good list
+// (or an empty one) so the custom model field stays usable.
+func (s *Server) getOpenCodeModels(w http.ResponseWriter, r *http.Request) {
+	if !s.opencodeAvailable(w) {
+		return
+	}
+	refresh := r.URL.Query().Get("refresh") == "1"
+	writeJSON(w, http.StatusOK, s.opencodeModels(r.Context(), refresh))
+}
+
+func (s *Server) opencodeModels(ctx context.Context, refresh bool) opencodeModelsView {
+	view := opencodeModelsView{Models: []opencode.Model{}, Groups: []opencode.ModelGroup{}}
+	bin := ""
+	if s.runs != nil {
+		bin = s.runs.OpenCode()
+	}
+	if bin == "" {
+		bin = s.refindOpenCode()
+	}
+	if bin == "" {
+		return view
+	}
+	models, cached, err := s.opencode.models.Get(ctx, bin, refresh)
+	if models == nil {
+		models = []opencode.Model{}
+	}
+	view.Models, view.Groups, view.Cached = models, opencode.GroupModels(models), cached
+	if err != nil {
+		view.Error = err.Error()
+	}
+	return view
 }

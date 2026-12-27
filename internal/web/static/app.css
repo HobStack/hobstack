@@ -1939,6 +1939,10 @@ pre.upd-error, pre.upd-note { font: 12px/1.5 var(--mono); background: var(--deep
 .cs-foot { justify-content: flex-end; }
 .oc-install, .oc-runner-install, .oc-settings { display: grid; gap: 8px; }
 .oc-runner-install { margin-top: 8px; }
+.oc-model { display: grid; gap: 6px; }
+.oc-model-row { display: flex; gap: 8px; align-items: center; }
+.oc-model-row select { flex: 1; min-width: 0; }
+.oc-model-note { display: block; }
 
 /* Settings (settings.js): the menu on the left, one section on the right; app-settings.js rows */
 .settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; }

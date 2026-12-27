@@ -78,7 +78,7 @@ export function agentEditor({ projectId, project, info, agent: a, onSaved, onDel
     field("Role", role),
     field("Runner", runner, "Claude Code or OpenCode. Empty inherits the project. Changing it starts a new session."),
     runnerInstall(runner, info.runners, project.runnerId),
-    field("Model", modelWrap, "Claude: pick a listed model. OpenCode: type provider/model (for example anthropic/claude-sonnet-5-5)."),
+    field("Model", modelWrap, "Claude: pick a listed model. OpenCode: pick a model from this computer, or Custom model to type provider/model."),
     field("Effort", effort, EFFORT_HINT),
     field("Takes (responsibilities)", responsibilities),
     el("div", { class: "row" }, field("Reports to", parentSelect), field("Reviewed by", reviewerSelect)),
