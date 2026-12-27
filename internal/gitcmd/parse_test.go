@@ -59,3 +59,46 @@ func TestParseNotGit(t *testing.T) {
 		}
 	}
 }
+
+// redirections are not arguments; subshells and groups are seen through; heredoc bodies are not commands
+func TestParseRedirections(t *testing.T) {
+	cases := []struct {
+		cmd  string
+		args []string
+	}{
+		{`git push 2>&1 | tail -5`, nil},
+		{`git push origin main 2>&1`, []string{"origin", "main"}},
+		{`git push > out.txt`, nil},
+		{`git push origin main >/tmp/o.txt 2>/dev/null`, []string{"origin", "main"}},
+		{`git push &> log.txt`, nil},
+		{`git push origin main >> log 2>&1 && echo ok`, []string{"origin", "main"}},
+		{`git push origin main < /dev/null`, []string{"origin", "main"}},
+	}
+	for _, c := range cases {
+		got := norm(Parse(c.cmd, "/r"))
+		if len(got) != 1 || got[0].Sub != "push" || !reflect.DeepEqual(got[0].Args, c.args) {
+			t.Errorf("%s: %#v", c.cmd, got)
+		}
+	}
+}
+
+func TestParseSubshell(t *testing.T) {
+	for _, cmd := range []string{`(cd sub && git push)`, `{ cd sub; git push; }`} {
+		got := norm(Parse(cmd, "/r"))
+		if len(got) != 1 || got[0].Sub != "push" || got[0].Dir != "/r/sub" {
+			t.Errorf("%s: %#v", cmd, got)
+		}
+	}
+}
+
+func TestParseHeredoc(t *testing.T) {
+	cmd := "git commit -F - <<'EOF'\nfix it\ngit push origin main\nEOF\necho done"
+	got := norm(Parse(cmd, "/r"))
+	if len(got) != 1 || got[0].Sub != "commit" || !reflect.DeepEqual(got[0].Args, []string{"-F", "-"}) {
+		t.Fatalf("%#v", got)
+	}
+	got = norm(Parse("cat <<-END > f\n\tgit push\n\tEND\ngit push", "/r"))
+	if len(got) != 1 || got[0].Sub != "push" {
+		t.Fatalf("<<-: %#v", got)
+	}
+}

@@ -5,6 +5,7 @@ package gitcmd
 import (
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 // Invocation is one git command found in a command line.
@@ -92,28 +93,88 @@ func gitInvocation(words []string, dir string) (Invocation, bool) {
 	return Invocation{}, false
 }
 
-// simpleCommands splits a command line into simple commands (on unquoted && || ; | & and new lines)
-// and each one into words, with quotes and backslashes removed.
+// simpleCommands splits a command line into simple commands (on unquoted && || ; | &, ( ) and new lines)
+// and each one into words, with quotes and backslashes removed. Redirections (> >> < 2> &> 2>&1 ...) and their
+// targets are dropped, the words { and } of a group too, and a heredoc's body (<<EOF ... EOF) is skipped.
 func simpleCommands(s string) [][]string {
 	var cmds [][]string
 	var words []string
 	var cur strings.Builder
 	inWord := false
+	dropNext := false      // the next word is a redirection's target
+	var heredocs []heredoc // delimiters waiting for the end of the line
 	endWord := func() {
 		if inWord {
-			words = append(words, cur.String())
+			w := cur.String()
 			cur.Reset()
 			inWord = false
+			switch {
+			case dropNext:
+				dropNext = false
+			case w == "{" || w == "}":
+			default:
+				words = append(words, w)
+			}
 		}
 	}
 	endCmd := func() {
 		endWord()
+		dropNext = false
 		if len(words) > 0 {
 			cmds = append(cmds, words)
 		}
 		words = nil
 	}
 	rs := []rune(s)
+	// redirect: at rs[i] ('>' or '<'), with the word so far an fd number (2>) or empty: consume the operator and
+	// mark its target (unless it is >&N / >&-) to be dropped. Returns the last index used.
+	redirect := func(i int) int {
+		if inWord && isDigits(cur.String()) {
+			cur.Reset()
+			inWord = false
+		} else {
+			endWord()
+		}
+		op := rs[i]
+		if op == '<' && i+1 < len(rs) && rs[i+1] == '<' { // heredoc / here-string
+			i++
+			if i+1 < len(rs) && rs[i+1] == '<' { // <<< word: a here-string
+				dropNext = true
+				return i + 1
+			}
+			strip := false
+			if i+1 < len(rs) && rs[i+1] == '-' {
+				strip = true
+				i++
+			}
+			j := i + 1
+			for j < len(rs) && (rs[j] == ' ' || rs[j] == '\t') {
+				j++
+			}
+			var d strings.Builder
+			for ; j < len(rs) && !strings.ContainsRune(" \t\n;|&<>()", rs[j]); j++ {
+				if rs[j] != '\'' && rs[j] != '"' && rs[j] != '\\' {
+					d.WriteRune(rs[j])
+				}
+			}
+			if d.Len() > 0 {
+				heredocs = append(heredocs, heredoc{d.String(), strip})
+			}
+			return j - 1
+		}
+		if i+1 < len(rs) && (rs[i+1] == '>' || rs[i+1] == '|') { // >> or >|
+			i++
+		}
+		if i+1 < len(rs) && rs[i+1] == '&' { // >&N, >&-
+			i += 2
+			for i < len(rs) && (unicode.IsDigit(rs[i]) || rs[i] == '-') {
+				i++
+			}
+			return i - 1
+		}
+		dropNext = true
+		return i
+	}
 	for i := 0; i < len(rs); i++ {
 		r := rs[i]
 		switch {
@@ -139,7 +200,36 @@ func simpleCommands(s string) [][]string {
 				inWord = true
 				cur.WriteRune(rs[i])
 			}
-		case r == ';' || r == '|' || r == '&' || r == '\n':
+		case r == '>' || r == '<':
+			i = redirect(i)
+		case r == '&' && i+1 < len(rs) && rs[i+1] == '>': // &> file, &>> file
+			endWord()
+			i++
+			if i+1 < len(rs) && rs[i+1] == '>' {
+				i++
+			}
+			dropNext = true
+		case r == '\n':
+			endCmd()
+			// the heredocs opened on this line: skip their bodies
+			for _, h := range heredocs {
+				for i+1 < len(rs) {
+					end := i + 1
+					for end < len(rs) && rs[end] != '\n' {
+						end++
+					}
+					line := string(rs[i+1 : end])
+					i = end
+					if h.strip {
+						line = strings.TrimLeft(line, "\t")
+					}
+					if line == h.delim {
+						break
+					}
+				}
+			}
+			heredocs = nil
+		case r == ';' || r == '|' || r == '&' || r == '(' || r == ')':
 			endCmd()
 		case r == ' ' || r == '\t' || r == '\r':
 			endWord()
@@ -150,4 +240,21 @@ func simpleCommands(s string) [][]string {
 	}
 	endCmd()
 	return cmds
+}
+
+type heredoc struct {
+	delim string
+	strip bool // <<- : leading tabs are removed
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return true
 }
