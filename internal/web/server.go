@@ -360,6 +360,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/links", s.createLink)
 	mux.HandleFunc("DELETE /api/projects/{id}/links/{other}", s.deleteLink)
 	mux.HandleFunc("GET /api/needs", s.getNeeds)
+	mux.HandleFunc("GET /api/work", s.getWork) // the tasks of every project (Kai's page)
 	mux.HandleFunc("POST /api/project-requests/{id}/approve", s.approveProjectRequest)
 	mux.HandleFunc("POST /api/project-requests/{id}/dismiss", s.dismissProjectRequest)
 	mux.HandleFunc("POST /api/agent-requests/{id}/approve", s.approveAgentRequest)

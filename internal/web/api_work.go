@@ -1,0 +1,102 @@
+package web
+
+import (
+	"net/http"
+	"sort"
+	"time"
+
+	"hobstack/internal/store"
+)
+
+// api_work.go: GET /api/work, the tasks of every project in one short list (the right column of Kai's page).
+
+// workDoneFor: how long a finished task stays in the list.
+const workDoneFor = 7 * 24 * time.Hour
+
+type workProject struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Avatar string `json:"avatar"`
+}
+
+// workTask is a task's row: no description or result, the list can hold hundreds.
+type workTask struct {
+	ID        int64     `json:"id"`
+	ProjectID int64     `json:"projectId"`
+	Ref       string    `json:"ref"`
+	Title     string    `json:"title"`
+	Status    string    `json:"status"`
+	Group     string    `json:"group"` // the section: queued, in_progress, review, done
+	Stage     string    `json:"stage"` // the project's own column; "" = none
+	AgentName string    `json:"agentName"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// workGroup: the section a task is shown in, "" = not shown. A task in one of the project's own columns counts as
+// in progress whatever its status there, and so does a blocked one.
+func workGroup(t store.Task, now time.Time) string {
+	switch {
+	case t.Status == store.StatusArchived:
+		return ""
+	case t.Status == store.StatusDone:
+		if now.Sub(t.UpdatedAt) > workDoneFor {
+			return ""
+		}
+		return "done"
+	case t.StageID != nil || t.Status == store.StatusBlocked:
+		return "in_progress"
+	}
+	return t.Status
+}
+
+func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
+	projects, err := s.st.ListProjects()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	now := time.Now()
+	outP, outT := []workProject{}, []workTask{}
+	for _, p := range projects {
+		outP = append(outP, workProject{ID: p.ID, Name: p.Name, Avatar: p.Avatar})
+		tasks, err := s.st.ListTasks(p.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if len(tasks) == 0 {
+			continue
+		}
+		agents, err := s.st.ListAgents(p.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		stages, err := s.st.ListStages(p.ID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		agentName, stageName := map[int64]string{}, map[int64]string{}
+		for _, a := range agents {
+			agentName[a.ID] = a.Name
+		}
+		for _, st := range stages {
+			stageName[st.ID] = st.Name
+		}
+		for _, t := range tasks {
+			group := workGroup(t, now)
+			if group == "" {
+				continue
+			}
+			row := workTask{ID: t.ID, ProjectID: p.ID, Ref: t.Ref(), Title: t.Title, Status: t.Status, Group: group,
+				AgentName: agentName[t.AssigneeID], UpdatedAt: t.UpdatedAt}
+			if t.StageID != nil {
+				row.Stage = stageName[*t.StageID]
+			}
+			outT = append(outT, row)
+		}
+	}
+	sort.SliceStable(outT, func(i, j int) bool { return outT[i].UpdatedAt.After(outT[j].UpdatedAt) })
+	writeJSON(w, http.StatusOK, map[string]any{"projects": outP, "tasks": outT})
+}
