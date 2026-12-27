@@ -719,7 +719,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	}
 	switch {
 	case o.Status == store.RunStopped && ar.userStop:
-		t.taskEvent(task, "stopped", actorUser, fmt.Sprintf("You stopped %s; it waits in Queued until you resume it", a.Name))
+		t.taskEvent(task, "stopped", actorUser, stoppedByUser(a.Name, ar.stopVia))
 		t.note(ar.projectID, a.ID, stoppedText(&task), true)
 	case o.Status == store.RunStopped:
 		t.taskEvent(task, "requeued", actorHobStack, "Stopped; back in the queue")

@@ -24,7 +24,7 @@ func (s *Server) stopTask(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	stopReply(w, s.team.StopTask(id))
+	stopReply(w, s.team.StopTaskVia(id, viaOf(r)))
 }
 
 func (s *Server) resumeTask(w http.ResponseWriter, r *http.Request) {

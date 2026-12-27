@@ -29,13 +29,14 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   change is a card in the chat that shows exactly what changes ("Goal: old → new"): **Apply** / **Drop** while it waits
   for you, **Undo** once it is done (Undo is refused when the value was changed again since; a new Library item is only
   turned off in the project, it stays in the Library). It also:
-  - creates a project with its folders and first agents (Undo works while the project has no tasks, messages or runs; folders
-    on disk stay) and deletes one (the card says how many agents and tasks go; not while its team works; no Undo);
+  - creates a project with its folders and first agents (Undo works while the project has no tasks, messages or runs and
+    nothing in it changed since; folders on disk stay) and deletes one (the card says how many agents and tasks go; while its
+    team works the card waits: stop the team, then Apply; no Undo);
   - writes to an agent in its chat (the root lead unless you name another), answers an agent's question, comments on a
     task, accepts it or sends it back when the decision is yours, moves it to another column, stops, resumes or deletes it.
     The card shows the whole text sent; the agent's chat and the task's history say "(via Kai)";
   - reads a task and an agent's last messages, to tell you how the work goes.
-  Only deleting a task has Undo among these; the others say **Can't be undone** on the card. A card about a task that
+  Only deleting a task has Undo among these; the others say **Can't be undone** on the card. A card about something that
   changed since is refused, so an old Apply never decides on new work. A card may end with **Then**: what Kai goes on with
   by itself after your Apply (Drop starts nothing). Hooks, the keys of items already installed, linked projects and
   Claude accounts it does not change, and access, commands, hooks or MCP servers that agents

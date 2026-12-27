@@ -745,6 +745,9 @@ func TestApplyGoesOnWithThen(t *testing.T) {
 	if !strings.Contains(turn, "Tell the lead") || !strings.Contains(turn, "applied") || strings.Contains(turn, "The user's message:") || !strings.Contains(turn, "#/kai") {
 		t.Fatalf("turn: %s", turn)
 	}
+	if !strings.Contains(turn, "#1 Update Shop: the user dropped it.") || !strings.Contains(turn, "#3 Update Shop: the user applied it.") {
+		t.Fatalf("notes: %s", turn)
+	}
 	if e.m.cur.clientID != "tab-9" {
 		t.Fatalf("client %q", e.m.cur.clientID)
 	}
@@ -759,5 +762,17 @@ func TestApplyGoesOnWithThen(t *testing.T) {
 	}
 	if _, err := e.m.Change("r", "update_project", map[string]any{"project": "Shop", "goal": "e", "then": strings.Repeat("x", 1001)}); err == nil {
 		t.Fatal("a then over 1000 characters")
+	}
+}
+
+// A quoted secret inside a JSON text is escaped (KEY=\"x\"), and must be hidden all the same.
+func TestAPIGetHidesQuotedSecrets(t *testing.T) {
+	e := newEnv(t)
+	e.m.d.APIGet = func(string) (int, []byte) {
+		return 200, []byte(`{"id":9007199254740993,"text":"API_KEY=\"abcd1234efgh\"\nok"}`)
+	}
+	out, err := e.m.apiGet("/api/projects/1")
+	if err != nil || strings.Contains(out, "abcd1234") || !strings.Contains(out, "9007199254740993") {
+		t.Fatalf("%v %s", err, out)
 	}
 }

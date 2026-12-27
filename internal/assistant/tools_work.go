@@ -4,7 +4,9 @@ package assistant
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"hobstack/internal/store"
@@ -13,6 +15,8 @@ import (
 const (
 	taskTextMax   = 3000 // a task's description or result in get_task
 	taskEventsMax = 10
+	taskTalkMax   = 6 // reports, comments, feedback and answers, in full up to talkTextMax
+	talkTextMax   = 1500
 	chatMessages  = 20
 	chatTextMax   = 900
 )
@@ -52,7 +56,15 @@ func (m *Manager) task(p store.Project, t store.Task) (string, error) {
 		Todos     []store.Todo      `json:"todos"`
 		Decisions []store.Decision  `json:"decisions"`
 	}
-	if err := json.Unmarshal(raw, &v); err != nil {
+	var talk struct {
+		Conversation []struct {
+			At   time.Time `json:"at"`
+			Kind string    `json:"kind"`
+			From string    `json:"from"`
+			Text string    `json:"text"`
+		} `json:"conversation"`
+	}
+	if err := errors.Join(json.Unmarshal(raw, &v), json.Unmarshal(raw, &talk)); err != nil {
 		return "", err
 	}
 	if n := len(v.Events) - taskEventsMax; n > 0 {
@@ -62,18 +74,26 @@ func (m *Manager) task(p store.Project, t store.Task) (string, error) {
 	for _, e := range v.Events {
 		events = append(events, localTime(e.At)+" "+e.Actor+": "+cut(e.Text, textMax))
 	}
+	if n := len(talk.Conversation) - taskTalkMax; n > 0 {
+		talk.Conversation = talk.Conversation[n:]
+	}
+	said := []string{}
+	for _, c := range talk.Conversation {
+		said = append(said, strings.TrimSpace(localTime(c.At)+" "+c.From+" "+c.Kind)+": "+cut(c.Text, talkTextMax))
+	}
 	open, err := m.d.DB.ListOpenQuestions(p.ID)
 	if err != nil {
 		return "", err
 	}
 	type question struct {
-		ID   int64  `json:"id"`
-		Text string `json:"text"`
+		ID      int64    `json:"id"`
+		Text    string   `json:"text"`
+		Options []string `json:"options"`
 	}
 	questions := []question{}
 	for _, q := range open {
 		if q.TaskID != nil && *q.TaskID == t.ID {
-			questions = append(questions, question{q.ID, cut(q.Text, 1000)})
+			questions = append(questions, question{q.ID, cut(q.Text, 1000), q.Options})
 		}
 	}
 	steps := []string{} // left for the user, not done yet
@@ -85,7 +105,7 @@ func (m *Manager) task(p store.Project, t store.Task) (string, error) {
 	choices := []string{}
 	for _, d := range v.Decisions {
 		if d.AnsweredAt == nil {
-			choices = append(choices, cut(d.Question, textMax))
+			choices = append(choices, cut(d.Question, textMax)+" ("+strings.Join(d.Options, " / ")+")")
 		}
 	}
 	t = v.Task
@@ -94,7 +114,7 @@ func (m *Manager) task(p store.Project, t store.Task) (string, error) {
 		"column": v.Stage, "assignee": v.Assignee, "workingNow": v.Working, "sentBack": t.SendBacks,
 		"goal": t.Goal, "doneWhen": t.DoneWhen, "doneMet": t.DoneMet, "description": cut(t.Description, taskTextMax),
 		"outcome": t.Outcome, "verified": t.Verified, "notDone": t.NotDone, "result": cut(t.Result, taskTextMax),
-		"feedback": cut(t.Feedback, 1000), "lastEvents": events, "openQuestions": questions,
+		"feedback": cut(t.Feedback, 1000), "lastEvents": events, "conversation": said, "openQuestions": questions,
 		"stepsLeftForUser": steps, "choicesForUser": choices, "updatedAt": localTime(t.UpdatedAt),
 	})
 }

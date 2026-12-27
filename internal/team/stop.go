@@ -27,9 +27,13 @@ func (t *Team) StopAgent(agentID int64) error {
 
 // StopTask stops the work on a task: the active run on it (anyone's) stops and the task waits
 // in Queued until Resume. A queued task that has not started yet is just stopped.
-func (t *Team) StopTask(taskID int64) error {
+func (t *Team) StopTask(taskID int64) error { return t.StopTaskVia(taskID, "") }
+
+// StopTaskVia: StopTask pressed for the user by HobStack's assistant (via = "Kai"). Only a running task needs the name
+// here: its history line is written when the run ends.
+func (t *Team) StopTaskVia(taskID int64, via string) error {
 	t.stopHooks(taskID) // before the task's own save, so its move to Queued still gets its hooks
-	if t.stopRun(func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
+	if t.stopRunVia(via, func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
 		return nil
 	}
 	t.work.Lock()
@@ -48,7 +52,7 @@ func (t *Team) StopTask(taskID int64) error {
 		return t.stopLate(task)
 	}
 	// a Reconcile between stopHooks and the lock may have just started the run
-	if task.Status == store.StatusInProgress && t.stopRun(func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
+	if task.Status == store.StatusInProgress && t.stopRunVia(via, func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
 		return nil
 	}
 	if task.Status != store.StatusQueued {
@@ -105,11 +109,23 @@ func (t *Team) StopCard(cardID int64) error {
 
 // stopRun stops the first active run chosen by match and marks it as stopped by the user.
 func (t *Team) stopRun(match func(agentID int64, ar activeRun) bool) bool {
+	return t.stopRunVia("", match)
+}
+
+// stoppedByUser: the history line of a task whose run the user stopped
+func stoppedByUser(agent, via string) string {
+	if via != "" {
+		via = " (via " + via + ")"
+	}
+	return "You stopped " + agent + via + "; it waits in Queued until you resume it"
+}
+
+func (t *Team) stopRunVia(via string, match func(agentID int64, ar activeRun) bool) bool {
 	t.mu.Lock()
 	runID := ""
 	for id, ar := range t.active {
 		if match(id, ar) {
-			ar.userStop = true
+			ar.userStop, ar.stopVia = true, via
 			t.active[id] = ar
 			runID = ar.runID
 			break

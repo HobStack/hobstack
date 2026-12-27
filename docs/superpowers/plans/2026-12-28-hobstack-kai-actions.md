@@ -14,4 +14,4 @@
 - [x] `create_project` (with its team, Undo while unused: `store.ProjectUsed`) and `delete_project`; both always ask.
 - [x] `then` on every change tool: the user's Apply starts a run that goes on with it (`Manager.goOn`); Drop does not.
 - [x] Prompt, guide, cards, the chat's "You (via Kai)".
-- [ ] Whole-branch checks, browser check on an isolated copy, one fresh review, fixes.
+- [x] Whole-branch checks, browser check on an isolated copy, one fresh review, fixes.

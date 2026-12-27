@@ -115,6 +115,7 @@ type activeRun struct {
 	commented   bool              // the run commented on a task itself (comment_task)
 	questions   []int64           // questions from other projects delivered to the run: it cannot ask in turn (anti-loop), and they are closed at the end
 	snap        *gitsnap.Snapshot // the folder's git state at start (run on a task that can write); nil = no repo
+	stopVia     string            // who pressed that Stop for the user ("Kai"); "" = the user
 	userStop    bool              // the user pressed Stop on the agent / task: the task stays stopped in the queue
 	cardID      int64             // != 0 = brainstorming run for this card
 	topicID     int64             // the card's topic (the Claude session is per topic and agent)

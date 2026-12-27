@@ -246,6 +246,146 @@ func TestAssistantStaleCards(t *testing.T) {
 	}
 }
 
+// Ids are used again after a delete: an old card must not reach another agent or question.
+func TestAssistantReusedIDs(t *testing.T) {
+	mode := appprefs.AssistantAsk
+	e, am := changesEnv(t, &mode)
+	p := e.pausedProject(t)
+	dev := e.addWorker(t, p.ID, "Pixel")
+	q := store.Question{ProjectID: p.ID, AgentID: dev.ID, Text: "Which DB?", Options: []string{"PG", "Lite"}}
+	e.st.AddQuestion(&q)
+	msg := batchID(t, change(t, am, "message_agent", map[string]any{"project": p.Name, "agent": "Pixel", "text": "secret plan"}))
+	ans := batchID(t, change(t, am, "answer_question", map[string]any{"project": p.Name, "question": float64(q.ID), "answer": "PG"}))
+	b, _ := e.st.GetAssistantBatch(ans)
+	if !strings.Contains(b.Changes, "Lite") {
+		t.Fatalf("the card lacks the options: %s", b.Changes)
+	}
+	if err := e.st.DeleteAgent(dev.ID); err != nil {
+		t.Fatal(err)
+	}
+	nova := e.addWorker(t, p.ID, "Nova")
+	q2 := store.Question{ProjectID: p.ID, AgentID: nova.ID, Text: "Delete prod?"}
+	e.st.AddQuestion(&q2)
+	if nova.ID != dev.ID || q2.ID != q.ID {
+		t.Fatalf("the ids were not used again: %d %d, %d %d", nova.ID, dev.ID, q2.ID, q.ID)
+	}
+	if _, v, _ := e.batch(t, msg, "apply"); v.Status != "failed" {
+		t.Fatalf("message: %+v", v)
+	}
+	if _, v, _ := e.batch(t, ans, "apply"); v.Status != "failed" {
+		t.Fatalf("answer: %+v", v)
+	}
+	if msgs, _ := e.st.ListMessages(nova.ID); len(msgs) != 0 {
+		t.Fatalf("Nova got %+v", msgs)
+	}
+	if got, _ := e.st.GetQuestion(q2.ID); got.Status != store.QuestionOpen {
+		t.Fatalf("answered: %+v", got)
+	}
+}
+
+func TestAssistantMoveGuards(t *testing.T) {
+	mode := appprefs.AssistantDirect
+	e, am := changesEnv(t, &mode)
+	p := e.pausedProject(t)
+	dev := e.addWorker(t, p.ID, "Pixel")
+	review := e.reviewTask(t, p, dev, "a")
+	queued := store.Task{ProjectID: p.ID, Title: "q", AssigneeID: dev.ID}
+	e.st.CreateTask(&queued)
+	for _, c := range []struct {
+		task store.Task
+		to   string
+		want string
+	}{{review, "Done", "decide_task"}, {queued, "Queued", "already"}} {
+		if _, err := am.Change("r", "move_task", map[string]any{"project": p.Name, "task": c.task.Ref(), "to": c.to, "reason": "x"}); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s to %s: %v", c.task.Status, c.to, err)
+		}
+	}
+	// a reviewer or a lead decides: moving to Done must not decide in their place
+	review.ReviewStage = store.StageReviewer
+	e.st.SaveTask(&review)
+	if _, err := am.Change("r", "move_task", map[string]any{"project": p.Name, "task": review.Ref(), "to": "Done"}); err == nil {
+		t.Error("decided in the reviewer's place")
+	}
+}
+
+// A project the user has worked on since is not removed by Undo.
+func TestAssistantUndoKeepsUsersWork(t *testing.T) {
+	mode := appprefs.AssistantAsk
+	e, am := changesEnv(t, &mode)
+	for i, use := range []func(store.Project){
+		func(p store.Project) {
+			if code, raw := e.do(t, "POST", "/api/projects/"+itoa(p.ID)+"/memory", map[string]any{"key": "a.b", "summary": "mine"}); code >= 300 {
+				t.Fatalf("memory: %d %s", code, raw)
+			}
+		},
+		func(p store.Project) { e.addWorker(t, p.ID, "Extra") },
+		func(p store.Project) { p.Context = "my notes"; e.st.UpdateProject(p) },
+	} {
+		id := batchID(t, change(t, am, "create_project", map[string]any{"name": "P" + strconv.Itoa(i), "folders": []any{map[string]any{"path": t.TempDir()}}}))
+		_, v, _ := e.batch(t, id, "apply")
+		p, err := e.st.GetProject(v.ProjectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		use(p)
+		if code, _, body := e.batch(t, id, "undo"); code != 400 || !strings.Contains(body, "changed") {
+			t.Errorf("case %d: %d %s", i, code, body)
+		}
+		if _, err := e.st.GetProject(p.ID); err != nil {
+			t.Errorf("case %d: the project is gone", i)
+		}
+	}
+}
+
+func TestAssistantCreateProjectCard(t *testing.T) {
+	mode := appprefs.AssistantAsk
+	e, am := changesEnv(t, &mode)
+	dir := t.TempDir()
+	args := map[string]any{"name": "Shop", "folders": []any{map[string]any{"path": dir, "name": "app", "context": "the web shop"}},
+		"agents": []any{map[string]any{"name": "Mara", "role": "Lead", "responsibilities": "plans everything"}}}
+	one := batchID(t, change(t, am, "create_project", args))
+	two := batchID(t, change(t, am, "create_project", args))
+	b, _ := e.st.GetAssistantBatch(one)
+	if !strings.Contains(b.Changes, "the web shop") || !strings.Contains(b.Changes, "plans everything") {
+		t.Fatalf("hidden from the card: %s", b.Changes)
+	}
+	e.batch(t, one, "apply")
+	if _, v, _ := e.batch(t, two, "apply"); v.Status != "failed" || !strings.Contains(v.Error, "already exists") {
+		t.Fatalf("a second Shop: %+v", v)
+	}
+	for _, f := range [][]any{
+		{map[string]any{"path": dir + "/a", "name": "a"}, map[string]any{"path": dir + "/a/b", "name": "b"}},
+		{map[string]any{"path": dir + "/a", "name": "a"}, map[string]any{"path": dir + "/a/", "name": "b"}},
+	} {
+		if _, err := am.Change("r", "create_project", map[string]any{"name": "N", "folders": f}); err == nil {
+			t.Errorf("accepted %v", f)
+		}
+	}
+}
+
+func TestAssistantDeleteProjectChecks(t *testing.T) {
+	mode := appprefs.AssistantAsk
+	e, am := changesEnv(t, &mode)
+	p := e.pausedProject(t)
+	id := batchID(t, change(t, am, "delete_project", map[string]any{"project": p.Name}))
+	e.reviewTask(t, p, e.root(t, p.ID), "new work")
+	if _, v, _ := e.batch(t, id, "apply"); v.Status != "failed" || !strings.Contains(v.Error, "changed since") {
+		t.Fatalf("deleted more than the card says: %+v", v)
+	}
+	// while the team works the card waits, so the user can stop the team and press Apply again
+	am2 := assistant.New(assistant.Deps{Starter: &asstStarter{}, DB: e.st, BaseURL: "http://127.0.0.1:1", Dir: t.TempDir(),
+		Prefs:   func() appprefs.Assistant { return appprefs.Assistant{Mode: mode} },
+		APIDo:   func(string, string, any) (int, []byte) { return 409, []byte(`{"error":"the team is working now"}`) },
+		Publish: func(assistant.Event) {}})
+	id = batchID(t, change(t, am2, "delete_project", map[string]any{"project": p.Name}))
+	if _, err := am2.ApplyFrom(id, nil, assistant.Page{}); err == nil || !strings.Contains(err.Error(), "working") {
+		t.Fatalf("no reason: %v", err)
+	}
+	if b, _ := e.st.GetAssistantBatch(id); b.Status != store.BatchProposed {
+		t.Fatalf("the card is dead: %s", b.Status)
+	}
+}
+
 func TestAssistantAnswerQuestion(t *testing.T) {
 	mode := appprefs.AssistantDirect
 	e, am := changesEnv(t, &mode)
@@ -351,13 +491,18 @@ func TestAssistantReadsTaskAndChat(t *testing.T) {
 	p := e.pausedProject(t)
 	root := e.root(t, p.ID)
 	task := e.reviewTask(t, p, root, "Report")
-	q := store.Question{ProjectID: p.ID, AgentID: root.ID, TaskID: &task.ID, Text: "Ship it?"}
+	q := store.Question{ProjectID: p.ID, AgentID: root.ID, TaskID: &task.ID, Text: "Ship it?", Options: []string{"Yes", "No"}}
 	e.st.AddQuestion(&q)
+	e.st.AddTaskEvent(&store.TaskEvent{TaskID: task.ID, Kind: "comment", Actor: root.Name, Text: root.Name + " commented",
+		Body: "It fails on Safari.\nAPI_KEY=\"abcd1234efgh\" {\"password\": \"hunter2hunter\"}"})
 	out, err := am.Read("get_task", map[string]any{"project": p.Name, "task": strconv.Itoa(task.Number)})
-	for _, want := range []string{"first result", "Ship it?", `"statusLine"`, `"id":` + itoa(task.ID)} {
+	for _, want := range []string{"first result", "Ship it?", "It fails on Safari.", `"Yes"`, `"statusLine"`, `"id":` + itoa(task.ID)} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("get_task lacks %s: %v %s", want, err, out)
 		}
+	}
+	if strings.Contains(out, "abcd1234") || strings.Contains(out, "hunter2") {
+		t.Fatalf("secrets: %s", out)
 	}
 	for i := 0; i < 25; i++ {
 		e.st.AddMessage(&store.Message{ProjectID: p.ID, AgentID: root.ID, Kind: store.KindMsg, Author: root.Name, Text: "line-" + strconv.Itoa(i) + " sk-ant-oat01-SECRETVALUE"})

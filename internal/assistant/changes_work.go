@@ -80,7 +80,72 @@ func (m *Manager) findTask(p store.Project, arg any) (store.Task, error) {
 
 // taskState: what a decision on the task was proposed on
 func taskState(t store.Task) map[string]any {
-	return normalizeMap(map[string]any{"status": t.Status, "reviewStage": t.ReviewStage, "stageId": t.StageID, "result": t.Result})
+	return normalizeMap(map[string]any{"status": t.Status, "reviewStage": t.ReviewStage, "stageId": t.StageID, "result": t.Result,
+		"outcome": t.Outcome, "verified": t.Verified, "notDone": t.NotDone, "sendBacks": t.SendBacks})
+}
+
+// state: what the card's text describes, read again at Apply. A different one means the card is old: the thing changed,
+// or its id now belongs to another agent or question (SQLite uses ids again after a delete).
+func (m *Manager) state(o op) (map[string]any, error) {
+	switch o.Kind {
+	case opMessage:
+		a, err := m.d.DB.GetAgent(o.AgentID)
+		if err != nil || a.Deleted {
+			return nil, errors.New("the agent no longer exists")
+		}
+		return normalizeMap(map[string]any{"project": a.ProjectID, "name": a.Name, "created": a.CreatedAt}), nil
+	case opAnswer:
+		q, err := m.d.DB.GetQuestion(o.ItemID)
+		if err != nil {
+			return nil, errors.New("the question no longer exists")
+		}
+		return normalizeMap(map[string]any{"project": q.ProjectID, "agent": q.AgentID, "text": q.Text, "status": q.Status, "created": q.CreatedAt}), nil
+	case opDecide, opMove, opTaskDel:
+		t, err := m.d.DB.GetTask(o.TaskID)
+		if err != nil {
+			return nil, errors.New("the task no longer exists")
+		}
+		st := taskState(t)
+		if o.Kind == opTaskDel {
+			tree, err := m.d.DB.TaskTree(t.ID)
+			if err != nil {
+				return nil, err
+			}
+			st["tasks"] = float64(len(tree))
+		}
+		return st, nil
+	case opProjDel:
+		c, err := m.projectCounts(o.ProjectID)
+		return normalizeMap(map[string]any{"agents": c.agents, "tasks": c.tasks, "deletedTasks": c.archived}), err
+	}
+	return nil, nil
+}
+
+// keepErr: Apply was refused for now and nothing happened, so the card keeps waiting
+type keepErr struct{ error }
+
+type projectCounts struct{ agents, tasks, open, archived int }
+
+func (m *Manager) projectCounts(id int64) (c projectCounts, err error) {
+	agents, err := m.d.DB.ListAgents(id)
+	if err != nil {
+		return c, err
+	}
+	tasks, err := m.d.DB.ListTasks(id)
+	if err != nil {
+		return c, err
+	}
+	archived, err := m.d.DB.CountArchivedRoots(id)
+	if err != nil {
+		return c, err
+	}
+	c = projectCounts{agents: len(agents), tasks: len(tasks), archived: archived}
+	for _, t := range tasks {
+		if t.Status != store.StatusDone {
+			c.open++
+		}
+	}
+	return c, nil
 }
 
 func (m *Manager) planWork(p store.Project, tool string, args map[string]any) (planned, error) {
@@ -133,7 +198,7 @@ func (m *Manager) planWork(p store.Project, tool string, args map[string]any) (p
 		if terr != nil {
 			return planned{}, terr
 		}
-		o.Kind, o.Before, title = opTaskDel, taskState(t), "Delete "+t.Ref()
+		o.Kind, title = opTaskDel, "Delete "+t.Ref()
 		if n := len(tree) - 1; n > 0 {
 			out.changes = append(out.changes, Change{Label: "Sub-tasks", To: count(n, "sub-task", "sub-tasks") + " deleted with it"})
 		}
@@ -142,6 +207,9 @@ func (m *Manager) planWork(p store.Project, tool string, args map[string]any) (p
 		return planned{}, err
 	}
 	out.title = title + " (" + p.Name + ")"
+	if o.Before, err = m.state(o); err != nil {
+		return planned{}, err
+	}
 	out.ops = []op{o}
 	return out, nil
 }
@@ -172,7 +240,7 @@ func (m *Manager) planDecide(p store.Project, t store.Task, args map[string]any,
 	if utf8.RuneCountInString(feedback) > maxText {
 		return "", fmt.Errorf("feedback is too long (%d characters at most)", maxText)
 	}
-	o.Kind, o.Before = opDecide, taskState(t)
+	o.Kind = opDecide
 	title := ""
 	switch argString(args, "decision") {
 	case "accept":
@@ -230,7 +298,19 @@ func (m *Manager) planMove(p store.Project, t store.Task, args map[string]any, o
 	if t.Status == store.StatusInProgress {
 		return "", fmt.Errorf("an agent is working on %s; wait for it or stop the task first", t.Ref())
 	}
+	stopped := t.Status == store.StatusQueued && t.StageID == nil && t.Stopped // Queued resumes it
+	if to == "queued" && t.Status == store.StatusQueued && t.StageID == nil && !stopped || to == "done" && t.Status == store.StatusDone ||
+		t.Status == store.StatusQueued && t.StageID != nil && to == fmt.Sprintf("stage:%d", *t.StageID) {
+		return "", fmt.Errorf("%s is already in %s", t.Ref(), name)
+	}
+	// Done from Review is a decision: decide_task has its checks (whose it is, the choices the user still has to make)
+	if to == "done" && t.Status == store.StatusReview {
+		return "", fmt.Errorf("%s waits for a decision: use decide_task when it is the user's; otherwise open the task (id %d) and let them decide", t.Ref(), t.ID)
+	}
 	reason := argString(args, "reason")
+	if to == "done" && t.Status == store.StatusBlocked && reason != "" {
+		return "", fmt.Errorf("leave the reason out: it is not kept when a blocked task moves to Done; use comment_task to say it")
+	}
 	if utf8.RuneCountInString(reason) > maxText {
 		return "", fmt.Errorf("reason is too long (%d characters at most)", maxText)
 	}
@@ -243,7 +323,7 @@ func (m *Manager) planMove(p store.Project, t store.Task, args map[string]any, o
 			from = s.Name
 		}
 	}
-	o.Kind, o.Before = opMove, taskState(t)
+	o.Kind = opMove
 	o.Body["to"], o.Body["reason"] = to, reason
 	out.changes = append(out.changes, Change{Label: "Column", From: from, To: name})
 	if reason != "" {
@@ -282,8 +362,12 @@ func (m *Manager) planMessage(p store.Project, args map[string]any) (planned, er
 	if a.Detached {
 		return planned{}, fmt.Errorf("%s is detached from the team, so it gets no messages; link it back first", a.Name)
 	}
+	o := op{Kind: opMessage, ProjectID: p.ID, AgentID: a.ID, Body: map[string]any{"text": text}}
+	if o.Before, err = m.state(o); err != nil {
+		return planned{}, err
+	}
 	return planned{title: "Message " + a.Name + " (" + p.Name + ")", project: p.ID, direct: true,
-		ops:     []op{{Kind: opMessage, ProjectID: p.ID, AgentID: a.ID, Body: map[string]any{"text": text}}},
+		ops:     []op{o},
 		changes: []Change{{Label: "To", To: a.Name}, {Label: "Message", To: text, Full: true}}}, nil
 }
 
@@ -305,9 +389,16 @@ func (m *Manager) planAnswer(p store.Project, args map[string]any) (planned, err
 		if a, err := m.d.DB.GetAgent(q.AgentID); err == nil {
 			who = a.Name
 		}
-		return planned{title: "Answer " + who + " (" + p.Name + ")", project: p.ID,
-			ops:     []op{{Kind: opAnswer, ProjectID: p.ID, ItemID: q.ID, Body: map[string]any{"text": text}}},
-			changes: []Change{{Label: "Question", To: q.Text}, {Label: "Answer", To: text, Full: true}}}, nil
+		o := op{Kind: opAnswer, ProjectID: p.ID, ItemID: q.ID, Body: map[string]any{"text": text}}
+		if o.Before, err = m.state(o); err != nil {
+			return planned{}, err
+		}
+		changes := []Change{{Label: "Question", To: q.Text}}
+		if len(q.Options) > 0 {
+			changes = append(changes, Change{Label: "Its options", To: strings.Join(q.Options, " · ")})
+		}
+		return planned{title: "Answer " + who + " (" + p.Name + ")", project: p.ID, ops: []op{o},
+			changes: append(changes, Change{Label: "Answer", To: text, Full: true})}, nil
 	}
 	return planned{}, fmt.Errorf("no open question with id %d in %s (get_project lists them)", id, p.Name)
 }
@@ -324,10 +415,8 @@ func (m *Manager) planCreateProject(args map[string]any) (planned, error) {
 	if utf8.RuneCountInString(category) > 40 {
 		return planned{}, errors.New("category is too long (40 characters at most)")
 	}
-	if projects, err := m.d.DB.ListProjects(); err != nil {
+	if err := m.nameFree(prop.Name); err != nil {
 		return planned{}, err
-	} else if slices.ContainsFunc(projects, func(p store.Project) bool { return strings.EqualFold(p.Name, prop.Name) }) {
-		return planned{}, fmt.Errorf("a project named %s already exists; choose another name", prop.Name)
 	}
 	folders, err := objects(args, "folders")
 	if err != nil {
@@ -339,6 +428,9 @@ func (m *Manager) planCreateProject(args map[string]any) (planned, error) {
 			return planned{}, fmt.Errorf("the folder %q must be an absolute path, e.g. /Users/you/project or ~/project", path)
 		}
 		prop.Folders = append(prop.Folders, setup.ProposedFolder{Path: path, Name: argString(f, "name"), Context: argString(f, "context")})
+	}
+	if err := separateFolders(prop.Folders); err != nil {
+		return planned{}, err
 	}
 	agents, err := objects(args, "agents")
 	if err != nil {
@@ -385,6 +477,9 @@ func (m *Manager) planCreateProject(args map[string]any) (planned, error) {
 			to += " (will be created)"
 		}
 		changes = append(changes, Change{Label: "Folder " + f.Name, To: to})
+		if f.Context != "" {
+			changes = append(changes, Change{Label: "Context of folder " + f.Name, To: f.Context})
+		}
 	}
 	for _, a := range check.Agents {
 		parts := []string{}
@@ -402,6 +497,9 @@ func (m *Manager) planCreateProject(args map[string]any) (planned, error) {
 			parts = append(parts, "works in "+a.Folder)
 		}
 		changes = append(changes, Change{Label: "Agent " + a.Name, To: strings.Join(parts, " · ")})
+		if a.Responsibilities != "" {
+			changes = append(changes, Change{Label: a.Name + "'s responsibilities", To: a.Responsibilities})
+		}
 	}
 
 	o := op{Kind: opProjAdd}
@@ -414,6 +512,40 @@ func (m *Manager) planCreateProject(args map[string]any) (planned, error) {
 	}
 	o.Body = normalizeMap(o.Body)
 	return planned{title: "Create project " + check.Name, ops: []op{o}, changes: changes, always: askNewProject}, nil
+}
+
+func (m *Manager) nameFree(name string) error {
+	projects, err := m.d.DB.ListProjects()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(projects, func(p store.Project) bool { return strings.EqualFold(p.Name, name) }) {
+		return fmt.Errorf("a project named %s already exists; choose another name", name)
+	}
+	return nil
+}
+
+// separateFolders: no folder twice or inside another one, and none is a file. The route checks it too, but only after it
+// started to create them.
+func separateFolders(folders []setup.ProposedFolder) error {
+	var seen []string
+	for _, f := range folders {
+		if f.Path == "" {
+			continue
+		}
+		dir := filepath.Clean(expandHome(f.Path))
+		if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+			return fmt.Errorf("%s is a file, not a folder", f.Path)
+		}
+		for _, o := range seen {
+			sep := string(filepath.Separator)
+			if dir == o || strings.HasPrefix(dir, o+sep) || strings.HasPrefix(o, dir+sep) {
+				return fmt.Errorf("the folders %s and %s overlap; a project's folders must be separate", o, dir)
+			}
+		}
+		seen = append(seen, dir)
+	}
+	return nil
 }
 
 // objects: a list argument whose items are objects; another shape is refused, not dropped
@@ -437,43 +569,42 @@ func objects(args map[string]any, key string) ([]map[string]any, error) {
 	return out, nil
 }
 
-func folderExists(path string) bool {
+func expandHome(path string) string {
 	if rest, ok := strings.CutPrefix(path, "~"); ok {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return false
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
 		}
-		path = filepath.Join(home, rest)
 	}
-	info, err := os.Stat(path)
+	return path
+}
+
+func folderExists(path string) bool {
+	info, err := os.Stat(expandHome(path))
 	return err == nil && info.IsDir()
 }
 
 func (m *Manager) planDeleteProject(p store.Project) (planned, error) {
-	agents, err := m.d.DB.ListAgents(p.ID)
+	c, err := m.projectCounts(p.ID)
 	if err != nil {
 		return planned{}, err
 	}
-	tasks, err := m.d.DB.ListTasks(p.ID)
-	if err != nil {
+	o := op{Kind: opProjDel, ProjectID: p.ID}
+	if o.Before, err = m.state(o); err != nil {
 		return planned{}, err
 	}
-	open := 0
-	for _, t := range tasks {
-		if t.Status != store.StatusDone {
-			open++
-		}
+	lost := count(c.agents, "agent", "agents") + ", " + count(c.tasks, "task", "tasks")
+	if c.open > 0 {
+		lost += fmt.Sprintf(" (%d not done)", c.open)
 	}
-	lost := count(len(agents), "agent", "agents") + ", " + count(len(tasks), "task", "tasks")
-	if open > 0 {
-		lost += fmt.Sprintf(" (%d not done)", open)
+	if c.archived > 0 {
+		lost += fmt.Sprintf(", %d in Deleted", c.archived)
 	}
 	changes := []Change{{Label: "Deleted", To: lost}}
 	for _, f := range p.Folders {
 		changes = append(changes, Change{Label: "Stays on disk", To: f.Path})
 	}
 	return planned{title: "Delete project " + p.Name, project: p.ID, always: askDeleteProject,
-		ops: []op{{Kind: opProjDel, ProjectID: p.ID}}, changes: changes}, nil
+		ops: []op{o}, changes: changes}, nil
 }
 
 // ---- Apply / Undo ----
@@ -484,13 +615,13 @@ func isWork(kind string) bool {
 
 func (m *Manager) applyWork(o *op) error {
 	task := fmt.Sprintf("/api/tasks/%d", o.TaskID)
-	if o.TaskID != 0 && o.Before != nil {
-		t, err := m.d.DB.GetTask(o.TaskID)
+	if o.Before != nil {
+		now, err := m.state(*o)
 		if err != nil {
-			return errors.New("the task no longer exists")
+			return err
 		}
-		if !equal(taskState(t), o.Before) {
-			return fmt.Errorf("%s changed since this was proposed, so nothing was done; look at it again", t.Ref())
+		if !equal(now, o.Before) {
+			return errors.New("it changed since this was proposed, so nothing was done; look at it again")
 		}
 	}
 	post := func(path string) error {
@@ -499,9 +630,6 @@ func (m *Manager) applyWork(o *op) error {
 	}
 	switch o.Kind {
 	case opMessage:
-		if a, err := m.d.DB.GetAgent(o.AgentID); err != nil || a.Deleted || a.ProjectID != o.ProjectID {
-			return errors.New("the agent no longer exists")
-		}
 		return post(fmt.Sprintf("/api/agents/%d/messages", o.AgentID))
 	case opAnswer:
 		out, err := m.api("POST", fmt.Sprintf("/api/questions/%d/answer", o.ItemID), o.Body)
@@ -526,15 +654,27 @@ func (m *Manager) applyWork(o *op) error {
 		_, err := m.api("DELETE", task, nil)
 		return err
 	case opProjDel:
-		_, err := m.api("DELETE", fmt.Sprintf("/api/projects/%d", o.ProjectID), nil)
-		return err
+		if _, err := m.api("DELETE", fmt.Sprintf("/api/projects/%d", o.ProjectID), nil); err != nil {
+			return keepErr{err} // the team works: stop it, then Apply again
+		}
+		return nil
 	case opProjAdd:
+		name := argString(o.Body, "name")
+		if prop, ok := o.Body["proposal"].(map[string]any); ok {
+			name = argString(prop, "name")
+		}
+		if err := m.nameFree(name); err != nil {
+			return err
+		}
 		out, err := m.api("POST", o.Path, o.Body)
 		if err != nil {
 			return err
 		}
 		o.CreatedID = idOf(out)
 		o.Result = fmt.Sprintf("the new project has id %d", o.CreatedID)
+		if made, err := m.d.DB.ProjectFootprint(o.CreatedID); err == nil {
+			o.After = map[string]any{"made": made}
+		}
 		return nil
 	}
 	return fmt.Errorf("unknown change %q", o.Kind)
@@ -554,6 +694,13 @@ func (m *Manager) canUndoWork(o op) error {
 		}
 		if used {
 			return errors.New("the project already has tasks, messages or runs; delete it from its settings if you no longer want it")
+		}
+		now, err := m.d.DB.ProjectFootprint(o.CreatedID)
+		if err != nil {
+			return err
+		}
+		if now != o.After["made"] {
+			return errors.New("the project was changed since; delete it from its settings if you no longer want it")
 		}
 		return nil
 	}

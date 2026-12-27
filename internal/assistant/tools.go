@@ -5,6 +5,7 @@ package assistant
 // model gets from the app's data, its API or its log goes through redactText.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -102,7 +103,37 @@ func asJSON(v any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return redactText(string(data)), nil
+	return redactJSON(data), nil
+}
+
+// redactJSON redacts each text of the JSON before it is escaped (a quoted secret, KEY="x", reads KEY=\"x\" inside JSON and
+// would slip through), then the whole, for secrets named by a field.
+func redactJSON(data []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber() // ids stay as written
+	var v any
+	if dec.Decode(&v) == nil {
+		if clean, err := json.Marshal(redactValue(v)); err == nil {
+			data = clean
+		}
+	}
+	return redactText(string(data))
+}
+
+func redactValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return redactText(x)
+	case []any:
+		for i := range x {
+			x[i] = redactValue(x[i])
+		}
+	case map[string]any:
+		for k := range x {
+			x[k] = redactValue(x[k])
+		}
+	}
+	return v
 }
 
 func cut(s string, max int) string {
@@ -304,7 +335,8 @@ func (m *Manager) project(arg any) (string, error) {
 
 	questions, _ := db.ListOpenQuestions(p.ID)
 	type question struct {
-		ID                int64 `json:"id"` // for answer_question
+		ID                int64    `json:"id"` // for answer_question
+		Options           []string `json:"options"`
 		Agent, Task, Text string
 	}
 	qs := []question{}
@@ -313,7 +345,7 @@ func (m *Manager) project(arg any) (string, error) {
 		if q.TaskID != nil {
 			task = ref[*q.TaskID]
 		}
-		qs = append(qs, question{q.ID, agentName[q.AgentID], task, cut(q.Text, textMax)})
+		qs = append(qs, question{q.ID, q.Options, agentName[q.AgentID], task, cut(q.Text, textMax)})
 	}
 	access, _ := db.ListOpenAccessRequests(p.ID)
 	type request struct{ Agent, Tool, Detail string }
@@ -423,7 +455,11 @@ func (m *Manager) apiGet(path string) (string, error) {
 	if route == "/api/accounts" || strings.HasPrefix(route, "/api/accounts/") {
 		body = dropSecretFields(body)
 	}
-	text := redactLines(string(body))
+	text := string(body)
+	if json.Valid(body) {
+		text = redactJSON(body)
+	}
+	text = redactLines(text)
 	if n := len(text); n > apiMaxBytes {
 		cutAt := apiMaxBytes
 		for cutAt > 0 && !utf8.RuneStart(text[cutAt]) {

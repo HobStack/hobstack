@@ -410,7 +410,7 @@ function messageNode(m) {
     const span = el("span", {}, m.text || "");
     linkRoutes(span); // e.g. the deleted account's row names #/settings/assistant
     const linked = !!span.querySelector("a");
-    const needsAccount = !linked && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
+    const needsAccount = !linked && !(m.text || "").startsWith("Going on after #") && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
     return el("div", { class: "hsa-msg hsa-event" }, span,
       needsAccount ? el("a", { href: "#/settings/accounts", class: "hsa-route" }, "Claude accounts →") : null);
   }

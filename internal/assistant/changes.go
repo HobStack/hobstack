@@ -663,6 +663,9 @@ func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (Bat
 		if !projectGone(b, ops) {
 			err = m.applyOp(&ops[i], keys)
 		}
+		if keep := (keepErr{}); i == 0 && errors.As(err, &keep) {
+			return BatchView{}, err
+		}
 		if err != nil {
 			b.Status, b.Error = store.BatchFailed, err.Error()
 			break
@@ -680,12 +683,12 @@ func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (Bat
 	}
 	result := resultOf(ops)
 	if byUser {
-		what := "applied"
+		what := "applied it"
 		switch {
 		case b.Status == store.BatchFailed:
-			what = "applied, but it failed (" + b.Error + "):"
+			what = "applied it, but it failed: " + b.Error
 		case result != "":
-			what = "applied (" + result + ")"
+			what = "applied it; " + result
 		}
 		m.noteForNextTurn(b, what)
 	}
@@ -708,7 +711,7 @@ func (m *Manager) Drop(id int64) (BatchView, error) {
 	} else if !ok {
 		return BatchView{}, ErrBatchState
 	}
-	m.noteForNextTurn(b, "dropped")
+	m.noteForNextTurn(b, "dropped it")
 	return m.publishBatch(id), nil
 }
 
@@ -743,7 +746,7 @@ func (m *Manager) Undo(id int64) (BatchView, error) {
 	} else if !ok {
 		return BatchView{}, ErrBatchState
 	}
-	m.noteForNextTurn(b, "undone")
+	m.noteForNextTurn(b, "undid it")
 	return m.publishBatch(id), nil
 }
 
@@ -765,7 +768,7 @@ func (m *Manager) loadBatch(id int64, want string) (store.AssistantBatch, []op, 
 // noteForNextTurn: the user's decision goes into the next run's turn ("Since your last turn").
 func (m *Manager) noteForNextTurn(b store.AssistantBatch, what string) {
 	m.mu.Lock()
-	m.notes = append(m.notes, fmt.Sprintf("#%d %s: the user %s it.", b.ID, b.Title, what))
+	m.notes = append(m.notes, fmt.Sprintf("#%d %s: the user %s.", b.ID, b.Title, what))
 	m.mu.Unlock()
 }
 
