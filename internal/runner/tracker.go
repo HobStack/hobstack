@@ -31,6 +31,7 @@ type tracker struct {
 	toolUses []string // names of the tool_uses, in order (with repeats)
 
 	needsAuth []string // MCP servers whose status in the init event is "needs-auth"
+	init      *Init    // what the init event reported; nil = no init event seen
 }
 
 // usage: the tokens from the "result" event (cache read counts too, as in consumption)
@@ -192,9 +193,12 @@ func (t *tracker) observe(line []byte) {
 	}
 }
 
-// observeInit keeps the MCP servers that need the user to sign in (OAuth), from the init event.
+// observeInit keeps the MCP servers that need the user to sign in (OAuth), and the run's tools, Claude Code's version
+// and each MCP server's status (Outcome.Init), from the init event.
 func (t *tracker) observeInit(line []byte) {
 	var ev struct {
+		Version    string   `json:"claude_code_version"`
+		Tools      []string `json:"tools"`
 		MCPServers []struct {
 			Name   string `json:"name"`
 			Status string `json:"status"`
@@ -203,6 +207,11 @@ func (t *tracker) observeInit(line []byte) {
 	if json.Unmarshal(line, &ev) != nil {
 		return
 	}
+	in := &Init{Version: ev.Version, Tools: ev.Tools, MCP: map[string]string{}}
+	for _, s := range ev.MCPServers {
+		in.MCP[s.Name] = s.Status
+	}
+	t.init = in
 	for _, s := range ev.MCPServers {
 		if s.Status == "needs-auth" {
 			t.needsAuth = append(t.needsAuth, s.Name)
@@ -249,7 +258,7 @@ func unixTime(sec int64) time.Time {
 // outcome decides the final state. Order matters: the manual stop wins,
 // then the error reported by claude (e.g. budget exceeded), then the exit code.
 func (t *tracker) outcome(runID string, waitErr error, stopped bool) Outcome {
-	o := Outcome{RunID: runID, Status: "done", SessionID: t.sessionID, Result: t.result, CostUSD: t.cost, Tokens: t.tokens, ContextTokens: t.ctxTokens, ContextWindow: t.ctxWindow, Denials: t.denials, Changes: t.changes, Commands: t.commands, ToolUses: t.toolUses, RateLimit: t.rateLimit, NeedsAuth: t.needsAuth}
+	o := Outcome{RunID: runID, Status: "done", SessionID: t.sessionID, Result: t.result, CostUSD: t.cost, Tokens: t.tokens, ContextTokens: t.ctxTokens, ContextWindow: t.ctxWindow, Denials: t.denials, Changes: t.changes, Commands: t.commands, ToolUses: t.toolUses, RateLimit: t.rateLimit, NeedsAuth: t.needsAuth, Init: t.init}
 	switch {
 	case stopped:
 		o.Status, o.Error = "stopped", "stopped"

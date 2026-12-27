@@ -51,3 +51,6 @@ and tokens never pass through the assistant (you type them on the card or in Set
   Its cost is not counted in any project's Total cost.
 - If it cannot start (Claude not installed or not signed in), see Claude accounts.
 - If the Claude account chosen in Settings → Assistant was deleted, it says so: choose another account there.
+- If a run did not get its HobStack tools (Claude Code connected the tools server but loaded none of them), a row in the
+  chat says "Kai's HobStack tools did not load in this run" with the Claude Code version: run `claude update`, and check
+  ~/.claude/settings.json for rules that block MCP tools. The same line goes to the app log.

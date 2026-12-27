@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -431,6 +432,13 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if m.d.DB.AddAssistantMessage(&msg) == nil {
 		m.publish("message", msg)
 	}
+	if note := toolsMissing(o); note != "" {
+		log.Printf("assistant: run %s: %s", r.id, note)
+		ev := store.AssistantMessage{Role: "event", Text: note, RunID: r.id}
+		if m.d.DB.AddAssistantMessage(&ev) == nil {
+			m.publish("message", ev)
+		}
+	}
 	if fresh != "" {
 		ev := store.AssistantMessage{Role: "event", Text: fresh, RunID: r.id}
 		if m.d.DB.AddAssistantMessage(&ev) == nil {
@@ -443,6 +451,31 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	m.mu.Unlock()
 	m.publish("status", m.Status())
 	m.next() // the messages that arrived meanwhile
+}
+
+// toolsMissing: the event row when the run did not get HobStack's own tools (mcp__team__*), "" when it did. Claude Code
+// can connect the server and still load none of its tools (seen with claude 2.1.318 on Windows): the assistant then
+// answers that it cannot read anything, which reads like a missing permission. A run that called one of the tools
+// (a later claude may leave deferred tools out of the init list) or reported no init event is not flagged.
+func toolsMissing(o runner.Outcome) string {
+	if o.Init == nil || o.Init.HasToolsOf("team") {
+		return ""
+	}
+	for _, t := range o.ToolUses {
+		if strings.HasPrefix(t, "mcp__team__") {
+			return ""
+		}
+	}
+	version := o.Init.Version
+	if version == "" {
+		version = "unknown version"
+	}
+	server := o.Init.MCP["team"]
+	if server == "" {
+		server = "missing"
+	}
+	return fmt.Sprintf("Kai's HobStack tools did not load in this run (Claude Code %s; tools server: %s), so it could not read "+
+		"your projects. Update Claude Code (run `claude update`), and check ~/.claude/settings.json for rules that block MCP tools.", version, server)
 }
 
 // answer: the text of the assistant's row, and the error for Status ("" = none).

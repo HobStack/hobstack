@@ -1016,7 +1016,7 @@ too long"). --resume of the saved session only while its system_hash matches the
 <route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Settings → Assistant; a sign-in
 failure or a missing claude becomes an event row and status.error with the way to fix it, nothing else pauses. The cost goes only into the assistant's
 spend (never a project's Total cost). Context limit: app.json assistant.contextLimit (0 = 150K, appprefs.DefaultAssistantContext; -1 = never;
-else 10000..1000000), Settings → Assistant "Start a fresh session after"; assistant_state.context_tokens (migration 063) keeps the last
+else 10000..1000000), Settings → Assistant "Start a fresh session after"; finish checks the run's init event (runner Outcome.Init: claude_code_version, tools, each MCP server's status): a run that got no mcp__team__ tool and called none (assistant.toolsMissing; seen with claude 2.1.318 on Windows, server connected, zero tools) adds the event row "Kai's HobStack tools did not load in this run (Claude Code <v>; tools server: <status>)..." and a log line; assistant_state.context_tokens (migration 063) keeps the last
 run's runner ContextTokens; past the limit finish drops the session and adds the event row "Context reached NK tokens; the next message
 starts a fresh session.", and a run that does not resume gets a recap of the last 6 visible messages (400 characters each) before its
 turn (Manager.recap); Status has context / contextLimit, drawn as a quiet ring in the panel's head (assistant.js drawContext: muted, amber from 80%, red at the limit; the numbers in its tooltip). Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages

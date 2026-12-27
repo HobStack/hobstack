@@ -127,3 +127,18 @@ func TestTrackerNeedsAuth(t *testing.T) {
 		t.Fatalf("%+v", o.NeedsAuth)
 	}
 }
+
+func TestTrackerInit(t *testing.T) {
+	var tr tracker
+	tr.observe([]byte(`{"type":"system","subtype":"init","claude_code_version":"2.1.318","tools":["ToolSearch","WebFetch"],"mcp_servers":[{"name":"team","status":"connected"}]}`))
+	tr.observe([]byte(`{"type":"result","subtype":"success","is_error":false,"result":"ok"}`))
+	o := tr.outcome("r", nil, false)
+	if o.Init == nil || o.Init.Version != "2.1.318" || o.Init.MCP["team"] != "connected" || o.Init.HasToolsOf("team") {
+		t.Fatalf("%+v", o.Init)
+	}
+	tr2 := tracker{}
+	tr2.observe([]byte(`{"type":"system","subtype":"init","tools":["mcp__team__get_project"]}`))
+	if o := tr2.outcome("r", nil, false); o.Init == nil || !o.Init.HasToolsOf("team") {
+		t.Fatalf("%+v", o.Init)
+	}
+}

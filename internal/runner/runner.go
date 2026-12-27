@@ -61,6 +61,25 @@ type Outcome struct {
 	ToolUses      []string     // the names of all tool_uses in the run (e.g. mcp__server__tool)
 	RateLimit     *RateLimit   // the account limits from the last rate_limit_event; nil = the run did not report them
 	NeedsAuth     []string     // MCP servers that reported status "needs-auth" in the init event (sign-in required)
+	Init          *Init        // what claude's init event reported; nil = it sent none
+}
+
+// Init: what claude's system/init event reported: its version, the tools the run can call and each MCP server's
+// status ("connected", "failed", "needs-auth"...).
+type Init struct {
+	Version string
+	Tools   []string
+	MCP     map[string]string
+}
+
+// HasToolsOf: whether the run got at least one tool of the MCP server (mcp__<server>__*).
+func (in *Init) HasToolsOf(server string) bool {
+	for _, t := range in.Tools {
+		if strings.HasPrefix(t, "mcp__"+server+"__") {
+			return true
+		}
+	}
+	return false
 }
 
 // RateLimit: how much of the Claude account's limits is used (0..1) and when each window resets.
