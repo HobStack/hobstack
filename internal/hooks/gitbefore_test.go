@@ -148,3 +148,17 @@ func TestWrapperGitBeforeInstruction(t *testing.T) {
 		t.Fatalf("non-matching out %q", out)
 	}
 }
+
+// the limit holds for the whole call: two destinations of one push share it
+func TestWrapperGitBeforeOneDeadline(t *testing.T) {
+	needUnixShell(t)
+	repo := gitRepo(t)
+	old := gitBeforeLimit
+	gitBeforeLimit = 600 * time.Millisecond
+	defer func() { gitBeforeLimit = old }()
+	file := ruleFile(t, store.Hook{Name: "Slow", Event: store.HookGitBeforePush, Action: store.HookActionCommand, Text: "sleep 0.4"})
+	code, _, errOut := runWrapper(t, file, gitInput("git push origin a b", repo))
+	if code != 2 || !strings.Contains(errOut, "took too long") {
+		t.Fatalf("code %d stderr %q", code, errOut)
+	}
+}
