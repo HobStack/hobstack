@@ -102,8 +102,9 @@ type Server struct {
 	updaterCtx   context.Context
 	autoUpdateOK bool // the binary is a release version, so Settings can turn on the automatic update
 
-	claude *claudeSetup // nil = no Claude Code page (tests)
-	app    *appControl  // nil = no Settings > App (tests)
+	claude   *claudeSetup   // nil = no Claude Code page (tests)
+	opencode *opencodeSetup // nil = no OpenCode install routes (tests)
+	app      *appControl    // nil = no Settings > App (tests)
 
 	themeOnce sync.Once
 	themeSt   *themes.Store // built on first use from dirs.Themes; nil when that is ""
@@ -173,6 +174,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/update/auto", s.setAutoUpdate)
 	mux.HandleFunc("PUT /api/update/skip", s.skipUpdate)
 	mux.HandleFunc("GET /api/claude", s.getClaude)
+	mux.HandleFunc("GET /api/opencode", s.getOpenCode)
 	mux.HandleFunc("GET /api/app", s.getApp)
 	mux.HandleFunc("PUT /api/app/autostart", s.setAutostart)
 	mux.HandleFunc("POST /api/app/quit", s.quitApp)
@@ -191,6 +193,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/claude/check", s.checkClaude)
 	mux.HandleFunc("POST /api/claude/path", s.claudePath)
 	mux.HandleFunc("POST /api/claude/login", s.loginClaude)
+	mux.HandleFunc("POST /api/opencode/install", s.installOpenCode)
+	mux.HandleFunc("POST /api/opencode/check", s.checkOpenCode)
 
 	mux.HandleFunc("GET /api/projects", s.listProjects)
 	mux.HandleFunc("POST /api/projects", s.createProject)
@@ -479,6 +483,9 @@ func (s *Server) runnerInfo() []map[string]any {
 	claudeBin, openBin := "", ""
 	if s.runs != nil {
 		claudeBin, openBin = s.runs.Claude(), s.runs.OpenCode()
+	}
+	if openBin == "" && s.opencode != nil {
+		openBin = s.refindOpenCode()
 	}
 	return []map[string]any{
 		{"id": "claude", "name": "Claude Code", "installed": claudeBin != "", "freeformModel": false,

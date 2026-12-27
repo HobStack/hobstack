@@ -7,6 +7,7 @@ import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
 import { feedbackRows } from "./feedback.js";
 import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
+import { mountInstall } from "./opencode-setup.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
 // floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
@@ -90,6 +91,9 @@ export function generalSettings() {
       { off: !st.windowSupported });
   }
 
+  const ocBox = el("div", { class: "set-group oc-settings" });
+  let ocStarted = false;
+
   function draw() {
     const st = s.st;
     if (!st) { fill(box, sectionHead("General"), el("p", { class: "hint" }, "Loading…")); return; }
@@ -106,6 +110,8 @@ export function generalSettings() {
           "A round HobStack button above all windows; click it to open HobStack, drag it to move it.",
           toggle(!!st.floating, "Floating button on the desktop", (on) => s.put("/api/app/floating", { on }), s.busy)),
         st.os === "windows" && settingRow("Notification area", "HobStack also sits next to the clock: click the H to open it, right-click to quit.", null)),
+      el("h3", { class: "set-sub" }, "OpenCode"),
+      ocBox,
       el("h3", { class: "set-sub" }, "Feedback"),
       feedback,
       el("h3", { class: "set-sub" }, "Stop"),
@@ -117,6 +123,7 @@ export function generalSettings() {
 
   draw();
   s.load();
+  if (!ocStarted) { ocStarted = true; mountInstall(ocBox); }
   return box;
 }
 

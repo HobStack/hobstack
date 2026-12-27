@@ -1937,6 +1937,8 @@ pre.upd-error, pre.upd-note { font: 12px/1.5 var(--mono); background: var(--deep
 .cs-log { margin: 0; font: 11.5px/1.5 var(--mono); background: var(--deep); border-radius: 8px; padding: 8px 10px; max-height: 220px; overflow: auto;
   white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft); }
 .cs-foot { justify-content: flex-end; }
+.oc-install, .oc-runner-install, .oc-settings { display: grid; gap: 8px; }
+.oc-runner-install { margin-top: 8px; }
 
 /* Settings (settings.js): the menu on the left, one section on the right; app-settings.js rows */
 .settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; }

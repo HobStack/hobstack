@@ -1,6 +1,9 @@
 package runner
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 type stubRunner struct {
 	id   string
@@ -15,6 +18,38 @@ func (s stubRunner) Binary() string                { return "stub" }
 func (s stubRunner) Compile(Request) (Spec, error) { return Spec{}, nil }
 func (s stubRunner) NewTracker() Tracker           { return nil }
 func (s stubRunner) Env(extra, hook []string) []string {
+	return append(append([]string{}, extra...), hook...)
+}
+
+func TestAnyCLIDoesNotDeadlockWhenBinaryReadsManager(t *testing.T) {
+	m := NewManager("", t.TempDir())
+	m.Register(lockRunner{m: m})
+	done := make(chan bool, 1)
+	go func() { done <- m.AnyCLI() }()
+	select {
+	case ok := <-done:
+		if ok {
+			t.Fatal("AnyCLI = true with no binary")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("AnyCLI deadlocked: Binary took the Manager lock while AnyCLI held it")
+	}
+	m.SetOpenCode("opencode-bin")
+	if !m.AnyCLI() {
+		t.Fatal("AnyCLI = false after SetOpenCode")
+	}
+}
+
+// lockRunner.Binary reads the Manager the same way the Claude and OpenCode runners do.
+type lockRunner struct{ m *Manager }
+
+func (r lockRunner) ID() string                    { return "claude" }
+func (r lockRunner) Kind() Kind                    { return KindCLI }
+func (r lockRunner) Caps() Caps                    { return Caps{} }
+func (r lockRunner) Binary() string                { return r.m.Claude() }
+func (r lockRunner) Compile(Request) (Spec, error) { return Spec{}, nil }
+func (r lockRunner) NewTracker() Tracker           { return nil }
+func (r lockRunner) Env(extra, hook []string) []string {
 	return append(append([]string{}, extra...), hook...)
 }
 

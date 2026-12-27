@@ -616,15 +616,24 @@ func (m *Manager) OpenCode() string {
 }
 
 // AnyCLI: at least one registered CLI runner has a binary.
+// Binary() may take m.mu (Claude / OpenCode read the Manager), so it is called without the lock.
 func (m *Manager) AnyCLI() bool {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	claude, oc := m.claudeBin, m.opencodeBin
+	runners := make([]Runner, 0, len(m.runners))
 	for _, r := range m.runners {
+		runners = append(runners, r)
+	}
+	m.mu.Unlock()
+	if claude != "" || oc != "" {
+		return true
+	}
+	for _, r := range runners {
 		if r.Kind() == KindCLI && r.Binary() != "" {
 			return true
 		}
 	}
-	return m.claudeBin != "" || m.opencodeBin != ""
+	return false
 }
 
 func (m *Manager) runnerFor(id string) Runner {

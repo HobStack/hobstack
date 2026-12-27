@@ -1,6 +1,7 @@
 import { maybeShowIntro } from "./onboarding.js";
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
+import { installBox } from "./opencode-setup.js";
 
 // claude-setup.js: the start page when Claude Code is missing or not logged in. Three steps: Install (the
 // official installer, with live output), PATH (so claude also works in a terminal; HobStack does not need it) and Log in
@@ -10,23 +11,30 @@ const SKIP_LOGIN_KEY = "hobstack-skip-claude-login"; // sessionStorage: "Continu
 
 let overlay = null;
 let status = null;
+let ocStatus = null;
 let timer = 0;
-let busy = "";      // the action in progress: "install" | "path" | "login" | "check"
+let busy = "";      // the action in progress: "install" | "path" | "login" | "check" | "oc-install" | "oc-check"
 let pathMsg = "";
 
 function skippedLogin() { try { return sessionStorage.getItem(SKIP_LOGIN_KEY) === "1"; } catch { return false; } }
 function skipLogin() { try { sessionStorage.setItem(SKIP_LOGIN_KEY, "1"); } catch { /* no storage */ } }
 
-function needed(s) { return !!s && (!s.found || (!s.loggedIn && !skippedLogin())); }
+function needed(s, oc) {
+  const claudeMissing = !s || !s.found;
+  const ocMissing = !oc || !oc.found;
+  if (claudeMissing && ocMissing && (s || oc)) return true;
+  return !!s && s.found && !s.loggedIn && !skippedLogin();
+}
 
 async function load() {
-  try { status = await api("/api/claude"); } catch (err) { if (err.status === 503) return; status = null; }
-  if (!overlay && needed(status)) open();
+  try { status = await api("/api/claude"); } catch (err) { if (err.status === 503) status = null; else status = null; }
+  try { ocStatus = await api("/api/opencode"); } catch { ocStatus = null; }
+  if (!overlay && needed(status, ocStatus)) open();
   if (overlay) {
     draw();
     clearTimeout(timer);
-    // the installer: often; the login done in the terminal: every few seconds
-    timer = setTimeout(load, status && status.install.running ? 1000 : 3000);
+    const installing = (status && status.install.running) || (ocStatus && ocStatus.install && ocStatus.install.running);
+    timer = setTimeout(load, installing ? 1000 : 3000);
   }
 }
 
@@ -35,6 +43,7 @@ async function act(kind, path) {
   try {
     const res = await api(path, { method: "POST" });
     if (kind === "path") { pathMsg = res.message; status = res.status; }
+    else if (kind === "oc-install" || kind === "oc-check") { if (res) ocStatus = res; }
     else if (res) status = res;
     if (kind === "login") toast("A terminal window opened. Log in there, then come back here.", "ok");
   } catch (err) {
@@ -103,20 +112,38 @@ function loginStep(s) {
   ]);
 }
 
+function ocStep() {
+  if (!ocStatus) return null;
+  if (ocStatus.found) {
+    return step(4, "OpenCode is installed", true,
+      el("p", { class: "hint" }, `${ocStatus.version || "opencode"} · ${ocStatus.path}`));
+  }
+  return step(4, "Install OpenCode (optional)", false, installBox(ocStatus, {
+    busy,
+    onInstall: () => act("oc-install", "/api/opencode/install"),
+    onCheck: () => act("oc-check", "/api/opencode/check"),
+  }));
+}
+
 function draw() {
   if (!overlay) return;
   const box = overlay.firstChild;
   const s = status;
-  if (!s) { box.replaceChildren(el("p", { class: "hint" }, "Loading…")); return; }
-  const ready = s.found && s.loggedIn;
+  if (!s && !ocStatus) { box.replaceChildren(el("p", { class: "hint" }, "Loading…")); return; }
+  const claudeReady = !!(s && s.found && s.loggedIn);
+  const ocReady = !!(ocStatus && ocStatus.found);
+  const ready = claudeReady || ocReady;
+  const title = claudeReady ? "Claude Code is ready" : ocReady && s && !s.found ? "OpenCode is ready" : "Set up a coding CLI";
   const parts = [
-    el("div", { class: "upd-head" }, el("h2", {}, ready ? "Claude Code is ready" : "Set up Claude Code")),
-    el("ol", { class: "cs-steps" }, installStep(s), pathStep(s), loginStep(s)),
+    el("div", { class: "upd-head" }, el("h2", {}, title)),
+    el("p", { class: "hint" }, "HobStack needs Claude Code or OpenCode. Install one of them to run agents."),
+    s ? el("ol", { class: "cs-steps" }, installStep(s), pathStep(s), loginStep(s), ocStep()) : ocStep(),
     el("div", { class: "upd-actions cs-foot" },
       ready
         ? el("button", { type: "button", class: "btn small primary", onclick: close }, "Continue")
-        : s.found && el("button", { type: "button", class: "btn small ghost", onclick: () => { skipLogin(); close(); } },
-          "Continue without logging in")),
+        : s && s.found && el("button", { type: "button", class: "btn small ghost", onclick: () => { skipLogin(); close(); } },
+          "Continue without logging in"),
+      !ready && el("button", { type: "button", class: "btn small ghost", onclick: close }, "Continue without a CLI")),
   ];
   box.replaceChildren(...parts.filter(Boolean));
 }

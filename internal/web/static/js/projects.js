@@ -10,6 +10,7 @@ import { rememberProjects, rememberRemoteProjects } from "./project-cache.js";
 import { confirmDialog } from "./dialog.js";
 import { remoteProjects, unreachable, projectHref, whereMatches, whereOptions } from "./machines-logic.js";
 import { teamSettings } from "./team-settings.js";
+import { runnerInstall } from "./opencode-setup.js";
 
 export async function projectsView(root) {
   const [local, setups, listings] = await Promise.all([api("/api/projects"), api("/api/setup").catch(() => []),
@@ -513,6 +514,7 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       field("Claude account", account, accounts.length ? "Which subscription the agents use." : "Add other accounts in Settings."),
       accountNote,
       field("Runner", runner, "Claude Code or OpenCode. Agents inherit this unless they pick their own. Changing it starts new sessions. Stop the team first."),
+      runnerInstall(runner, infoRunners),
       el("label", { class: "check toggle-row" }, autonomy,
         el("span", { class: "grow" }, el("strong", {}, "Full autonomy"),
           el("span", { class: "hint" }, "Agents don't ask you questions; the root lead decides what you would decide. You still get access requests."))),

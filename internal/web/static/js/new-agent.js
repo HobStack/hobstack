@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { el, avatar, kindOf, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
 import { runnerSelect, modelControl } from "./runner-fields.js";
+import { runnerInstall } from "./opencode-setup.js";
 import { randomAgentName } from "./agent-names.js";
 
 // The "New agent" page (#/p/<id>/agents/new): the name, the role, what it takes on and the model on the
@@ -144,7 +145,8 @@ export async function newAgentView(root, projectId, parentHint) {
         el("span", { class: "hint" }, `${rootAgent?.name || "The lead"} reads this to decide what to hand over. Be specific about what it does not take.`)),
       el("div", { class: "row" },
         el("div", { class: "field" }, el("label", { class: "label" }, "Runner"), runner,
-          el("span", { class: "hint" }, "Empty inherits the project's runner.")),
+          el("span", { class: "hint" }, "Empty inherits the project's runner."),
+          runnerInstall(runner, info.runners, p.runnerId)),
         el("div", { class: "field" }, el("label", { class: "label" }, "Model"), modelWrap,
           el("span", { class: "hint" }, "Claude: listed models. OpenCode: provider/model.")),
         el("div", { class: "field" }, el("label", { class: "label" }, "Effort"), effort,

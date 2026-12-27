@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { el, field, toast, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
 import { runnerSelect, modelControl, effectiveRunner } from "./runner-fields.js";
+import { runnerInstall } from "./opencode-setup.js";
 import { confirmDialog } from "./dialog.js";
 
 // agentEditor: the agent's form, shown in the right panel of the
@@ -76,6 +77,7 @@ export function agentEditor({ projectId, project, info, agent: a, onSaved, onDel
     field("Name", name, "The lead assigns tasks by this name."),
     field("Role", role),
     field("Runner", runner, "Claude Code or OpenCode. Empty inherits the project. Changing it starts a new session."),
+    runnerInstall(runner, info.runners, project.runnerId),
     field("Model", modelWrap, "Claude: pick a listed model. OpenCode: type provider/model (for example anthropic/claude-sonnet-5-5)."),
     field("Effort", effort, EFFORT_HINT),
     field("Takes (responsibilities)", responsibilities),

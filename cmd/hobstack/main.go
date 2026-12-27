@@ -422,6 +422,7 @@ func start(args []string) error {
 	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	webSrv.SetMachines(machines)
 	webSrv.SetClaude(ctx, home, claudeBin == "")
+	webSrv.SetOpenCode(ctx, home)
 	webSrv.SetDraft(dm)
 	webSrv.SetMap(cm)
 	webSrv.SetHooks(hookMgr)
