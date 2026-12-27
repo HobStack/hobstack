@@ -63,6 +63,11 @@ Usage:
 func main() {
 	// claude runs this for a project's hooks: before anything else (no console setup, the inherited
 	// stdin / stdout stay as claude gave them), and it never starts the server
+	// a git Before hook's guard (hooks/guard_unix.go): kills the hook's command if its wrapper dies
+	if hooks.IsGuard() {
+		hooks.RunGuard()
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))
 	}

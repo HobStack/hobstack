@@ -121,14 +121,21 @@ func runGitBefore(rule ruleData, stdin io.Reader, stdout, stderr io.Writer, env 
 		return 0
 	}
 	rep := newReporter(env)
+	// one deadline for the whole call: claude's own timeout (1800 s) would let the git command through
+	deadline := time.Now().Add(gitBeforeLimit)
 	for _, tg := range targets {
+		left := time.Until(deadline)
+		if left <= 0 {
+			fmt.Fprintf(stderr, "Hook %s took too long (over %s), so the git command was stopped.\n", rule.Name, gitBeforeLimit.Round(time.Second))
+			return 2
+		}
 		vars := append(append([]string(nil), env...),
 			"HOBSTACK_GIT_FOLDER="+tg.Folder, "HOBSTACK_GIT_BRANCH="+tg.Branch, "HOBSTACK_GIT_REMOTE="+tg.Remote,
 			"HOBSTACK_GIT_FROM=", "HOBSTACK_GIT_TO=", "HOBSTACK_GIT_COMMITS=", "HOBSTACK_EVENT="+rule.Event)
 		key := rep.start(rule, "Bash")
 		tail := &tailBuffer{max: reportTail}
 		started := time.Now()
-		code := runLimited(rule, tg.Folder, input, stdout, io.MultiWriter(stderr, tail), vars)
+		code := runLimited(rule, tg.Folder, input, stdout, io.MultiWriter(stderr, tail), vars, left)
 		rep.end(key, code, time.Since(started), tail.String())
 		if code != 0 {
 			return 2 // claude blocks the git command and shows stderr to the agent
@@ -137,9 +144,9 @@ func runGitBefore(rule ruleData, stdin io.Reader, stdout, stderr io.Writer, env 
 	return 0
 }
 
-// runLimited runs the rule's command in dir (its own process group, so a timeout kills all of it) and
-// returns its exit code; past gitBeforeLimit it is killed and the code is 2.
-func runLimited(rule ruleData, dir string, input []byte, stdout, stderr io.Writer, env []string) int {
+// runLimited runs the rule's command in dir (its own process group, so a timeout kills all of it, with a guard
+// that kills it if the wrapper dies) and returns its exit code; past limit it is killed and the code is 2.
+func runLimited(rule ruleData, dir string, input []byte, stdout, stderr io.Writer, env []string, limit time.Duration) int {
 	cmd := shellCommand(rule.Text)
 	cmd.Dir, cmd.Env, cmd.Stdin = dir, env, bytes.NewReader(input)
 	var out bytes.Buffer
@@ -149,8 +156,11 @@ func runLimited(rule ruleData, dir string, input []byte, stdout, stderr io.Write
 		fmt.Fprintf(stderr, "hobstack hook-run: %v\n", err)
 		return 1
 	}
+	if g := startGuard(cmd); g != nil {
+		defer g.Close()
+	}
 	var timedOut atomic.Bool
-	timer := time.AfterFunc(gitBeforeLimit, func() {
+	timer := time.AfterFunc(limit, func() {
 		timedOut.Store(true)
 		killTree(cmd)
 	})
