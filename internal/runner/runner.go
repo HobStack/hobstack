@@ -30,6 +30,8 @@ var (
 	ErrNoRunner = errors.New("no runner is registered")
 	// ErrAPIRunner: KindAPI is reserved for a later provider; this Manager only hosts CLI processes.
 	ErrAPIRunner = errors.New("API runners are not supported yet")
+	// ErrCaps: the chosen runner cannot do this kind of work (coding needs CLI + write + MCP).
+	ErrCaps = errors.New("this runner cannot write files or use HobStack MCP")
 )
 
 // Command is a Bash command run by the agent; OK is false when the result was is_error (failed or blocked).
@@ -189,12 +191,13 @@ func (r *Run) Status() string {
 type Manager struct {
 	logDir string
 
-	mu        sync.Mutex
-	claudeBin string // "" = Claude Code is not installed yet (SetClaude sets it after installation)
-	runs      map[string]*Run
-	active    map[string]string // Key -> the active run's id
-	runners   map[string]Runner
-	defaultID string
+	mu          sync.Mutex
+	claudeBin   string // "" = Claude Code is not installed yet (SetClaude sets it after installation)
+	opencodeBin string // "" = OpenCode is not installed
+	runs        map[string]*Run
+	active      map[string]string // Key -> the active run's id
+	runners     map[string]Runner
+	defaultID   string
 }
 
 func NewManager(claudeBin, logDir string) *Manager {
@@ -324,20 +327,28 @@ func (m *Manager) Start(req Request, onDone func(Outcome)) (*Run, error) {
 		m.mu.Unlock()
 	}
 
-	rnr := m.Default()
+	rnr := m.runnerFor(req.RunnerID)
 	if rnr == nil {
 		release()
+		if req.RunnerID != "" {
+			return nil, fmt.Errorf("runner %q is not registered", req.RunnerID)
+		}
 		return nil, ErrNoRunner
 	}
 	if rnr.Kind() != KindCLI {
 		release()
 		return nil, ErrAPIRunner
 	}
+	if req.NeedCoding && !CodingCaps(rnr) {
+		release()
+		return nil, ErrCaps
+	}
 	spec, err := rnr.Compile(req)
 	if err != nil {
 		release()
 		return nil, err
 	}
+	cleanup := spec.Cleanup
 	if spec.ID == "" {
 		spec.ID = req.ID
 	}
@@ -353,33 +364,54 @@ func (m *Manager) Start(req Request, onDone func(Outcome)) (*Run, error) {
 
 	bin := rnr.Binary()
 	if bin == "" {
+		if cleanup != nil {
+			cleanup()
+		}
 		release()
+		if rnr.ID() == "opencode" {
+			return nil, ErrNoOpenCode
+		}
 		return nil, ErrNoClaude
 	}
+	args := spec.Args
+	if spec.PromptArg && spec.Prompt != "" {
+		args = append(append([]string{}, spec.Args...), spec.Prompt)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(ctx, bin, spec.Args...)
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = spec.Dir
-	cmd.Env = procEnv(spec.Env, spec.HookEnv)
-	if spec.Prompt != "" {
+	cmd.Env = rnr.Env(spec.Env, spec.HookEnv)
+	if spec.Prompt != "" && !spec.PromptArg {
 		cmd.Stdin = strings.NewReader(spec.Prompt) // CLI -p without a text argument reads the turn from stdin
+	} else if spec.PromptArg {
+		cmd.Stdin = strings.NewReader("") // OpenCode can hang on an inherited stdin
 	}
 	setProcessGroup(cmd)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
+		if cleanup != nil {
+			cleanup()
+		}
 		release()
 		return nil, err
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		cancel()
+		if cleanup != nil {
+			cleanup()
+		}
 		release()
 		return nil, err
 	}
 	logFile, err := os.Create(filepath.Join(m.logDir, spec.ID+".jsonl"))
 	if err != nil {
 		cancel()
+		if cleanup != nil {
+			cleanup()
+		}
 		release()
 		return nil, err
 	}
@@ -398,11 +430,14 @@ func (m *Manager) Start(req Request, onDone func(Outcome)) (*Run, error) {
 		logFile.Close()
 		os.Remove(logFile.Name()) // nothing ran: no empty run log (the error goes to the app log through the caller)
 		cancel()
-		release()
-		if n := cmdLineLen(bin, spec.Args); runtime.GOOS == "windows" && n > winCmdLineMax {
-			return nil, fmt.Errorf("cannot start claude: the command line has %d characters, over the %d Windows allows; shorten the project's brief or context or the agent's instructions: %w", n, winCmdLineMax, err)
+		if cleanup != nil {
+			cleanup()
 		}
-		return nil, fmt.Errorf("cannot start claude: %w", err)
+		release()
+		if n := cmdLineLen(bin, args); runtime.GOOS == "windows" && n > winCmdLineMax {
+			return nil, fmt.Errorf("cannot start %s: the command line has %d characters, over the %d Windows allows; shorten the project's brief or context or the agent's instructions: %w", rnr.ID(), n, winCmdLineMax, err)
+		}
+		return nil, fmt.Errorf("cannot start %s: %w", rnr.ID(), err)
 	}
 
 	m.mu.Lock()
@@ -410,7 +445,7 @@ func (m *Manager) Start(req Request, onDone func(Outcome)) (*Run, error) {
 	m.mu.Unlock()
 
 	run.publish(mustJSON(map[string]any{"type": "app_start", "prompt": spec.Prompt}))
-	go m.pump(run, cmd, stdout, stderr, rnr.NewTracker(), onDone)
+	go m.pump(run, cmd, stdout, stderr, rnr.NewTracker(), cleanup, onDone)
 	return run, nil
 }
 
@@ -422,7 +457,7 @@ func (m *Manager) Start(req Request, onDone func(Outcome)) (*Run, error) {
 // result (system init, or the assistant writing) cancels the grace; it starts again at the next result.
 var AfterResultGrace = 10 * time.Second
 
-func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, tr Tracker, onDone func(Outcome)) {
+func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, tr Tracker, cleanup func(), onDone func(Outcome)) {
 	var wg sync.WaitGroup
 	wg.Add(2)
 
@@ -518,6 +553,9 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, tr Tra
 	}
 	m.mu.Unlock()
 
+	if cleanup != nil {
+		cleanup()
+	}
 	if onDone != nil {
 		onDone(out)
 	}
@@ -558,6 +596,43 @@ func (m *Manager) Claude() string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.claudeBin
+}
+
+// ErrNoOpenCode: OpenCode is not installed (or HobStack did not find it).
+var ErrNoOpenCode = errors.New("OpenCode (opencode) is not installed")
+
+// SetOpenCode changes the opencode binary.
+func (m *Manager) SetOpenCode(bin string) {
+	m.mu.Lock()
+	m.opencodeBin = bin
+	m.mu.Unlock()
+}
+
+// OpenCode returns the opencode binary in use ("" = missing).
+func (m *Manager) OpenCode() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.opencodeBin
+}
+
+// AnyCLI: at least one registered CLI runner has a binary.
+func (m *Manager) AnyCLI() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, r := range m.runners {
+		if r.Kind() == KindCLI && r.Binary() != "" {
+			return true
+		}
+	}
+	return m.claudeBin != "" || m.opencodeBin != ""
+}
+
+func (m *Manager) runnerFor(id string) Runner {
+	if id == "" {
+		return m.Default()
+	}
+	r, _ := m.Lookup(id)
+	return r
 }
 
 // Shutdown stops all active runs (on Ctrl+C).

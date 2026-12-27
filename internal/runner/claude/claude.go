@@ -55,6 +55,11 @@ func (r *Runner) Binary() string { return r.bin() }
 
 func (r *Runner) NewTracker() runner.Tracker { return &tracker{} }
 
+// Env is the Claude process environment (account token, hook variables).
+func (r *Runner) Env(extra, hook []string) []string {
+	return runner.ProcEnv(extra, hook)
+}
+
 // Compile turns req into the `claude -p` arguments HobStack has always used.
 // The turn itself is not an argument: it goes on stdin (runner.Request.Prompt).
 func (r *Runner) Compile(req runner.Request) (runner.Spec, error) {

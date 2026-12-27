@@ -24,6 +24,15 @@ type AgentRequestError string
 
 func (e AgentRequestError) Error() string { return string(e) }
 
+// validAgentModel: Claude models from models.All, or an OpenCode provider/model id.
+func validAgentModel(a *store.Agent) bool {
+	if a.RunnerID == "opencode" || strings.Contains(a.Model, "/") {
+		n := utf8.RuneCountInString(a.Model)
+		return n > 0 && n <= 120 && !strings.ContainsAny(a.Model, " \t\n")
+	}
+	return models.Valid(a.Model)
+}
+
 // CheckAgentFields validates an agent's fields, the same for the UI and for
 // add_agent: name required, known model, effort and tools (no duplicates), lengths.
 func CheckAgentFields(a *store.Agent) error {
@@ -33,10 +42,17 @@ func CheckAgentFields(a *store.Agent) error {
 	if store.ReservedAgentName(a.Name) {
 		return errors.New(store.ErrReservedName)
 	}
-	if !models.Valid(a.Model) {
+	if !validAgentModel(a) {
 		return errors.New("unknown model: " + a.Model)
 	}
-	if !models.ValidEffort(a.Effort) {
+	if a.RunnerID != "" && a.RunnerID != "claude" && a.RunnerID != "opencode" {
+		return errors.New("unknown runner: " + a.RunnerID)
+	}
+	if a.RunnerID == "opencode" || strings.Contains(a.Model, "/") {
+		if utf8.RuneCountInString(a.Effort) > 40 {
+			return errors.New("effort: at most 40 characters")
+		}
+	} else if !models.ValidEffort(a.Effort) {
 		return errors.New("unknown effort: " + a.Effort)
 	}
 	tools := []string{}

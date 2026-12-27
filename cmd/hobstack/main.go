@@ -43,6 +43,7 @@ import (
 	"hobstack/internal/remote"
 	"hobstack/internal/runner"
 	"hobstack/internal/runner/claude"
+	"hobstack/internal/runner/opencode"
 	"hobstack/internal/selfupdate"
 	"hobstack/internal/setup"
 	"hobstack/internal/skillsrc"
@@ -291,6 +292,10 @@ func start(args []string) error {
 	if claudeBin == "" {
 		log.Printf("claude: not found; HobStack starts without it (install it from the start page)")
 	}
+	opencodeBin := opencode.Find(home)
+	if opencodeBin == "" {
+		log.Printf("opencode: not found")
+	}
 	st, err := store.Open(paths.DB)
 	if err != nil {
 		return err
@@ -330,10 +335,17 @@ func start(args []string) error {
 		log.Printf("removed %d empty run logs (runs that never started)", n)
 	}
 	mgr := runner.NewManager(claudeBin, paths.Logs)
+	mgr.SetOpenCode(opencodeBin)
 	claude.Attach(mgr)
+	opencode.Attach(mgr, filepath.Join(paths.Root, "opencode-run"))
+	if claudeBin == "" && opencodeBin != "" {
+		if r, ok := mgr.Lookup(opencode.ID); ok {
+			mgr.Use(r) // OpenCode is the only CLI present
+		}
+	}
 	tm := team.New(st, mgr, hub, url)
-	if claudeBin == "" {
-		tm.Hold(true) // until the user installs it (web.SetClaude releases)
+	if claudeBin == "" && opencodeBin == "" {
+		tm.Hold(true) // until the user installs Claude Code or OpenCode
 	}
 	tm.SetFilesRoot(paths.Projects)
 	// the project's Claude Code hooks call this binary (hobstack hook-run); a failure only means no hooks
@@ -540,6 +552,9 @@ func start(args []string) error {
 	log.Printf("data: %s", paths.Root)
 	if claudeBin != "" {
 		log.Printf("claude: %s", claudeBin)
+	}
+	if opencodeBin != "" {
+		log.Printf("opencode: %s", opencodeBin)
 	}
 	if !*noOpen || *showWin {
 		openUI(paths.Root, url)

@@ -37,8 +37,9 @@ type projectInput struct {
 	// AccountID: the Claude account; absent = unchanged (PUT) / Default (POST); 0 = Default
 	AccountID *int64 `json:"accountId"`
 	// TaskSessions / ContextLimit: pointers, so a PUT without the field keeps them
-	TaskSessions *bool  `json:"taskSessions"`
-	ContextLimit *int64 `json:"contextLimit"`
+	TaskSessions *bool   `json:"taskSessions"`
+	ContextLimit *int64  `json:"contextLimit"`
+	RunnerID     *string `json:"runnerId"` // missing = keep; "claude" or "opencode"
 }
 
 // contextLimits: the thresholds from the UI ("Clear an agent's session after"); 0 = off.
@@ -138,6 +139,15 @@ func (in projectInput) toProject(workspaces string) (store.Project, error) {
 	if in.ContextLimit != nil {
 		p.ContextLimit = *in.ContextLimit
 	}
+	if in.RunnerID != nil {
+		p.RunnerID = strings.TrimSpace(*in.RunnerID)
+	}
+	if p.RunnerID == "" {
+		p.RunnerID = "claude"
+	}
+	if p.RunnerID != "claude" && p.RunnerID != "opencode" {
+		return p, badRequest("unknown runner: " + p.RunnerID)
+	}
 	if p.Name == "" {
 		return p, badRequest("project name is required")
 	}
@@ -222,11 +232,11 @@ type projectCard struct {
 	// FillIns: points left for the user, still open (count in "N need you")
 	FillIns int `json:"fillIns"`
 	// AccountName / AccountError: the project's Claude account (empty = Default) and its last error ("Needs you")
-	AccountName  string         `json:"accountName"`
-	AccountError string         `json:"accountError"`
+	AccountName  string `json:"accountName"`
+	AccountError string `json:"accountError"`
 	// Usage: a usage limit on the project's account, or the way back to its own account (account_limit.go)
-	Usage *usageView `json:"usage,omitempty"`
-	fills        []store.FillIn // the full list, we read it once (getProject reuses it)
+	Usage *usageView     `json:"usage,omitempty"`
+	fills []store.FillIn // the full list, we read it once (getProject reuses it)
 }
 
 type agentView struct {
@@ -254,12 +264,12 @@ type taskView struct {
 
 type projectDetail struct {
 	projectCard
-	Agents []agentView   `json:"agents"`
-	Tasks  []taskView    `json:"tasks"`
+	Agents []agentView `json:"agents"`
+	Tasks  []taskView  `json:"tasks"`
 	// ClaudeHooks: the project's Claude Code hook commands running now (longer than half a second); the SSE event
 	// hook_live carries the same list as it changes
 	ClaudeHooks []team.LiveHook `json:"claudeHooks"`
-	Stages []store.Stage `json:"stages"` // the custom columns (stages); empty = the default board
+	Stages      []store.Stage   `json:"stages"` // the custom columns (stages); empty = the default board
 	// UserDecides: the tasks in "To lead" that the user decides (buttons in the board)
 	UserDecides []int64 `json:"userDecides"`
 	// UserCanDecide: the tasks the user can decide from the board
@@ -623,6 +633,17 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	if in.ContextLimit == nil {
 		p.ContextLimit = existing.ContextLimit
 	}
+	if in.RunnerID == nil {
+		p.RunnerID = existing.RunnerID
+	}
+	if p.RunnerID == "" {
+		p.RunnerID = "claude"
+	}
+	changeRunner := p.RunnerID != existing.RunnerID
+	if changeRunner && s.team.ProjectActive(id) {
+		writeErr(w, http.StatusConflict, "Stop the team first: agents are working on the current runner.")
+		return
+	}
 	// the account changes only with the team stopped: active runs are on the old account
 	changeAccount := false
 	var account *int64
@@ -644,6 +665,12 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	if err := s.st.UpdateProject(p); err != nil {
 		fail(w, err)
 		return
+	}
+	if changeRunner {
+		if err := s.st.ClearProjectSessions(id); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if changeAccount {
 		name := "Default"

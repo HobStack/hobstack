@@ -474,6 +474,12 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
   let accountsLoaded = false; // without the list we do not know the account: Save does not send accountId (stays unchanged)
   try { accounts = await api("/api/accounts"); accountsLoaded = true; } catch { /* only Default */ }
   const currentAccount = String(p.accountId || 0);
+  let infoRunners = [];
+  try { infoRunners = (await api("/api/info")).runners || []; } catch { /* claude only */ }
+  const runner = el("select", { "aria-label": "Runner" },
+    (infoRunners.length ? infoRunners : [{ id: "claude", name: "Claude Code" }, { id: "opencode", name: "OpenCode" }])
+      .map((r) => el("option", { value: r.id }, r.installed === false ? `${r.name} (not installed)` : r.name)));
+  runner.value = p.runnerId || "claude";
   const account = el("select", { value: currentAccount },
     el("option", { value: "0" }, "Default · the logged-in CLI"),
     accounts.map((a) => el("option", { value: String(a.id) }, a.name)));
@@ -506,6 +512,7 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       el("p", { class: "hint" }, "Both are optional: leave them empty for no limit. The budget only matters if you use an API key (with a subscription you do not pay per run); when set, a run stops once it reaches it. Agents that report directly to you do not count toward the limit."),
       field("Claude account", account, accounts.length ? "Which subscription the agents use." : "Add other accounts in Settings."),
       accountNote,
+      field("Runner", runner, "Claude Code or OpenCode. Agents inherit this unless they pick their own. Changing it starts new sessions. Stop the team first."),
       el("label", { class: "check toggle-row" }, autonomy,
         el("span", { class: "grow" }, el("strong", {}, "Full autonomy"),
           el("span", { class: "hint" }, "Agents don't ask you questions; the root lead decides what you would decide. You still get access requests."))),
@@ -567,6 +574,7 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       maxParallel: Number(parallel.value) || 0, budgetUsd: Number(budget.value) || 0,
       autonomy: autonomy.checked,
       taskSessions: taskSessions.checked, contextLimit: Number(contextLimit.value) || 0,
+      runnerId: runner.value,
       ...(accountsLoaded && account.value !== "" ? { accountId: Number(account.value) } : {}),
     };
     try {

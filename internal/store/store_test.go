@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 69 {
-			t.Fatalf("user_version = %d, want 69", v)
+		if v != 70 {
+			t.Fatalf("user_version = %d, want 70", v)
 		}
 		s.Close()
 	}
@@ -503,6 +503,10 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		`ALTER TABLE project_folders DROP COLUMN compose_profile_id`,
 		// 069 (blocked commands a task needs)
 		`ALTER TABLE access_requests DROP COLUMN reason`, `ALTER TABLE command_grants DROP COLUMN unblock`,
+		// 070 (runner id)
+		`ALTER TABLE projects DROP COLUMN runner_id`, `ALTER TABLE agents DROP COLUMN runner_id`,
+		`ALTER TABLE agents DROP COLUMN session_runner`, `ALTER TABLE runs DROP COLUMN runner_id`,
+		`ALTER TABLE task_sessions DROP COLUMN session_runner`, `ALTER TABLE brainstorm_sessions DROP COLUMN session_runner`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)

@@ -25,6 +25,7 @@ type Run struct {
 	CostUSD   float64    `json:"costUsd"`
 	Error     string     `json:"error"`
 	GitBranch string     `json:"gitBranch"` // the agent folder's branch at start; "" = not a repo / unknown
+	RunnerID  string     `json:"runnerId"`  // claude | opencode
 }
 
 // nullID turns 0 into NULL for columns with an optional foreign key.
@@ -46,8 +47,11 @@ func nullPtr(p *int64) any {
 func (s *Store) CreateRun(r *Run) error {
 	ts := now()
 	r.Status = RunRunning
-	_, err := s.db.Exec(`INSERT INTO runs (id, agent_id, task_id, status, started_at, git_branch) VALUES (?, ?, ?, ?, ?, ?)`,
-		r.ID, r.AgentID, nullID(r.TaskID), r.Status, ts, r.GitBranch)
+	if r.RunnerID == "" {
+		r.RunnerID = "claude"
+	}
+	_, err := s.db.Exec(`INSERT INTO runs (id, agent_id, task_id, status, started_at, git_branch, runner_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.AgentID, nullID(r.TaskID), r.Status, ts, r.GitBranch, r.RunnerID)
 	r.StartedAt = parseTime(ts)
 	return err
 }
@@ -63,8 +67,8 @@ func (s *Store) GetRun(id string) (Run, error) {
 	var started string
 	var ended sql.NullString
 	var cost sql.NullFloat64
-	err := s.db.QueryRow(`SELECT id, agent_id, task_id, status, started_at, ended_at, cost_usd, error, git_branch FROM runs WHERE id = ?`, id).
-		Scan(&r.ID, &r.AgentID, &task, &r.Status, &started, &ended, &cost, &r.Error, &r.GitBranch)
+	err := s.db.QueryRow(`SELECT id, agent_id, task_id, status, started_at, ended_at, cost_usd, error, git_branch, runner_id FROM runs WHERE id = ?`, id).
+		Scan(&r.ID, &r.AgentID, &task, &r.Status, &started, &ended, &cost, &r.Error, &r.GitBranch, &r.RunnerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, ErrNotFound
 	}

@@ -30,6 +30,11 @@ func cleanEnv(env []string) []string {
 // hook (the HOBSTACK_* variables for project hooks) is only appended, never strips anything:
 // with extra empty the process still inherits the full environment plus hook.
 func procEnv(extra, hook []string) []string {
+	return ProcEnv(extra, hook)
+}
+
+// ProcEnv is the Claude process environment (see procEnv).
+func ProcEnv(extra, hook []string) []string {
 	var env []string
 	if len(extra) > 0 {
 		env = append(cleanEnv(os.Environ()), extra...)

@@ -173,6 +173,10 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 			sessionID, sessionHash = "", ""
 		} else if sessionID, sessionHash, err = t.st.BrainstormSession(card.TopicID, a.ID); err != nil {
 			return err
+		} else if sessionID != "" {
+			if got, _ := t.st.BrainstormSessionRunner(card.TopicID, a.ID); got != "" && got != store.EffectiveRunner(p, a) {
+				sessionID, sessionHash = "", ""
+			}
 		}
 	}
 	// Claude keeps the system prompt from the start of the session. If it changed
@@ -211,7 +215,8 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 
 	runID := runner.NewID()
 	token := newToken()
-	if err := t.st.CreateRun(&store.Run{ID: runID, AgentID: a.ID, TaskID: taskID, GitBranch: devstate.CurrentBranch(home.Path)}); err != nil {
+	runnerID := store.EffectiveRunner(p, a)
+	if err := t.st.CreateRun(&store.Run{ID: runID, AgentID: a.ID, TaskID: taskID, GitBranch: devstate.CurrentBranch(home.Path), RunnerID: runnerID}); err != nil {
 		return err
 	}
 	var cardID, topicID int64
@@ -337,6 +342,8 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		BudgetUSD:      p.BudgetUSD,
 		Env:            env,
 		HookEnv:        hookEnv,
+		RunnerID:       runnerID,
+		NeedCoding:     taskID != 0,
 	}
 	agentID := a.ID
 	if _, err := t.runs.Start(req, func(o runner.Outcome) { t.finish(agentID, hash, o) }); err != nil {
@@ -503,11 +510,15 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	}
 	if o.SessionID != "" {
 		var err error
+		rid := "claude"
+		if run, err2 := t.st.GetRun(o.RunID); err2 == nil && run.RunnerID != "" {
+			rid = run.RunnerID
+		}
 		if ar.taskSession {
 			// the task's session: the agent keeps its chat session
-			err = t.st.SetTaskSession(ar.taskID, agentID, o.SessionID, hash)
+			err = t.st.SetTaskSessionRunner(ar.taskID, agentID, o.SessionID, hash, rid)
 		} else {
-			err = t.st.SetSession(agentID, o.SessionID, hash)
+			err = t.st.SetSessionRunner(agentID, o.SessionID, hash, rid)
 		}
 		if err != nil {
 			return err

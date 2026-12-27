@@ -70,6 +70,10 @@ type Request struct {
 
 	Env     []string // K=V added to the environment; non-empty = the inherited account variables are removed
 	HookEnv []string // K=V appended without removing anything (the HOBSTACK_* variables of project hooks)
+
+	RunnerID string // "claude" or "opencode"; "" = the Manager's default runner
+	// NeedCoding: a coding task; Start refuses a runner without KindCLI + WriteFiles + MCP.
+	NeedCoding bool
 }
 
 // Spec is the compiled CLI launch: binary arguments ready for the process host.
@@ -82,6 +86,10 @@ type Spec struct {
 	Prompt  string
 	Env     []string
 	HookEnv []string
+	// PromptArg: put Prompt on the command line (OpenCode `run <message>`) instead of stdin.
+	PromptArg bool
+	// Cleanup runs after the process ends (and if Start fails after Compile), e.g. delete a 0600 config.
+	Cleanup func()
 }
 
 // Tracker reads one run's live output and builds the Outcome at the end.
@@ -103,4 +111,15 @@ type Runner interface {
 	// Compile turns a Request into CLI arguments. KindAPI runners return an error.
 	Compile(req Request) (Spec, error)
 	NewTracker() Tracker
+	// Env is the process environment. extra/hook come from the Request.
+	Env(extra, hook []string) []string
+}
+
+// CodingCaps: a coding task needs a CLI runner that can write files and call HobStack MCP.
+func CodingCaps(r Runner) bool {
+	if r == nil || r.Kind() != KindCLI {
+		return false
+	}
+	c := r.Caps()
+	return c.WriteFiles && c.MCP
 }

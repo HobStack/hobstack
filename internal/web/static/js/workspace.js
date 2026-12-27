@@ -10,6 +10,7 @@ import { modRequestBox } from "./mods-install.js";
 import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
 import { liveRenderer } from "./live.js";
+import { liveTool } from "./live-logic.js";
 import { stagesEditor } from "./stages.js";
 import { moveStage } from "./stage-order.js";
 import { recurringPanel } from "./recurring.js";
@@ -2463,7 +2464,7 @@ export async function workspaceView(root, projectId, route) {
       }
       render(ev);
       // the block's head shows the last tool used ("Forge is working · Edit CLAUDE.md")
-      const tool = ev.type === "assistant" ? (ev.message?.content || []).filter((b) => b.type === "tool_use").pop() : null;
+      const tool = liveTool(ev);
       if (tool) label.textContent = `${a.name} is working \u00b7 ${toolLabel(tool)}`;
       scrollDown();
     };

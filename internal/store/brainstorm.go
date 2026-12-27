@@ -570,10 +570,26 @@ func (s *Store) BrainstormSession(topicID, agentID int64) (sessionID, hash strin
 }
 
 func (s *Store) SetBrainstormSession(topicID, agentID int64, sessionID, hash string) error {
-	_, err := s.db.Exec(`INSERT INTO brainstorm_sessions (topic_id, agent_id, session_id, prompt_hash) VALUES (?, ?, ?, ?)
-		ON CONFLICT (topic_id, agent_id) DO UPDATE SET session_id = excluded.session_id, prompt_hash = excluded.prompt_hash`,
-		topicID, agentID, sessionID, hash)
+	return s.SetBrainstormSessionRunner(topicID, agentID, sessionID, hash, "claude")
+}
+
+func (s *Store) SetBrainstormSessionRunner(topicID, agentID int64, sessionID, hash, runnerID string) error {
+	if runnerID == "" {
+		runnerID = "claude"
+	}
+	_, err := s.db.Exec(`INSERT INTO brainstorm_sessions (topic_id, agent_id, session_id, prompt_hash, session_runner) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (topic_id, agent_id) DO UPDATE SET session_id = excluded.session_id, prompt_hash = excluded.prompt_hash, session_runner = excluded.session_runner`,
+		topicID, agentID, sessionID, hash, runnerID)
 	return err
+}
+
+func (s *Store) BrainstormSessionRunner(topicID, agentID int64) (string, error) {
+	var r string
+	err := s.db.QueryRow(`SELECT session_runner FROM brainstorm_sessions WHERE topic_id = ? AND agent_id = ?`, topicID, agentID).Scan(&r)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return r, err
 }
 
 func (s *Store) AddTopicFile(f *BrainstormFile) error {

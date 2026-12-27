@@ -136,10 +136,10 @@ func TestAvatarRejectsBadImages(t *testing.T) {
 	}
 	cases := map[string][]byte{
 		"just over size": mb.Bytes(),
-		"jpeg":      jb.Bytes(),
-		"over size": bb.Bytes(),
-		"too wide":  pngBytes(t, 1025, 10),
-		"truncated": pngBytes(t, 200, 200)[:100],
+		"jpeg":           jb.Bytes(),
+		"over size":      bb.Bytes(),
+		"too wide":       pngBytes(t, 1025, 10),
+		"truncated":      pngBytes(t, 200, 200)[:100],
 	}
 	for name, body := range cases {
 		if code, raw := e.putImage(t, p.ID, body); code != 400 {

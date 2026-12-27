@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, avatar, kindOf, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { runnerSelect, modelControl } from "./runner-fields.js";
 import { randomAgentName } from "./agent-names.js";
 
 // The "New agent" page (#/p/<id>/agents/new): the name, the role, what it takes on and the model on the
@@ -24,10 +25,15 @@ export async function newAgentView(root, projectId, parentHint) {
   const role = el("input", { type: "text", maxlength: 80, placeholder: "e.g. E-mail & Notifications Developer", "aria-label": "Role" });
   const takes = el("textarea", { rows: 4, maxlength: 2000, "aria-label": "Responsibilities",
     placeholder: "e.g. Transactional e-mails and in-app notifications: mail templates, notification channels, queue workers for sending. Does not touch domain logic outside Notification." });
-  const model = el("select", { "aria-label": "Model" },
-    el("optgroup", { label: "Always latest" }, (info.models || []).filter((m) => m.group === "latest").map((m) => el("option", { value: m.id }, m.label))),
-    el("optgroup", { label: "Pinned version" }, (info.models || []).filter((m) => m.group === "pinned").map((m) => el("option", { value: m.id }, m.label))));
-  model.value = "sonnet";
+  const runner = runnerSelect(info.runners, "", `Project default (${p.runnerId || "claude"})`);
+  let model = modelControl(info, p.runnerId || "claude", (p.runnerId === "opencode") ? "" : "sonnet");
+  const modelWrap = el("div", {}, model);
+  runner.addEventListener("change", () => {
+    const rid = runner.value || p.runnerId || "claude";
+    const next = modelControl(info, rid, rid === "opencode" ? "" : "sonnet");
+    modelWrap.replaceChildren(next);
+    model = next;
+  });
   const effort = effortSelect(info.efforts);
   const instructions = el("input", { type: "text", maxlength: 4000, placeholder: "Conventions, tone, things to always check...", "aria-label": "Extra instructions" });
   const background = el("textarea", { rows: 3, placeholder: "Who the agent is and what it knows.", "aria-label": "Background" });
@@ -137,8 +143,10 @@ export async function newAgentView(root, projectId, parentHint) {
         takes,
         el("span", { class: "hint" }, `${rootAgent?.name || "The lead"} reads this to decide what to hand over. Be specific about what it does not take.`)),
       el("div", { class: "row" },
-        el("div", { class: "field" }, el("label", { class: "label" }, "Model"), model,
-          el("span", { class: "hint" }, "Sonnet: balanced. Opus for leads and reviewers. Haiku: fast and cheap.")),
+        el("div", { class: "field" }, el("label", { class: "label" }, "Runner"), runner,
+          el("span", { class: "hint" }, "Empty inherits the project's runner.")),
+        el("div", { class: "field" }, el("label", { class: "label" }, "Model"), modelWrap,
+          el("span", { class: "hint" }, "Claude: listed models. OpenCode: provider/model.")),
         el("div", { class: "field" }, el("label", { class: "label" }, "Effort"), effort,
           el("span", { class: "hint" }, EFFORT_HINT))),
       el("div", { class: "field" }, el("label", { class: "label" }, "Extra instructions ", el("span", { class: "np-dim" }, "· optional")), instructions),
@@ -202,7 +210,7 @@ export async function newAgentView(root, projectId, parentHint) {
     const parentId = parent.value && parent.value !== "none" ? Number(parent.value) : null;
     try {
       const a = await api(`/api/projects/${projectId}/agents`, { method: "POST", body: agentBody({
-        name: name.value.trim(), role: role.value.trim(), model: model.value, effort: effort.value,
+        name: name.value.trim(), role: role.value.trim(), model: model.value, effort: effort.value, runnerId: runner.value,
         background: background.value.trim(), instructions: instructions.value.trim(), doneDef: doneDef.value.trim(),
         tools: tools.filter((t) => t.box.checked).map((t) => t.id), responsibilities: takes.value.trim(),
         parentId, reviewerId: reviewer.value ? Number(reviewer.value) : null, detached: parent.value === "none",

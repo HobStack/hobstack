@@ -29,6 +29,7 @@ type agentInput struct {
 	ReviewerID       *int64   `json:"reviewerId"` // null or missing = no reviewer
 	Detached         bool     `json:"detached"`   // with parentId null: detached, not linked to the user either
 	FolderID         *int64   `json:"folderId"`   // null or missing = the project's first folder
+	RunnerID         *string  `json:"runnerId"`   // missing = keep; "" = inherit the project
 }
 
 // apply validates the input and copies it into the agent (without project and position; the links are validated in store).
@@ -44,6 +45,9 @@ func (in agentInput) apply(a *store.Agent) error {
 	a.ParentID, a.ReviewerID = in.ParentID, in.ReviewerID
 	a.FolderID = in.FolderID // a folder from another project: LinkError from store, 400
 	a.Detached = in.Detached && in.ParentID == nil
+	if in.RunnerID != nil {
+		a.RunnerID = strings.TrimSpace(*in.RunnerID)
+	}
 	// the validation shared with add_agent (name, model, effort, tools without duplicates, lengths)
 	if err := team.CheckAgentFields(a); err != nil {
 		return badRequest(err.Error())
@@ -95,6 +99,7 @@ func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	prevRunner := a.RunnerID
 	var in agentInput
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -110,6 +115,12 @@ func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) {
 	} else if err != nil {
 		fail(w, err)
 		return
+	}
+	if a.RunnerID != prevRunner {
+		if err := s.st.ClearAgentSessions(a.ID); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	s.linksChanged(a.ProjectID)
 	s.hub.Publish(a.ProjectID, "agent", map[string]int64{"id": a.ID})

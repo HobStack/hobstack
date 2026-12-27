@@ -14,6 +14,9 @@ func (s stubRunner) Caps() Caps                    { return s.caps }
 func (s stubRunner) Binary() string                { return "stub" }
 func (s stubRunner) Compile(Request) (Spec, error) { return Spec{}, nil }
 func (s stubRunner) NewTracker() Tracker           { return nil }
+func (s stubRunner) Env(extra, hook []string) []string {
+	return append(append([]string{}, extra...), hook...)
+}
 
 func TestRegistryLookupAndDefault(t *testing.T) {
 	m := NewManager("claude", t.TempDir())
@@ -48,6 +51,29 @@ func TestStartAPIRunnerRefused(t *testing.T) {
 	m := NewManager("claude", t.TempDir())
 	m.Use(stubRunner{id: "api", kind: KindAPI})
 	if _, err := m.Start(Request{Key: "k", Dir: t.TempDir()}, nil); err != ErrAPIRunner {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCodingCaps(t *testing.T) {
+	ok := stubRunner{id: "ok", kind: KindCLI, caps: Caps{WriteFiles: true, MCP: true}}
+	if !CodingCaps(ok) {
+		t.Fatal("cli+write+mcp")
+	}
+	noWrite := stubRunner{id: "ro", kind: KindCLI, caps: Caps{MCP: true}}
+	if CodingCaps(noWrite) {
+		t.Fatal("read-only runner must not pass coding caps")
+	}
+	api := stubRunner{id: "api", kind: KindAPI, caps: Caps{WriteFiles: true, MCP: true}}
+	if CodingCaps(api) {
+		t.Fatal("API runner is not a coding CLI")
+	}
+}
+
+func TestStartNeedCodingRefused(t *testing.T) {
+	m := NewManager("claude", t.TempDir())
+	m.Use(stubRunner{id: "ro", kind: KindCLI, caps: Caps{MCP: true}})
+	if _, err := m.Start(Request{Key: "k", Dir: t.TempDir(), NeedCoding: true}, nil); err != ErrCaps {
 		t.Fatalf("err = %v", err)
 	}
 }

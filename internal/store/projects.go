@@ -28,17 +28,18 @@ type Project struct {
 	ContextLimit int64     `json:"contextLimit"` // above this many tokens, the chat hands over and resets; 0 = off
 	LimitWait    bool      `json:"limitWait"`    // paused because its account hit a usage limit; starts again at the reset (team/account_limit.go)
 	HomeAccount  *int64    `json:"homeAccount"`  // moved off its used-up account: the account to go back to at the reset (0 = Default); nil = not moved
+	RunnerID     string    `json:"runnerId"`     // "claude" or "opencode"; default claude
 	CreatedAt    time.Time `json:"createdAt"`
 	Folders      []Folder  `json:"folders"` // at least one; the first is the default
 }
 
-const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account`
+const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account, runner_id`
 
 func scanProject(sc scanner) (Project, error) {
 	var p Project
 	var created string
 	var account, home sql.NullInt64
-	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home)
+	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home, &p.RunnerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -51,6 +52,9 @@ func scanProject(sc scanner) (Project, error) {
 	}
 	if home.Valid {
 		p.HomeAccount = &home.Int64
+	}
+	if p.RunnerID == "" {
+		p.RunnerID = "claude"
 	}
 	return p, nil
 }
@@ -119,9 +123,12 @@ func insertProject(tx *sql.Tx, p *Project) error {
 	if p.Category, err = canonicalCategory(tx, p.Category, 0); err != nil {
 		return err
 	}
-	res, err := tx.Exec(`INSERT INTO projects (name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, created_at, account_id, category, task_sessions, context_limit)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Name, p.Goal, p.Context, p.Workdir, p.Paused, p.MaxParallel, p.BudgetUSD, p.Autonomy, created, nullPtr(p.AccountID), p.Category, p.TaskSessions, p.ContextLimit)
+	if p.RunnerID == "" {
+		p.RunnerID = "claude"
+	}
+	res, err := tx.Exec(`INSERT INTO projects (name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, created_at, account_id, category, task_sessions, context_limit, runner_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Name, p.Goal, p.Context, p.Workdir, p.Paused, p.MaxParallel, p.BudgetUSD, p.Autonomy, created, nullPtr(p.AccountID), p.Category, p.TaskSessions, p.ContextLimit, p.RunnerID)
 	if err != nil {
 		return err
 	}
@@ -196,8 +203,11 @@ func (s *Store) UpdateProject(p Project) error {
 	if err != nil {
 		return err
 	}
-	if err := mustAffect(tx.Exec(`UPDATE projects SET name = ?, goal = ?, context = ?, workdir = ?, max_parallel = ?, budget_usd = ?, autonomy = ?, category = ?, task_sessions = ?, context_limit = ?
-		WHERE id = ?`, p.Name, p.Goal, p.Context, p.Workdir, p.MaxParallel, p.BudgetUSD, p.Autonomy, category, p.TaskSessions, p.ContextLimit, p.ID)); err != nil {
+	if p.RunnerID == "" {
+		p.RunnerID = "claude"
+	}
+	if err := mustAffect(tx.Exec(`UPDATE projects SET name = ?, goal = ?, context = ?, workdir = ?, max_parallel = ?, budget_usd = ?, autonomy = ?, category = ?, task_sessions = ?, context_limit = ?, runner_id = ?
+		WHERE id = ?`, p.Name, p.Goal, p.Context, p.Workdir, p.MaxParallel, p.BudgetUSD, p.Autonomy, category, p.TaskSessions, p.ContextLimit, p.RunnerID, p.ID)); err != nil {
 		return err
 	}
 	if len(p.Folders) > 0 {

@@ -78,6 +78,7 @@ export function agentBody(a, patch = {}) {
     responsibilities: a.responsibilities, parentId: a.parentId, reviewerId: a.reviewerId,
     detached: !!a.detached,
     folderId: a.folderId ?? null,
+    runnerId: a.runnerId ?? "",
     ...patch,
   };
 }

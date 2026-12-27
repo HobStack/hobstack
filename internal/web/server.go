@@ -472,7 +472,20 @@ func guard(next http.Handler) http.Handler {
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
-		"version": config.Version, "host": hostname()})
+		"version": config.Version, "host": hostname(), "runners": s.runnerInfo()})
+}
+
+func (s *Server) runnerInfo() []map[string]any {
+	claudeBin, openBin := "", ""
+	if s.runs != nil {
+		claudeBin, openBin = s.runs.Claude(), s.runs.OpenCode()
+	}
+	return []map[string]any{
+		{"id": "claude", "name": "Claude Code", "installed": claudeBin != "", "freeformModel": false,
+			"caps": map[string]bool{"writeFiles": true, "shell": true, "mcp": true, "resume": true, "hooks": true}},
+		{"id": "opencode", "name": "OpenCode", "installed": openBin != "", "freeformModel": true,
+			"caps": map[string]bool{"writeFiles": true, "shell": true, "mcp": true, "resume": true, "hooks": false}},
+	}
 }
 
 // hostname: this machine's name, so another HobStack connected through a tunnel can show it.

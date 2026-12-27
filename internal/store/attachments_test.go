@@ -9,14 +9,14 @@ import (
 
 func TestCleanFileName(t *testing.T) {
 	cases := map[string]string{
-		"photo.png":         "photo.png",
+		"photo.png":        "photo.png",
 		"../../etc/passwd": "passwd",
 		`C:\\tmp\\a.txt`:   "a.txt",
 		"a/b.png":          "b.png",
 		"":                 "file",
 		"..":               "file",
 		"ra:u*?.txt":       "ra_u__.txt",
-		"new\nline.txt":  "new_line.txt",
+		"new\nline.txt":    "new_line.txt",
 	}
 	for in, want := range cases {
 		if got := CleanFileName(in); got != want {

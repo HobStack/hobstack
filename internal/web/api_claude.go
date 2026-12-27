@@ -29,8 +29,13 @@ type claudeSetup struct {
 // SetClaude activates the Claude Code page. missing = claude was not found at startup (runs are stopped with
 // team.Hold until it is installed). ctx lives as long as the app (the installer does not stop with the HTTP request).
 func (s *Server) SetClaude(ctx context.Context, home string, missing bool) {
+	// hold only when neither Claude Code nor OpenCode is installed
+	held := missing && (s.runs == nil || s.runs.OpenCode() == "")
 	s.claude = &claudeSetup{home: home, ctx: ctx, install: claudecli.NewInstaller(), find: claudecli.Find,
-		held: missing, version: map[string]string{}}
+		held: held, version: map[string]string{}}
+	if missing && !held {
+		s.team.Hold(false)
+	}
 }
 
 // refind searches for claude again; if it exists now, the runner receives it and runs start.

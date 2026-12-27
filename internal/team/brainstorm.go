@@ -45,7 +45,11 @@ func (t *Team) finishCard(ar activeRun, agentID int64, hash string, o runner.Out
 	defer t.cardEnded(card)
 	// combining starts without a session and does not save it: the topic's session stays that of the ideas
 	if o.SessionID != "" && !card.Combined() {
-		if err := t.st.SetBrainstormSession(ar.topicID, agentID, o.SessionID, hash); err != nil {
+		rid := "claude"
+		if run, err2 := t.st.GetRun(o.RunID); err2 == nil && run.RunnerID != "" {
+			rid = run.RunnerID
+		}
+		if err := t.st.SetBrainstormSessionRunner(ar.topicID, agentID, o.SessionID, hash, rid); err != nil {
 			log.Printf("brainstorm card %d: saving session: %v", ar.cardID, err)
 		}
 	}

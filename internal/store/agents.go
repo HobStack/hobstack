@@ -42,16 +42,19 @@ type Agent struct {
 	ContextTokens    int64    `json:"contextTokens"`     // the chat session's context (tokens), from the last run
 	ContextWindow    int64    `json:"contextWindow"`     // the model's window; 0 = unknown
 	HandoverDue      bool     `json:"-"`                 // at the next chat run the handover is done and the session is reset
+	RunnerID         string   `json:"runnerId"`          // "" = inherit the project's runner
+	SessionRunner    string   `json:"-"`                 // the runner that owns session_id; a different runner starts a new session
 }
 
-const agentCols = `id, project_id, name, role, model, background, instructions, done_def, tools, session_id, prompt_hash, created_at, parent_id, reviewer_id, responsibilities, pos_x, pos_y, detached, folder_id, created_by, deleted, context_tokens, context_window, handover_due, effort`
+const agentCols = `id, project_id, name, role, model, background, instructions, done_def, tools, session_id, prompt_hash, created_at, parent_id, reviewer_id, responsibilities, pos_x, pos_y, detached, folder_id, created_by, deleted, context_tokens, context_window, handover_due, effort, runner_id, session_runner`
 
 func scanAgent(sc scanner) (Agent, error) {
 	var a Agent
 	var tools, created string
+	var runnerID sql.NullString
 	err := sc.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Role, &a.Model, &a.Background,
 		&a.Instructions, &a.DoneDef, &tools, &a.SessionID, &a.PromptHash, &created,
-		&a.ParentID, &a.ReviewerID, &a.Responsibilities, &a.PosX, &a.PosY, &a.Detached, &a.FolderID, &a.CreatedBy, &a.Deleted, &a.ContextTokens, &a.ContextWindow, &a.HandoverDue, &a.Effort)
+		&a.ParentID, &a.ReviewerID, &a.Responsibilities, &a.PosX, &a.PosY, &a.Detached, &a.FolderID, &a.CreatedBy, &a.Deleted, &a.ContextTokens, &a.ContextWindow, &a.HandoverDue, &a.Effort, &runnerID, &a.SessionRunner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Agent{}, ErrNotFound
 	}
@@ -63,6 +66,7 @@ func scanAgent(sc scanner) (Agent, error) {
 	}
 	a.Tools = WithAlwaysTools(a.Tools)
 	a.CreatedAt = parseTime(created)
+	a.RunnerID = runnerID.String
 	return a, nil
 }
 
@@ -90,10 +94,10 @@ func toolsJSON(tools []string) string {
 func insertAgent(ex execer, a *Agent) error {
 	created := now()
 	a.Detached = a.Detached && a.ParentID == nil // an agent with a boss is always linked
-	res, err := ex.Exec(`INSERT INTO agents (project_id, name, role, position, model, background, instructions, done_def, tools, parent_id, reviewer_id, responsibilities, detached, folder_id, created_by, created_at, effort)
-		VALUES (?, ?, ?, 'worker', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, // 'worker': old column, kept only because it is NOT NULL
+	res, err := ex.Exec(`INSERT INTO agents (project_id, name, role, position, model, background, instructions, done_def, tools, parent_id, reviewer_id, responsibilities, detached, folder_id, created_by, created_at, effort, runner_id)
+		VALUES (?, ?, ?, 'worker', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, // 'worker': old column, kept only because it is NOT NULL
 		a.ProjectID, a.Name, a.Role, a.Model, a.Background, a.Instructions, a.DoneDef, toolsJSON(a.Tools),
-		nullPtr(a.ParentID), nullPtr(a.ReviewerID), a.Responsibilities, a.Detached, nullPtr(a.FolderID), nullPtr(a.CreatedBy), created, a.Effort)
+		nullPtr(a.ParentID), nullPtr(a.ReviewerID), a.Responsibilities, a.Detached, nullPtr(a.FolderID), nullPtr(a.CreatedBy), created, a.Effort, nullIfEmpty(a.RunnerID))
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -229,9 +233,9 @@ func (s *Store) UpdateAgent(a Agent) error {
 	}
 	a.Detached = a.Detached && a.ParentID == nil // an agent with a boss is always linked
 	res, err := tx.Exec(`UPDATE agents SET name = ?, role = ?, model = ?, background = ?, instructions = ?, done_def = ?, tools = ?,
-		responsibilities = ?, parent_id = ?, reviewer_id = ?, detached = ?, folder_id = ?, effort = ?
+		responsibilities = ?, parent_id = ?, reviewer_id = ?, detached = ?, folder_id = ?, effort = ?, runner_id = ?
 		WHERE id = ?`, a.Name, a.Role, a.Model, a.Background, a.Instructions, a.DoneDef, toolsJSON(a.Tools),
-		a.Responsibilities, nullPtr(a.ParentID), nullPtr(a.ReviewerID), a.Detached, nullPtr(a.FolderID), a.Effort, a.ID)
+		a.Responsibilities, nullPtr(a.ParentID), nullPtr(a.ReviewerID), a.Detached, nullPtr(a.FolderID), a.Effort, nullIfEmpty(a.RunnerID), a.ID)
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -335,7 +339,19 @@ func (s *Store) DeleteAgent(id int64) error {
 // SetSession stores the agent's Claude session (for --resume) and the hash of the
 // system prompt it was created with.
 func (s *Store) SetSession(id int64, sessionID, promptHash string) error {
-	return mustAffect(s.db.Exec(`UPDATE agents SET session_id = ?, prompt_hash = ? WHERE id = ?`, sessionID, promptHash, id))
+	return s.SetSessionRunner(id, sessionID, promptHash, "")
+}
+
+// SetSessionRunner stores the session and which runner created it.
+func (s *Store) SetSessionRunner(id int64, sessionID, promptHash, runnerID string) error {
+	return mustAffect(s.db.Exec(`UPDATE agents SET session_id = ?, prompt_hash = ?, session_runner = ? WHERE id = ?`, sessionID, promptHash, runnerID, id))
+}
+
+func nullIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // AddAgents adds a new team to an existing project, all in the folder

@@ -23,12 +23,22 @@ import (
 //     in startRunOpts, so the task gets another id and does not continue in the chat conversation;
 //  4. otherwise a new session. An agent never resumes another agent's session (handover between stages).
 func (t *Team) sessionFor(p store.Project, a store.Agent, taskID int64, hash string) (sessionID, sessionHash string, onTask bool, err error) {
+	want := store.EffectiveRunner(p, a)
 	if taskID == 0 || !p.TaskSessions {
+		if a.SessionID != "" && a.SessionRunner != "" && a.SessionRunner != want {
+			return "", "", false, nil // a session from another runner is never resumed
+		}
 		return a.SessionID, a.PromptHash, false, nil
 	}
 	sessionID, sessionHash, err = t.st.TaskSession(taskID, a.ID)
-	if err != nil || sessionID != "" {
-		return sessionID, sessionHash, true, err
+	if err != nil {
+		return "", "", true, err
+	}
+	if sessionID != "" {
+		if got, _ := t.st.TaskSessionRunner(taskID, a.ID); got != "" && got != want {
+			return "", "", true, nil
+		}
+		return sessionID, sessionHash, true, nil
 	}
 	started, err := t.taskStarted(taskID)
 	if err != nil {
