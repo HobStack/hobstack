@@ -1,4 +1,5 @@
 [
+  {"route": "#/kai", "page": "Kai", "what": "The assistant's own page: the conversation, and the work of every project on the right (Needs you, In progress, Review, Queued, Done)."},
   {"route": "#/", "page": "Projects", "what": "The list of projects: status, lead, team, progress, activity, total cost; the New project button (the AI wizard)."},
   {"route": "#/new", "page": "New project", "what": "The hand-filled project form (not linked from Projects anymore): name, goal, folders, shared context, files, how the team works."},
   {"route": "#/setup", "page": "New project", "what": "Pick folders; an AI analyst reads them and proposes the project and its team."},
