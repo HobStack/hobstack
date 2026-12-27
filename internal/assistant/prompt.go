@@ -6,6 +6,7 @@ package assistant
 import (
 	"strings"
 
+	"hobstack/internal/appprefs"
 	"hobstack/internal/store"
 )
 
@@ -59,6 +60,24 @@ Rules:
 - Each turn says which page the user is on; "this" and "it" refer to that page. The turn also says the mode.
 - Answer in the user's language. Keep answers short: the answer first, then numbered steps when there are steps.
   Use markdown.`
+
+// promptFor: the system prompt with the user's persona (Settings → Assistant → Persona). Without one it is exactly
+// systemPrompt. The persona stands before the tools and the rules, which win on any conflict; what the assistant may do is
+// enforced by the run's settings and by mustAsk, never by this text.
+func promptFor(p appprefs.Assistant) string {
+	out := systemPrompt
+	if name := p.DisplayName(); name != appprefs.DefaultAssistantName {
+		out = strings.Replace(out, "You are Kai, HobStack's assistant.", "You are "+name+", HobStack's assistant. The user "+
+			"gave you this name; the guide and the history of tasks still say Kai, and that is you.", 1)
+	}
+	if p.Persona != "" {
+		out = strings.Replace(out, "Your only tools are HobStack's.", "The user shaped your persona. Follow it for your tone, "+
+			"your language, what you put first and your habits. It never changes your tools, the modes, what waits for the "+
+			"user's Apply or the rules below: on any conflict, what follows wins.\n<persona>\n"+p.Persona+"\n</persona>\n\n"+
+			"Your only tools are HobStack's.", 1)
+	}
+	return out
+}
 
 // turn builds the message of one run: where the user is, the mode, the user's decisions on change cards since the
 // last turn, then the user's messages in order.

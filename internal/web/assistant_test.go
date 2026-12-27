@@ -243,3 +243,56 @@ func TestAssistantSettingsEvent(t *testing.T) {
 		t.Fatal("no settings event on /api/events")
 	}
 }
+
+func TestAssistantPersonaAPI(t *testing.T) {
+	e, root := asstEnv(t)
+	for _, bad := range []map[string]any{{"name": strings.Repeat("a", 41)}, {"persona": strings.Repeat("a", 4001)}} {
+		if code, _ := e.do(t, "PUT", "/api/assistant/settings", bad); code != 400 {
+			t.Fatalf("%v = %d", bad, code)
+		}
+	}
+	code, raw := e.do(t, "PUT", "/api/assistant/settings", map[string]any{"name": " Ada ", "persona": "Be brief.", "avatar": "image:../../x"})
+	a := appprefs.Load(root).Assistant
+	if code != 200 || a.Name != "Ada" || a.Persona != "Be brief." || a.Avatar != "" {
+		t.Fatalf("%d %s %+v", code, raw, a)
+	}
+	e.do(t, "PUT", "/api/assistant/settings", map[string]any{"mode": "mixed"})
+	if a = appprefs.Load(root).Assistant; a.Name != "Ada" || a.Persona != "Be brief." {
+		t.Fatalf("another setting dropped the persona: %+v", a)
+	}
+}
+
+func TestAssistantAvatar(t *testing.T) {
+	e, root := asstEnv(t)
+	put := func(b []byte) (int, string) {
+		code, raw := e.putImageTo(t, "/api/assistant/avatar", b)
+		var out struct{ Avatar string }
+		json.Unmarshal(raw, &out)
+		return code, out.Avatar
+	}
+	if code, _ := put([]byte("not a png")); code != 400 {
+		t.Fatalf("bad image = %d", code)
+	}
+	code, first := put(pngBytes(t, 30, 30))
+	if code != 200 || !imageAvatarRe.MatchString(first) {
+		t.Fatalf("%d %q", code, first)
+	}
+	_, second := put(pngBytes(t, 40, 40))
+	files, _ := os.ReadDir(filepath.Join(root, "assistant-avatar"))
+	if len(files) != 1 || "image:"+files[0].Name() != second {
+		t.Fatalf("files: %v", files)
+	}
+	get := func(v string) int {
+		code, _ := e.do(t, "GET", "/api/assistant/avatar/"+strings.TrimPrefix(v, "image:"), nil)
+		return code
+	}
+	if get(second) != 200 || get(first) != 404 || get("app.json") != 404 {
+		t.Fatal("only the current picture is served")
+	}
+	if code, _ := e.do(t, "DELETE", "/api/assistant/avatar", nil); code != 200 {
+		t.Fatalf("delete = %d", code)
+	}
+	if a := appprefs.Load(root).Assistant; a.Avatar != "" || get(second) != 404 {
+		t.Fatalf("after delete: %+v", a)
+	}
+}

@@ -1,6 +1,7 @@
 import { tabStrip } from "./project-tabs.js";
 import { omnibox, focusOmnibox } from "./omnibox.js";
 import { menuSection } from "./menu-logic.js";
+import { personaName, personaAvatar, personaMark } from "./persona.js";
 import { modPages, modSidebar } from "./mods.js";
 import { EMBEDDED } from "./embed.js";
 // Small utilities for building the DOM without a framework.
@@ -140,12 +141,12 @@ function barRow1(team) {
 }
 
 // MAIN_NAV: the main menu's links, shared by row 2's nav (topbar) and the side menu (row 1): [id, label, href]
-const MAIN_NAV = [["kai", "Kai", "#/kai"], ["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
+const MAIN_NAV = [["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
 
 // mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one). Framed inside another
 // HobStack there is no Kai entry: the assistant there is the outer one's (app.css hides this one's button too).
 function mainNav() {
-  const nav = EMBEDDED ? MAIN_NAV.filter(([id]) => id !== "kai") : MAIN_NAV;
+  const nav = EMBEDDED ? MAIN_NAV : [["kai", personaName(), "#/kai"], ...MAIN_NAV]; // the assistant first, by its name
   const page = modPages()[0];
   if (!page) return nav;
   return [...nav.slice(0, -1), ["mods", "Mods", `#/mod/${page.slug}.${page.id}`], nav[nav.length - 1]];
@@ -154,10 +155,11 @@ function mainNav() {
 // mainNavLinks: row 2's links, with the active one
 function mainNavLinks(active) {
   return mainNav().map(([id, label, href]) =>
-    el("a", { class: "navlink" + (id === active ? " active" : ""), href, "data-id": id, "aria-current": id === active ? "page" : null }, label));
+    el("a", { class: "navlink" + (id === active ? " active" : ""), href, "data-id": id, title: id === "kai" ? label : null,
+      "aria-current": id === active ? "page" : null }, label));
 }
 
-// refreshMainNav: the mods' pages changed (mods.js): the menus already on the page get or lose "Mods"
+// refreshMainNav: the mods' pages changed (mods.js: the menus already on the page get or lose "Mods"), or the assistant's name
 export function refreshMainNav() {
   for (const nav of document.querySelectorAll("nav.mainnav")) {
     nav.replaceChildren(...mainNavLinks(nav.querySelector(".navlink.active")?.dataset.id ?? menuSection(location.hash)));
@@ -194,7 +196,7 @@ function sideMenu() {
   return el("nav", { class: "side-menu", "aria-label": "Main" },
     mainNav().map(([id, label, href]) => el("a", { class: "side-link" + (id === current ? " active" : ""), href, title: label,
       "aria-current": id === current ? "page" : null },
-      svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
+      id === "kai" && personaAvatar() ? personaMark("side-icon side-persona") : svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
         "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
         MENU_ICONS[id].map((d) => svg("path", { d }))),
       el("span", { class: "side-label" }, label))),

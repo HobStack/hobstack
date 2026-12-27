@@ -7,8 +7,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -91,6 +94,26 @@ type Assistant struct {
 	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
 	// past this many context tokens the next message starts a fresh Claude session; 0 = the default, -1 = never
 	ContextLimit int64 `json:"contextLimit,omitempty"`
+	// the persona: how the user shaped it. Text for the UI and the prompt only, it never changes what it may do
+	Name    string `json:"name,omitempty"`    // "" = DefaultAssistantName
+	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words
+	Avatar  string `json:"avatar,omitempty"`  // "" = the star, else "image:<16 hex>.png" (web/api_assistant_avatar.go)
+}
+
+// DefaultAssistantName: its name until the user gives another.
+const DefaultAssistantName = "Kai"
+
+const (
+	maxAssistantName    = 40   // characters
+	maxAssistantPersona = 4000 // characters
+)
+
+// DisplayName: how the UI and the assistant itself say its name.
+func (a Assistant) DisplayName() string {
+	if a.Name == "" {
+		return DefaultAssistantName
+	}
+	return a.Name
 }
 
 // DefaultAssistantContext: the context limit when Settings → Assistant has none.
@@ -116,6 +139,21 @@ func (a *Assistant) Clean() error {
 	}
 	if a.ContextLimit != 0 && a.ContextLimit != -1 && (a.ContextLimit < 10_000 || a.ContextLimit > 1_000_000) {
 		return errors.New("contextLimit must be -1 (never), 0 (the default) or 10000 to 1000000 tokens")
+	}
+	a.Name = strings.Join(strings.Fields(a.Name), " ") // one line
+	if a.Name == DefaultAssistantName {
+		a.Name = ""
+	}
+	a.Persona = strings.TrimSpace(strings.ReplaceAll(a.Persona, "\r\n", "\n"))
+	switch {
+	case utf8.RuneCountInString(a.Name) > maxAssistantName:
+		return errors.New("the name is too long (40 characters at most)")
+	case strings.ContainsFunc(a.Name, unicode.IsControl):
+		return errors.New("the name has characters that cannot be shown")
+	case utf8.RuneCountInString(a.Persona) > maxAssistantPersona:
+		return errors.New("the personality is too long (4000 characters at most)")
+	case strings.ContainsRune(a.Persona, 0): // it travels as a program argument
+		return errors.New("the personality has characters that cannot be used")
 	}
 	return nil
 }

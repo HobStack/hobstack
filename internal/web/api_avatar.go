@@ -64,28 +64,28 @@ func (s *Server) setAvatar(w http.ResponseWriter, r *http.Request) {
 	lock.Lock()
 	defer lock.Unlock()
 
-	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "multipart/form-data" {
-		fail(w, badRequest("send the picture in the field \"image\""))
-		return
-	}
-	value, err := s.storeAvatarImage(w, r, id)
+	value, err := storeAvatarImage(w, r, s.avatarDir(id))
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	if err := s.st.SetProjectAvatar(id, value); err != nil {
 		// the new file may already be in the folder: keep only the previous row's image
-		s.cleanAvatarDir(id, strings.TrimPrefix(prev, "image:"))
+		cleanAvatarDir(s.avatarDir(id), strings.TrimPrefix(prev, "image:"))
 		fail(w, err)
 		return
 	}
-	s.cleanAvatarDir(id, strings.TrimPrefix(value, "image:"))
+	cleanAvatarDir(s.avatarDir(id), strings.TrimPrefix(value, "image:"))
 	writeJSON(w, http.StatusOK, map[string]string{"avatar": value})
 }
 
-// storeAvatarImage checks the uploaded PNG, re-encodes it and writes it to the avatar folder.
+// storeAvatarImage checks the uploaded PNG, re-encodes it and writes it to dir (a project's avatar folder, or
+// the assistant's).
 // What is stored (and served) is only what the server encoded itself, never the uploaded bytes.
-func (s *Server) storeAvatarImage(w http.ResponseWriter, r *http.Request, id int64) (string, error) {
+func storeAvatarImage(w http.ResponseWriter, r *http.Request, dir string) (string, error) {
+	if mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mt != "multipart/form-data" {
+		return "", badRequest("send the picture in the field \"image\"")
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAvatarBytes+avatarFormExtra)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		return "", badRequest("the image is missing or too large (512 KB at most)")
@@ -122,7 +122,6 @@ func (s *Server) storeAvatarImage(w http.ResponseWriter, r *http.Request, id int
 	sum := sha256.Sum256(enc.Bytes())
 	name := hex.EncodeToString(sum[:])[:16] + ".png"
 
-	dir := s.avatarDir(id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -145,8 +144,7 @@ func (s *Server) storeAvatarImage(w http.ResponseWriter, r *http.Request, id int
 }
 
 // cleanAvatarDir deletes every file of the avatar folder except keep ("" = delete all).
-func (s *Server) cleanAvatarDir(id int64, keep string) {
-	dir := s.avatarDir(id)
+func cleanAvatarDir(dir, keep string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return // no folder, nothing to clean
@@ -175,7 +173,7 @@ func (s *Server) deleteAvatar(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	s.cleanAvatarDir(id, "")
+	cleanAvatarDir(s.avatarDir(id), "")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -197,7 +195,12 @@ func (s *Server) getAvatar(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, err := os.ReadFile(filepath.Join(s.avatarDir(id), file))
+	serveAvatar(w, r, filepath.Join(s.avatarDir(id), file))
+}
+
+// serveAvatar sends an avatar file whose name was already checked.
+func serveAvatar(w http.ResponseWriter, r *http.Request, path string) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		http.NotFound(w, r)
 		return

@@ -126,6 +126,8 @@ type Server struct {
 	// notification (SetModNotifier; nil = 503)
 	modLookup   func(ctx context.Context, host string) ([]string, error)
 	modNotifier func(title, body string, projectID int64)
+
+	assistantAvatarMu sync.Mutex // one change of the assistant's picture at a time
 }
 
 func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, mcpHandler http.Handler,

@@ -7,6 +7,8 @@ import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
 import { feedbackRows } from "./feedback.js";
 import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
+import { personaSettings } from "./persona-settings.js";
+import { personaName, setPersona } from "./persona.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
 // floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
@@ -176,6 +178,7 @@ export function notificationSettings() {
 export function assistantSettings() {
   const box = el("section", { class: "section set-section" });
   let d = null, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+  let persona = null; // the Persona group: built once, so a text not saved yet survives the redraws below
 
   async function load() {
     try {
@@ -185,6 +188,7 @@ export function assistantSettings() {
         api("/api/accounts").catch(() => []),
       ]);
     } catch (err) { failed = err.message; }
+    if (d) persona = personaSettings(d.prefs || {}, (prefs) => { d.prefs = prefs; setPersona(prefs); refreshAssistant(); draw(); });
     draw();
   }
   async function put(body) {
@@ -240,7 +244,8 @@ export function assistantSettings() {
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
     fill(box,
-      sectionHead("Assistant", "Kai, HobStack's own helper: the ✦ Ask Kai button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, and explains why something does not work."),
+      sectionHead("Assistant", `${personaName()}, HobStack's own helper: its page in the main menu, the Ask ${personaName()} button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, makes changes, and explains why something does not work.`),
+      persona,
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
       el("p", { class: "hint set-note" }, MODES_NOW),
@@ -253,7 +258,7 @@ export function assistantSettings() {
         settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
       el("h3", { class: "set-sub" }, "Panel"),
       el("div", { class: "set-group" },
-        settingRow("Show the floating button", "The \"✦ Ask Kai\" button at the bottom right of every page. Off: only ⌘K opens Kai.",
+        settingRow("Show the floating button", `The "Ask ${personaName()}" button at the bottom right of every page. Off: its page and ⌘K still open it.`,
           toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
         settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
           el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),

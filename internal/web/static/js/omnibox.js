@@ -6,6 +6,7 @@ import { omniRows, enterAction } from "./omnibox-logic.js";
 import { isMac } from "./code-explorer.js";
 import { commandItems, commandSource, runCommand } from "./mods.js";
 import { assistantAvailable, openAssistant } from "./assistant.js";
+import { personaName, personaMark } from "./persona.js";
 
 // omnibox.js: the shared field in the middle of the top bar's second row. It searches the current project's tasks
 // and the projects; a question goes to HobStack's assistant (Kai: the "Ask Kai" row, assistant.js); with no match,
@@ -126,8 +127,8 @@ export function omnibox(getCtx = () => null) {
         el("span", { class: "omni-cat" }, "Set up with AI"));
     }
     if (r.kind === "ask") {
-      return el("li", attrs, el("span", { class: "omni-enter omni-ask-mark", "aria-hidden": "true" }, "✦"),
-        el("span", { class: "omni-name" }, "Ask Kai: ", el("q", {}, r.text)));
+      return el("li", attrs, personaMark("omni-enter omni-ask-mark"),
+        el("span", { class: "omni-name" }, `Ask ${personaName()}: `, el("q", {}, r.text)));
     }
     if (r.kind === "send") {
       return el("li", attrs, el("span", { class: "omni-enter", "aria-hidden": "true" }, "↵"),

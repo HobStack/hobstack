@@ -6,6 +6,7 @@ import { api } from "./api.js";
 import { el, topbar, avatar } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { attachChat, focusChat, newChat } from "./assistant.js";
+import { personaName, personaMark, onPersona } from "./persona.js";
 import { watchNeeds, openNeedsBell } from "./needs-bell.js";
 import { workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
 
@@ -30,11 +31,20 @@ export async function kaiView(root) {
   const state = el("span", { class: "kai-state" }, "");
   const tools = el("div", { class: "hsa-tools" });
   const newBtn = el("button", { type: "button", class: "btn small", hidden: true, onclick: async () => { if (await newChat()) focusChat(); } }, "New chat");
+  const face = el("a", { class: "kai-face", href: "#/settings/assistant", title: "Change the name, picture and personality", "aria-label": "Persona settings" });
+  const title = el("h1", {});
+  const offText = el("p", {});
+  function drawPersona() {
+    face.replaceChildren(personaMark("kai-avatar"));
+    title.textContent = title.title = personaName();
+    offText.textContent = `${personaName()} is not available right now. The work of your projects still shows here.`;
+  }
+  drawPersona();
+  const stopPersona = onPersona(drawPersona);
   const host = el("div", { class: "kai-chat-body" });
-  const chat = el("section", { class: "kai-chat", "aria-label": "Chat with Kai" },
-    el("header", { class: "kai-head" },
-      el("span", { class: "kai-avatar", "aria-hidden": "true" }, "✦"),
-      el("div", { class: "kai-who" }, el("h1", {}, "Kai"), state),
+  const chat = el("section", { class: "kai-chat", "aria-label": "Chat" },
+    el("header", { class: "kai-head" }, face,
+      el("div", { class: "kai-who" }, title, state),
       tools, newBtn),
     host);
 
@@ -150,7 +160,7 @@ export async function kaiView(root) {
 
   // takeChat: after the page is on screen (attachChat may wait for the first GET /api/assistant), and again on each refresh
   // while Kai is not available
-  const off = el("div", { class: "kai-off" }, el("p", {}, "Kai is not available right now. The work of your projects still shows here."),
+  const off = el("div", { class: "kai-off" }, offText,
     el("button", { type: "button", class: "btn small", onclick: takeChat }, "Try again"));
   async function takeChat() {
     if (detach || attaching || closed) return;
@@ -179,6 +189,7 @@ export async function kaiView(root) {
     window.removeEventListener("pointerup", released);
     window.removeEventListener("pointercancel", released);
     stopNeeds();
+    stopPersona();
     detach?.();
   };
 }

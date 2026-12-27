@@ -4,6 +4,7 @@ import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
+import { personaName, personaMark, setPersona, onPersona } from "./persona.js";
 
 // assistant.js: Kai, HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
 // The ✦ button at the bottom right of every page (.hs-assistant-button) opens a floating chat panel
@@ -139,6 +140,7 @@ async function load() {
   s.available = true;
   s.status = d.status || s.status;
   s.prefs = d.prefs || {};
+  setPersona(s.prefs);
   s.spend = d.spend || {};
   s.messages = d.messages || [];
   s.ids = new Set(s.messages.map((m) => m.id));
@@ -187,6 +189,7 @@ export function assistantEvent(ev) {
   } else if (ev.kind === "settings") {
     // Settings → Assistant changed (maybe in another tab): the mode chip, the first-use card, the floating button
     s.prefs = d;
+    setPersona(d);
     s.status = { ...s.status, mode: d.mode || "" };
     render();
   } else if (ev.kind === "navigate") {
@@ -207,8 +210,7 @@ const isOpen = () => !!s.ui && (!!s.page || !s.ui.panel.hidden);
 // ---------- the DOM ----------
 
 function build() {
-  const input = el("textarea", { class: "hsa-input", rows: 1, maxlength: 8000, "aria-label": "Message to Kai",
-    placeholder: "Ask Kai…" });
+  const input = el("textarea", { class: "hsa-input", rows: 1, maxlength: 8000 });
   const sendBtn = el("button", { type: "button", class: "btn small primary hsa-send", onclick: () => submit() }, "Send");
   const stopBtn = el("button", { type: "button", class: "btn small hsa-stop", onclick: stop }, "Stop");
   const list = el("div", { class: "hsa-list", role: "log", "aria-live": "polite" });
@@ -228,17 +230,17 @@ function build() {
   const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
   const minBtn = el("button", { type: "button", class: "hsa-icon-btn", "aria-label": "Minimize", title: "Minimize",
     onclick: () => setOpen(false) }, "–");
-  const panel = el("section", { class: "hs-assistant-panel", role: "dialog", "aria-label": "Kai, the HobStack assistant", hidden: true },
+  const mark = el("span", { class: "hsa-mark-box" });
+  const title = el("h2", { class: "hsa-title" });
+  const panel = el("section", { class: "hs-assistant-panel", role: "dialog", hidden: true },
     el("header", { class: "hsa-head" },
-      el("span", { class: "hsa-mark", "aria-hidden": "true" }, "✦"),
-      el("h2", { class: "hsa-title" }, "Kai"),
+      mark,
+      title,
       tools,
       menu, expandBtn, minBtn),
     body);
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
-  const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask Kai", title: "Ask Kai, the HobStack assistant",
-    onclick: () => setOpen(true) }, el("span", { class: "hsa-star", "aria-hidden": "true" }, "✦"),
-    el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, "Ask Kai"), dot);
+  const button = el("button", { type: "button", class: "hs-assistant-button", onclick: () => setOpen(true) });
 
   input.addEventListener("input", grow);
   // keys stay in the panel: Enter / Esc must not reach a task modal or the board underneath
@@ -251,10 +253,26 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, button, dot, list, working, modeCard, chip, ctx, expandBtn, input, sendBtn };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, working, modeCard, chip, ctx, expandBtn, input, sendBtn };
   document.body.append(button, panel);
+  drawPersona();
+  onPersona(() => { drawPersona(); render(); });
   setExpanded(!!readState().expanded, false);
   watchPlacement();
+}
+
+// drawPersona: the name and the picture on the button, the panel's head and the message field
+function drawPersona() {
+  const { panel, button, mark, title, input, dot } = s.ui;
+  const name = personaName();
+  input.placeholder = `Ask ${name}…`;
+  input.setAttribute("aria-label", `Message to ${name}`);
+  panel.setAttribute("aria-label", `${name}, the HobStack assistant`);
+  title.textContent = title.title = name;
+  mark.replaceChildren(personaMark("hsa-mark"));
+  button.title = `Ask ${name}, the HobStack assistant`;
+  button.setAttribute("aria-label", `Ask ${name}`);
+  button.replaceChildren(personaMark("hsa-star"), el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, `Ask ${name}`), dot);
 }
 
 function grow() {
@@ -375,7 +393,7 @@ function drawContext(box, used, limit) {
 function emptyNode() {
   const ask = (q) => el("button", { type: "button", class: "hsa-suggest", onclick: () => send(q) }, q);
   return el("div", { class: "hsa-empty" },
-    el("p", {}, "I'm Kai. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page, or make the change for you."),
+    el("p", {}, `I'm ${personaName()}. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page, or make the change for you.`),
     el("div", { class: "hsa-suggests" },
       ask("How do I add a hook?"),
       ask("Why did my team stop?"),
@@ -441,7 +459,7 @@ function batchNode(b, m) {
       el("span", { class: "hsa-card-id" }, `#${b.id}`)),
     lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
     keyRows.length ? el("div", { class: "hsa-keys" },
-      el("p", { class: "hsa-keys-hint" }, "Keys for this server. They go only to HobStack's Library, never to Kai."), keyRows) : null,
+      el("p", { class: "hsa-keys-hint" }, `Keys for this server. They go only to HobStack's Library, never to ${personaName()}.`), keyRows) : null,
     b.note ? el("p", { class: "hsa-card-note" }, b.note) : null,
     b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
     buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);

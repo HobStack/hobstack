@@ -49,6 +49,11 @@ and tokens never pass through the assistant (you type them on the card or in Set
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.
+- Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Upload image… / Remove, saved right
+  away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first;
+  the Examples only fill the field), then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere
+  at once; the personality applies from the next message, in a fresh session with a short recap. It never changes what the
+  assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Kai.
 - Settings → Assistant also has Model, Effort, Claude account, Start a fresh session after, Show the floating button (off:
   only ⌘K opens it), Spend (this month / all time) and New chat.
 - **Start a fresh session after** (50K, 100K, 150K by default, 200K tokens or Never): a small ring in the panel's head

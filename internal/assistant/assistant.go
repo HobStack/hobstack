@@ -120,6 +120,7 @@ type run struct {
 	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
 	clientID  string                   // the page that sent the last of msgs: open_page / draft_bug_report act there
 	notes     []string                 // the user's decisions on change cards since the last turn
+	hash      string                   // promptHash of the prompt it started with: its session goes on only with the same one
 	finishing bool                     // finish started (under m.mu): a second finish is ignored
 	timer     *time.Timer              // RunTimeout; stopped when the run finishes
 	timedOut  bool                     // set under m.mu when the timer stopped the run
@@ -149,9 +150,9 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// systemHash: a session started with another system prompt is not resumed (the prompt changed with an update).
-func systemHash() string {
-	sum := sha256.Sum256([]byte(systemPrompt))
+// promptHash: a session started with another system prompt is not resumed (it changed with an update or a new persona).
+func promptHash(p appprefs.Assistant) string {
+	sum := sha256.Sum256([]byte(promptFor(p)))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -274,6 +275,7 @@ func startErrorText(err error) string {
 
 func (m *Manager) start(r *run) error {
 	p := m.prefs()
+	r.hash = promptHash(p)
 	var env []string
 	if m.d.AccountEnv != nil {
 		var err error
@@ -291,7 +293,7 @@ func (m *Manager) start(r *run) error {
 		return err
 	}
 	t := turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.notes, r.msgs)
-	if !resumes(state) {
+	if !resumes(state, r.hash) {
 		// a fresh session (the context limit, a new system prompt): the last messages keep the thread going
 		if recap := m.recap(state.ChatFrom, r.msgs); recap != "" {
 			t = recap + "\n\n" + t
@@ -329,11 +331,11 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	if p.Effort != "" {
 		out = append(out, "--effort", p.Effort)
 	}
-	if resumes(state) {
+	if resumes(state, promptHash(p)) {
 		out = append(out, "--resume", state.SessionID)
 	}
 	return append(out,
-		"--append-system-prompt", systemPrompt,
+		"--append-system-prompt", promptFor(p),
 		"--setting-sources", "user",
 		"--permission-mode", "dontAsk",
 		"--settings", string(settings),
@@ -343,8 +345,8 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 }
 
 // resumes: the next run continues the saved session (one started with another system prompt is not resumed).
-func resumes(state store.AssistantState) bool {
-	return state.SessionID != "" && state.SystemHash == systemHash()
+func resumes(state store.AssistantState, hash string) bool {
+	return state.SessionID != "" && state.SystemHash == hash
 }
 
 // recap: the last visible messages before the ones this run answers, cut short, for a run that starts a fresh
@@ -415,7 +417,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	}
 	fresh := "" // the event row when the context passed the limit
 	if o.Status == "done" && o.SessionID != "" {
-		_ = m.d.DB.SetAssistantSession(o.SessionID, systemHash())
+		_ = m.d.DB.SetAssistantSession(o.SessionID, r.hash)
 		if limit := m.prefs().ContextCap(); limit > 0 && o.ContextTokens > limit {
 			// the next message starts a fresh session, with a short recap (start)
 			_ = m.d.DB.SetAssistantSession("", "")
@@ -433,6 +435,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 		m.publish("message", msg)
 	}
 	if note := toolsMissing(o); note != "" {
+		note = strings.Replace(note, "Kai's", m.prefs().DisplayName()+"'s", 1)
 		log.Printf("assistant: run %s: %s", r.id, note)
 		ev := store.AssistantMessage{Role: "event", Text: note, RunID: r.id}
 		if m.d.DB.AddAssistantMessage(&ev) == nil {

@@ -33,6 +33,9 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assistant/stop", s.stopAssistant)
 	mux.HandleFunc("POST /api/assistant/new-chat", s.assistantNewChat)
 	mux.HandleFunc("PUT /api/assistant/settings", s.putAssistantSettings)
+	mux.HandleFunc("PUT /api/assistant/avatar", s.setAssistantAvatar) // api_assistant_avatar.go
+	mux.HandleFunc("DELETE /api/assistant/avatar", s.deleteAssistantAvatar)
+	mux.HandleFunc("GET /api/assistant/avatar/{file}", s.getAssistantAvatar)
 	// the change cards (phase 2): the user's Apply / Drop on a Proposed one, Undo on an applied one
 	mux.HandleFunc("POST /api/assistant/batches/{id}/apply", s.assistantApply)
 	mux.HandleFunc("POST /api/assistant/batches/{id}/drop", s.assistantBatch((*assistant.Manager).Drop))
@@ -192,7 +195,7 @@ func (s *Server) assistantNewChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?}. Only the
+// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?, name?, persona?}. Only the
 // given fields change; every other field of app.json stays as it was.
 func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
@@ -210,6 +213,9 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		Hidden    *bool   `json:"hidden"`
 		// -1 = never, 0 = the default (150K), else 10000..1000000 tokens
 		ContextLimit *int64 `json:"contextLimit"`
+		// the persona; "" = the default (the picture has its own routes, api_assistant_avatar.go)
+		Name    *string `json:"name"`
+		Persona *string `json:"persona"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -226,6 +232,17 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, badRequest(err.Error()))
 			return
 		}
+	}
+	var persona appprefs.Assistant // the checked name and text
+	if in.Name != nil {
+		persona.Name = *in.Name
+	}
+	if in.Persona != nil {
+		persona.Persona = *in.Persona
+	}
+	if err := persona.Clean(); err != nil {
+		fail(w, badRequest(err.Error()))
+		return
 	}
 	if in.Model != nil && *in.Model != "" && !models.Valid(*in.Model) {
 		fail(w, badRequest("unknown model"))
@@ -264,6 +281,12 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.ContextLimit != nil {
 			a.ContextLimit = *in.ContextLimit
+		}
+		if in.Name != nil {
+			a.Name = persona.Name
+		}
+		if in.Persona != nil {
+			a.Persona = persona.Persona
 		}
 		p.Assistant = &a
 		out = a

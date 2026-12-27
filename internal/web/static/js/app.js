@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast } from "./ui.js";
+import { el, toast, refreshMainNav } from "./ui.js";
 import { setAgentNames } from "./md.js";
 import { projectsView, projectFormView } from "./projects.js";
 import { workspaceView, parseWorkspaceRoute } from "./workspace.js";
@@ -31,6 +31,7 @@ import { withoutThemeParam } from "./theme-logic.js";
 import { startMods, modsEvent, modsResync, modPageView, modTitle, onPlacesChange } from "./mods.js";
 import { openStream } from "./sse.js";
 import { mountAssistant, assistantEvent, assistantResync } from "./assistant.js";
+import { onPersona, personaName } from "./persona.js";
 import { kaiView, refreshKaiWork } from "./kai.js";
 
 // The appearance (theme + layout): the cached copy at once (index.html already put its attributes on <html>), then
@@ -223,6 +224,9 @@ async function route() {
   }
 }
 
+// the assistant got another name or picture (here or in another tab)
+onPersona(() => { refreshMainNav(); updateTitle(location.hash || "#/"); });
+
 // firstRouteDone: after the first page is drawn, the app-level stream opens and the mods load (they never hold up
 // the first page). The app stream carries the changes of the mods, the appearance and the project list.
 let booted = false;
@@ -278,7 +282,7 @@ let titleSeq = 0;
 
 function sectionOf(hash) {
   if (/^#\/?$/.test(hash)) return "Projects";
-  if (/^#\/kai\b/.test(hash)) return "Kai";
+  if (/^#\/kai\b/.test(hash)) return personaName();
   if (hash.startsWith("#/setup")) return "Set up with AI";
   if (hash.startsWith("#/library")) return "Library";
   if (/^#\/(gallery|mods)\b/.test(hash)) return "Mods";
