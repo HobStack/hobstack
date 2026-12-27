@@ -1,0 +1,129 @@
+// Package gitwatch reads a checkout's git refs and tells what changed between two reads: the commits and
+// pushes of an agent (after its Bash commands), new commits and new tags on the remote. The comparisons are
+// pure functions; Read and the ancestry helpers call git (GIT_OPTIONAL_LOCKS=0, through devstate).
+package gitwatch
+
+import (
+	"context"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"hobstack/internal/devstate"
+)
+
+// The git hook events a Change can be (the same keys as store.HookGit*; this package does not import store).
+const (
+	EventAfterCommit   = "git_after_commit"
+	EventAfterPush     = "git_after_push"
+	EventRemoteCommits = "git_remote_commits"
+	EventNewVersion    = "git_new_version"
+)
+
+// Refs is a checkout's state: HEAD, the current branch, the local branches and the remote-tracking branches.
+type Refs struct {
+	Head   string            // HEAD's commit
+	Branch string            // the current branch ("" when detached)
+	Local  map[string]string // branch -> commit
+	Remote map[string]string // "origin/main" -> commit (without origin/HEAD)
+}
+
+// Change is one thing that happened: an event with its branch (or tag) and commits.
+type Change struct {
+	Event    string
+	Branch   string // the branch; for EventNewVersion, the tag
+	Remote   string
+	From, To string
+	Commits  int
+}
+
+const gitTimeout = 20 * time.Second
+
+// Read reads the checkout's refs (an error when dir is not a git repo).
+func Read(ctx context.Context, dir string) (Refs, error) {
+	head, err := devstate.Git(ctx, dir, gitTimeout, "rev-parse", "HEAD")
+	if err != nil {
+		return Refs{}, err
+	}
+	r := Refs{Head: strings.TrimSpace(head), Local: map[string]string{}, Remote: map[string]string{}}
+	br, _ := devstate.Git(ctx, dir, gitTimeout, "symbolic-ref", "--short", "-q", "HEAD")
+	r.Branch = strings.TrimSpace(br)
+	out, err := devstate.Git(ctx, dir, gitTimeout, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return Refs{}, err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		ref, sha, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(ref, "refs/heads/"):
+			r.Local[strings.TrimPrefix(ref, "refs/heads/")] = sha
+		case strings.HasPrefix(ref, "refs/remotes/"):
+			name := strings.TrimPrefix(ref, "refs/remotes/")
+			if !strings.HasSuffix(name, "/HEAD") {
+				r.Remote[name] = sha
+			}
+		}
+	}
+	return r, nil
+}
+
+// IsAncestor: commit a is an ancestor of (or equal to) b.
+func IsAncestor(dir, a, b string) bool {
+	_, err := devstate.Git(context.Background(), dir, gitTimeout, "merge-base", "--is-ancestor", a, b)
+	return err == nil
+}
+
+// Count: how many commits are in from..to ("" from = every commit reachable from to).
+func Count(dir, from, to string) int {
+	rng := to
+	if from != "" {
+		rng = from + ".." + to
+	}
+	out, err := devstate.Git(context.Background(), dir, gitTimeout, "rev-list", "--count", rng)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n
+}
+
+// AgentChanges compares two reads around an agent's Bash command. HEAD moved forward = a commit on the current
+// branch; a remote-tracking branch moved to a commit that a local branch (or HEAD) has = a push of that branch.
+// Anything else (a reset, a checkout, a fetch, a deleted ref) gives nothing: the caller just keeps cur as the
+// new baseline.
+func AgentChanges(old, cur Refs, isAncestor func(a, b string) bool, count func(from, to string) int) []Change {
+	var out []Change
+	if cur.Head != old.Head && old.Head != "" && cur.Head != "" && cur.Branch != "" && isAncestor(old.Head, cur.Head) {
+		out = append(out, Change{Event: EventAfterCommit, Branch: cur.Branch, From: old.Head, To: cur.Head, Commits: count(old.Head, cur.Head)})
+	}
+	tips := map[string]bool{cur.Head: true}
+	for _, sha := range cur.Local {
+		tips[sha] = true
+	}
+	names := make([]string, 0, len(cur.Remote))
+	for name := range cur.Remote {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		sha := cur.Remote[name]
+		was := old.Remote[name]
+		if sha == was || !tips[sha] {
+			continue
+		}
+		remote, branch, ok := strings.Cut(name, "/")
+		if !ok {
+			continue
+		}
+		c := Change{Event: EventAfterPush, Branch: branch, Remote: remote, From: was, To: sha}
+		if was != "" && isAncestor(was, sha) {
+			c.Commits = count(was, sha)
+		}
+		out = append(out, c)
+	}
+	return out
+}

@@ -177,3 +177,18 @@ func TestToolUses(t *testing.T) {
 		t.Fatalf("%v", o.ToolUses)
 	}
 }
+
+func TestOnBashCalled(t *testing.T) {
+	calls := 0
+	tr := tracker{onBash: func() { calls++ }}
+	for _, l := range []string{
+		use("b1", "Bash", `{"command":"git commit -m x"}`), res("b1", "", ""),
+		use("e1", "Edit", `{"file_path":"/p/a","old_string":"a","new_string":"b"}`), res("e1", "", ""),
+		use("b2", "Bash", `{"command":"false"}`), res("b2", `,"is_error":true`, ""),
+	} {
+		tr.observe([]byte(l))
+	}
+	if calls != 2 {
+		t.Fatalf("calls = %d, want 2 (both Bash results, failed included; not Edit)", calls)
+	}
+}

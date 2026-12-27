@@ -110,6 +110,7 @@ type activeRun struct {
 	dir         string            // the agent's folder (the git / Docker actions' guard, folder_hold.go)
 	agentName   string
 	started     time.Time // when the run started (the menu bar's age)
+	gitStop     func()    // ends the run's git watcher (After commit / push hooks); nil = none
 }
 
 // setRequest keeps the user message that started the agent's active run.

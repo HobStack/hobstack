@@ -36,6 +36,7 @@ type Spec struct {
 	Prompt  string   // the turn message: sent to claude -p on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
 	Env     []string // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
 	HookEnv []string // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
+	OnBash  func()   // called after each Bash tool result, failed or not, from the reading goroutine: must not block; nil = none
 }
 
 // Command is a Bash command run by the agent; OK is false when the result was is_error (failed or blocked).
@@ -106,6 +107,7 @@ type Run struct {
 	status  string
 	stopped bool
 	reaped  bool // stopped by HobStack after the result (claude did not exit on its own)
+	onBash  func() // Spec.OnBash
 	log     *os.File
 	cancel  context.CancelFunc
 
@@ -317,6 +319,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 		ID:        spec.ID,
 		Key:       spec.Key,
 		Prompt:    spec.Prompt,
+		onBash:    spec.OnBash,
 		StartedAt: time.Now(),
 		subs:      map[chan []byte]struct{}{},
 		log:       logFile,
@@ -352,7 +355,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 var AfterResultGrace = 10 * time.Second
 
 func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone func(Outcome)) {
-	var tr tracker // used only by the stdout goroutine, read after wg.Wait
+	tr := tracker{onBash: run.onBash} // used only by the stdout goroutine, read after wg.Wait
 	var wg sync.WaitGroup
 	wg.Add(2)
 

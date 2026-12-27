@@ -102,6 +102,9 @@ func (t *tracker) observeUser(line []byte) {
 		}
 		delete(t.pending, b.ToolUseID)
 		failed := b.IsError != nil && *b.IsError
+		if call.name == "Bash" && t.onBash != nil {
+			t.onBash()
+		}
 		if call.name == "Bash" {
 			// failed commands count too
 			if cmd, _ := call.input["command"].(string); cmd != "" {

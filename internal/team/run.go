@@ -260,10 +260,16 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		// brainstorming: only the tool of its card kind, without the team roles
 		caller = mcp.Caller{ProjectID: p.ID, AgentID: a.ID, RunID: runID, BrainstormCardID: card.ID, BrainstormKind: card.Kind}
 	}
+	// After commit / After push hooks: the folder's refs are checked after each Bash result (runs on a task only)
+	var onBash, gitStop func()
+	if card == nil && taskID != 0 {
+		onBash, gitStop = t.watchGit(p.ID, taskID, home.Path, home.ID)
+	}
 	t.mu.Lock()
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
-		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask}
+		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask,
+		gitStop: gitStop}
 	t.mu.Unlock()
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a
@@ -318,9 +324,13 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		Prompt:  turn,
 		Env:     env,
 		HookEnv: hookEnv,
+		OnBash:  onBash,
 	}
 	agentID := a.ID
 	if _, err := t.runs.Start(spec, func(o runner.Outcome) { t.finish(agentID, hash, o) }); err != nil {
+		if gitStop != nil {
+			gitStop()
+		}
 		t.mu.Lock()
 		delete(t.tokens, token)
 		delete(t.active, a.ID)
@@ -404,6 +414,9 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	if !ok || ar.runID != o.RunID {
 		log.Printf("run %s finished, but it was not active", o.RunID)
 		return
+	}
+	if ar.gitStop != nil {
+		ar.gitStop()
 	}
 
 	if o.Status == "failed" {

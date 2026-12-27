@@ -26,6 +26,7 @@ type tracker struct {
 	denials   []Denial
 
 	pending  map[string]pendingCall // tool_uses without a result yet, by id
+	onBash   func()                 // called after each Bash tool result (Spec.OnBash); nil = none
 	changes  []FileChange
 	commands []Command
 	toolUses []string // names of the tool_uses, in order (with repeats)
