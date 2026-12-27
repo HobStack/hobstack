@@ -263,7 +263,6 @@ export async function workspaceView(root, projectId, route) {
   let cardMenu = null; // the open "⋯" menu ({ btn, close }); only one at a time
   let boardStale = false; // a refresh that arrived while dragging / while the menu is open: drawn afterwards
   let recurring = null; // the Recurring panel when open ({ el, update, edit })
-  const boardHint = el("p", { class: "hint board-hint" }, "Every project is different: set up your own columns (work stages) with the Columns button.");
   const filesList = el("div", { class: "files-list" });
   const projectPicker = el("input", { type: "file", multiple: true, hidden: true });
   projectPicker.addEventListener("change", () => { uploadProjectFiles(projectPicker.files); projectPicker.value = ""; });
@@ -377,8 +376,7 @@ export async function workspaceView(root, projectId, route) {
     "tasks": el("section", { class: "tab-body tasks-body" },
       el("div", { class: "board-toolbar" }, taskSearch, folderChips, pausedNote, el("span", { class: "grow" }), boardTools, count),
       editorSlot,
-      el("div", { class: "board-row" }, needsBox, board),
-      boardHint),
+      el("div", { class: "board-row" }, needsBox, board)),
     "files": el("div", { class: "tab-body files-body" }, filesSection),
     "memory": memory.el,
     "hooks": hooksBody,
@@ -1043,7 +1041,6 @@ export async function workspaceView(root, projectId, route) {
       std(0), std(1),
       ...stages.map((s) => column(s.name, inCol("s" + s.id), byId, s, { add: true, target: "stage:" + s.id })),
       std(2), std(3));
-    boardHint.hidden = stages.length > 0;
     fitDone();
   }
 
