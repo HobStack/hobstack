@@ -106,7 +106,7 @@ type Run struct {
 	done    bool
 	status  string
 	stopped bool
-	reaped  bool // stopped by HobStack after the result (claude did not exit on its own)
+	reaped  bool   // stopped by HobStack after the result (claude did not exit on its own)
 	onBash  func() // Spec.OnBash
 	log     *os.File
 	cancel  context.CancelFunc

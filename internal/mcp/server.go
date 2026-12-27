@@ -88,13 +88,14 @@ type RecurringChange struct {
 // HookFields are the arguments of create_hook / update_hook: nil = not given (the field does not change).
 type HookFields struct {
 	Name, Event, Matcher, From, To, Column, Action, Text *string
+	Branch, Folder                                       *string // git events only; Folder = a folder name of the project
 	Enabled                                              *bool
 }
 
 // Empty: no field given
 func (f HookFields) Empty() bool {
 	return f.Name == nil && f.Event == nil && f.Matcher == nil && f.From == nil && f.To == nil &&
-		f.Column == nil && f.Action == nil && f.Text == nil && f.Enabled == nil
+		f.Column == nil && f.Action == nil && f.Text == nil && f.Enabled == nil && f.Branch == nil && f.Folder == nil
 }
 
 // TaskBrief: the summary fields of create_task / start_task, already checked (store.CleanBrief).
@@ -872,5 +873,6 @@ func argOptInt(args map[string]any, key string) *int {
 func argHookFields(args map[string]any) HookFields {
 	return HookFields{Name: argStrPtr(args, "name"), Event: argStrPtr(args, "event"), Matcher: argStrPtr(args, "matcher"),
 		From: argStrPtr(args, "from"), To: argStrPtr(args, "to"), Column: argStrPtr(args, "column"),
-		Action: argStrPtr(args, "action"), Text: argStrPtr(args, "text"), Enabled: argBoolPtr(args, "enabled")}
+		Action: argStrPtr(args, "action"), Text: argStrPtr(args, "text"), Enabled: argBoolPtr(args, "enabled"),
+		Branch: argStrPtr(args, "branch"), Folder: argStrPtr(args, "folder")}
 }

@@ -965,10 +965,13 @@ var hookIDArg = str("The hook, e.g. H-3 (from list_hooks)")
 
 // hookProps: the fields of a hook rule (create_hook requires name, event, action and text; update_hook takes any)
 func hookProps() map[string]any {
-	events := append(store.ClaudeHookEvents(), store.BoardHookEvents()...)
+	events := append(append(store.ClaudeHookEvents(), store.BoardHookEvents()...), store.GitHookEvents()...)
 	return map[string]any{
-		"name":    str("Short name, max 60 characters"),
-		"event":   map[string]any{"type": "string", "enum": events, "description": "Claude Code events: PreToolUse, PostToolUse (optional matcher), Stop, SessionStart, UserPromptSubmit, PreCompact (command only). Board events: task_created, report_sent, sent_back, needs_you, run_failed, before_move (from/to), entered_column (column)."},
+		"name": str("Short name, max 60 characters"),
+		"event": map[string]any{"type": "string", "enum": events, "description": "Claude Code events: PreToolUse, PostToolUse (optional matcher), Stop, SessionStart, UserPromptSubmit, PreCompact (command only). Board events: task_created, report_sent, sent_back, needs_you, run_failed, before_move (from/to), entered_column (column). " +
+			"Git events (optional branch and folder): git_before_commit and git_before_push (a failing command stops the agent's git command), git_after_commit, git_after_push, git_remote_commits (new commits on the remote), git_new_version (a new tag on the remote; branch = the tag pattern, e.g. v*)."},
+		"branch":  str("Git events only: the branch, e.g. main or release/* (** spans folders; for git_new_version the tag pattern, e.g. v*). Empty = any"),
+		"folder":  str("Git events only: one of the project's folders by name. Empty = any"),
 		"matcher": str("PreToolUse / PostToolUse only: the tool name pattern, e.g. Edit|Write. Empty = every tool"),
 		"from":    str("before_move only: the column the task leaves (Queued, In progress, Review, Done, a stage name, or any)"),
 		"to":      str("before_move only: the column the task enters (same names, or any)"),

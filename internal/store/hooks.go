@@ -90,7 +90,9 @@ func IsGitBeforeEvent(event string) bool {
 }
 
 // IsCompiledHookEvent: the rule goes into claude's --settings (group A and the git Before events).
-func IsCompiledHookEvent(event string) bool { return IsClaudeHookEvent(event) || IsGitBeforeEvent(event) }
+func IsCompiledHookEvent(event string) bool {
+	return IsClaudeHookEvent(event) || IsGitBeforeEvent(event)
+}
 
 // Hook is one rule of a project.
 type Hook struct {
@@ -98,14 +100,14 @@ type Hook struct {
 	ProjectID int64     `json:"projectId"`
 	Name      string    `json:"name"`
 	Event     string    `json:"event"`
-	Matcher   string    `json:"matcher"` // PreToolUse / PostToolUse only: the tool name pattern
-	FromCol   string    `json:"from"`    // before_move only; "" = any column
-	ToCol     string    `json:"to"`      // before_move only; "" = any column
-	Column    string    `json:"column"`  // entered_column only (required)
+	Matcher   string    `json:"matcher"`  // PreToolUse / PostToolUse only: the tool name pattern
+	FromCol   string    `json:"from"`     // before_move only; "" = any column
+	ToCol     string    `json:"to"`       // before_move only; "" = any column
+	Column    string    `json:"column"`   // entered_column only (required)
 	Branch    string    `json:"branch"`   // git events only: the branch (New version: the tag) pattern; "" = any
 	FolderID  *int64    `json:"folderId"` // git events only: one of the project's folders; nil = any
-	Action    string    `json:"action"`  // HookActionCommand or HookActionInstruction
-	Text      string    `json:"text"`    // the command, or the instruction
+	Action    string    `json:"action"`   // HookActionCommand or HookActionInstruction
+	Text      string    `json:"text"`     // the command, or the instruction
 	Enabled   bool      `json:"enabled"`
 	Position  int       `json:"position"`
 	CreatedBy *int64    `json:"createdBy"` // the agent that made the rule through its MCP tools; nil = the user
@@ -263,6 +265,7 @@ func (s *Store) GetHook(id int64) (Hook, error) {
 // ClaudeHookEvents / BoardHookEvents: the known events, for the MCP tools' schema and messages.
 func ClaudeHookEvents() []string { return append([]string(nil), claudeHookEvents...) }
 func BoardHookEvents() []string  { return append([]string(nil), boardHookEvents...) }
+func GitHookEvents() []string    { return append([]string(nil), gitHookEvents...) }
 
 // CreateHook adds a rule at the end of the project's list. The caller has run CheckHook.
 func (s *Store) CreateHook(h *Hook) error {

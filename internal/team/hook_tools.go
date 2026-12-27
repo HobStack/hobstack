@@ -104,8 +104,16 @@ func (t *Team) hookOf(projectID int64, ref string) (store.Hook, error) {
 }
 
 // hookDescription: the whole rule, as in list_hooks and in the answers of the changes
-func hookDescription(h store.Hook, stages []store.Stage, agents []store.Agent) string {
+func hookDescription(h store.Hook, stages []store.Stage, agents []store.Agent, folders ...store.Folder) string {
 	var b strings.Builder
+	folderName := "(deleted folder)"
+	if h.FolderID != nil {
+		for _, f := range folders {
+			if f.ID == *h.FolderID {
+				folderName = f.Name
+			}
+		}
+	}
 	if h.ID == 0 {
 		fmt.Fprintf(&b, "new hook %q: event %s", h.Name, h.Event) // a request not saved yet
 	} else {
@@ -119,6 +127,12 @@ func hookDescription(h store.Hook, stages []store.Stage, agents []store.Agent) s
 		fmt.Fprintf(&b, ", from %s to %s", columnText(h.FromCol, stages), columnText(h.ToCol, stages))
 	case store.HookEnteredColumn:
 		fmt.Fprintf(&b, ", column %s", columnText(h.Column, stages))
+	}
+	if h.Branch != "" {
+		fmt.Fprintf(&b, ", branch %s", h.Branch)
+	}
+	if h.FolderID != nil {
+		fmt.Fprintf(&b, ", folder %s", folderName)
 	}
 	state := "on"
 	if !h.Enabled {
@@ -164,9 +178,10 @@ func (t *Team) ListHooksFor(c mcp.Caller) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	folders := t.projectFolders(c.ProjectID)
 	lines := make([]string, len(list))
 	for i, h := range list {
-		lines[i] = hookDescription(h, stages, agents)
+		lines[i] = hookDescription(h, stages, agents, folders...)
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -192,6 +207,19 @@ func (t *Team) hookApply(h *store.Hook, in mcp.HookFields) ([]store.Stage, error
 		if h.Event != store.HookEnteredColumn {
 			h.Column = ""
 		}
+		if !store.IsGitHookEvent(h.Event) {
+			h.Branch, h.FolderID = "", nil
+		}
+	}
+	if in.Branch != nil {
+		h.Branch = strings.TrimSpace(*in.Branch)
+	}
+	if in.Folder != nil {
+		id, err := t.folderByName(h.ProjectID, *in.Folder)
+		if err != nil {
+			return nil, err
+		}
+		h.FolderID = id
 	}
 	if in.Matcher != nil {
 		h.Matcher = strings.TrimSpace(*in.Matcher)
@@ -240,7 +268,7 @@ func (t *Team) CreateHookFor(c mcp.Caller, in mcp.HookFields) (string, error) {
 	}
 	t.hooksChanged(c.ProjectID)
 	agents, _ := t.st.ListAgents(c.ProjectID)
-	return "Created " + hookDescription(h, stages, agents) + "." + hookReminder, nil
+	return "Created " + hookDescription(h, stages, agents, t.projectFolders(c.ProjectID)...) + "." + hookReminder, nil
 }
 
 func (t *Team) UpdateHookFor(c mcp.Caller, ref string, in mcp.HookFields) (string, error) {
@@ -267,7 +295,7 @@ func (t *Team) UpdateHookFor(c mcp.Caller, ref string, in mcp.HookFields) (strin
 	}
 	t.hooksChanged(c.ProjectID)
 	agents, _ := t.st.ListAgents(c.ProjectID)
-	return "Updated " + hookDescription(h, stages, agents) + "." + hookReminder, nil
+	return "Updated " + hookDescription(h, stages, agents, t.projectFolders(c.ProjectID)...) + "." + hookReminder, nil
 }
 
 func (t *Team) DeleteHookFor(c mcp.Caller, ref string) (string, error) {
@@ -283,4 +311,34 @@ func (t *Team) DeleteHookFor(c mcp.Caller, ref string) (string, error) {
 	}
 	t.hooksChanged(c.ProjectID)
 	return fmt.Sprintf("Deleted H-%d %q (%s: %s). Tell the user.", h.ID, h.Name, h.Action, h.Text), nil
+}
+
+// folderByName: a folder of the project by its name (case ignored); "" = any folder (nil).
+func (t *Team) folderByName(projectID int64, name string) (*int64, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	p, err := t.st.GetProject(projectID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(p.Folders))
+	for _, f := range p.Folders {
+		if strings.EqualFold(f.Name, name) {
+			id := f.ID
+			return &id, nil
+		}
+		names = append(names, f.Name)
+	}
+	return nil, fmt.Errorf("%q is not a folder of this project (folders: %s)", name, strings.Join(names, ", "))
+}
+
+// projectFolders: the project's folders, for hookDescription (none on an error).
+func (t *Team) projectFolders(projectID int64) []store.Folder {
+	p, err := t.st.GetProject(projectID)
+	if err != nil {
+		return nil
+	}
+	return p.Folders
 }

@@ -239,6 +239,7 @@ func (f *fakeBackend) ListHooksFor(c Caller) (string, error) {
 }
 
 func (f *fakeBackend) CreateHookFor(c Caller, in HookFields) (string, error) {
+	lastHookFields = in
 	f.calls = append(f.calls, fmt.Sprintf("create_hook|%s|%s|%s|%s|%s|%s", *in.Name, *in.Event, *in.Action, *in.Text, hookOpt(in.To), hookOpt(in.Matcher)))
 	return "ok", f.err
 }
@@ -1245,5 +1246,27 @@ func TestAssistantDispatch(t *testing.T) {
 	_, resp := rpc(t, ts2, "assistant", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_overview","arguments":{}}}`)
 	if text, isErr := toolText(t, resp); !isErr || !strings.Contains(text, "not available") {
 		t.Fatalf("plain backend: %q %v", text, isErr)
+	}
+}
+
+// lastHookFields: the fields of the last create_hook the fake backend got
+var lastHookFields HookFields
+
+// create_hook takes the git events with branch and folder; the schema is fixed (the same for every project)
+func TestHookToolGitFields(t *testing.T) {
+	_, ts := setup(t)
+	_, resp := rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	raw, _ := json.Marshal(resp)
+	for _, want := range []string{"git_before_push", "git_new_version", `"branch"`, `"folder"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("tools/list misses %s", want)
+		}
+	}
+	_, resp = rpc(t, ts, "worker", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_hook","arguments":{"name":"T","event":"git_before_push","branch":"release/*","folder":"api","action":"command","text":"make test"}}}`)
+	if text, isErr := toolText(t, resp); isErr {
+		t.Fatal(text)
+	}
+	if lastHookFields.Branch == nil || *lastHookFields.Branch != "release/*" || lastHookFields.Folder == nil || *lastHookFields.Folder != "api" {
+		t.Fatalf("%+v", lastHookFields)
 	}
 }

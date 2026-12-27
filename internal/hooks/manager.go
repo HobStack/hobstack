@@ -51,12 +51,12 @@ const (
 
 // liveRun is a command run that has not finished yet.
 type liveRun struct {
-	run     store.HookRun // the row (ID, names, columns); Status / StartedAt kept current
-	command string
-	dir     string
-	env     []string
-	trans   *transition // the before-move transition it belongs to; nil = other events
-	gitAfter bool       // an After / remote git run: the agents' refs check pauses in its folder (GitAfterRunning)
+	run      store.HookRun // the row (ID, names, columns); Status / StartedAt kept current
+	command  string
+	dir      string
+	env      []string
+	trans    *transition // the before-move transition it belongs to; nil = other events
+	gitAfter bool        // an After / remote git run: the agents' refs check pauses in its folder (GitAfterRunning)
 
 	state     int
 	stopReq   bool          // Stop hook / StopTask / KillAll asked it to end

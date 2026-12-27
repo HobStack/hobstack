@@ -23,7 +23,8 @@ func needsApproval(old *store.Hook, h store.Hook) bool {
 		return true // a new command, or an instruction turned into one: on or off, the user has not seen it
 	}
 	if old.Text != h.Text || old.Event != h.Event || old.Matcher != h.Matcher ||
-		old.FromCol != h.FromCol || old.ToCol != h.ToCol || old.Column != h.Column {
+		old.FromCol != h.FromCol || old.ToCol != h.ToCol || old.Column != h.Column ||
+		old.Branch != h.Branch || !sameFolder(old.FolderID, h.FolderID) {
 		return true
 	}
 	return h.Enabled && !old.Enabled
@@ -42,7 +43,7 @@ func (t *Team) requestHook(c mcp.Caller, h store.Hook, stages []store.Stage) (st
 	if h.ID == 0 {
 		h.CreatedBy = &c.AgentID // the author shown for a new rule is the agent that asks
 	}
-	return "Sent to the user for approval in Needs you: " + hookDescription(h, stages, agents) +
+	return "Sent to the user for approval in Needs you: " + hookDescription(h, stages, agents, t.projectFolders(c.ProjectID)...) +
 		"\nIt is not active until they approve; tell the user.", nil
 }
 
@@ -116,4 +117,12 @@ func (t *Team) DeclineHookRequest(id int64) error {
 	t.work.Unlock()
 	t.Kick(r.ProjectID)
 	return nil
+}
+
+// sameFolder: two optional folder ids are equal (nil = any folder).
+func sameFolder(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
