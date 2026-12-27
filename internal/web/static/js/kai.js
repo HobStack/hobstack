@@ -23,7 +23,7 @@ let refresh = null; // the open page's reload, or null
 export function refreshKaiWork() { refresh?.(); }
 
 export async function kaiView(root) {
-  let work = null, needs = null, failed = "", closed = false, detach = null;
+  let work = null, needs = null, failed = "", closed = false, detach = null, attaching = false;
   const showAll = new Set(); // sections shown whole, until the page closes
 
   // ---- the chat ----
@@ -46,21 +46,22 @@ export async function kaiView(root) {
   // narrow windows show one of the two (the CSS hides the other and shows the tabs)
   const page = el("main", { class: "kai-page", "data-tab": "chat" });
   const tabs = el("div", { class: "kai-tabs", role: "group", "aria-label": "Chat or work" }, [["chat", "Chat"], ["work", "Work"]].map(([key, label]) =>
-    el("button", { type: "button", "aria-pressed": String(key === "chat"), onclick: (e) => {
-      page.dataset.tab = key;
-      for (const b of tabs.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
-    } }, label)));
+    el("button", { type: "button", "data-tab": key, "aria-pressed": String(key === "chat"), onclick: () => showTab(key) }, label)));
+  function showTab(key) {
+    page.dataset.tab = key;
+    for (const b of tabs.children) b.setAttribute("aria-pressed", String(b.dataset.tab === key));
+  }
   page.append(tabs, chat, side);
   root.append(topbar("kai"), page);
 
   function rowNode(r) {
     const mark = projectMark(r.project, "kai-mark");
     if (!r.task) {
-      return el("a", { class: "kai-row kai-need", href: r.href }, el("span", { class: "kai-title" }, r.text),
+      return el("a", { class: "kai-row kai-need", href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.text),
         el("span", { class: "kai-meta" }, mark, el("span", { class: "kai-project" }, r.project.name)));
     }
     const st = taskState(r.task);
-    return el("a", { class: "kai-row", href: r.href }, el("span", { class: "kai-title" }, r.task.title),
+    return el("a", { class: "kai-row", href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.task.title),
       el("span", { class: "kai-meta" }, mark, el("span", { class: "kai-project" }, r.project.name),
         el("span", { class: `kai-status ${st.tone}` }, st.text),
         el("span", { class: "kai-ref" }, r.task.ref),
@@ -69,22 +70,37 @@ export async function kaiView(root) {
 
   function sectionNode(x, prefs) {
     const folded = prefs.folded?.[x.key] ?? x.folded;
+    const unread = x.key === "needs" && !needs; // the bell has not read yet: do not say that nothing waits
     const { rows, more } = visibleRows(x, showAll.has(x.key));
     const toggle = el("button", { type: "button", class: "kai-section-head", "data-focus": "head-" + x.key, "aria-expanded": String(!folded), onclick: () => {
       savePrefs({ folded: { ...readPrefs().folded, [x.key]: !folded } });
       draw();
-    } }, el("span", {}, x.label), el("span", { class: "kai-count" }, String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
+    } }, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
     const far = x.key === "needs" && !Number(filter.value) ? remoteNeeds(needs) : 0;
     return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") }, el("h2", {}, toggle),
       folded ? null : el("div", { class: "kai-rows" },
-        rows.length ? rows.map(rowNode) : el("p", { class: "kai-none" }, x.key === "needs" ? "Nothing needs you." : "None."),
-        more ? el("button", { type: "button", class: "btn small ghost", "data-focus": "all-" + x.key, onclick: () => { showAll.add(x.key); draw(); } }, `Show all (${x.rows.length})`) : null,
+        rows.length ? rows.map(rowNode) : el("p", { class: "kai-none" }, unread ? "Loading…" : x.key === "needs" ? "Nothing needs you." : "None."),
+        more ? el("button", { type: "button", class: "btn small ghost", "data-focus": "all-" + x.key, onclick: () => { showAll.add(x.key); draw(x.rows[rows.length].key); } }, `Show all (${x.rows.length})`) : null,
         far ? el("button", { type: "button", class: "btn small ghost", "data-focus": "far", onclick: openNeedsBell }, `${far} more on other machines`) : null));
   }
 
-  function draw() {
+  // a click needs the same row under the pointer from press to release: a redraw meanwhile waits for the release
+  let pressed = false, waiting = false, drawn = "";
+  list.addEventListener("pointerdown", () => { pressed = true; });
+  const released = () => setTimeout(() => { pressed = false; if (waiting) draw(); }, 0); // after the click itself
+  window.addEventListener("pointerup", released);
+  window.addEventListener("pointercancel", released);
+
+  // draw: the column from the last reads; nothing changes on the page when they brought nothing new. focusKey: the row
+  // that takes the focus (the first one that "Show all" added).
+  function draw(focusKey = "") {
     if (closed) return;
+    if (pressed && !focusKey) { waiting = true; return; }
+    waiting = false;
     const prefs = readPrefs();
+    const now = JSON.stringify([failed, work, needs, prefs, [...showAll]]);
+    if (now === drawn) return;
+    drawn = now;
     const projects = work?.projects || [];
     const pid = projects.some((p) => p.id === prefs.project) ? prefs.project : 0; // a deleted project: all of them
     // the open list of the filter is not redrawn under the user's pointer unless the projects changed
@@ -96,11 +112,11 @@ export async function kaiView(root) {
     filter.value = String(pid);
     filter.hidden = !projects.length;
 
-    const top = list.scrollTop, focus = list.contains(document.activeElement) ? document.activeElement.dataset.focus || document.activeElement.getAttribute("href") : "";
+    const top = list.scrollTop, focus = focusKey || (list.contains(document.activeElement) ? document.activeElement.dataset.focus : "");
     const parts = [];
     if (failed) {
       parts.push(el("div", { class: "kai-failed", role: "alert" }, el("p", {}, `The work could not be loaded: ${failed}`),
-        el("button", { type: "button", class: "btn small", onclick: load }, "Try again")));
+        el("button", { type: "button", class: "btn small", "data-focus": "retry", onclick: load }, "Try again")));
     }
     if (work && !projects.length) {
       parts.push(el("div", { class: "kai-none" }, el("p", {}, "No projects yet. Their tasks show here."), el("a", { class: "btn small primary", href: "#/setup" }, "New project")));
@@ -111,7 +127,7 @@ export async function kaiView(root) {
     }
     list.replaceChildren(...parts);
     list.scrollTop = top;
-    if (focus) [...list.querySelectorAll("a, button")].find((n) => n.dataset.focus === focus || n.getAttribute("href") === focus)?.focus({ preventScroll: true });
+    if (focus) [...list.querySelectorAll("a, button")].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
   }
 
   // load: one read at a time; a change during a read is read once more after it
@@ -127,26 +143,41 @@ export async function kaiView(root) {
     running = false;
   }
 
-  refresh = load;
+  refresh = () => { load(); takeChat(); };
   draw();
   const stopNeeds = watchNeeds((d) => { needs = d; draw(); });
   load();
 
-  // the chat comes after the page is on screen: attachChat may wait for the first GET /api/assistant
-  attachChat(host, tools, (status, hasMessages) => {
-    state.textContent = status.working ? "working…" : status.error ? "needs attention" : "ready";
-    newBtn.hidden = !hasMessages;
-  }).then((back) => {
+  // takeChat: after the page is on screen (attachChat may wait for the first GET /api/assistant), and again on each refresh
+  // while Kai is not available
+  const off = el("div", { class: "kai-off" }, el("p", {}, "Kai is not available right now. The work of your projects still shows here."),
+    el("button", { type: "button", class: "btn small", onclick: takeChat }, "Try again"));
+  async function takeChat() {
+    if (detach || attaching || closed) return;
+    attaching = true;
+    const back = await attachChat(host, tools, {
+      onChange: (status, hasMessages) => {
+        state.textContent = status.working ? "working…" : status.error ? "needs attention" : "ready";
+        newBtn.hidden = !hasMessages;
+      },
+      show: () => showTab("chat"),
+      isClosed: () => closed,
+    });
+    attaching = false;
     if (closed) { back?.(); return; }
     detach = back;
-    if (back) { if (window.innerWidth > 1000) focusChat(); return; }
-    host.append(el("div", { class: "kai-off" }, el("p", {}, "Kai is not available right now. The work of your projects still shows here."),
-      el("button", { type: "button", class: "btn small", onclick: () => location.reload() }, "Try again")));
-  });
+    if (!back) { host.append(off); return; }
+    off.remove();
+    if (window.innerWidth > 1000) focusChat();
+  }
+  takeChat();
 
+  const mine = refresh;
   return () => {
     closed = true;
-    if (refresh === load) refresh = null;
+    if (refresh === mine) refresh = null;
+    window.removeEventListener("pointerup", released);
+    window.removeEventListener("pointercancel", released);
     stopNeeds();
     detach?.();
   };

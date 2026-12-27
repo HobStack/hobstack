@@ -41,7 +41,7 @@ const s = {
   local: [],         // rows shown only in this tab (pages opened), never saved
   unread: false,
   ui: null,          // the DOM (built once)
-  page: null,        // on Kai's page: {onChange}; the chat is there and the button and the panel hide
+  page: null,        // on Kai's page: {onChange, show}; the chat is there and the button and the panel hide
 };
 
 // clientId: a random id for this browser tab, kept for the tab's life (sessionStorage)
@@ -100,14 +100,15 @@ export function mountAssistant() {
 }
 
 // attachChat: Kai's page takes the chat: its body goes into host, the mode chip and the context ring into tools. onChange
-// gets the status and whether there are messages, now and at every redraw. -> detach(), which gives everything back to the
-// panel, open or closed as it was. null = the assistant is not available.
-export async function attachChat(host, tools, onChange) {
+// gets the status and whether there are messages, now and at every redraw; show brings the chat in front (a narrow window
+// may show the work); isClosed = the page closed while this waited. -> detach(), which gives everything back to the panel,
+// open or closed as it was. null = the assistant is not available, or the page closed.
+export async function attachChat(host, tools, { onChange, show, isClosed }) {
   await mountAssistant();
   if (!s.available) await refreshAssistant(); // it may have come back since the first page
-  if (!s.available || !s.ui) return null;
+  if (!s.available || !s.ui || isClosed()) return null;
   const { panel, body, chip, ctx } = s.ui;
-  const mine = { onChange };
+  const mine = { onChange, show };
   s.page = mine;
   s.unread = false;
   panel.hidden = true;
@@ -162,7 +163,7 @@ export function assistantResync() { if (s.mounted) refreshAssistant(); }
 export async function openAssistant(text) {
   await mountAssistant();
   if (!s.available) { toast("The assistant is not available"); return; }
-  if (s.page) { if (!text) focusChat(); } else setOpen(true, { focus: !text });
+  if (s.page) { s.page.show(); if (!text) focusChat(); } else setOpen(true, { focus: !text });
   if (text && text.trim()) await send(text.trim());
 }
 
@@ -271,6 +272,7 @@ function setOpen(on, { focus = true } = {}) {
     panel.hidden = false;
     s.unread = false;
     render();
+    grow(); // a draft typed on Kai's page: it could not be measured while the panel was hidden
     scrollDown();
     if (focus) s.ui.input.focus();
   } else {

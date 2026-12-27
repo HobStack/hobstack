@@ -33,7 +33,8 @@ type workTask struct {
 }
 
 // workGroup: the section a task is shown in, "" = not shown. A task in one of the project's own columns counts as
-// in progress whatever its status there, and so does a blocked one.
+// in progress, and so does a blocked one; in review it can still carry its column, and Review wins, as on the board
+// (store.BoardColumn).
 func workGroup(t store.Task, now time.Time) string {
 	switch {
 	case t.Status == store.StatusArchived:
@@ -43,6 +44,8 @@ func workGroup(t store.Task, now time.Time) string {
 			return ""
 		}
 		return "done"
+	case t.Status == store.StatusReview:
+		return "review"
 	case t.StageID != nil || t.Status == store.StatusBlocked:
 		return "in_progress"
 	}

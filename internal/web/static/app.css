@@ -2976,6 +2976,7 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .kai-who { display: grid; gap: 1px; flex: none; }
 .kai-who h1 { font-size: 17px; margin: 0; }
 .kai-state { font-size: 12.5px; color: var(--muted); }
+.kai-head .btn[hidden] { display: none; }
 .kai-head .hsa-tools { justify-content: flex-end; }
 .kai-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* a readable column in a wide window: the scrollbar stays at the edge */

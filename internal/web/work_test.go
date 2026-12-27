@@ -22,7 +22,9 @@ func TestWorkGroup(t *testing.T) {
 		{"working", store.Task{Status: store.StatusInProgress}, "in_progress"},
 		{"blocked", store.Task{Status: store.StatusBlocked}, "in_progress"},
 		{"review", store.Task{Status: store.StatusReview}, "review"},
-		{"own column", store.Task{Status: store.StatusReview, StageID: &stage}, "in_progress"},
+		{"own column", store.Task{Status: store.StatusInProgress, StageID: &stage}, "in_progress"},
+		{"waits in own column", store.Task{Status: store.StatusQueued, StageID: &stage}, "in_progress"},
+		{"review that kept its column", store.Task{Status: store.StatusReview, StageID: &stage}, "review"}, // as on the board
 		{"done now", store.Task{Status: store.StatusDone, UpdatedAt: now.Add(-6 * 24 * time.Hour)}, "done"},
 		{"done long ago", store.Task{Status: store.StatusDone, UpdatedAt: now.Add(-8 * 24 * time.Hour)}, ""},
 		{"archived", store.Task{Status: store.StatusArchived}, ""},

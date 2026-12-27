@@ -142,11 +142,13 @@ function barRow1(team) {
 // MAIN_NAV: the main menu's links, shared by row 2's nav (topbar) and the side menu (row 1): [id, label, href]
 const MAIN_NAV = [["kai", "Kai", "#/kai"], ["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
 
-// mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one)
+// mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one). Framed inside another
+// HobStack there is no Kai entry: the assistant there is the outer one's (app.css hides this one's button too).
 function mainNav() {
+  const nav = EMBEDDED ? MAIN_NAV.filter(([id]) => id !== "kai") : MAIN_NAV;
   const page = modPages()[0];
-  if (!page) return MAIN_NAV;
-  return [...MAIN_NAV.slice(0, -1), ["mods", "Mods", `#/mod/${page.slug}.${page.id}`], MAIN_NAV[MAIN_NAV.length - 1]];
+  if (!page) return nav;
+  return [...nav.slice(0, -1), ["mods", "Mods", `#/mod/${page.slug}.${page.id}`], nav[nav.length - 1]];
 }
 
 // mainNavLinks: row 2's links, with the active one

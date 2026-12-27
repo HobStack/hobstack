@@ -136,7 +136,7 @@ The active variants are attributes on `<html>`, for example
 | `density` | `normal` · `compact` · `airy` | The spacing of the board, chat, Projects / Memory tables, Settings rows and modals. |
 | `projects` | `table` · `cards` · `list` | The Projects page. `table`: the table with columns. `cards`: a grid of tiles (initial, name, status, team, progress, activity, cost). `list`: one compact line per project. |
 | `brand` | `icon` · `name` | The logo in the navigation. `icon`: the logo alone. `name`: the logo and "HobStack" in `--display` (always in the sidebar; on the top bar only in a window at least 1280 px wide, so the project tabs keep their room; the rail always shows the logo alone). |
-| `menu` | `top` · `side` | Where Projects, Library, Gallery and Settings sit when the navigation is a sidebar or a rail. `top`: on the top bar's second row. `side`: a block pinned at the bottom of the sidebar on every page (icon + label; icons with a tooltip in the rail), the update badge above it, and the second row no longer shows them. With `nav` `top` the menu stays on the second row. |
+| `menu` | `top` · `side` | Where Kai, Projects, Library, Gallery and Settings sit when the navigation is a sidebar or a rail. `top`: on the top bar's second row. `side`: a block pinned at the bottom of the sidebar on every page (icon + label; icons with a tooltip in the rail), the update badge above it, and the second row no longer shows them. With `nav` `top` the menu stays on the second row. |
 
 In a window narrower than 1100 px, `nav` goes back to `top` and `chat` to `drawer`; the other zones still apply.
 
