@@ -89,6 +89,9 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 		c.fetched[devstate.Toplevel(f.Path)] = time.Now()
 		c.mu.Unlock()
 		s.actionDone(w, p, f, "git", args, out, err)
+		if err == nil && s.team != nil {
+			go s.team.GitFetched(devstate.Toplevel(f.Path))
+		}
 		return
 	case "delete-branch":
 		s.deleteBranch(w, r, ctx, p, f, st)

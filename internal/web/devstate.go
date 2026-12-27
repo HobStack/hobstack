@@ -329,6 +329,9 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			s.devChanged(p.ID, f.ID)
+			if s.team != nil {
+				s.team.GitFetched(key) // New commits on remote: whoever fetches first fires it, once
+			}
 		}()
 	}
 	writeJSON(w, http.StatusOK, out)

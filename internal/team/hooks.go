@@ -10,13 +10,13 @@ import (
 
 // HookSink receives the task events project hooks react to (internal/hooks); nil = no hooks.
 type HookSink interface {
-	Moved(task store.Task, from, to string) // board column keys; called after the save, under t.work
-	Event(task store.Task, event string)    // task_created, report_sent, sent_back, needs_you, run_failed
-	Held(taskID int64) bool                 // a before-move hook is holding the task
-	StopTask(taskID int64)                  // Stop task / Delete: the task's hooks stop, its queued moves are dropped
-	Git(ev hooks.GitEvent)                  // a git event (commit, push, remote commits, new version): runs its rules
+	Moved(task store.Task, from, to string)                                        // board column keys; called after the save, under t.work
+	Event(task store.Task, event string)                                           // task_created, report_sent, sent_back, needs_you, run_failed
+	Held(taskID int64) bool                                                        // a before-move hook is holding the task
+	StopTask(taskID int64)                                                         // Stop task / Delete: the task's hooks stop, its queued moves are dropped
+	Git(ev hooks.GitEvent)                                                         // a git event (commit, push, remote commits, new version): runs its rules
 	GitBlocking(ctx context.Context, ev hooks.GitEvent) (blockedBy, output string) // the git bar's Before push
-	GitAfterRunning(dir string) bool        // an After / remote git command runs in dir (the refs check waits)
+	GitAfterRunning(dir string) bool                                               // an After / remote git command runs in dir (the refs check waits)
 }
 
 // HookNotifier is what the hooks manager gets as its Notifier (hooks.Notifier). It never takes t.work:

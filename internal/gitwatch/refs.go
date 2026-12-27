@@ -127,3 +127,48 @@ func AgentChanges(old, cur Refs, isAncestor func(a, b string) bool, count func(f
 	}
 	return out
 }
+
+// RemoteChanges compares the remote branches last seen with the current ones (both "origin/main" -> commit).
+// A branch that moved (or appeared) and brought commits no local branch has fires; our own pushes bring none
+// (newCommits = 0). A force-push fires with the new commits only; a deleted branch gives nothing.
+func RemoteChanges(seen, cur map[string]string, isAncestor func(a, b string) bool, newCommits func(from, to string) int) []Change {
+	names := make([]string, 0, len(cur))
+	for name := range cur {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var out []Change
+	for _, name := range names {
+		sha, was := cur[name], seen[name]
+		if sha == was {
+			continue
+		}
+		remote, branch, ok := strings.Cut(name, "/")
+		if !ok {
+			continue
+		}
+		n := newCommits(was, sha)
+		if n == 0 {
+			continue
+		}
+		out = append(out, Change{Event: EventRemoteCommits, Branch: branch, Remote: remote, From: was, To: sha, Commits: n})
+	}
+	return out
+}
+
+// NewCommits: how many commits reachable from to are on no local branch (and not in from, when it still exists).
+func NewCommits(dir, from, to string) int {
+	args := []string{"rev-list", "--count", to, "--not", "--branches"}
+	if from != "" {
+		if out, err := devstate.Git(context.Background(), dir, gitTimeout, append(args, from)...); err == nil {
+			n, _ := strconv.Atoi(strings.TrimSpace(out))
+			return n
+		}
+	}
+	out, err := devstate.Git(context.Background(), dir, gitTimeout, args...)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n
+}

@@ -55,6 +55,14 @@ type Team struct {
 	stageMod ModStager
 	// hooks gets the board-column changes of tasks (project hooks); nil = no hooks.
 	hooks HookSink
+
+	// git hooks on the remote (git_remote.go): the last fetch and the fetches in flight per checkout, and
+	// one comparison at a time (gitSeenMu also guards both maps)
+	gitSeenMu     sync.Mutex
+	remoteFetched map[string]time.Time
+	remoteBusy    map[string]bool
+	gitFetch      func(dir string) error          // fetch of a checkout (tests replace it)
+	devChanged    func(projectID, folderID int64) // the git bar's refresh after a fetch (web); nil = none
 	// hookExe is the hobstack binary the project's Claude Code hooks (group A) run; empty = none (tests).
 	hookExe string
 	// live: the Claude Code hook commands running now, as the wrapper reports them (claude_hooks_live.go)
@@ -204,6 +212,10 @@ func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 		folderHolds: map[string]int{},
 		lateStart:   map[int64]int64{},
 		wake:        make(chan struct{}, 1),
+
+		remoteFetched: map[string]time.Time{},
+		remoteBusy:    map[string]bool{},
+		gitFetch:      defaultGitFetch,
 	}
 }
 

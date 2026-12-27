@@ -135,6 +135,8 @@ func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, 
 	if tm != nil {
 		// a leader's install_mcp at the user's request from chat: the same path as Library > MCP > Add server
 		tm.SetMCPInstaller(s.installForAgent)
+		// HobStack's own remote fetches (git hooks) refresh the git bar like the bar's fetch does
+		tm.SetDevChanged(s.devChanged)
 	}
 	return s
 }

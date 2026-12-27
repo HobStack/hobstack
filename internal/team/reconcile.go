@@ -40,6 +40,7 @@ func (t *Team) Run(ctx context.Context) {
 			}
 			t.expireMemory(t.now())
 			t.CheckLimits(t.now())
+			t.checkRemotes(t.now())
 			continue
 		case <-t.wake:
 		}
