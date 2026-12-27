@@ -8,6 +8,8 @@ import { openFeedback } from "./feedback.js";
 // assistant.js: Kai, HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
 // The ✦ button at the bottom right of every page (.hs-assistant-button) opens a floating chat panel
 // (.hs-assistant-panel); ⌘K's "Ask Kai" row opens it with the question already sent (openAssistant).
+// Kai's page (#/kai, kai.js) shows the same chat: attachChat moves the chat's elements there and back, so a draft, a typed key
+// and the cards are never lost.
 // The answers come through the app-level stream (/api/events, type "assistant": message / status / batch / navigate /
 // bug_report); app.js routes them to assistantEvent. A change Kai makes is a card in the chat (a "batch" row): Apply /
 // Drop while it waits for the user, Undo once applied (internal/assistant/changes.go). Both class names are part of the themes' stable contract.
@@ -39,6 +41,7 @@ const s = {
   local: [],         // rows shown only in this tab (pages opened), never saved
   unread: false,
   ui: null,          // the DOM (built once)
+  page: null,        // on Kai's page: {onChange}; the chat is there and the button and the panel hide
 };
 
 // clientId: a random id for this browser tab, kept for the tab's life (sessionStorage)
@@ -82,15 +85,51 @@ function currentPage() {
 }
 
 // mountAssistant: once, after the first page (app.js). Without the assistant (503) nothing is drawn.
-export async function mountAssistant() {
-  if (s.mounted) return;
-  s.mounted = true;
-  await load();
-  if (!s.available) return;
-  build();
-  if (readState().open) setOpen(true, { focus: false });
-  render();
+// A second call waits for the first.
+let mounting = null;
+export function mountAssistant() {
+  mounting ||= (async () => {
+    await load();
+    s.mounted = true;
+    if (!s.available) return;
+    build();
+    if (readState().open) setOpen(true, { focus: false });
+    render();
+  })();
+  return mounting;
 }
+
+// attachChat: Kai's page takes the chat: its body goes into host, the mode chip and the context ring into tools. onChange
+// gets the status and whether there are messages, now and at every redraw. -> detach(), which gives everything back to the
+// panel, open or closed as it was. null = the assistant is not available.
+export async function attachChat(host, tools, onChange) {
+  await mountAssistant();
+  if (!s.available) await refreshAssistant(); // it may have come back since the first page
+  if (!s.available || !s.ui) return null;
+  const { panel, body, chip, ctx } = s.ui;
+  const mine = { onChange };
+  s.page = mine;
+  s.unread = false;
+  panel.hidden = true;
+  host.append(body);
+  tools.append(chip, ctx);
+  render();
+  grow();
+  scrollDown();
+  return () => {
+    if (s.page !== mine) return; // another page view took it meanwhile
+    s.page = null;
+    panel.append(body);
+    s.ui.tools.append(chip, ctx);
+    if (readState().open) setOpen(true, { focus: false });
+    render();
+    grow();
+    scrollDown();
+  };
+}
+
+// focusChat: the message field, on Kai's page
+export function focusChat() { s.ui?.input.focus({ preventScroll: true }); }
 
 // load: GET /api/assistant into the state; false when the assistant is not there
 async function load() {
@@ -121,9 +160,9 @@ export function assistantResync() { if (s.mounted) refreshAssistant(); }
 
 // openAssistant: open the panel; with a text, send it as a message (⌘K's ask row)
 export async function openAssistant(text) {
-  if (!s.mounted) await mountAssistant();
+  await mountAssistant();
   if (!s.available) { toast("The assistant is not available"); return; }
-  setOpen(true, { focus: !text });
+  if (s.page) { if (!text) focusChat(); } else setOpen(true, { focus: !text });
   if (text && text.trim()) await send(text.trim());
 }
 
@@ -162,7 +201,7 @@ export function assistantEvent(ev) {
 }
 
 const lastId = () => (s.messages.length ? s.messages[s.messages.length - 1].id || 0 : 0);
-const isOpen = () => !!s.ui && !s.ui.panel.hidden;
+const isOpen = () => !!s.ui && (!!s.page || !s.ui.panel.hidden);
 
 // ---------- the DOM ----------
 
@@ -183,6 +222,8 @@ function build() {
     el("div", { class: "hsa-menu-panel" },
       el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
       el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/settings/assistant"; } }, "Settings")));
+  const tools = el("div", { class: "hsa-tools" }, chip, ctx);
+  const body = el("div", { class: "hsa-body" }, list, working, modeCard, el("div", { class: "hsa-compose" }, input, sendBtn));
   const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
   const minBtn = el("button", { type: "button", class: "hsa-icon-btn", "aria-label": "Minimize", title: "Minimize",
     onclick: () => setOpen(false) }, "–");
@@ -190,13 +231,9 @@ function build() {
     el("header", { class: "hsa-head" },
       el("span", { class: "hsa-mark", "aria-hidden": "true" }, "✦"),
       el("h2", { class: "hsa-title" }, "Kai"),
-      chip,
-      el("span", { class: "grow" }),
-      ctx, menu, expandBtn, minBtn),
-    list,
-    working,
-    modeCard,
-    el("div", { class: "hsa-compose" }, input, sendBtn));
+      tools,
+      menu, expandBtn, minBtn),
+    body);
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
   const button = el("button", { type: "button", class: "hs-assistant-button", "aria-label": "Ask Kai", title: "Ask Kai, the HobStack assistant",
     onclick: () => setOpen(true) }, el("span", { class: "hsa-star", "aria-hidden": "true" }, "✦"),
@@ -213,7 +250,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, button, dot, list, working, modeCard, chip, ctx, expandBtn, input, sendBtn };
+  s.ui = { panel, body, tools, button, dot, list, working, modeCard, chip, ctx, expandBtn, input, sendBtn };
   document.body.append(button, panel);
   setExpanded(!!readState().expanded, false);
   watchPlacement();
@@ -241,7 +278,7 @@ function setOpen(on, { focus = true } = {}) {
     panel.classList.remove("over-modal");
     if (panel.contains(document.activeElement)) button.focus();
   }
-  button.hidden = on || !!s.prefs.hidden;
+  button.hidden = on || !!s.page || !!s.prefs.hidden;
   saveState({ open: on });
   placeButton();
 }
@@ -290,7 +327,7 @@ function render() {
   if (!s.ui) return;
   const { list, working, modeCard, chip, button, dot, sendBtn } = s.ui;
   const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-  button.hidden = !s.ui.panel.hidden || !!s.prefs.hidden;
+  button.hidden = !!s.page || !s.ui.panel.hidden || !!s.prefs.hidden;
   dot.hidden = !s.unread;
   chip.textContent = modeLabel(s.prefs.mode);
   chip.classList.toggle("unset", !s.prefs.mode);
@@ -311,6 +348,7 @@ function render() {
   sendBtn.textContent = s.status.working ? "Queue" : "Send";
   sendBtn.title = s.status.working ? "It answers after the current answer" : "";
   drawModes(modeCard);
+  s.page?.onChange?.(s.status, s.messages.length > 0);
   if (stick) scrollDown();
 }
 

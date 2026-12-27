@@ -60,6 +60,8 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     ctx.section = "settings" + (parts[1] ? "/" + parts[1] : "");
   } else if (parts[0] === "mods" || parts[0] === "gallery") {
     ctx.section = "mods";
+  } else if (parts[0] === "kai") {
+    ctx.section = "kai";
   } else if (parts[0] === "setup" || parts[0] === "new") {
     ctx.section = "new-project";
   } else if (!parts.length) {

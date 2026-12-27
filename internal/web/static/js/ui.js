@@ -118,7 +118,7 @@ export function setTopbarMachines(fn) { topbarMachines = fn; }
 
 // topbar: each page's top bar: logo, breadcrumbs (crumbs: [text, href?]),
 // then what it gets on the right (buttons, tabs).
-// crumbs can also be "projects" / "library" / "gallery" / "settings": then the main navigation appears instead of breadcrumbs.
+// crumbs can also be "kai" / "projects" / "library" / "gallery" / "settings": then the main navigation appears instead of breadcrumbs.
 // The top bar has two rows on every page. Row 1: the logo (Projects), the project tabs, + (the shared field), and on the
 // right the team (only on a project) and the update badge. Row 2: the navigation (the main nav, the breadcrumbs or the
 // project's sections), the shared search / ask field (omnibox.js) and the page's own buttons. Row 1 also holds the
@@ -140,7 +140,7 @@ function barRow1(team) {
 }
 
 // MAIN_NAV: the main menu's links, shared by row 2's nav (topbar) and the side menu (row 1): [id, label, href]
-const MAIN_NAV = [["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
+const MAIN_NAV = [["kai", "Kai", "#/kai"], ["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
 
 // mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one)
 function mainNav() {
@@ -165,6 +165,7 @@ export function refreshMainNav() {
 
 // the side menu's 16 px icons (stroked with currentColor in a 16 x 16 box): the path data of each link
 const MENU_ICONS = {
+  kai: ["M8 1.8c.6 3.7 2.5 5.6 6.2 6.2-3.7.6-5.6 2.5-6.2 6.2-.6-3.7-2.5-5.6-6.2-6.2 3.7-.6 5.6-2.5 6.2-6.2z"],
   projects: ["M2.5 2.5h4.5v4.5h-4.5z", "M9 2.5h4.5v4.5h-4.5z", "M2.5 9h4.5v4.5h-4.5z", "M9 9h4.5v4.5h-4.5z"],
   library: ["M2.5 2.5h3v11h-3z", "M5.5 2.5h3v11h-3z", "M9.2 3.2l2.9-.8 2.4 10.6-2.9.8z"],
   gallery: ["M8 1.8l5.7 3.1v6.2L8 14.2l-5.7-3.1V4.9z", "M2.3 4.9L8 8l5.7-3.1", "M8 8v6.2"],
@@ -213,7 +214,7 @@ function barRow2(nav, right, withField = true, omniCtx = () => null) {
     el("div", { class: "topbar-right" }, right));
 }
 
-// topbar: the bar of the pages outside a project (and the project's sub-pages). crumbs = "projects" | "library" |
+// topbar: the bar of the pages outside a project (and the project's sub-pages). crumbs = "kai" | "projects" | "library" |
 // "gallery" | "settings" (the main nav, with that link active) or [[text, href|null], ...] (breadcrumbs); right = the
 // page's buttons.
 export function topbar(crumbs, ...right) {

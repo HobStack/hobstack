@@ -31,6 +31,7 @@ import { withoutThemeParam } from "./theme-logic.js";
 import { startMods, modsEvent, modsResync, modPageView, modTitle, onPlacesChange } from "./mods.js";
 import { openStream } from "./sse.js";
 import { mountAssistant, assistantEvent, assistantResync } from "./assistant.js";
+import { kaiView, refreshKaiWork } from "./kai.js";
 
 // The appearance (theme + layout): the cached copy at once (index.html already put its attributes on <html>), then
 // the server's. ?theme=default shows the Default look for this load; in the hash it would break the routes, so
@@ -109,6 +110,7 @@ function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s;
 
 const routes = [
   { pattern: /^#\/?$/, view: (root) => projectsView(root) },
+  { pattern: /^#\/kai\/?$/, view: (root) => kaiView(root) },
   { pattern: /^#\/setup\/folder\/(\d+)\/(\d+)$/, view: (root, m) => setupView(root, null, { projectId: Number(m[1]), folderId: Number(m[2]) }) },
   { pattern: /^#\/setup(?:\/([0-9a-f]+))?$/, view: (root, m) => setupView(root, m[1] || null) },
   { pattern: /^#\/library\/mcp\/add(?:\?project=(\d+))?$/, view: (root, m) => mcpAddView(root, m[1] ? Number(m[1]) : null) },
@@ -230,12 +232,12 @@ function firstRouteDone() {
   openStream("/api/events", {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
-      if (ev.type === "projects") refreshNeedsBell(); // something in a project changed: the bell's count may too
+      if (ev.type === "projects") { refreshNeedsBell(); refreshKaiWork(); } // something in a project changed: the bell's count may too
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
       if (ev.type === "machines") { machinesEvent(ev.data); refreshNeedsBell(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); assistantResync(); loadMachines(); },
+    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); refreshKaiWork(); assistantResync(); loadMachines(); },
   });
   startMods();
   mountAssistant(); // the ✦ button and its panel (nothing when the assistant is not available)
@@ -276,6 +278,7 @@ let titleSeq = 0;
 
 function sectionOf(hash) {
   if (/^#\/?$/.test(hash)) return "Projects";
+  if (/^#\/kai\b/.test(hash)) return "Kai";
   if (hash.startsWith("#/setup")) return "Set up with AI";
   if (hash.startsWith("#/library")) return "Library";
   if (/^#\/(gallery|mods)\b/.test(hash)) return "Mods";

@@ -1,4 +1,4 @@
-// menu-logic.js: the pure logic of the main menu (Projects, Library, Mods, Settings), shared by row 2's nav and
+// menu-logic.js: the pure logic of the main menu (Kai, Projects, Library, Mods, Settings), shared by row 2's nav and
 // the side menu (ui.js). Tested in scripts/jstest/menu.test.mjs.
 
 // menuSection: the main menu's section that a route belongs to, so the sub-pages light their section too:
@@ -11,6 +11,7 @@ export function menuSection(hash) {
   switch (first) {
     case "": case "setup": case "new": return "projects";
     case "library": return "library";
+    case "kai": return "kai";
     case "gallery": case "mods": return "gallery"; // the Mods page (#/mods, the old #/gallery)
     case "settings": return "settings";
     case "mod": return "mods"; // the mods' own pages (#/mod/<slug>.<id>)

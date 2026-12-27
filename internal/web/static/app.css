@@ -2961,6 +2961,73 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .hsa-input { flex: 1; min-width: 0; resize: none; min-height: 38px; max-height: 180px; padding: 8px 12px; }
 .hsa-compose .btn { height: 38px; }
 
+/* the chat's own parts, moved between the panel and Kai's page (assistant.js attachChat) */
+.hsa-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hsa-tools { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* ---------- Kai's page (kai.js) ----------
+   .kai-page / .kai-chat / .kai-work are theme hooks (docs/themes.md). The page is exactly the window under the top bar; the
+   chat and the work scroll on their own. Under 1000 px one of them shows, chosen by the tabs. */
+.kai-page { height: calc(100vh - var(--topbar-h)); display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 420px); min-width: 0; }
+.kai-tabs { display: none; }
+.kai-chat { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.kai-head { display: flex; align-items: center; gap: 12px; padding: 14px 28px; border-bottom: var(--border-w) solid var(--line); flex: none; }
+.kai-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--amber); color: var(--amber-ink); }
+.kai-who { display: grid; gap: 1px; flex: none; }
+.kai-who h1 { font-size: 17px; margin: 0; }
+.kai-state { font-size: 12.5px; color: var(--muted); }
+.kai-head .hsa-tools { justify-content: flex-end; }
+.kai-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* a readable column in a wide window: the scrollbar stays at the edge */
+.kai-chat .hsa-list { padding: 24px max(28px, calc((100% - 860px) / 2)); gap: 16px; }
+.kai-chat .hsa-answer .md { font-size: 15px; }
+.kai-chat .hsa-bubble { font-size: 15px; }
+.kai-chat :is(.hsa-working, .hsa-modes) { padding-left: max(28px, calc((100% - 860px) / 2)); padding-right: max(28px, calc((100% - 860px) / 2)); }
+.kai-chat .hsa-compose { padding: 16px max(28px, calc((100% - 860px) / 2)); background: none; }
+.kai-off { margin: auto; padding: 24px; max-width: 420px; text-align: center; color: var(--soft); }
+.kai-work { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: var(--border-w) solid var(--line); background: var(--col); }
+.kai-work-head { padding: 14px 18px 6px; flex: none; }
+.kai-filter { width: 100%; }
+.kai-filter[hidden] { display: none; }
+.kai-sections { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 18px 24px; display: flex; flex-direction: column; gap: 14px; }
+.kai-section h2 { margin: 0; font-size: inherit; }
+.kai-section-head { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text); font: 650 14px var(--sans); padding: 6px 0; cursor: pointer; text-align: left; }
+.kai-needs.has-rows .kai-section-head { color: var(--amber); }
+.kai-count { color: var(--muted); font-weight: 500; }
+.kai-fold { margin-left: auto; color: var(--muted); transition: transform .12s; }
+.kai-section-head[aria-expanded="true"] .kai-fold { transform: rotate(90deg); }
+.kai-rows { display: grid; gap: 8px; margin-top: 4px; }
+.kai-rows > .btn { justify-self: start; }
+.kai-row { display: grid; gap: 8px; min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); color: var(--text); text-decoration: none; }
+.kai-row:hover { border-color: var(--line-2); }
+.kai-need { background: var(--amber-bg); border-color: var(--amber-line); }
+.kai-need:hover { border-color: var(--amber); }
+.kai-title { font-size: 13.5px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.kai-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; color: var(--muted); }
+.kai-mark { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 700 9px var(--sans); overflow: hidden; }
+.kai-mark img { width: 100%; height: 100%; object-fit: cover; }
+.kai-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kai-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kai-status::before { content: "·"; margin-right: 6px; color: var(--muted); }
+.kai-status:is(.work, .done) { color: var(--teal); }
+.kai-status.wait { color: var(--amber); }
+.kai-status.bad { color: var(--red); }
+.kai-ref { margin-left: auto; flex: none; font-family: var(--mono); }
+.kai-agent { flex: none; display: inline-flex; }
+.kai-none { margin: 0; font-size: 13px; color: var(--muted); }
+.kai-failed { font-size: 13px; color: var(--red); }
+@media (max-width: 1000px) {
+  .kai-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .kai-tabs { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .kai-tabs button { flex: 1; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--muted); font: 600 14px var(--sans); padding: 8px; cursor: pointer; }
+  .kai-tabs button[aria-pressed="true"] { background: var(--card); color: var(--text); border-color: var(--line-2); }
+  .kai-page[data-tab="chat"] .kai-work, .kai-page[data-tab="work"] .kai-chat { display: none; }
+  .kai-work { border-left: 0; }
+  .kai-head { padding: 10px 16px; }
+  .kai-chat .hsa-list { padding: 16px; }
+  .kai-chat .hsa-compose { padding: 10px 16px; }
+}
+
 .omni-ask-mark { color: var(--amber); }
 
 /* Settings → Assistant */

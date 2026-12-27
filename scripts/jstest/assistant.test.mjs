@@ -55,3 +55,9 @@ test("change cards: status, actions, clipped values", async () => {
   assert.ok(c.cut && c.short.endsWith("…") && c.short.length <= 21 && c.full === long);
   assert.equal(clipValue("a\n\nb").short, "a b");
 });
+
+test("pageContext: Kai's own page", () => {
+  const c = pageContext("#/kai");
+  assert.equal(c.section, "kai");
+  assert.equal(c.projectId, 0);
+});
