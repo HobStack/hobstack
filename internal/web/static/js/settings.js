@@ -6,6 +6,7 @@ import { generalSettings, interfaceSettings, notificationSettings, assistantSett
 import { appearanceSettings } from "./appearance-settings.js";
 import { modsSettings } from "./mods-settings.js";
 import { machinesSettings } from "./machines.js";
+import { providersSettings } from "./providers-settings.js";
 
 // settingsView: the app's settings, one section at a time, picked from the menu on the left
 // (#/settings/<section>; #/settings = General). Switching sections changes the address through
@@ -18,6 +19,7 @@ export const SETTINGS_SECTIONS = [
   ["notifications", "Notifications", notificationSettings],
   ["assistant", "Assistant", assistantSettings],
   ["accounts", "Claude accounts", accountsSettings],
+  ["providers", "Providers", providersSettings],
   ["machines", "Machines", machinesSettings],
   ["commands", "Commands", globalCommands],
   ["updates", "Updates", updateSettings],

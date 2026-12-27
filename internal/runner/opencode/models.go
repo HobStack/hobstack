@@ -126,6 +126,16 @@ func NewModelCache() *ModelCache {
 	return &ModelCache{ttl: ModelsTTL, now: time.Now, list: ListModels}
 }
 
+// Invalidate drops the cached list so the next Get runs `opencode models` again.
+func (c *ModelCache) Invalidate() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.models, c.at = nil, time.Time{}
+	c.mu.Unlock()
+}
+
 // Peek returns the cached list without running the CLI. Empty if nothing is cached yet.
 func (c *ModelCache) Peek() []Model {
 	if c == nil {

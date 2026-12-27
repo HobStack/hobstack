@@ -1943,6 +1943,14 @@ pre.upd-error, pre.upd-note { font: 12px/1.5 var(--mono); background: var(--deep
 .oc-model-row { display: flex; gap: 8px; align-items: center; }
 .oc-model-row select { flex: 1; min-width: 0; }
 .oc-model-note { display: block; }
+.prov-list { display: grid; gap: 0; }
+.prov-row { display: flex; align-items: flex-start; gap: 8px 12px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.prov-main { flex: 1; min-width: 180px; display: grid; gap: 2px; }
+.prov-actions { display: flex; gap: 8px; align-items: center; }
+.prov-form { display: grid; gap: 8px; width: 100%; }
+.prov-form input { width: 100%; }
+.prov-field { display: grid; gap: 4px; }
+.prov-field span { font-size: 12.5px; color: var(--soft); }
 
 /* Settings (settings.js): the menu on the left, one section on the right; app-settings.js rows */
 .settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; }
