@@ -407,7 +407,7 @@ asking what it created itself (task_changes kind create, in its folder, uncommit
 a plain `rm` stopped by Ask on files that are only its own, HobStack deletes in its place with no card (team/own_files.go).
 Done (clean chat): the team's notifications (KindEvent: approvals, reports, send-backs) appear in chat only as a
 short row (up to the first ": ", max 200; workspace.js eventNode), with T-N clickable to the task; the whole text stays in
-Conversation on the task. The markdown code blocks and the user's messages have the Copy button (md.js codeBlock).
+Conversation on the task. The markdown code blocks (diffs too) and the user's messages have the Copy button (md.js codeBlock). A ``` block is drawn as a diff only when labelled diff / patch, or unlabelled with an @@ hunk or both "+ " and "- " lines (md-block-logic.js isDiffBlock, tested): a list in a block stays text.
 Done (deleting agents with finished tasks, spec in docs/superpowers/specs/2026-11-05-hobstack-delete-agents-design.md):
 agents.deleted (migration 034); store.DeleteAgent deletes the row with no tasks, marks deleted (and frees the name) with
 tasks that are only done, refuses with OpenTasksError (T-N) otherwise; ListAgents hides them, their tasks appear unassigned, reopened ones

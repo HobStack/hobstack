@@ -2,6 +2,7 @@ import { el } from "./ui.js";
 import { highlightInto, languageFor } from "./highlight.js";
 import { mentionRegex, splitMentions, projectMentions } from "./agent-mention-logic.js";
 import { cachedProjects } from "./project-cache.js";
+import { isDiffBlock } from "./md-block-logic.js";
 
 // Minimal Markdown for the texts written by agents (reports, messages).
 // It knows: paragraphs, lists (- * 1.), headings (#), ``` blocks and diff lines (+/-),
@@ -133,15 +134,14 @@ export function renderMarkdown(text, stats) {
       i++;
       while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
       i++; // the closing ``` (or the end of the text)
-      const diffy = body.some((l) => DIFF.test(l));
-      if (!diffy) {
+      if (!isDiffBlock(tag, body)) {
         // the code is colored by the label (```php, ```ts); without a label, guessed
         const code = el("code", {});
         highlightInto(code, body.join("\n"), tag ? (languageFor("x." + tag) || tag) : null);
         root.append(codeBlock(el("pre", { class: "md-pre" }, code), body.join("\n")));
         continue;
       }
-      root.append(el("pre", { class: "md-pre diff" }, body.map(diffLine)));
+      root.append(codeBlock(el("pre", { class: "md-pre diff" }, body.map(diffLine)), body.join("\n")));
       continue;
     }
 
