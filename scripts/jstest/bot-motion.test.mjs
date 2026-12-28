@@ -186,10 +186,11 @@ test("dragged in circles: dizzy; along a line, shaken or in one wide curve: not"
   const round = (turns) => (u) => [Math.cos(u * turns * 2 * Math.PI) * 80, Math.sin(u * turns * 2 * Math.PI) * 80];
   assert.ok(drag(round(3)) > 0);
   assert.ok(drag((u) => round(-3)(u)) > 0, "the other way too");
-  assert.equal(drag(round(1)), 0);
+  assert.ok(drag(round(1)) > 0, "one turn is enough");
+  assert.equal(drag(round(0.5)), 0, "half a turn: only a curve");
   assert.equal(drag((u) => [u * 900, u * 300]), 0);
   assert.equal(drag((u) => [Math.sin(u * 40) * 150, 0]), 0, "shaken");
-  assert.equal(drag(round(3), 20000), 0, "slowly");
+  assert.equal(drag(round(2), 20000), 0, "slowly");
 });
 
 test("dizzy: it sways and comes back to rest", () => {
