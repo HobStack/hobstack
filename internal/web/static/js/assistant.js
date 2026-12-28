@@ -5,6 +5,8 @@ import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
+import { setBotState } from "./bot-live.js";
+import { assistantState } from "./bot-motion.js";
 import { keepAtEnd } from "./chat-end.js";
 import { personaName, personaMark, setPersona, onPersona } from "./persona.js";
 
@@ -286,10 +288,10 @@ function drawPersona() {
   input.setAttribute("aria-label", `Message to ${name}`);
   panel.setAttribute("aria-label", `${name}, the HobStack assistant`);
   title.textContent = title.title = name;
-  mark.replaceChildren(personaMark("hsa-mark"));
+  mark.replaceChildren(personaMark("hsa-mark", "panel"));
   button.title = `Ask ${name}, the HobStack assistant`;
   button.setAttribute("aria-label", `Ask ${name}`);
-  button.replaceChildren(personaMark("hsa-star"), el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, `Ask ${name}`), dot);
+  button.replaceChildren(personaMark("hsa-star", "ask"), el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, `Ask ${name}`), dot);
 }
 
 function grow() {
@@ -367,6 +369,10 @@ function scrollDown() {
 
 // render: the whole panel from the state (the conversation is short: up to 200 rows)
 function render() {
+  // its avatar shows what it does; an answer the user stopped is no reason to be happy
+  if (s.status.working && !s.wasWorking) s.stopped = false; // a new answer began
+  s.wasWorking = !!s.status.working;
+  setBotState("kai", assistantState(s.status), s.status.error ? "failed" : s.stopped ? "stopped" : "done");
   if (!s.ui) return;
   const { list, typing, working, stopBtn, modeCard, chip, button, dot, sendBtn } = s.ui;
   const stick = s.ui.end.atEnd();
@@ -590,6 +596,7 @@ async function send(text) {
 }
 
 async function stop() {
+  s.stopped = true;
   try { await api("/api/assistant/stop", { method: "POST" }); } catch (err) { toast(err.message); }
 }
 

@@ -50,7 +50,9 @@
   html[data-nav="rail"] .lead-plus .tb-plus { margin-top: 0; }
   html[data-work="assistant"][data-nav="side"] .ptabs::before { content: "Conversations"; }
   html[data-nav="side"] .ptab-who { flex: 1; }
-  html[data-work="assistant"][data-nav="side"] .ptab { height: 42px; }
+  html[data-work="assistant"][data-nav="side"] .ptab { height: 54px; }
+  html[data-work="assistant"][data-nav="side"] .ptab-ini { width: 36px; height: 36px; border-radius: 11px; font-size: 16px; }
+  html[data-work="assistant"][data-nav="side"] .ptab-ini.bot-live { width: 42px; height: 42px; }
   /* the Needs you bell: on the "Projects" label's line, at the right (side); under + (rail) */
   html[data-nav="side"] .tb-row1 > .needs-bell { position: absolute; top: 67px; right: 10px; z-index: 1; }
 
@@ -102,13 +104,14 @@
   html[data-nav="rail"] .tb-row1 > .logo { grid-row: 1; width: 40px; height: 40px; font-size: 20px; }
   html[data-nav="rail"] .tb-plus { grid-row: 2; margin-top: 12px; width: 50px; height: 42px; font-size: 25px; }
   html[data-nav="rail"] .ptabs { grid-row: 4; justify-self: stretch; align-items: center; padding-top: 10px; }
-  html[data-nav="rail"] .ptab { width: 50px; height: 50px; flex: none; padding: 0; gap: 0; justify-content: center; }
+  html[data-nav="rail"] .ptab { width: 62px; height: 60px; flex: none; padding: 0; gap: 0; justify-content: center; }
   html[data-nav="rail"] .ptab-name, html[data-nav="rail"] .ptab-who, html[data-nav="rail"] .ptab-x { display: none; }
   html[data-nav="rail"] .ptab-kai { padding: 0; }
-  html[data-nav="rail"] .ptab-ini { width: 32px; height: 32px; border-radius: 10px; font-size: 16px; }
+  html[data-nav="rail"] .ptab-ini { width: 42px; height: 42px; border-radius: 13px; font-size: 20px; }
+  html[data-nav="rail"] .ptab-ini.bot-live { width: 50px; height: 50px; }
   html[data-nav="rail"] .ptab .dot.working { position: absolute; right: 3px; bottom: 3px; box-shadow: 0 0 0 2px var(--deep); }
-  html[data-nav="rail"] .ptab-needs { position: absolute; top: -3px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px;
-    font-size: 10px; line-height: 16px; box-shadow: 0 0 0 2px var(--deep); }
+  html[data-nav="rail"] .ptab-needs { position: absolute; top: -1px; right: -2px; min-width: 18px; height: 18px; padding: 0 4px;
+    font-size: 11px; line-height: 18px; box-shadow: 0 0 0 2px var(--deep); }
   html[data-nav="rail"] .tb-row1 > .tb-team { grid-row: 5; justify-self: stretch; align-items: center; }
   html[data-nav="rail"] .tb-row1 .board-team { flex-direction: column; }
   html[data-nav="rail"] .tb-row1 .board-team > * + * { margin-left: 0; margin-top: -4px; }
@@ -116,7 +119,7 @@
   html[data-nav="rail"] .tb-row1 .board-team > .team-root + * { margin-left: 0; margin-top: 8px; }
   /* the root lead: its avatar in a ring with the team's state (amber paused, teal working) */
   html[data-nav="rail"] .tb-row1 .team-root { height: auto; padding: 3px; gap: 0; }
-  html[data-nav="rail"] .tb-row1 .team-root .avatar { --size: 32px !important; }
+  html[data-nav="rail"] .tb-row1 .team-root .avatar { --size: 36px !important; }
   html[data-nav="rail"] .tb-row1 .team-root .team-state, html[data-nav="rail"] .tb-row1 .team-root .team-chat { display: none; }
   html[data-nav="rail"] .tb-row1 .team-root.s-paused { border-color: var(--amber-line); }
   html[data-nav="rail"] .tb-row1 .team-root.s-working { border-color: var(--teal-line); }
@@ -187,7 +190,8 @@
     border-radius: 0 3px 3px 0; background: var(--amber); }
   /* rail: the 50 px link is centered in the 79 px column (14.5 px in), so the marker is pulled back by that much to sit
      flush on the column's edge (the same for the project tabs) */
-  html[data-menu="side"][data-nav="rail"] .side-link.active::after, html[data-nav="rail"] .ptab.active::after { left: -14.5px; }
+  html[data-menu="side"][data-nav="rail"] .side-link.active::after { left: -14.5px; }
+  html[data-nav="rail"] .ptab.active::after { left: -8.5px; }
   /* rail: centered icons, the label kept for screen readers (the title is the tooltip) */
   html[data-menu="side"][data-nav="rail"] .side-menu { align-items: center; }
   html[data-menu="side"][data-nav="rail"] .side-link { width: 50px; height: 50px; padding: 0; gap: 0; justify-content: center; }

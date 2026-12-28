@@ -3,6 +3,7 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { botMark } from "./bot.js";
+import { liveMark } from "./bot-live.js";
 import { SHAPES, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape } from "./bot-logic.js";
 import { refreshTabs } from "./project-tabs.js";
 import { projectsChanged } from "./project-cache.js";
@@ -62,7 +63,7 @@ export function pickAvatar({ name, value, onSave, clear = "Use the letter" }) {
   const overlay = el("div", { class: "hs-dialog-overlay", onmousedown: (e) => { if (e.target === overlay) close(); } }, box);
 
   function draw() {
-    face.replaceChildren(botMark(bot, "bot-big"));
+    face.replaceChildren(liveMark(bot, "bot-big", { place: "picker", id: "preview" }));
     shapes.forEach((b, i) => {
       const on = SHAPES[i] === bot.shape;
       b.replaceChildren(botMark({ ...bot, shape: SHAPES[i] }, "bot-cell"));

@@ -14,7 +14,7 @@ import { galleryView } from "./gallery.js";
 import { touchRecent } from "./project-switcher.js";
 import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
-import { openTab, refreshTabs, lastLeads } from "./project-tabs.js";
+import { openTab, refreshTabs, agentDoing, lastLeads } from "./project-tabs.js";
 import { assistantLayout, layoutKnown } from "./work-layout.js";
 import { leadAddress, homeHash } from "./lead-logic.js";
 import { cachedProjects, loadProjects } from "./project-cache.js";
@@ -23,7 +23,7 @@ import { parseRemoteRoute, remoteTabId } from "./machines-logic.js";
 import { startEmbed } from "./embed.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
-import { initNeedsBell, refreshNeedsBell } from "./needs-bell.js";
+import { initNeedsBell, refreshNeedsBell, watchNeeds } from "./needs-bell.js";
 import { startRailTips } from "./rail-tip.js";
 import { initMachines, machinesEvent, loadMachines } from "./machines.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
@@ -256,6 +256,7 @@ function firstRouteDone() {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
       if (ev.type === "projects") { refreshNeedsBell(); refreshWork(); retryKaiChat(); } // something in a project changed: the bell's count may too
+      if (ev.type === "doing") agentDoing(ev.data); // an agent started or stopped working: its avatar
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
       if (ev.type === "machines") { machinesEvent(ev.data); refreshNeedsBell(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);
@@ -347,6 +348,14 @@ api("/api/info").then(({ name }) => {
 // the update badge in the top bar (before the first draw, so topbar picks it up)
 initUpdates();
 initNeedsBell();
+// something new waits on the user, or no longer does: the tabs' counts and avatars follow at once, not at their next read
+let waiting = null;
+watchNeeds((d) => {
+  if (!d || d.total === waiting) return;
+  const first = waiting === null;
+  waiting = d.total;
+  if (!first) refreshTabs(true);
+});
 startRailTips();
 initMachines();
 startEmbed(); // shown inside another HobStack: hide the first row, report the route to it

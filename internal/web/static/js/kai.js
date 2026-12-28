@@ -25,7 +25,7 @@ export async function kaiView(root, hash) {
   const title = el("h1", {});
   const offText = el("p", {});
   function drawPersona() {
-    face.replaceChildren(personaMark("kai-avatar"));
+    face.replaceChildren(personaMark("kai-avatar", "page"));
     title.textContent = title.title = personaName();
     chat.setAttribute("aria-label", `Chat with ${personaName()}`);
     offText.textContent = `${personaName()} is not available right now. The work of your projects still shows here.`;

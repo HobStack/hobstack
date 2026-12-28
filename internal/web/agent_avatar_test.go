@@ -67,3 +67,28 @@ func TestAssistantBotAvatar(t *testing.T) {
 		t.Fatalf("the old picture stayed: %v", files)
 	}
 }
+
+// The live avatars read what an agent does from the projects' list.
+func TestProjectsSayWhatAgentsDo(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	root := e.root(t, p.ID)
+	doing := func() string {
+		_, raw := e.do(t, "GET", "/api/projects", nil)
+		var list []struct{ Team []memberBrief }
+		if err := json.Unmarshal(raw, &list); err != nil || len(list) != 1 || len(list[0].Team) != 1 {
+			t.Fatalf("projects: %v %s", err, raw)
+		}
+		return list[0].Team[0].Doing
+	}
+	if got := doing(); got != "" {
+		t.Fatalf("before any run: %q", got)
+	}
+	e.tm.UserMessage(root.ID, "hello", nil)
+	if err := e.tm.Reconcile(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := doing(); got != "chat" {
+		t.Fatalf("answering in chat: %q", got)
+	}
+}

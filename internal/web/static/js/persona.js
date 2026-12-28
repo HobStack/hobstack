@@ -3,6 +3,7 @@
 // The last ones are kept in localStorage, so the first menu of a page load already has the right name.
 import { el } from "./ui.js";
 import { botMark } from "./bot.js";
+import { liveMark } from "./bot-live.js";
 import { parsePersona, samePersona } from "./persona-logic.js";
 
 const STORE_KEY = "hobstack-persona"; // {name, avatar} as in the prefs
@@ -19,10 +20,10 @@ const listeners = new Set();
 export const personaName = () => get().name;
 export const personaAvatar = () => !!(get().avatar || get().bot); // it has a picture of its own
 
-// personaMark: the picture, otherwise the star; cls sizes it
-export function personaMark(cls) {
+// personaMark: the picture, otherwise the star; cls sizes it; place: a drawn avatar lives there (bot-live.js)
+export function personaMark(cls, place = "") {
   const { avatar: url, bot } = get();
-  if (bot) return botMark(bot, cls);
+  if (bot) return place ? liveMark(bot, cls, { place, id: "kai" }) : botMark(bot, cls);
   return url ? el("span", { class: `${cls} persona-image`, "aria-hidden": "true" }, el("img", { src: url, alt: "", draggable: "false" }))
     : el("span", { class: cls, "aria-hidden": "true" }, "✦");
 }

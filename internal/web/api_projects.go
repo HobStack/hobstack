@@ -188,6 +188,9 @@ type memberBrief struct {
 	IsLead bool   `json:"isLead"`
 	IsRoot bool   `json:"isRoot"`
 	Avatar string `json:"avatar,omitempty"`
+	// Doing: "task" / "chat" while it works; LastRun: how its last run ended (team.Doing). For the live avatar.
+	Doing   string `json:"doing,omitempty"`
+	LastRun string `json:"lastRun,omitempty"`
 }
 
 type projectCard struct {
@@ -360,7 +363,9 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 	}
 	for _, a := range agents {
 		r := store.RolesOf(a, agents)
-		c.Team = append(c.Team, memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot, Avatar: a.Avatar})
+		m := memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot, Avatar: a.Avatar}
+		m.Doing, m.LastRun = s.team.Doing(a.ID)
+		c.Team = append(c.Team, m)
 	}
 	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())
 	if err != nil {

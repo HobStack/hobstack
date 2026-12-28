@@ -12,6 +12,8 @@ import { readRecent } from "./project-switcher.js";
 import { refreshTip } from "./rail-tip.js";
 import { parseBot } from "./bot-logic.js";
 import { botMark } from "./bot.js";
+import { liveMark, setBotState } from "./bot-live.js";
+import { leadState } from "./bot-motion.js";
 import { personaName, personaMark } from "./persona.js";
 
 // project-tabs.js: tabs with the projects, on the top bar's first row (ui.topbar), as in a browser. An open project
@@ -206,7 +208,7 @@ function draw(strip, projects) {
       "data-tip-more": [p.status, needs ? `${needs} need you` : "", state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
       onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
     },
-    leadMark(p, lead?.avatar),
+    leadMark(p, lead, true),
     p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
     lead ? el("span", { class: "ptab-who" }, el("span", { class: "ptab-name" }, lead.name), el("span", { class: "ptab-sub" }, p.name))
       : el("span", { class: "ptab-name" }, p.name),
@@ -219,14 +221,27 @@ function draw(strip, projects) {
   refreshTip();
 }
 
-// leadMark: a lead's own avatar, else its project's mark
-const leadMark = (p, avatar) => { const bot = parseBot(avatar); return bot ? botMark(bot, "ptab-ini") : projectMark(p, "ptab-ini"); };
+// leadMark: a lead's own avatar (live on its tab), else its project's mark
+const botId = (p, a) => `${p.remote ? p.remote.machineId + ":" : ""}a${a.id}`;
+function leadMark(p, lead, live = false) {
+  const bot = parseBot(lead?.avatar);
+  if (!bot) return projectMark(p, "ptab-ini");
+  return live ? liveMark(bot, "ptab-ini", { place: "tab", id: botId(p, lead) }) : botMark(bot, "ptab-ini");
+}
+
+// showStates: what every agent does now, for its live avatars; what waits on the user shows on the leads
+function showStates(projects) {
+  for (const p of [...projects, ...(cachedRemoteProjects() || [])]) {
+    const needs = needsCount(p);
+    for (const a of p.team || []) setBotState(botId(p, a), leadState(p, a, a.isRoot ? needs : 0), a.lastRun);
+  }
+}
 
 // kaiTab: the assistant's own tab, always the first, never closed
 function kaiTab() {
   const on = /^#\/kai\b/.test(location.hash);
   return el("a", { class: "ptab ptab-kai" + (on ? " active" : ""), href: "#/kai", "aria-current": on ? "page" : null,
-    title: `${personaName()} · ${KEY_HINT}1`, "data-tip": personaName(), "data-tip-sub": "Assistant", "data-tip-more": `${KEY_HINT}1` }, personaMark("ptab-ini ptab-persona"), el("span", { class: "ptab-name" }, personaName()));
+    title: `${personaName()} · ${KEY_HINT}1`, "data-tip": personaName(), "data-tip-sub": "Assistant", "data-tip-more": `${KEY_HINT}1` }, personaMark("ptab-ini ptab-persona", "tab"), el("span", { class: "ptab-name" }, personaName()));
 }
 
 // leadPlus: "+" in the assistant layout: a list with search over the leads and their projects, "New project" under it
@@ -236,7 +251,7 @@ export function leadPlus() {
   const tip = "Talk to a project's lead";
   const button = el("button", { type: "button", class: "tb-plus", title: tip, "aria-label": tip, "aria-haspopup": "listbox", "aria-expanded": "false" }, "+");
   const picker = agentPicker({ what: "lead or project", plural: "leads and projects", button, foot: el("a", { class: "picker-foot", href: "#/setup" }, "+ New project"),
-    mark: (c) => leadMark(c.project, c.avatar),
+    mark: (c) => leadMark(c.project, c),
     onPick: (c) => { location.hash = parseLeadTab(c.id) ? hrefOf(c.id) : `#/p/${c.id}/tasks`; } });
   picker.el.classList.add("lead-plus");
   picker.update({ choices: plusChoices(cachedProjects() || [], readRecent()), currentId: null });
@@ -261,12 +276,22 @@ function openNewLead() {
   return true;
 }
 
+// agentDoing: a run of an agent started or ended (the app stream's "doing"): its avatars move at once
+export function agentDoing(d) {
+  const p = cachedProjects()?.find((x) => x.id === d.projectId), a = p?.team?.find((x) => x.id === d.agentId);
+  if (!a) return;
+  a.doing = d.doing;
+  a.lastRun = d.lastRun;
+  showStates([p]);
+}
+
 // refreshTabs: redraws the tabs; the projects list from memory, then from the server if it is old
 export function refreshTabs(force) {
   for (const s of strips) if (!s.isConnected) strips.delete(s);
   prune();
   for (const p of pluses) if (!p.el.isConnected) pluses.delete(p);
   const paint = (list) => {
+    showStates(list);
     strips.forEach((s) => draw(s, list));
     pluses.forEach((p) => p.update({ choices: plusChoices(list, readRecent()), currentId: null }));
   };

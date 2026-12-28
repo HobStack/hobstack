@@ -152,6 +152,10 @@ a.crumb:hover { color: var(--text); }
 .bot-mark.bot-mark { display: inline-grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--bot-body) 20%, var(--card)); color: var(--bot-body); }
 .bot-mark svg { width: 80%; height: 80%; display: block; }
 .bot-shape { color: var(--bot-body); }
+/* a live one (bot-live.js): no tile, the shape fills the place and may hop out of it */
+.bot-mark.bot-mark.bot-live { background: none; overflow: visible; box-shadow: none; }
+.bot-live svg { width: 100%; height: 100%; overflow: visible; }
+.bot-lid { transform-box: fill-box; transform-origin: center; }
 .avatar-edit { flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .avatar-edit:hover .avatar, .avatar-edit:focus-visible .avatar { box-shadow: 0 0 0 2px var(--amber); }
 .avatar-edit:focus-visible { outline: none; }
@@ -2498,6 +2502,7 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .ptab-who { display: grid; gap: 1px; min-width: 0; line-height: 1.15; }
 .ptab-who .ptab-name { font-weight: 600; font-size: 13px; }
 .ptab-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.ptab-ini.bot-live { width: 28px; height: 28px; }
 .ptab-kai { padding-right: 14px; font-weight: 600; }
 .ptab-persona { background: var(--amber); color: var(--amber-ink); object-fit: cover; }
 .lead-plus { display: none; align-self: flex-end; }
@@ -3024,7 +3029,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-tabs { display: none; }
 .kai-chat { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .kai-head { display: flex; align-items: center; gap: 12px; padding: 14px 28px; border-bottom: var(--border-w) solid var(--line); flex: none; }
-.kai-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--amber); color: var(--amber-ink); }
+.kai-avatar { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--amber); color: var(--amber-ink); }
 .kai-face { flex: none; border-radius: 50%; text-decoration: none; }
 .kai-face:hover { box-shadow: 0 0 0 3px var(--amber-bg); }
 .kai-who { display: grid; gap: 1px; min-width: 0; }

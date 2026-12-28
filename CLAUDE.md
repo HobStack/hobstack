@@ -1098,6 +1098,13 @@ static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes;
 equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent
 object is at hand (places with only a name, like Memory or Library "Made by", keep the letter). avatar-picker.js pickAvatar / pickAgentAvatar =
 the window, opened from the chat's head, the agent's settings and Settings → Assistant → Persona. A lead's tab shows its avatar, else the project's mark.
+Done (live avatars): bot-live.js liveMark(bot, cls, {place, id, style}) draws an avatar that moves, bot-motion.js (pure, tested) says how: idle (floats, eyes
+follow the cursor, the body 30% of it on a slower spring, random blinks), thinking (a chat run), working (a run on a task), needs (hops, head tilted), paused (shut eyes), the moments done (^ ^)
+and error (a shake), hover, click. Used on the tabs, the root lead's chip, a chat's head, Kai's page / panel / button and the avatar window (agentAvatar(a, size, place), personaMark(cls,
+place)); lists and messages keep the still botMark. setBotState(id "a<agent id>" | "kai", state, last run) moves every drawing of one owner; the motion is kept by place + owner, so a redraw goes on.
+One loop for all: pace: ~15 frames a second when only the breath is left, ~30 while reading / thinking, none with the window hidden or prefers-reduced-motion (still, the paused face stays). The state: team.Doing (memberBrief
+doing / lastRun in GET /api/projects) and the app event "doing" at a run's start / end (team.emitDoing); leadState: what waits on the user first, on root leads only.
+The sprite has per shape bot- / eyes- / happy- / shut-<name> (scripts/agent-icons.mjs places the two drawn faces on the eyes). Sizes: rail 50 px in a 62 x 60 tab, side 42 px, top 28 px.
 Done (chat at its end, rail names): chat-end.js keepAtEnd (a ResizeObserver on the list and its messages; afterScroll tested) keeps the agents' chat and
 Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. rail-tip.js:
 with nav rail, hovering (or keyboard focus on) an icon with data-tip / data-tip-sub / data-tip-more shows name, project, state in a box on body.

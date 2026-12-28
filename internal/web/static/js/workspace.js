@@ -1008,7 +1008,7 @@ export async function workspaceView(root, projectId, route) {
       chip = el("button", {
         type: "button", class: `team-root s-${label}`, "data-tip": root.name, "data-tip-sub": state.project.name, "data-tip-more": label, title: `${root.name} (${label}): chat`,
         "aria-label": `Chat with ${root.name}`, onclick: () => openAgent(root.id, "chat"),
-      }, agentAvatar(root, 26), el("span", { class: "team-state" }, label),
+      }, agentAvatar(root, 26, "team"), el("span", { class: "team-state" }, label),
         // a chat bubble + "Chat": a click on the chip opens the chat with the root lead
         el("span", { class: "team-chat" },
           svg("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true" },
@@ -2028,7 +2028,7 @@ export async function workspaceView(root, projectId, route) {
     const status = (a.status || "Idle").toLowerCase();
     const cur = a.currentTask;
     consoleHead.replaceChildren(
-      el("button", { type: "button", class: "avatar-edit", title: "Change the avatar", "aria-label": `Change the avatar of ${a.name}`, onclick: () => pickAgentAvatar(a, () => reload()) }, agentAvatar(a, 40)),
+      el("button", { type: "button", class: "avatar-edit", title: "Change the avatar", "aria-label": `Change the avatar of ${a.name}`, onclick: () => pickAgentAvatar(a, () => reload()) }, agentAvatar(a, 52, "head")),
       el("div", { class: "console-who" },
         el("div", { class: "member-name" }, a.name),
         el("div", { class: "member-sub" }, [inChat() ? state.project.name : "", a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",

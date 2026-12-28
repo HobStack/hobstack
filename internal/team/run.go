@@ -272,6 +272,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask,
 		gitStop: gitStop}
 	t.mu.Unlock()
+	t.emitDoing(p.ID, a.ID)
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a
 	// 0600 file, so the secrets do not show up in the process list
@@ -335,7 +336,9 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		t.mu.Lock()
 		delete(t.tokens, token)
 		delete(t.active, a.ID)
+		t.lastRun[a.ID] = "failed"
 		t.mu.Unlock()
+		t.emitDoing(p.ID, a.ID)
 		if mcpFile {
 			t.lib.RemoveMCPConfig(runID)
 		}
@@ -410,12 +413,14 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	if ok && ar.runID == o.RunID {
 		delete(t.active, agentID)
 		delete(t.tokens, ar.token)
+		t.lastRun[agentID] = o.Status
 	}
 	t.mu.Unlock()
 	if !ok || ar.runID != o.RunID {
 		log.Printf("run %s finished, but it was not active", o.RunID)
 		return
 	}
+	t.emitDoing(ar.projectID, agentID)
 	if ar.gitStop != nil {
 		ar.gitStop()
 	}

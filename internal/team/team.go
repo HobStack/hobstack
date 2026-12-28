@@ -87,7 +87,8 @@ type Team struct {
 	mu      sync.Mutex          // protects the fields below
 	active  map[int64]activeRun // agentID -> its active run
 	tokens  map[string]mcp.Caller
-	pending map[int64]bool // projects that must be reconciled
+	lastRun map[int64]string // agentID -> how its last run ended since the start ("done", "failed", "stopped")
+	pending map[int64]bool   // projects that must be reconciled
 	// cardHold: project -> the moment of the last account error. Until Start team only the brainstorming
 	// cards touched by the user after it start (the others would fail the same way, each with its own note).
 	cardHold map[int64]time.Time
@@ -211,6 +212,7 @@ func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 		live:        newLiveHooks(),
 		now:         time.Now,
 		active:      map[int64]activeRun{},
+		lastRun:     map[int64]string{},
 		tokens:      map[string]mcp.Caller{},
 		pending:     map[int64]bool{},
 		cardHold:    map[int64]time.Time{},
@@ -303,6 +305,30 @@ func (t *Team) ActiveRunID(agentID int64) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.active[agentID].runID
+}
+
+// Doing: what the agent does now ("task" = a run on a task, "chat" = any other run, "" = nothing) and how its last run
+// ended ("" = none since HobStack started). For its avatar.
+func (t *Team) Doing(agentID int64) (doing, last string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ar, ok := t.active[agentID]; ok {
+		doing = "chat"
+		if ar.taskID != 0 {
+			doing = "task"
+		}
+	}
+	return doing, t.lastRun[agentID]
+}
+
+// emitDoing tells every open page what the agent does now: a run of it started or ended. A page then moves its avatar
+// without reading the projects' list again.
+func (t *Team) emitDoing(projectID, agentID int64) {
+	if t.hub == nil {
+		return
+	}
+	doing, last := t.Doing(agentID)
+	t.hub.PublishApp("doing", map[string]any{"projectId": projectID, "agentId": agentID, "doing": doing, "lastRun": last})
 }
 
 // ProjectActive says whether any agent of the project is running now.
