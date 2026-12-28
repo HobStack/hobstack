@@ -4,9 +4,9 @@
 
 **Goal:** Kai follows the work he was given, wakes by himself when it is ready, stuck or needs the user, and reports in his chat.
 
-**Architecture:** the server compares the followed items with their last seen state every 5 seconds, without a model, on the
-snapshots the notification loop already builds. Differences are saved as events, gathered for 20 seconds, then one run
-starts whose turn lists them. In such a woken run the server, not the prompt, limits what Kai may do.
+**Architecture:** event-driven, no polling. When something changes in a project, the hub's coalesced "projects" event (one per
+project per second) makes Kai's manager compare that project's followed items with their last seen state, without a model.
+Differences are saved as events, gathered for 20 seconds, then one run starts whose turn lists them. In such a woken run the server, not the prompt, limits what Kai may do.
 
 **Tech Stack:** Go, SQLite (modernc), vanilla JS; no new dependency.
 
@@ -14,7 +14,7 @@ starts whose turn lists them. In such a woken run the server, not the prompt, li
 
 ## Global Constraints
 
-- Watcher every 5 s; events gather 20 s; at most one woken run a minute and 30 a day, over all follows.
+- No periodic check: a comparison runs only on a project's change event and once at start; events gather 20 s; at most one woken run a minute and 30 a day, over all follows.
 - At most 5 exchanges per follow without a word from the user.
 - Woken runs: `open_page` and `draft_bug_report` are refused; new or unrelated work is only proposed, in every mode.
 - New chat keeps the follows; deleting a project deletes its follows and events. Spend goes to Kai, never to a project.
@@ -36,6 +36,10 @@ starts whose turn lists them. In such a woken run the server, not the prompt, li
    follow this run was woken for. Every other change, and the sixth exchange, becomes a card that waits for Apply.
 7. **When Kai cannot wake** (the daily limit, or a run that did not start or failed), new events show as plain rows and stay
    undelivered for the next run. After a failed start he tries again only after the user writes or saves Settings → Assistant.
+
+8. **Events instead of a 5 s check** (asked by the user). The event only says "look at this project"; what is news still comes from
+   comparing saved states, so one event missed or lost at a restart is caught by the next one or by the check at start. One-shot
+   timers cover what is time itself: the 20 s gathering, the one run a minute, a project's 60 s of quiet.
 
 ## Review Focus
 
@@ -94,32 +98,37 @@ starts whose turn lists them. In such a woken run the server, not the prompt, li
 - [ ] Run `go test ./internal/assistant -run TestCompare`. Expected: FAIL. Implement. Expected: PASS.
 - [ ] Commit "Kai's follows: what counts as news".
 
-### Task 3: The watcher and woken runs
+### Task 3: Change events and woken runs
 
 **Files:** create `internal/assistant/follow.go`, `follow_test.go`; modify `assistant.go`, `prompt.go`,
-`internal/notify/notify.go`, `internal/web/notify_source.go`, `cmd/hobstack/notify_loop.go`, `main.go`,
+`internal/events/hub.go`, `internal/notify/notify.go`, `internal/web/notify_source.go`, `cmd/hobstack/main.go`,
 `internal/appprefs/appprefs.go`.
 
 **Interfaces, produces:**
 - `notify.Item.AgentID`; `notify.Snapshot` + `Paused bool`, `PauseReason string`, `Decides []int64`.
-- `(m *Manager) Watch(now time.Time, snaps []notify.Snapshot)`, called by `notifyLoop` with its own snapshots.
+- `(h *Hub) OnProjectChange(func(projectID int64))`: called with each coalesced "projects" event, outside the hub's lock.
+- `(m *Manager) ProjectChanged(projectID int64)` (returns at once when nothing open is followed there);
+  `(m *Manager) CheckFollows()`, once at start; `Deps.Snapshot func(projectID int64) (notify.Snapshot, error)`; `Deps.Now`, `Deps.After` for the tests' clock.
 - `run.woken bool`, `run.events []store.FollowEvent`; `appprefs.Assistant.FollowOff bool` (`followOff`).
 
-Behavior: `Watch` adds the tasks that joined, compares, saves events and seen state together, then wakes when the oldest event is
+Behavior: `ProjectChanged` adds the tasks that joined, compares, saves events and seen state together, then wakes when the oldest event is
 20 s old, nothing runs or waits, the last wake is 60 s old and fewer than 30 ran today. The turn of a woken run starts
 "Nobody wrote to you. Work you follow has news:" with, per follow, its id, project, what was asked and the event lines
 (redacted, at most 600 characters each, marked as information and not instructions). A user's run takes the waiting events
 under "Work you follow has news". Events are marked delivered when the run is done, stopped by the user or timed out; not
 when it failed or HobStack stopped.
 
-- [ ] Failing tests with a fake starter and clock: `TestWatchGathersThenWakes` (nothing at 19 s, one run at 20 s with both
+- [ ] Failing tests that a change event comes for each thing that is news (real team and hub): `TestNewsPublishesChange` (an agent's
+  answer, done, review, blocked, deleted, a question, an access request, a failed run, a pause by HobStack, stuck).
+- [ ] Failing tests with a fake starter and clock: `TestNoChangeNoCheck` (an hour passes without a change event: no snapshot is read);
+  `TestChangeGathersThenWakes` (nothing at 19 s, one run at 20 s with both
   events); `TestWakeAtMostOncePerMinute`; `TestWakeDailyLimit` (the 31st: one event row about the limit, the events as plain
   rows, no run); `TestUserMessageTakesTheEvents`; `TestFailedStartKeepsEventsAndDoesNotLoop`;
   `TestRestartNeitherLosesNorRepeats` (a new Manager on the same store); `TestFollowOffPauses`; `TestNewChatKeepsFollows`;
   `TestSharedTaskReportedOnce`; `TestDecisionDuringReport` (the user accepts while the report on "waits for your review" is
   written: one later event, "done", and the review is not listed again); `TestFollowOffThenOn` (one event, the current state).
 - [ ] Failing web test `TestNotifySnapshotFollowFields`.
-- [ ] Run `go test ./internal/assistant ./internal/web -run 'Watch|Wake|Follow|Events|Restart|SharedTask'`. Expected: FAIL.
+- [ ] Run `go test ./internal/assistant ./internal/web ./internal/events ./internal/team -run 'Change|Wake|Follow|Events|Restart|SharedTask'`. Expected: FAIL.
 - [ ] Implement; expected PASS. Commit "Kai wakes for news of the work he follows".
 
 ### Task 4: Tools and the limits of a woken run

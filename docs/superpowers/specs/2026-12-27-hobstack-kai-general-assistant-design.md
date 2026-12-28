@@ -146,7 +146,8 @@ have stopped the team on purpose. The follow shows "waiting for Start team" and 
 - for a whole project: work stopped (the same quiet period as "finished" notifications), or a new Needs you item.
 Normal progress, sub-tasks finishing while the parent works, and agents reviewing each other do not wake him.
 
-**How:** a watcher in the server compares state every 5 seconds, without a model. New events wait 20 seconds to gather,
+**How** [user]: by events, not by a periodic check. When something changes in a project, the server compares what Kai
+follows there with its last seen state, without a model. News wait 20 seconds to gather,
 then start one run whose turn lists them ("Since you last looked: …"). The events are saved before the run and marked
 delivered after it, so a restart does not lose or repeat them. A user message goes first; events waiting then join its
 turn. Work that changed while HobStack was closed is found at start by the same comparison.
