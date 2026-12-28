@@ -937,6 +937,24 @@ var notifyUserTool = Tool{
 	}),
 }
 
+// longCommandTools: on a task, for a command that takes minutes or hours.
+var longCommandTools = []Tool{{
+	Name: "run_long_command",
+	Description: "Runs a long command (a Docker build, a long test suite, an import) for you while you are not running: end your run right after, " +
+		"without report_done. The task stays in progress and you are woken on it when the command ends, with its result, the end of its output and your plan. " +
+		"Use it for anything that may take more than about 5 minutes, instead of waiting or leaving it in the background (a background command cannot wake you). " +
+		"Not for quick commands, nor for servers that never end. It runs in your folder, one per task, under the same command rules as Bash.",
+	InputSchema: schema([]string{"command", "label", "then"}, map[string]any{
+		"command": str("The exact command, e.g. \"docker compose build api\". No $( ), heredocs or trailing &; put longer logic in a script in your folder."),
+		"label":   str("What it is, for the user, at most 60 characters, e.g. \"docker build\""),
+		"then":    str("What you do when it ends, for yourself: what to check and report, also if it fails, and whom to tell."),
+	}),
+}, {
+	Name:        "stop_long_command",
+	Description: "Stops the long command that runs on your current task (run_long_command), when you no longer need it.",
+	InputSchema: schema([]string{}, map[string]any{}),
+}}
+
 var needCommandTool = Tool{
 	Name: "need_command",
 	Description: "Tells the user that your task cannot be finished without a command that is blocked in this project " +
@@ -1295,6 +1313,9 @@ func toolsFor(c Caller) []Tool {
 	// on a task: a command blocked in the project that the task cannot do without goes to the user
 	if c.TaskID != 0 {
 		out = append(out, needCommandTool)
+		if c.CanWrite {
+			out = append(out, longCommandTools...)
+		}
 	}
 	// run without a task (chat, notifications): changes are made only on a task, started by the agent
 	if c.TaskID == 0 {

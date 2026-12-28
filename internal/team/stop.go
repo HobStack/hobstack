@@ -33,6 +33,7 @@ func (t *Team) StopTask(taskID int64) error { return t.StopTaskVia(taskID, "") }
 // here: its history line is written when the run ends.
 func (t *Team) StopTaskVia(taskID int64, via string) error {
 	t.stopHooks(taskID) // before the task's own save, so its move to Queued still gets its hooks
+	_, command := t.stopLong(taskID)
 	if t.stopRunVia(via, func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
 		return nil
 	}
@@ -48,7 +49,7 @@ func (t *Team) StopTaskVia(taskID int64, via string) error {
 	_, late := t.lateStart[taskID]
 	delete(t.lateStart, taskID)
 	t.mu.Unlock()
-	if late && task.Status == store.StatusInProgress {
+	if (late || command) && task.Status == store.StatusInProgress {
 		return t.stopLate(task)
 	}
 	// a Reconcile between stopHooks and the lock may have just started the run

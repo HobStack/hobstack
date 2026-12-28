@@ -64,3 +64,6 @@ func (p *osProc) Wait() (int, error) {
 }
 
 func (p *osProc) Kill() error { return killTree(p.cmd) }
+
+// Shell is the user's command through the system's shell, in the caller's process group (internal/longrun).
+func Shell(command string) *exec.Cmd { return wrapperCommand(command) }

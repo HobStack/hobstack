@@ -92,6 +92,10 @@ func (t *Team) stuckKind(task store.Task, agents []store.Agent, tasks []store.Ta
 		if open, err := t.st.WaitingOnByTaskID(task.ID); err != nil || len(open) > 0 {
 			return "", store.Agent{}, false
 		}
+		// a long command runs for it: its end wakes the agent
+		if c, err := t.st.TaskLongCommand(task.ID); err != nil || c != nil {
+			return "", store.Agent{}, false
+		}
 		return stuckOrphan, a, true
 	}
 	return "", store.Agent{}, false

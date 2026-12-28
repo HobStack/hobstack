@@ -44,6 +44,10 @@ test("the toast: only what is new, in a project that is not on screen", () => {
   assert.deepEqual(toastFor(needKeys(resp()), resp(proj(2, "Shop", stuck(8)), proj(3, "Blog", stuck(1))), 0), { text: "2 projects need you" });
 });
 
+test("a long command that runs for hours opens its task", () => {
+  assert.deepEqual(line({ longCommands: [{ id: 3, ref: "T-9", label: "import", taskId: 9 }] }), ["lc:3", "T-9: import has been running for hours", "#/p/2/tasks/9"]);
+});
+
 const told = { notices: [{ id: 5, agentId: 1, agentName: "Atlas", text: "The image is ready" }] };
 test("what a lead was asked to tell: its chat, a toast that stays, also over its own project's page", () => {
   const shop = resp(proj(2, "Shop", told));

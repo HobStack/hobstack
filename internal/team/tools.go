@@ -969,6 +969,11 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 	if task.Status != store.StatusInProgress {
 		return "", fmt.Errorf("%s is no longer in progress (status %s)", task.Ref(), task.Status)
 	}
+	if c, err := t.st.TaskLongCommand(task.ID); err != nil {
+		return "", err
+	} else if c != nil {
+		return "", fmt.Errorf("%q still runs for %s: end your run without report_done, you are woken when it ends; if you do not need it, call stop_long_command first", c.Label, task.Ref())
+	}
 	// the summary for the user: replaces the previous report's (met is checked against this task's Done when)
 	outcome, verified, notDone, met, err := store.CleanReport(r.Outcome, r.Verified, r.NotDone, r.Met, len(task.DoneWhen), false)
 	if err != nil {

@@ -150,6 +150,9 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 	// on pause (Stop team) the project is stopped, even with tasks in the queue
 	if !p.Paused {
 		snap.Busy = s.team.ProjectActive(p.ID)
+		if running, err := s.st.RunningLongCommands(p.ID); err == nil && len(running) > 0 { // it is not finished
+			snap.Busy = true
+		}
 		for _, a := range agents {
 			if snap.Busy {
 				break
@@ -201,6 +204,13 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 	}
 	for _, t := range stuck {
 		add(fmt.Sprintf("s:%d", t.TaskID), t.Ref+" is stuck", detail{task: id(t.TaskID), at: t.Since, urgent: true})
+	}
+	longs, err := s.longAsks(p.ID, tasks)
+	if err != nil {
+		return snap, err
+	}
+	for _, c := range longs {
+		add(fmt.Sprintf("lc:%d", c.ID), c.Ref+": "+c.Label+" has been running for hours", detail{task: id(c.TaskID), at: c.StartedAt})
 	}
 	access, err := s.st.ListOpenAccessRequests(p.ID)
 	if err != nil {

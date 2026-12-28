@@ -255,6 +255,8 @@ type taskView struct {
 	Hook         *hookView `json:"hook"`        // held column / running / waiting hook commands; nil = none
 	// WaitingOn: the work this task asked linked projects for and still waits for (request_project_work); empty = none
 	WaitingOn []store.WaitingOn `json:"waitingOn"`
+	// Command: the long command HobStack runs for it (run_long_command); nil = none
+	Command *store.LongCommand `json:"command"`
 }
 
 type projectDetail struct {
@@ -491,6 +493,15 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	running, err := s.st.RunningLongCommands(p.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	commands := map[int64]*store.LongCommand{}
+	for i := range running {
+		commands[running[i].TaskID] = &running[i]
+	}
 	views := make([]taskView, len(tasks))
 	fromProject := map[int64]string{} // cache: source project id -> name
 	for i, t := range tasks {
@@ -500,7 +511,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		t.Goal, t.Outcome = "", "" // the summary too: only the modal shows it
 		t.DoneWhen, t.Verified, t.NotDone, t.DoneMet = []string{}, []string{}, []string{}, []int{}
 		t.HowItWorks = nil
-		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID), WaitingOn: waitingOn[t.ID]}
+		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID), WaitingOn: waitingOn[t.ID], Command: commands[t.ID]}
 		if views[i].WaitingOn == nil {
 			views[i].WaitingOn = []store.WaitingOn{}
 		}

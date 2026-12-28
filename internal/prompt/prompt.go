@@ -82,6 +82,10 @@ const howShellSimple = `Keep each Bash command simple enough to check: do not pu
 const howNotify = `When the user asks to be told about something ("let me know when it is ready", "ping me"), remember it and call ` +
 	`mcp__team__notify_user as soon as it happens, also when it fails, even if it takes several runs: a chat message alone is easy to miss.`
 
+// howLong: a command in the background dies with the run or ends with nobody listening.
+const howLong = `For a command that may take more than about 5 minutes (a Docker build, a long test suite, an import), use ` +
+	`mcp__team__run_long_command on your task and end your run: HobStack wakes you when it ends. Never promise to come back to a command you left in the background; nothing would wake you.`
+
 const howAskWait = `Do not call report_done while you wait for the answer.`
 
 // howAuto replaces howAsk / howAskWait when the project is in full autonomy mode.
@@ -294,7 +298,7 @@ func System(p store.Project, a store.Agent, l Links) string {
 		how = append(how, howEdits)
 	}
 	if slices.Contains(a.Tools, "shell") {
-		how = append(how, howShellSimple)
+		how = append(how, howShellSimple, howLong)
 	}
 	if isRoot {
 		how = append(how, howNotify)

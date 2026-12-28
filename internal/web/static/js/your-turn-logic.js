@@ -11,6 +11,8 @@ export function yourTurn(t, project, reviewer) {
   const q = (p.questions || []).find((x) => x.taskId === t.id && (x.status || "open") === "open");
   const asker = q && (p.agents || []).find((a) => a.id === q.agentId);
   if (q) return { kind: "question", text: asker ? `${asker.name} asks you` : "A question for you" };
+  // a long command (run_long_command) that runs for hours: leave it or stop it
+  if (t.command?.ask === "asked") return { kind: "command", text: `${t.command.label} has been running for hours` };
   const access = (p.access || []).filter((a) => a.taskId === t.id);
   // a need_command card: the task cannot go on until the user lifts the block (or keeps it)
   const need = access.find((a) => a.kind === "blocked");
@@ -27,7 +29,7 @@ export function yourTurn(t, project, reviewer) {
 }
 
 // inNeeds: the task's card moves from its column into Needs you, because the task window has all it takes to act:
-// the question box, Accept / Send back with the decisions, the steps to tick. An access request stays a card in
+// the question box, Leave it / Stop for a long command, Accept / Send back with the decisions, the steps to tick. An access request stays a card in
 // Needs you (its Allow / Block buttons are there) and the task keeps its band in its own column.
 export function inNeeds(turn) {
   return !!turn && turn.kind !== "access";

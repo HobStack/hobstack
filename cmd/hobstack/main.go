@@ -35,6 +35,7 @@ import (
 	"hobstack/internal/events"
 	"hobstack/internal/hooks"
 	"hobstack/internal/library"
+	"hobstack/internal/longrun"
 	"hobstack/internal/mcp"
 	"hobstack/internal/mcpauth"
 	"hobstack/internal/mcpregistry"
@@ -70,6 +71,10 @@ func main() {
 	if hooks.IsGuard() {
 		hooks.RunGuard()
 		return
+	}
+	// a long command HobStack runs for an agent: this process stays with it, also while HobStack is closed
+	if len(os.Args) == 3 && os.Args[1] == "cmd-run" {
+		os.Exit(longrun.Run(os.Args[2], os.Stdout))
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))

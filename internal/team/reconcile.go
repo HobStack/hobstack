@@ -887,6 +887,9 @@ func (t *Team) Recover() error {
 		return err
 	}
 	t.recordRequeued(ids)
+	if err := t.recoverLong(); err != nil {
+		return err
+	}
 	projects, err := t.st.ListProjects()
 	if err != nil {
 		return err

@@ -280,6 +280,8 @@ type Backend interface {
 	DeleteFiles(c Caller, paths []string) (string, error)
 	NeedCommand(c Caller, command, why string) (string, error)
 	NotifyUser(c Caller, text string) (string, error)
+	RunLongCommand(c Caller, command, label, then string) (string, error)
+	StopLongCommand(c Caller) (string, error)
 	AttachToChat(c Caller, paths []string, note string) (string, error)
 	RequestMCP(c Caller, in MCPRequestInput) (string, error)
 	ProposeMod(c Caller, path, note string) (string, error)
@@ -542,6 +544,10 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		}
 	case "need_command":
 		text, err = s.backend.NeedCommand(c, arg("command"), arg("why"))
+	case "run_long_command":
+		text, err = s.backend.RunLongCommand(c, arg("command"), arg("label"), arg("then"))
+	case "stop_long_command":
+		text, err = s.backend.StopLongCommand(c)
 	case "notify_user":
 		text, err = s.backend.NotifyUser(c, arg("text"))
 	case "delete_files":

@@ -51,3 +51,12 @@ Delete archives the task (its run stops); the toast has Undo, and Deleted (N) ab
 - "Waiting on <project>" (blue) with "⇢ <project> · T-N" tags: the task asked a linked project for work and stays In
   progress until that project delivers it (then it goes back to Queued with the report). A tag reading "approval" waits
   for you to approve the request in that project's Needs you; a click on a tag opens that project's task (or board).
+
+## A long command (Docker build, long tests, import)
+An agent on a task can hand a long command to HobStack and end its turn: it uses nothing while the command runs. The card says
+"Waiting: docker build · 12 min" with **Stop**; the task stays in In progress. When the command ends, the agent is woken with the result and
+goes on (or tells its lead that it failed). If you asked the lead to let you know, it does so then.
+- The command rules (Settings → Commands) apply as for any command; what HobStack cannot check for sure the agent runs itself, as usual.
+- At most 3 run at once in a project, one per task. After 2 hours the task goes to **Needs you**: **Leave it** or **Stop**.
+- It goes on while HobStack is closed or updated. After a restart of the computer the agent is told that it was interrupted.
+- **Stop** (or deleting the task) ends the command; the task waits in Queued until **Resume**. Stop team lets a running command end.

@@ -389,6 +389,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/tasks/{id}", s.deleteTask)
 	mux.HandleFunc("POST /api/tasks/{id}/restore", s.restoreTask)
 	mux.HandleFunc("POST /api/tasks/{id}/stop", s.stopTask)
+	mux.HandleFunc("POST /api/tasks/{id}/command/leave", s.leaveCommand)
 	mux.HandleFunc("POST /api/tasks/{id}/resume", s.resumeTask)
 	mux.HandleFunc("GET /api/projects/{id}/archived", s.listArchived)
 	mux.HandleFunc("GET /api/projects/{id}/code-files", s.codeFiles)

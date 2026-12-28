@@ -43,6 +43,7 @@ export function needRows(p) {
   for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
   for (const r of p.workRequests || []) add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`);
   for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
+  for (const c of p.longCommands || []) add(`lc:${c.id}`, `${c.ref}: ${c.label} has been running for hours`, c.taskId);
   for (const n of p.notices || []) rows.push({ key: `n:${n.id}`, text: `${n.agentName}: ${n.text}`, href: `#/p/${p.id}/chat/${n.agentId}`, notice: n.agentId });
   return rows;
 }

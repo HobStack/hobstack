@@ -36,6 +36,16 @@ func (s *Server) resumeTask(w http.ResponseWriter, r *http.Request) {
 	stopReply(w, s.team.ResumeTaskVia(id, viaOf(r)))
 }
 
+// leaveCommand: a long command that runs for hours may go on.
+func (s *Server) leaveCommand(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	stopReply(w, s.team.LeaveLong(id))
+}
+
 func stopReply(w http.ResponseWriter, err error) {
 	var se team.StopError
 	switch {

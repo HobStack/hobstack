@@ -8,7 +8,7 @@ import (
 func TestCleanEnv(t *testing.T) {
 	in := []string{"PATH=/bin", "ANTHROPIC_API_KEY=k", "CLAUDE_CODE_OAUTH_TOKEN=t", "ANTHROPIC_BASE_URL=http://gw",
 		"ANTHROPIC_AUTH_TOKEN=a", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDE_CODE_USE_VERTEX=1", "HOME=/h", "ANTHROPIC_MODEL=x"}
-	got := cleanEnv(in)
+	got := CleanEnv(in)
 	want := []string{"PATH=/bin", "HOME=/h", "ANTHROPIC_MODEL=x"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("cleanEnv = %v", got)

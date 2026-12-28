@@ -20,7 +20,7 @@ import { moveStage } from "./stage-order.js";
 import { recurringPanel } from "./recurring.js";
 import { recurringHistory } from "./recurring-history.js";
 import { questionBox } from "./questions.js";
-import { stuckBox, refreshStuckAges } from "./stuck.js";
+import { stuckAge, stuckBox, refreshStuckAges } from "./stuck.js";
 import { accessBox } from "./access.js";
 import { agentRequestBox } from "./agent-requests.js";
 import { taskModal } from "./task-modal.js";
@@ -1533,7 +1533,7 @@ export async function workspaceView(root, projectId, route) {
       return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "resume")) }, t.held ? "Approve" : "Resume");
     }
     const working = (state.project.agents || []).some((a) => a.workingTaskId === t.id);
-    if (working || t.status === "queued") {
+    if (working || t.command || t.status === "queued") {
       return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "stop")) }, "Stop");
     }
     return null;
@@ -1870,12 +1870,13 @@ export async function workspaceView(root, projectId, route) {
 
   // hookStopControl: the "Stop" on a running hook's card label. The card is a draggable <button>, so this is a
   // span with role=button: its click must not open the modal, and pressing on it must not start a drag.
-  function hookStopControl(h) {
+  function hookStopControl(h) { return stopControl(`Stop hook "${h.name}"?`, "Stop hook", `/api/hook-runs/${h.runId}/stop`); }
+  function stopControl(ask, ok, path) {
     const stop = async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!(await confirmDialog(`Stop hook "${h.name}"?`, { ok: "Stop hook", danger: true }))) return;
-      try { await api(`/api/hook-runs/${h.runId}/stop`, { method: "POST" }); } catch (err) { toast(err.message); }
+      if (!(await confirmDialog(ask, { ok, danger: true }))) return;
+      try { await api(path, { method: "POST" }); } catch (err) { toast(err.message); }
     };
     // the card would start a drag from this press: turn it off until the press ends
     const noDrag = (e) => {
@@ -1887,7 +1888,7 @@ export async function workspaceView(root, projectId, route) {
       window.addEventListener("pointerup", back, true);
     };
     return el("span", {
-      class: "hook-stop", role: "button", tabindex: "0", title: "Stop this hook",
+      class: "hook-stop", role: "button", tabindex: "0", title: ok,
       onclick: stop, onpointerdown: noDrag,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") stop(e); },
     }, "Stop");
@@ -1920,6 +1921,10 @@ export async function workspaceView(root, projectId, route) {
     else if (t.status === "in_progress" && waitingLine(t.waitingOn))
       line = el("span", { class: "task-line waiting-projects", title: "It asked linked projects for work and continues when they deliver" },
         el("span", { class: "dot waiting-projects" }), waitingLine(t.waitingOn));
+    else if (t.status === "in_progress" && t.command)
+      line = el("span", { class: "task-line waiting-projects", title: t.command.command },
+        el("span", { class: "dot waiting-projects" }), el("span", {}, `Waiting: ${t.command.label} \u00b7 `, el("span", { class: "stuck-age", "data-since": t.command.startedAt }, stuckAge(t.command.startedAt))),
+        stopControl(`Stop ${t.command.label}? The task waits until you resume it.`, "Stop the command", `/api/tasks/${t.id}/stop`));
     else if (t.status === "in_progress") line = idleReason(t, who, byId, kids, stuck);
     const labels = [
       t.fromProject ? el("span", { class: "label-tag linked", title: `Requested by ${t.fromProject}` }, `\u2194 ${t.fromProject}`) : null,

@@ -244,6 +244,9 @@ const notWaitingAnswer = ` AND id NOT IN (SELECT task_id FROM questions WHERE st
 // until every such request is delivered, dismissed or closed; the delivery puts it back in the queue.
 const notWaitingProject = ` AND id NOT IN (SELECT from_task FROM project_requests WHERE kind = 'work' AND status IN ('pending', 'approved') AND from_task IS NOT NULL)`
 
+// notWaitingCommand: a task whose long command still runs (run_long_command) waits In progress for its end.
+const notWaitingCommand = ` AND id NOT IN (SELECT task_id FROM long_commands WHERE status = 'running')`
+
 // RequeueInProgress moves the project's In progress tasks back to Queued
 // (on Stop team: the processes were stopped, the work resumes later) and clears
 // nudged_at, like any state change. Those that
@@ -251,13 +254,13 @@ const notWaitingProject = ` AND id NOT IN (SELECT from_task FROM project_request
 // Returns the ids of the tasks actually moved (for the history).
 func (s *Store) RequeueInProgress(projectID int64) ([]int64, error) {
 	return s.queryIDs(`UPDATE tasks SET status = 'queued', updated_at = ?, nudged_at = NULL
-		WHERE project_id = ? AND status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+` RETURNING id`, now(), projectID)
+		WHERE project_id = ? AND status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+notWaitingCommand+` RETURNING id`, now(), projectID)
 }
 
 // RequeueAllInProgress does the same for all projects (at server start).
 func (s *Store) RequeueAllInProgress() ([]int64, error) {
 	return s.queryIDs(`UPDATE tasks SET status = 'queued', updated_at = ?, nudged_at = NULL
-		WHERE status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+` RETURNING id`, now())
+		WHERE status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+notWaitingCommand+` RETURNING id`, now())
 }
 
 // queryIDs runs an UPDATE ... RETURNING id and collects the ids.

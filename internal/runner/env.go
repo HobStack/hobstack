@@ -12,8 +12,8 @@ import (
 var authVars = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 	"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
 
-// cleanEnv removes authVars from the environment (on Windows the names are case-insensitive).
-func cleanEnv(env []string) []string {
+// CleanEnv removes authVars from the environment (on Windows the names are case-insensitive).
+func CleanEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
@@ -32,7 +32,7 @@ func cleanEnv(env []string) []string {
 func procEnv(extra, hook []string) []string {
 	var env []string
 	if len(extra) > 0 {
-		env = append(cleanEnv(os.Environ()), extra...)
+		env = append(CleanEnv(os.Environ()), extra...)
 	} else if len(hook) > 0 {
 		env = os.Environ()
 	} else {

@@ -71,6 +71,7 @@ func (t *Team) archiveTaskLocked(taskID int64) (int, error) {
 	}
 	for _, id := range ids {
 		t.stopHooks(id)
+		t.stopLong(id)
 	}
 	if err := t.st.ArchiveTasks(ids, taskID); err != nil {
 		return 0, err

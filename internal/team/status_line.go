@@ -3,6 +3,7 @@ package team
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"hobstack/internal/runner"
@@ -32,6 +33,7 @@ type StatusFacts struct {
 	RunError            string // the error of the latest run on the task ("" = none or it ended well)
 	OpenSubtasks        []string
 	WaitingProjects     []string // linked projects that still owe work asked for from this task
+	Command             string   // the long command it waits for, with how long it has been running ("docker build · 12 min")
 	BusyOn              string   // queued: the task the assignee is working on now (T-N)
 	AcceptedBy          string   // done: "you", an agent's name or "" when unknown
 	HookFailed          string   // the name of the project hook whose command failed on the task ("" = none)
@@ -79,6 +81,8 @@ func Status(f StatusFacts) StatusLine {
 		l = StatusLine{"waiting", "Waiting for " + strings.Join(f.WaitingProjects, ", ")}
 	case f.Status == store.StatusInProgress && f.Working:
 		l = StatusLine{"working", f.Assignee + " is working"}
+	case f.Status == store.StatusInProgress && f.Command != "":
+		l = StatusLine{"waiting", "Waiting: " + f.Command}
 	case f.Status == store.StatusInProgress:
 		l = StatusLine{"neutral", f.Assignee + "'s turn"}
 	case f.Status == store.StatusQueued:
@@ -180,6 +184,11 @@ func (t *Team) TaskStatus(task store.Task, events []store.TaskEvent) (StatusLine
 		if f.WaitingProjects, err = t.st.OpenWorkRequestsFromTask(task.ID); err != nil {
 			return StatusLine{}, err
 		}
+	}
+	if c, err := t.st.TaskLongCommand(task.ID); err != nil {
+		return StatusLine{}, err
+	} else if c != nil {
+		f.Command = c.Label + " · " + longAge(time.Since(c.StartedAt))
 	}
 	if task.Status == store.StatusQueued {
 		f.BusyOn = t.busyOn(task)

@@ -83,6 +83,12 @@ func (f *fakeBackend) AttachToChat(c Caller, paths []string, note string) (strin
 	return "attached to chat", nil
 }
 
+func (f *fakeBackend) RunLongCommand(c Caller, command, label, then string) (string, error) {
+	return "long|" + command + "|" + label + "|" + then, nil
+}
+
+func (f *fakeBackend) StopLongCommand(c Caller) (string, error) { return "stopped", nil }
+
 func (f *fakeBackend) NotifyUser(c Caller, text string) (string, error) { return "told: " + text, nil }
 
 func (f *fakeBackend) NeedCommand(c Caller, command, why string) (string, error) {

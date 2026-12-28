@@ -32,6 +32,13 @@ func (t *Team) workingInLocked(key string) (string, bool) {
 			return ar.agentName, true
 		}
 	}
+	if running, err := t.st.RunningLongCommands(0); err == nil {
+		for _, c := range running {
+			if devstate.SameCheckout(c.Workdir, key) {
+				return "A long command (" + c.Label + ")", true
+			}
+		}
+	}
 	return "", false
 }
 

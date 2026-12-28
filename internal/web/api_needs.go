@@ -22,13 +22,14 @@ type needsLists struct {
 	WorkRequests     []workRequestView   `json:"workRequests"`
 	FillIns          []store.FillIn      `json:"fillIns"`
 	LibraryProposals []store.LibraryItem `json:"libraryProposals"`
-	Notices          []store.Notice      `json:"notices"` // what a lead told the user; on the board only its lead shows it
+	LongCommands     []longAsk           `json:"longCommands"` // they run for hours: leave them or stop them
+	Notices          []store.Notice      `json:"notices"`      // what a lead told the user; on the board only its lead shows it
 }
 
 // count: how many items the lists hold (the account error is counted by the caller)
 func (n needsLists) count() int {
 	return len(n.Questions) + len(n.Stuck) + len(n.Access) + len(n.AgentRequests) + len(n.MCPRequests) +
-		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals) + len(n.Notices)
+		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals) + len(n.LongCommands) + len(n.Notices)
 }
 
 // latest: the time of the newest item that has one (fill-ins carry no time); zero when none
@@ -66,6 +67,9 @@ func (n needsLists) latest() time.Time {
 	for _, x := range n.LibraryProposals {
 		see(x.CreatedAt)
 	}
+	for _, x := range n.LongCommands {
+		see(x.StartedAt)
+	}
 	for _, x := range n.Notices {
 		see(x.CreatedAt)
 	}
@@ -98,6 +102,9 @@ func (s *Server) needsOf(p store.Project, agents []store.Agent, tasks []store.Ta
 		return n, err
 	}
 	if n.LibraryProposals, err = s.st.ListOpenProposals(p.ID); err != nil {
+		return n, err
+	}
+	if n.LongCommands, err = s.longAsks(p.ID, tasks); err != nil {
 		return n, err
 	}
 	if n.Notices, err = s.st.ListNotices(p.ID); err != nil {
@@ -220,4 +227,26 @@ func (s *Server) needsProjectOf(p store.Project) (needsProject, needsLists, erro
 		np.Agents = append(np.Agents, needsAgent{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot})
 	}
 	return np, n, nil
+}
+
+// longAsk: a long command (run_long_command) that has been running for hours.
+type longAsk struct {
+	store.LongCommand
+	Ref string `json:"ref"`
+}
+
+func (s *Server) longAsks(projectID int64, tasks []store.Task) ([]longAsk, error) {
+	running, err := s.st.RunningLongCommands(projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := []longAsk{}
+	for _, c := range running {
+		for _, t := range tasks {
+			if t.ID == c.TaskID && c.Ask == store.LongAsked {
+				out = append(out, longAsk{c, t.Ref()})
+			}
+		}
+	}
+	return out, nil
 }

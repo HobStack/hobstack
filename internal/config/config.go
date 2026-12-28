@@ -134,3 +134,8 @@ func ProjectTaskFilesDir(projectsRoot string, projectID int64) string {
 func TaskFilesDir(projectsRoot string, projectID, taskID int64) string {
 	return filepath.Join(ProjectTaskFilesDir(projectsRoot, projectID), strconv.FormatInt(taskID, 10))
 }
+
+// ProjectCommandsDir: the long commands HobStack runs for the project's agents (commands/<id>/: output, how it ended).
+func ProjectCommandsDir(projectsRoot string, projectID int64) string {
+	return filepath.Join(projectsRoot, strconv.FormatInt(projectID, 10), "commands")
+}

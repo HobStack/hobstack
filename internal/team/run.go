@@ -632,6 +632,16 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 			return t.waitingProjectsNote(task, a, open)
 		}
 	}
+	// a long command HobStack runs for the agent (run_long_command) holds it too: its end wakes the agent
+	if c, err := t.st.TaskLongCommand(task.ID); err != nil {
+		return err
+	} else if c != nil {
+		if o.Status != store.RunStopped {
+			t.taskEvent(task, "waiting_command", a.Name, "Waiting for "+c.Label)
+		}
+		t.emit(ar.projectID, "task", task)
+		return nil
+	}
 	// rule: the task waits as long as it has any open question on it,
 	// or an access request from the agent (approval from "Needs you" puts it back in the queue)
 	waiting, err := t.st.HasOpenQuestionForTask(task.ID)
@@ -705,6 +715,13 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 			return err
 		}
 		if asked {
+			task.Status = store.StatusQueued
+			break
+		}
+		// its long command ended before the run did: the note with the result waits for the next run
+		if ended, err := t.st.LongCommandEndedInRun(o.RunID); err != nil {
+			return err
+		} else if ended {
 			task.Status = store.StatusQueued
 			break
 		}
