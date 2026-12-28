@@ -71,7 +71,7 @@ export function dockerPanel(ctx) {
     if (!data) return;
     const daemon = data.daemon?.state || "missing";
     const busy = data.busy || "";
-    const off = !!busy || working;
+    const off = !!busy || working; // Start stays: it only starts what is stopped (the server leaves the running ones alone)
     const files = data.files || [];
     const profile = data.profile || { name: "Default" };
     const nFiles = (data.selection?.files || []).length;
@@ -153,9 +153,9 @@ export function dockerPanel(ctx) {
         rows) : null,
       stoppedBox,
       el("div", { class: "devbar-panel-foot" },
-        first ? el("button", { type: "button", class: "btn small primary", disabled: off, title: t(`Start ${first.name}`),
+        first ? el("button", { type: "button", class: "btn small primary", disabled: working, title: `Start ${first.name}`,
           onclick: () => act("up", { services: [first.name] }, `Started ${first.name}`) }, `Start ${first.name}`)
-          : el("button", { type: "button", class: "btn small", disabled: off, title: t(data.command || "Start"),
+          : el("button", { type: "button", class: "btn small", disabled: working, title: data.command || "Start",
             onclick: () => act("up", {}, "Started") }, "Start"),
         el("button", { type: "button", class: "btn small", disabled: off, title: t("Restart every service"),
           onclick: () => act("restart", {}, "Restarted") }, "Restart all"),

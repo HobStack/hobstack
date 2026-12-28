@@ -215,7 +215,7 @@ export function openPicker(ctx) {
             el("button", { type: "button", class: "btn small devbar-save", disabled: nothing, onclick: () => { naming = true; draw(); nameField.focus(); } }, "Save as profile")],
         el("button", { type: "button", class: "btn small", disabled: off || !unchecked.length || nothing, title: tip(unchecked.length ? `Stop ${unchecked.join(", ")}` : "Nothing is unchecked"),
           onclick: stopUnchecked }, "Stop unchecked"),
-        el("button", { type: "button", class: "btn small primary", disabled: off || nothing || (!c.count && !stackCmds.length), title: tip(cmd), onclick: start },
+        el("button", { type: "button", class: "btn small primary", disabled: busyAction || nothing || (!c.count && !stackCmds.length), title: cmd, onclick: start },
           startLabel(c.count))));
     if (naming) setTimeout(() => nameField.focus(), 0);
   }

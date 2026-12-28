@@ -49,6 +49,28 @@ func (s *Server) holdFolder(w http.ResponseWriter, f store.Folder) (func(), bool
 	return release, true
 }
 
+// holdForUp: starting services is the one action allowed while something works in the folder: it only starts what is
+// stopped. The commands then get --no-recreate, so a changed compose file does not replace the containers the agent uses.
+// ok = false: not that case, the usual hold applies.
+func (s *Server) holdForUp(f store.Folder, action string, runs [][]string) (release func(), ok bool) {
+	if action != "up" {
+		return nil, false
+	}
+	key := devstate.Toplevel(f.Path)
+	release, err := s.team.HoldFolder(key, func() bool { return s.hookBusy(key) })
+	if err == nil {
+		return release, true
+	}
+	var busy team.FolderBusyError
+	if !errors.As(err, &busy) {
+		return nil, false
+	}
+	for i := range runs {
+		runs[i] = devstate.NoRecreate(runs[i])
+	}
+	return func() {}, true
+}
+
 // actionDone logs the command, refreshes the bar and answers {ok, output, command}.
 func (s *Server) actionDone(w http.ResponseWriter, p store.Project, f store.Folder, prog string, args []string, out string, err error) {
 	cmd := prog + " " + devstate.CommandLine(args)[len("docker "):]
@@ -392,9 +414,11 @@ func (s *Server) dockerAction(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	release, ok := s.holdFolder(w, f)
+	release, ok := s.holdForUp(f, action, runs)
 	if !ok {
-		return
+		if release, ok = s.holdFolder(w, f); !ok {
+			return
+		}
 	}
 	defer release()
 	timeout := devstate.ReadTimeout

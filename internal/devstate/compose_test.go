@@ -113,6 +113,9 @@ func TestUpArgs(t *testing.T) {
 	if got != "compose -f compose.yaml -f docker-compose.dev.yml --profile dev up -d api db" {
 		t.Fatalf("up = %q", got)
 	}
+	if got := strings.Join(NoRecreate(UpArgs(sel)), " "); got != "compose -f compose.yaml -f docker-compose.dev.yml --profile dev up -d --no-recreate api db" {
+		t.Fatalf("up, no recreate = %q", got)
+	}
 	if got := strings.Join(StopArgs(sel, []string{"db"}), " "); got != "compose -f compose.yaml -f docker-compose.dev.yml --profile dev stop db" {
 		t.Fatalf("stop = %q", got)
 	}

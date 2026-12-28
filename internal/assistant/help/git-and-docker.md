@@ -50,6 +50,7 @@ commands run, "Push stopped by hook <name>" with the output when one fails, and 
 A **Fetch** that brings commits from elsewhere fires New commits on remote.
 
 ## While an agent works
-Pull, Push, switching branches and every Docker action are refused while an agent (or a project hook) works in the same folder:
-"An agent is working in <folder>: wait until it finishes (or Stop it)." The panels show "agent working" and keep Fetch.
+Pull, Push, switching branches and Docker's Stop and Restart are refused while an agent (or a project hook) works in the same folder:
+"An agent is working in <folder>: wait until it finishes (or Stop it)." The panels show "agent working" and keep Fetch and Docker's **Start**: it only starts what is
+stopped and leaves the running services alone (a change in the compose file reaches them at the next Start with no agent working).
 While you run an action, HobStack waits before starting an agent in that folder.
