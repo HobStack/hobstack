@@ -3035,7 +3035,6 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .persona-under { display: flex; gap: 16px; justify-content: space-between; align-items: baseline; }
 .persona-count { flex: none; font-variant-numeric: tabular-nums; }
 .persona-count.over { color: var(--red); font-weight: 600; }
-.persona-examples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .persona-actions { display: flex; gap: 8px; }
 .persona-actions .btn[hidden] { display: none; }
 

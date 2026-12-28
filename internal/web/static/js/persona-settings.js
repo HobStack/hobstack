@@ -11,13 +11,6 @@ import { onPersona } from "./persona.js";
 
 const MAX_TEXT = 4000, MAX_NAME = 40;
 
-// EXAMPLES: they only fill the field; the user edits and saves
-const EXAMPLES = [
-  ["Short and direct", "Answer in one or two sentences. Start with what is blocked or waits for me. No introductions, no praise."],
-  ["Friendly", "Be warm and relaxed, with a bit of humor. Explain technical terms in plain words, and say what went well too."],
-  ["Demanding critic", "Question my decisions. Point out risks, missing tests and vague tasks before anything else, politely but without softening them."],
-];
-
 // personaSettings: prefs = the saved ones; onSaved(prefs) after each save. The node keeps what the user typed until they save.
 export function personaSettings(prefs, onSaved) {
   let saved = prefs, busy = false;
@@ -106,15 +99,6 @@ export function personaSettings(prefs, onSaved) {
   name.addEventListener("input", draw);
   text.addEventListener("input", draw);
 
-  // an example never throws away what the user wrote without asking
-  async function example(value) {
-    if (clean(text.value) && !EXAMPLES.some(([, t]) => t === clean(text.value)) &&
-      !(await confirmDialog("The example replaces the text in the field.", { title: "Use this example?", ok: "Replace" }))) return;
-    text.value = value;
-    draw();
-    text.focus();
-  }
-
   const root = el("div", { class: "persona" },
     el("h3", { class: "set-sub" }, "Persona"),
     el("div", { class: "set-group persona-form" },
@@ -126,9 +110,7 @@ export function personaSettings(prefs, onSaved) {
       el("div", { class: "field" }, el("label", { class: "label", for: "persona-name" }, "Name"), name,
         nameCount),
       el("div", { class: "field" }, el("label", { class: "label", for: "persona-text" }, "Personality and instructions"), text,
-        el("div", { class: "persona-under" }, el("span", { class: "hint", id: "persona-hint" }, "How it talks and what it puts first. It does not change what it may do or what it asks you before doing."), count),
-        el("div", { class: "persona-examples" }, el("span", { class: "hint" }, "Examples:"),
-          EXAMPLES.map(([label, value]) => el("button", { type: "button", class: "hsa-suggest", onclick: () => example(value) }, label)))),
+        el("div", { class: "persona-under" }, el("span", { class: "hint", id: "persona-hint" }, "How it talks and what it puts first. It does not change what it may do or what it asks you before doing."), count)),
       el("div", { class: "persona-actions" }, saveBtn, resetBtn)));
   draw();
   // another tab changed it: the fields not edited here follow
