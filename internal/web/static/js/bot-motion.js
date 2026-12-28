@@ -2,6 +2,7 @@
 // moment and gives the pose. Units: the shape is 100 wide. No DOM; tested in scripts/jstest/bot-motion.test.mjs.
 //
 // It stands still, the head leaning a little (LEAN), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
+// news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click.
 
@@ -66,10 +67,12 @@ function spring(s, i, half, to, k, c, dt) {
 }
 
 const since = (now, at, len) => { const u = (now - at) / len; return u >= 0 && u < 1 ? u : -1; };
+// hops: a state that starts with a hop; after its work it is the happy jump of "done" instead
+const hops = (m) => m.state === "needs" || (m.state === "news" && m.moment?.kind !== "done");
 // jelly: a squash that springs back, 0..1 in, around 0 out
 const jelly = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
 
-// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow}
+// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow | hey}
 export function stepMotion(m, now, aim, hover) {
   const dt = Math.min(0.05, Math.max(0, (now - m.at) / 1000));
   m.at = now;
@@ -91,13 +94,13 @@ export function stepMotion(m, now, aim, hover) {
   const follow = m.state === "working" && !hover ? 0.1 : BODY; // reading moves the eyes, not the whole body
   spring(m.body, 0, 2, look.x * EYES.x * follow, 70, 9, dt);
   spring(m.body, 1, 2, look.y * EYES.y * follow, 70, 9, dt);
-  spring(m.tilt, 0, 1, (m.state === "needs" ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : LEAN) + look.x * (hover ? 9 : 4), 90, 10, dt);
+  spring(m.tilt, 0, 1, (m.state === "needs" ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : m.state === "news" ? -LEAN - 2 : LEAN) + look.x * (hover ? 9 : 4), 90, 10, dt);
   spring(m.size, 0, 1, hover ? 1.05 : 1, 160, 14, dt);
 
   let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = m.size[0], sy = m.size[0];
   if (m.state === "thinking") rot += Math.sin(t * TAU / 3.2) * 5;
   if (m.state === "working") y -= Math.abs(Math.sin(t * TAU / 1.1)) * 3;
-  if (m.state === "needs") {
+  if (hops(m)) {
     const u = since(now, m.since, HOP);
     if (u >= 0) {
       y -= Math.sin(u * Math.PI) * 13;
@@ -116,12 +119,12 @@ export function stepMotion(m, now, aim, hover) {
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
   if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (hover) nextBlink(m, now); else m.blinks = []; }
-  return { x, y, rot, sx, sy, ex: m.eyes[0], ey: m.eyes[1], lid, face: done >= 0 ? "happy" : m.state === "needs" ? "wow" : asleep ? "shut" : "eyes" };
+  return { x, y, rot, sx, sy, ex: m.eyes[0], ey: m.eyes[1], lid, face: done >= 0 ? "happy" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : asleep ? "shut" : "eyes" };
 }
 
 // pace: how long the next frame may wait, in ms; Infinity = nothing moves until something happens
 export function pace(m, now) {
-  if (m.moment || now - m.click < CLICK || (m.state === "needs" && now - m.since < HOP + 100)) return 0;
+  if (m.moment || now - m.click < CLICK || (hops(m) && now - m.since < HOP + 100)) return 0;
   if ((m.state === "working" || m.state === "thinking") && !m.hover) return now - m.since > 600 ? 28 : 0;
   const speed = [m.eyes[2], m.eyes[3], m.body[2], m.body[3], m.tilt[1], m.size[1] * 20].reduce((a, v) => a + Math.abs(v), 0);
   if (speed > 0.1 || m.blinks.some((at) => now > at - 60 && now <= at + BLINK)) return 0;
@@ -136,4 +139,4 @@ export function leadState(project, member, needs) {
   if (needs > 0) return "needs";
   return project?.status === "Paused" ? "paused" : "idle";
 }
-export const assistantState = (status) => (status?.working ? "thinking" : "idle");
+export const assistantState = (status) => (status?.working ? "thinking" : status?.unread ? "news" : "idle");

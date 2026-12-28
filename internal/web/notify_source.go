@@ -66,6 +66,9 @@ func (s *Server) setViewing(w http.ResponseWriter, r *http.Request) {
 	}
 	s.viewing.m[in.Client] = viewer{project: in.Project, kai: in.Kai, focused: in.Focused, at: now}
 	s.viewing.mu.Unlock()
+	if in.Kai && in.Focused && s.assistant != nil {
+		s.assistant.Seen()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

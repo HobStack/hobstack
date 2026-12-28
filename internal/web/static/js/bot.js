@@ -1,6 +1,6 @@
 // bot.js: draws an avatar of bot-logic.js. The shapes are one sprite put in the page once, so a redraw never loads anything;
 // a mark drawn before the sprite arrives fills in by itself.
-import { wowPath } from "./bot-logic.js";
+import { wowPath, heyPath } from "./bot-logic.js";
 import { el, svg } from "./ui.js";
 
 let sprite = null;
@@ -36,7 +36,7 @@ export function loadShapes(again = false) {
   return loading;
 }
 
-// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy-, shut- and wow- (surprised) faces
+// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy-, shut-, wow- (surprised) and hey- (it has news) faces
 export function putShape(shape) {
   if (!ownSprite) { ownSprite = hide(svg("svg", {})); document.body.append(ownSprite); }
   const path = (p) => {
@@ -51,6 +51,8 @@ export function putShape(shape) {
     bot: shape.parts.filter((p) => p.role !== "eyes").map(path), eyes: shape.parts.filter((p) => p.role === "eyes").map(path),
     happy: at.length ? [line(([x, y]) => `M${x - half} ${y + 3}q${half} -9 ${2 * half} 0`)] : [],
     shut: at.length ? [line(([x, y]) => `M${x - half} ${y}h${2 * half}`)] : [],
+    hey: at.length ? [line(([x, y]) => `M${x - half} ${y + 3}q${half} -9 ${2 * half} 0`),
+      svg("path", { style: "fill:var(--bot-eyes);stroke:var(--bot-eyes)", "stroke-width": 2.5, "stroke-linejoin": "round", d: heyPath(at) })] : [],
     wow: at.length ? [svg("path", { style: "fill:var(--bot-eyes)", d: wowPath(at) })] : [],
   };
   for (const [kind, nodes] of Object.entries(kinds)) {

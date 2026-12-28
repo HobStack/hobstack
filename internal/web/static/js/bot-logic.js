@@ -22,6 +22,14 @@ export function wowPath(at) {
   return at.map(([x, y]) => oval(x, y - 2, r, r * 1.25)).join("") + oval(mid(0), mid(1) + r * 1.25 + 6, r * 0.5, r * 0.62);
 }
 
+// heyPath: the open smile of the face with news, under the happy eyes. at = the middle of each eye.
+export function heyPath(at) {
+  const mid = (i) => at.reduce((s, e) => s + e[i], 0) / at.length;
+  const gap = at.length > 1 ? Math.abs(at.at(-1)[0] - at[0][0]) : 20;
+  const r = Math.max(5, Math.min(9, gap * 0.36)), k = (r * 1.25).toFixed(1);
+  return `M${(mid(0) - r).toFixed(1)} ${(mid(1) + 8).toFixed(1)}h${(2 * r).toFixed(1)}c0 ${k} ${(-0.45 * r).toFixed(1)} ${k} ${(-r).toFixed(1)} ${k}s${(-r).toFixed(1)} 0 ${(-r).toFixed(1)} -${k}z`;
+}
+
 // parseBot -> {shape, body, eyes}, or null when the value is not one of ours (nothing else reaches a style)
 export function parseBot(value) {
   const m = typeof value === "string" ? /^bot:([a-z0-9-]+):(#[0-9a-f]{6}):(#[0-9a-f]{6})$/.exec(value) : null;

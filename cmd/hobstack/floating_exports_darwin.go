@@ -7,12 +7,12 @@ import "C"
 // Called from the floating button (Objective-C, on the main thread); the work goes in a goroutine.
 
 //export goFloatClick
-func goFloatClick() {
+func goFloatClick(chat C.int) {
 	floatHooks.Lock()
 	open := floatHooks.open
 	floatHooks.Unlock()
 	if open != nil {
-		go open()
+		go open(chat != 0)
 	}
 }
 

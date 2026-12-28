@@ -80,6 +80,7 @@ type Deps struct {
 	// following work (follow.go)
 	Snapshot func(projectID int64) (notify.Snapshot, error) // how a project stands (web.ProjectSnapshot)
 	Report   func(title, body string)                       // a system notification: it reported by itself
+	Viewing  func() bool                                    // the user has its chat before their eyes (web.ViewingKai)
 	Now      func() time.Time                               // nil = the clock (as After: the tests have their own)
 	After    func(d time.Duration, f func())
 }
@@ -114,6 +115,7 @@ type Status struct {
 	// (0 = never); the panel draws them as a chip
 	Context      int64 `json:"context"`
 	ContextLimit int64 `json:"contextLimit"`
+	Unread       bool  `json:"unread"` // it said something the user has not seen (store.AssistantUnread): its avatar shows it
 }
 
 // recapMessages / recapChars: how much of the visible chat a fresh session gets in its first turn.
@@ -640,17 +642,40 @@ func (m *Manager) SettingsChanged(p appprefs.Assistant) {
 
 func (m *Manager) Status() Status {
 	p := m.prefs()
+	unread := m.unread()
 	var ctx int64
 	if state, err := m.d.DB.AssistantState(); err == nil {
 		ctx = state.ContextTokens
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: p.ContextCap()}
+	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: p.ContextCap(), Unread: unread}
 	if m.cur != nil {
 		st.Working, st.StartedAt = true, m.cur.startedAt
 	}
 	return st
+}
+
+// unread: what comes while the user looks at the chat is seen at once.
+func (m *Manager) unread() bool {
+	unread, err := m.d.DB.AssistantUnread()
+	if err != nil {
+		log.Printf("assistant: unread: %v", err)
+	}
+	if unread && m.d.Viewing != nil && m.d.Viewing() {
+		_, err := m.d.DB.AssistantSeen()
+		return err != nil
+	}
+	return unread
+}
+
+// Seen: a page reports that the user has the chat before their eyes (web setViewing); the others hear of it.
+func (m *Manager) Seen() {
+	if changed, err := m.d.DB.AssistantSeen(); err != nil {
+		log.Printf("assistant: seen: %v", err)
+	} else if changed {
+		m.publish("status", m.Status())
+	}
 }
 
 // redactText hides the home folder and secrets in text the model or the user sees.

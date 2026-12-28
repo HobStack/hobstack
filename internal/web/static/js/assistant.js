@@ -52,7 +52,6 @@ const s = {
   keyDrafts: new Map(), // batch id -> {key name: typed value}, only in this page, for the MCP keys on a card
   ids: new Set(),    // message ids already drawn (the POST answer and the stream both bring a user row)
   local: [],         // rows shown only in this tab (pages opened), never saved
-  unread: false,
   ui: null,          // the DOM (built once)
   page: null,        // on Kai's page: {onChange, show}; the chat is there and the button and the panel hide
 };
@@ -124,7 +123,6 @@ export async function attachChat(host, tools, { onChange, show, isClosed }) {
   const mine = { onChange, show };
   s.page = mine;
   viewingChanged();
-  s.unread = false;
   panel.hidden = true;
   host.append(body);
   tools.append(chip, ctx);
@@ -223,7 +221,7 @@ export function assistantEvent(ev) {
     if (d.id && s.ids.has(d.id)) return;
     if (d.id) s.ids.add(d.id);
     s.messages.push(d);
-    if (d.role !== "user" && d.role !== "aside" && !isOpen()) s.unread = true;
+    if (d.role !== "user" && d.role !== "aside") s.status = { ...s.status, unread: !(isOpen() && document.hasFocus()) }; // the server says when it was read (viewing.js)
     render();
   } else if (ev.kind === "batch") {
     // a change card was made or decided (here or in another tab)
@@ -360,7 +358,6 @@ function setOpen(on, { focus = true } = {}) {
     panel.classList.toggle("over-modal", !!document.querySelector(".modal-overlay, .fv-overlay, .cx-overlay"));
     panel.hidden = false;
     viewingChanged();
-    s.unread = false;
     render();
     grow(); // a draft typed on Kai's page: it could not be measured while the panel was hidden
     scrollDown();
@@ -429,7 +426,7 @@ function render() {
   const { list, typing, working, stopBtn, modeCard, chip, button, dot, sendBtn } = s.ui;
   const stick = s.ui.end.atEnd();
   button.hidden = !s.ui.panel.hidden || noButton();
-  dot.hidden = !s.unread;
+  dot.hidden = !s.status.unread || !!button.querySelector(".bot-live"); // an avatar shows it with its face
   chip.textContent = modeLabel(s.prefs.mode);
   chip.classList.toggle("unset", !s.prefs.mode);
   // the context of the session, against the limit after which a fresh session starts

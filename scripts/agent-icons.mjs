@@ -1,9 +1,9 @@
 // agent-icons.mjs: builds the agents' avatar shapes from assets/agents-icons/NN-name.svg into one sprite,
 // internal/web/static/agent-shapes.svg. Per icon: <symbol id="bot-name"> the body in currentColor, "eyes-name" the eyes (cut out
-// of the body by a mask in the source) in --bot-eyes, and three faces drawn where the eyes are: "happy-name" (^ ^),
-// "shut-name" (- -) and "wow-name" (surprised). Run after adding an icon: node scripts/agent-icons.mjs, and add its name to SHAPES in
+// of the body by a mask in the source) in --bot-eyes, and four faces drawn where the eyes are: "happy-name" (^ ^),
+// "shut-name" (- -), "wow-name" (surprised) and "hey-name" (happy eyes, open smile: it has news). Run after adding an icon: node scripts/agent-icons.mjs, and add its name to SHAPES in
 // internal/web/static/js/bot-logic.js (a test compares them).
-import { wowPath } from "../internal/web/static/js/bot-logic.js";
+import { wowPath, heyPath } from "../internal/web/static/js/bot-logic.js";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dir = new URL("../assets/agents-icons/", import.meta.url);
@@ -47,7 +47,8 @@ const symbols = readdirSync(dir).filter((f) => /^\d+-[a-z-]+\.svg$/.test(f)).sor
     symbol(`eyes-${name}`, group(eyesText, file)('style="fill:var(--bot-eyes)"')),
     symbol(`happy-${name}`, face(at, half, (x, y, h) => `M${x - h} ${+y + 3}q${h} -9 ${2 * h} 0`)),
     symbol(`shut-${name}`, face(at, half, (x, y, h) => `M${x - h} ${y}h${2 * h}`)),
-    symbol(`wow-${name}`, `<path style="fill:var(--bot-eyes)" d="${wowPath(at)}"/>`)].join("\n");
+    symbol(`wow-${name}`, `<path style="fill:var(--bot-eyes)" d="${wowPath(at)}"/>`),
+    symbol(`hey-${name}`, face(at, half, (x, y, h) => `M${x - h} ${+y + 3}q${h} -9 ${2 * h} 0`) + `<path style="fill:var(--bot-eyes);stroke:var(--bot-eyes)" stroke-width="2.5" stroke-linejoin="round" d="${heyPath(at)}"/>`)].join("\n");
 });
 writeFileSync(new URL("../internal/web/static/agent-shapes.svg", import.meta.url),
   `<svg xmlns="http://www.w3.org/2000/svg">\n${symbols.join("\n")}\n</svg>\n`);

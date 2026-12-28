@@ -135,6 +135,24 @@ func (s *Store) AssistantState() (AssistantState, error) {
 	return st, err
 }
 
+// AssistantUnread: the visible chat has something from the assistant (not the user's own messages, nor what it says while it
+// works) that the user has not seen.
+func (s *Store) AssistantUnread() (bool, error) {
+	var unread bool
+	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM assistant_messages m, assistant_state st
+		WHERE st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside'))`).Scan(&unread)
+	return unread, err
+}
+
+// AssistantSeen: the user has the chat before their eyes; changed = something in it was unread.
+func (s *Store) AssistantSeen() (changed bool, err error) {
+	if changed, err = s.AssistantUnread(); err != nil || !changed {
+		return false, err
+	}
+	_, err = s.db.Exec(`UPDATE assistant_state SET seen_id = (SELECT MAX(id) FROM assistant_messages) WHERE id = 1`)
+	return err == nil, err
+}
+
 // SetAssistantSession saves the Claude session and the hash of the system prompt it was started with.
 func (s *Store) SetAssistantSession(sessionID, systemHash string) error {
 	_, err := s.db.Exec(`UPDATE assistant_state SET session_id = ?, system_hash = ? WHERE id = 1`, sessionID, systemHash)

@@ -18,6 +18,8 @@ let status = {};
 function show(next, stopped = false) {
   status = { ...status, ...next };
   setBotState("kai", assistantState(status), status.error ? "failed" : stopped ? "stopped" : "done");
+  who.classList.toggle("news", !!status.unread);
+  tell(status.unread ? "news" : "read"); // a click then opens its chat
 }
 
 // load: who the assistant is and what it does; until then (or without an assistant) the native button shows HobStack's icon
@@ -26,8 +28,8 @@ async function load() {
     const d = await api("/api/assistant");
     setPersona(d.prefs || {});
     draw();
-    show(d.status || {});
     tell("ready");
+    show(d.status || {});
   } catch { tell("none"); }
 }
 
@@ -38,6 +40,7 @@ openStream("/api/events", {
     if (ev.type !== "assistant") return;
     const { kind, data } = ev.data || {};
     if (kind === "status") show(data || {});
+    if (kind === "message" && data?.role !== "user" && data?.role !== "aside") load(); // unread, or read as it came
     if (kind === "settings") load();
   },
   onResync: load,

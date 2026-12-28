@@ -1134,6 +1134,8 @@ Done (Kai does what was asked): every change tool of the assistant takes user_as
 the `always` ones (Full autonomy, new Library items / MCP servers, folders, create / delete project) still wait for Apply.
 Done (tables in messages): md.js draws markdown tables (md-block-logic.js tableAt, tested; .md-table) in chats, reports and descriptions: a column of numbers goes to the right, a wide table scrolls in its frame; the user's own messages stay text.
 Done (the work column minimized): » in the work column's head (kai-work.js minimize; Kai's page and the leads' chat, one choice: localStorage "hobstack-kai" min) leaves a 60 px strip, one icon with its count per section; an icon opens the column at its section. Under 1000 px the tabs stay.
+Done (the assistant's unread face): assistant_state.seen_id (migration 076; store.AssistantUnread / AssistantSeen): a page that reports its chat open and focused (viewing.js -> Manager.Seen) marks it read, and Status.unread
+makes the avatar's state "news" everywhere (one hop, then the face hey-<name>: happy eyes, open smile, the head to the other side). A click on the desktop icon then opens #/kai. Without an avatar (picture, star) a dot.
 Done (no blink in the sidebar): project-tabs.js draw keeps each tab's element while it shows the same thing (kits: id -> {key, node}; the highlight and the href change in place) and a new page takes the old page's row of tabs (keepStrip, app.js reveal);
 rail-tip.js does not show a clicked icon's box again until the mouse goes elsewhere.
 Done (the assistant on the desktop): the floating button (floating_darwin.go) shows the assistant's icon, alive: a transparent WKWebView (its own non-persistent data store) on /float.html (float.js: personaMark + bot-live with place "float",

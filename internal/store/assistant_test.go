@@ -131,3 +131,38 @@ func TestFailedRuns(t *testing.T) {
 		t.Fatalf("limit: %+v", got)
 	}
 }
+
+func TestAssistantUnread(t *testing.T) {
+	s := newStore(t)
+	say := func(role string) {
+		t.Helper()
+		if err := s.AddAssistantMessage(&AssistantMessage{Role: role, Text: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, unread bool) {
+		t.Helper()
+		if got, err := s.AssistantUnread(); err != nil || got != unread {
+			t.Errorf("%s: unread = %v, %v; want %v", when, got, err, unread)
+		}
+	}
+	want("an empty chat", false)
+	say("user")
+	say("aside")
+	want("the user's own words and what it says while it works", false)
+	say("assistant")
+	want("an answer", true)
+	if changed, err := s.AssistantSeen(); err != nil || !changed {
+		t.Errorf("seen: %v, %v", changed, err)
+	}
+	want("after it was seen", false)
+	if changed, _ := s.AssistantSeen(); changed {
+		t.Error("seen twice: nothing changes")
+	}
+	say("event")
+	want("a piece of news", true)
+	if err := s.AssistantNewChat(); err != nil {
+		t.Fatal(err)
+	}
+	want("a new chat hides it", false)
+}

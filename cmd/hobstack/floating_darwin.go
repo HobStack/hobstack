@@ -18,7 +18,7 @@ package main
 #import <WebKit/WebKit.h>
 #include <stdlib.h>
 
-extern void goFloatClick(void);
+extern void goFloatClick(int);
 extern void goFloatMoved(double x, double y);
 
 #define HS_FLOAT_SIZE 90.0 // floatSize in floating_logic.go
@@ -36,6 +36,7 @@ extern void goFloatMoved(double x, double y);
 @property (strong) NSImage *image;
 @property (strong) NSURL *page;
 @property (strong) WKWebView *web;
+@property BOOL news;            // it said something unread: a click opens its chat
 @property BOOL following;       // look runs
 @property NSPoint cursor;       // where the page last heard the cursor is
 @property NSTimeInterval moved; // when it last moved
@@ -81,7 +82,8 @@ extern void goFloatMoved(double x, double y);
 	self.needsDisplay = YES;
 }
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
-	self.live = [m.body isEqual:@"ready"];
+	if ([m.body isEqual:@"news"] || [m.body isEqual:@"read"]) self.news = [m.body isEqual:@"news"];
+	else self.live = [m.body isEqual:@"ready"];
 }
 - (void)retry {
 	self.live = NO;
@@ -147,7 +149,7 @@ extern void goFloatMoved(double x, double y);
 - (void)mouseUp:(NSEvent *)e {
 	if (!dragging) {
 		[self tell:@"hsFloatButton.press()"];
-		goFloatClick();
+		goFloatClick(self.live && self.news);
 		return;
 	}
 	dragging = NO;
@@ -280,12 +282,12 @@ var floatIconPNG []byte
 var floatHooks struct {
 	sync.Mutex
 	root, page string
-	open       func()
+	open       func(chat bool)
 }
 
 func floatingSupported() bool { return true }
 
-func setFloatingHooks(root, page string, open func()) {
+func setFloatingHooks(root, page string, open func(chat bool)) {
 	floatHooks.Lock()
 	floatHooks.root, floatHooks.page, floatHooks.open = root, page, open
 	floatHooks.Unlock()

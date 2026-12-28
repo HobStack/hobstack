@@ -26,9 +26,9 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
     motions.set(key, own);
   }
   const use = (kind) => svg("g", { class: `bot-${kind}` }, svg("use", { href: `#${kind}-${bot.shape}` }));
-  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow") };
+  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow"), hey: use("hey") };
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
-  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow);
+  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow, faces.hey);
   // with the surprised face: something waits on the user (top left: a tab's number may be on the right)
   const bang = svg("path", { class: "bot-bang", d: "M6 -8L16 -10L15 13L10 14zM12.5 19a4.6 4.6 0 1 0 .1 0z" });
   const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, bang);
@@ -52,7 +52,7 @@ export function setBotState(id, state, last = "") {
   if (still.matches) drawStill(); else wake();
 }
 
-const stillPose = (m) => ({ x: 0, y: 0, rot: LEAN, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : "eyes" });
+const stillPose = (m) => ({ x: 0, y: 0, rot: LEAN, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : "eyes" });
 function drawStill() { for (const k of marks) { const own = motions.get(k.key); if (own) paint(k, stillPose(own.m)); } }
 
 const n = (v) => Math.round(v * 50) / 50; // finer than a screen shows

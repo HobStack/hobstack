@@ -412,6 +412,7 @@ func start(args []string) error {
 		Publish: func(ev assistant.Event) { hub.PublishApp("assistant", ev) },
 		// following work: how a project stands, and the notification when it reported by itself
 		Snapshot: func(pid int64) (notify.Snapshot, error) { return webSrv.ProjectSnapshot(pid) },
+		Viewing:  func() bool { return webSrv.ViewingKai() },
 		Report: func(title, body string) {
 			webSrv.KaiReport(title, body, func(title, body string) {
 				log.Printf("notification: %s · %s", title, body)
@@ -554,7 +555,13 @@ func start(args []string) error {
 	tr := startTray(func() { openUI(paths.Root, url) }, stop, func() int { return max(mgr.ActiveCount(), tm.ActiveCount()) })
 	defer tr.Close()
 	// the floating button on the desktop (macOS, Settings > App): click = open, drag = move
-	setFloatingHooks(paths.Root, url+"/float.html", func() { openUI(paths.Root, url) })
+	setFloatingHooks(paths.Root, url+"/float.html", func(chat bool) {
+		if chat { // the assistant has something unread
+			openUI(paths.Root, url+"/#/kai")
+		} else {
+			openUI(paths.Root, url)
+		}
+	})
 	webSrv.SetFloating(web.FloatingButton{Supported: floatingSupported(), Apply: showFloating})
 	if floatingSupported() && appprefs.Load(paths.Root).FloatingOn() {
 		showFloating(true)

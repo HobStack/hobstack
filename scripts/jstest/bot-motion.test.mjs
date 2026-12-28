@@ -73,6 +73,21 @@ test("needs you hops once, then only keeps its head tilted", () => {
   setMotion(m, "idle", 31000); assert.equal(run(m, 31000, 31100).at(-1).face, "eyes");
 });
 
+test("news: a hop, then a big smile with the head to the other side, still; it goes once it was read", () => {
+  const m = newMotion(1, 0);
+  setMotion(m, "news", 1000);
+  const p = run(m, 1000, 6000);
+  assert.ok(max(p, "y") > 10, "hops");
+  assert.ok(p.every((q) => q.face === "hey"));
+  assert.ok(p.at(-1).rot < -4);
+  assert.equal(pace(m, 6000), Infinity, "then nothing moves");
+  setMotion(m, "idle", 6000);
+  assert.equal(run(m, 6000, 6100).at(-1).face, "eyes");
+  const w = newMotion(1, 0); setMotion(w, "thinking", 0); setMotion(w, "news", 2000, "done");
+  assert.equal(run(w, 2000, 2500).at(-1).face, "happy", "right after its answer: first glad it is done");
+  assert.equal(run(w, 2500, 5000).at(-1).face, "hey");
+});
+
 test("done: happy eyes for a moment after the work, then idle; not after a stop, a failure shakes", () => {
   const end = (last) => { const m = newMotion(1, 0); setMotion(m, "working", 0); run(m, 0, 1000); setMotion(m, "idle", 1000, last); return run(m, 1000, 4000); };
   const done = end("done");
@@ -147,4 +162,6 @@ test("what a lead and the assistant are doing", () => {
   assert.equal(assistantState({ working: true }), "thinking");
   assert.equal(assistantState({}), "idle");
   assert.equal(assistantState(null), "idle");
+  assert.equal(assistantState({ unread: true }), "news");
+  assert.equal(assistantState({ working: true, unread: true }), "thinking");
 });
