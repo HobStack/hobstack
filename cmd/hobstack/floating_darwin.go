@@ -21,8 +21,8 @@ package main
 extern void goFloatClick(void);
 extern void goFloatMoved(double x, double y);
 
-#define HS_FLOAT_SIZE 72.0 // floatSize in floating_logic.go
-#define HS_FLOAT_ICON 48.0 // HobStack's own icon, in the middle
+#define HS_FLOAT_SIZE 90.0 // floatSize in floating_logic.go
+#define HS_FLOAT_ICON 60.0 // HobStack's own icon, in the middle
 #define HS_FLOAT_CLICK 4.0 // a press that moves less than this is a click, not a drag
 
 @interface HSFloatPanel : NSPanel

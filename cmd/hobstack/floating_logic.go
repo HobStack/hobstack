@@ -10,7 +10,7 @@ import (
 type rect struct{ X, Y, W, H float64 }
 
 const (
-	floatSize   = 72.0 // the floating button's side: the icon and the room it moves in (HS_FLOAT_SIZE)
+	floatSize   = 90.0 // the floating button's side: the icon and the room it moves in (HS_FLOAT_SIZE)
 	floatMargin = 24.0 // the default corner's distance from the screen's edges
 )
 
