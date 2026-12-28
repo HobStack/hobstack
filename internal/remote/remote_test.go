@@ -26,6 +26,8 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	case "pair":
 		fakePair(os.Args[1:])
+	case "start":
+		fakeStart(os.Args[1:])
 	case "fail":
 		fmt.Fprintln(os.Stderr, "user@box: Permission denied (publickey).")
 		os.Exit(255)
@@ -320,4 +322,48 @@ func TestListenTellsTheProjects(t *testing.T) {
 	if opened != 1 || len(got) != 1 || got[0] != 4 {
 		t.Fatal(opened, got)
 	}
+}
+
+// Start on Windows: `uname` fails or answers as Git's tools do, then the PowerShell script runs, and its reason reaches the page.
+func TestStartThere(t *testing.T) {
+	for shell, want := range map[string]string{"cmd": "HobStack did not start: sign in to Windows", "git": "HobStack did not start: sign in to Windows", "refused": "needs your own SSH key", "started": ""} {
+		m := fakeManager(t, "start")
+		t.Setenv("REMOTE_FAKE_SHELL", shell)
+		st, _ := m.Add(Input{Name: "PC", Target: "me@pc", Auto: off()})
+		err := m.StartThere(st.ID)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.HasPrefix(err.Error(), want) && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v", shell, err)
+		}
+		m.Disconnect(st.ID)
+	}
+	m := fakeManager(t, "start")
+	st, _ := m.Add(Input{Name: "PC", Target: "me@pc", RemotePort: 7778, Auto: off()})
+	if err := m.StartThere(st.ID); err == nil || !strings.Contains(err.Error(), "port 7778") {
+		t.Fatal(err)
+	}
+	if n := len(encodedPowerShell(windowsStart)); n > 8000 { // cmd.exe takes 8191 characters
+		t.Fatalf("the command is %d characters", n)
+	}
+}
+
+func fakeStart(args []string) {
+	shell, command := os.Getenv("REMOTE_FAKE_SHELL"), args[len(args)-1]
+	switch {
+	case shell == "refused":
+		fmt.Fprintln(os.Stderr, "me@pc: Permission denied (publickey).")
+		os.Exit(255)
+	case command == "uname -s" && shell == "git":
+		fmt.Println("MINGW64_NT-10.0-26300")
+	case command == "uname -s":
+		fmt.Fprintln(os.Stderr, "operable program or batch file.")
+		os.Exit(1)
+	case strings.HasPrefix(command, "powershell ") && shell == "started":
+		fmt.Println("started")
+	case strings.HasPrefix(command, "powershell "):
+		fmt.Println("error: HobStack did not start: sign in to Windows on that computer first")
+		os.Exit(3)
+	default:
+		os.Exit(9)
+	}
+	os.Exit(0)
 }

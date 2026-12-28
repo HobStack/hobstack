@@ -17,12 +17,12 @@ export function dotClass(state) {
 }
 
 // actions: which buttons a machine's row offers, in order.
-// "pair" (Set up access) shows when sign-in fails or the key was set up for another port; "start" needs a full SSH
-// sign-in, which HobStack's own key (paired, tunnel only) does not have.
+// "pair" (Set up access) shows when sign-in fails or the key was set up for another port; "start" signs in with
+// the user's own SSH keys (HobStack's key only opens the tunnel); refused without them, with the reason.
 export function actions(m) {
   const out = [];
   if (m.state === "connected") out.push("open");
-  if (m.state === "noapp" && !m.paired) out.push("start");
+  if (m.state === "noapp") out.push("start");
   if (m.state === "failed" || m.rePair) out.push("pair");
   if (m.state === "off") out.push("connect");
   else out.push("disconnect");

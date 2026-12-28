@@ -94,7 +94,7 @@ import { sshTargets, hereText, actions as rowActions } from "../../internal/web/
 
 test("set up access and the paired key", () => {
   assert.deepEqual(rowActions({ state: "failed" }), ["pair", "disconnect", "retry"]);
-  assert.deepEqual(rowActions({ state: "noapp", paired: true }), ["disconnect"]); // no shell with HobStack's key
+  assert.deepEqual(rowActions({ state: "noapp", paired: true }), ["start", "disconnect"]); // signs in with the user's own keys
   assert.deepEqual(rowActions({ state: "noapp" }), ["start", "disconnect"]);
   assert.deepEqual(rowActions({ state: "connected", rePair: true }), ["open", "pair", "disconnect"]);
 });

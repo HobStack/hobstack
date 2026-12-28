@@ -60,16 +60,17 @@ networks use a VPN such as Tailscale (its addresses are listed), or forward port
 HobStack makes its own key once (in its data folder, ssh/id_ed25519) and installs it on each machine you set up, in
 `~/.ssh/authorized_keys` (Windows administrators: `C:\ProgramData\ssh\administrators_authorized_keys`), restricted:
 it can only open the tunnel to that machine's HobStack port. A shell, a command, file transfer or any other port is
-refused, so a copy of the key gives nobody a shell there. The row then says "HobStack key", and **Start HobStack there** is
-not offered (it needs a shell): HobStack starts at login on that machine anyway. Changing **HobStack port there** later
+refused, so a copy of the key gives nobody a shell there. The row then says "HobStack key", and **Start HobStack there** does
+not work with it (it needs your own SSH key there): HobStack starts at login on that machine anyway. Changing **HobStack port there** later
 needs **Set up access** again (the key only reaches the old port). Your own keys keep working beside it.
 
 ## States and fixes
 - **Connected · vX**: **Open** works.
 - **Connecting…**: ssh is starting.
-- **HobStack is not running there**: the tunnel is up but nothing answers. **Start HobStack there** (only with your own
-  keys, not with HobStack's) starts it over ssh
-  (macOS: the HobStack app; Linux: `hobstack` from PATH or ~/.local/bin). On Linux with systemd, a HobStack started
+- **HobStack is not running there**: the tunnel is up but nothing answers. **Start HobStack there** (with your own SSH
+  keys, not with HobStack's) starts the installed one over ssh, on port 7777
+  (macOS: the HobStack app; Linux: `hobstack` from PATH or ~/.local/bin; Windows: the installed HobStack, in the session of the
+  signed-in user, so somebody must be signed in to Windows there). On Linux with systemd, a HobStack started
   this way may stop when you log out of that machine; turn on start at login there instead.
 - **Failed** with ssh's message:
   - "Permission denied": **Set up access** asks for your password on that computer once (or none, to use your own

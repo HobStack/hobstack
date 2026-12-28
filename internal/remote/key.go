@@ -162,13 +162,13 @@ func (m *Manager) Pair(id, password string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	// which shell is there: `uname -s` answers on macOS / Linux / BSD; cmd and PowerShell fail on it
-	out, err := m.pairSSH(ctx, mc.Target, password, "uname -s", "")
-	if err != nil && !errors.Is(err, errRemoteCommand) {
+	unix, err := m.isUnix(ctx, mc.Target, password)
+	if err != nil {
 		return err // not signed in (wrong password, no route, ...): the same would happen below
 	}
 	line := authorizedLine(pub, remotePort(mc))
-	if err == nil && strings.TrimSpace(out) != "" {
+	var out string
+	if unix {
 		out, err = m.pairSSH(ctx, mc.Target, password, "sh -s", unixInstall(line, keyBody(pub)))
 	} else {
 		out, err = m.pairSSH(ctx, mc.Target, password, encodedPowerShell(windowsInstall(line, keyBody(pub))), "")
@@ -229,7 +229,7 @@ func (m *Manager) pairSSH(ctx context.Context, target, password, command, stdin 
 		msg := lastLine(errs.String())
 		if strings.Contains(strings.ToLower(msg), "permission denied") {
 			if password == "" {
-				return "", errors.New("sign-in with your SSH keys was refused: type the password of your account on that computer")
+				return "", errKeysRefused
 			}
 			return "", ErrPassword
 		}
@@ -249,7 +249,10 @@ func (m *Manager) pairSSH(ctx context.Context, target, password, command, stdin 
 	return stdout.String(), nil
 }
 
-var errRemoteCommand = errors.New("the command failed on that computer")
+var (
+	errRemoteCommand = errors.New("the command failed on that computer")
+	errKeysRefused   = errors.New("sign-in with your SSH keys was refused: type the password of your account on that computer")
+)
 
 func firstNonEmpty(s ...string) string {
 	for _, v := range s {
