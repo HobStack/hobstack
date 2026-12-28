@@ -1,3 +1,4 @@
+import { workCards } from "./work-choice.js";
 import { api, upload } from "./api.js";
 import { el, svg, toast } from "./ui.js";
 import { sectionHead } from "./app-settings.js";
@@ -350,7 +351,9 @@ export function appearanceSettings() {
       tabBar(),
       ...(s.tab === "layout" ? [
         el("div", { class: "ap-head" }, el("p", { class: "hint" }, "Where the parts of HobStack sit. \"From theme\" follows the theme."), resetButton()),
-        el("div", { class: "set-group" }, Object.keys(ZONES).map(zoneRow)),
+        el("div", { class: "set-group" }, el("div", { class: "set-row ap-zone", "data-zone": "work" },
+          el("div", { class: "set-text" }, el("strong", {}, "How you work"), el("span", { class: "hint" }, "What the tabs are and where a project opens. Themes do not change it.")),
+          workCards(s.state.workLayout || "board", (way) => save({ workLayout: way }))), Object.keys(ZONES).map(zoneRow)),
       ] : [
         el("div", { class: "ap-head" }, el("span"), importButton()),
         el("div", { class: "ap-themes" }, s.themes.map(themeCard)),

@@ -164,7 +164,7 @@ export function bellRows(p) {
     ...(r.answer ? { answer: { ...r.answer, via } } : {}) }));
 }
 
-// projectLink: where a bell row opens its project: #/p/<id>, or #/m/<machine>/p/<id> (the machine's page in a tab here).
+// projectLink: where a bell row opens its project: its board (#/p/<id>/tasks, where Needs you is), or #/m/<machine>/p/<id> (the machine's page in a tab here).
 export function projectLink(p) {
-  return p.remote ? `#/m/${p.remote.machineId}/p/${p.id}` : `#/p/${p.id}`;
+  return p.remote ? `#/m/${p.remote.machineId}/p/${p.id}` : `#/p/${p.id}/tasks`;
 }

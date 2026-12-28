@@ -2480,6 +2480,18 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .ptab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--bg); }
 .ptab-ini { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font: 700 11px var(--sans); flex: none; }
 .ptab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the assistant layout (html[data-work="assistant"]): the tabs are Kai and the projects' leads, the project under the name */
+.ptab-who { display: grid; gap: 1px; min-width: 0; line-height: 1.15; }
+.ptab-who .ptab-name { font-weight: 600; font-size: 13px; }
+.ptab-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+.ptab-kai { padding-right: 14px; font-weight: 600; }
+.ptab-persona { background: var(--amber); color: var(--amber-ink); object-fit: cover; }
+.lead-plus { display: none; align-self: flex-end; }
+html[data-work="assistant"] .lead-plus { display: block; }
+html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
+.lead-plus .picker-panel { z-index: 40; }
+.picker-foot { display: block; margin-top: 4px; padding: 9px 10px; border-top: 1px solid var(--line); color: var(--amber); font-size: 13.5px; text-decoration: none; }
+.picker-foot:hover { text-decoration: underline; }
 /* the Needs you bell (needs-bell.js): everything waiting in every project, with a panel of rows and one-click actions */
 .needs-bell { position: relative; flex: none; width: 34px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px;
   background: none; color: var(--muted); cursor: pointer; }
@@ -3302,3 +3314,41 @@ html[data-remote-view] .tb-row2 { display: none; }
 .ptab.connecting .ptab-name { opacity: .7; }
 .ptab .ptab-spin { margin-left: 0; opacity: .7; }
 .ptab.offline { opacity: .5; }
+
+/* the chat page of an agent (#/p/<id>/chat/<agent>, workspace.js placeChat): Kai's page for a lead. .lead-page is a theme hook.
+   Exactly the window: the chat and the work scroll on their own. */
+.ws[data-tab="chat"] { height: 100vh; }
+.ws[data-tab="chat"] .ws-body { grid-template-rows: minmax(0, 1fr); }
+.ws[data-tab="chat"] .ws-main { padding: 0; display: block; min-height: 0; }
+.lead-page { height: 100%; }
+.lead-page[hidden] { display: none; }
+.lead-head { gap: 8px; }
+.lead-head .console-head { flex: 1; min-width: 0; padding: 0; border: 0; }
+.lead-head .team-strip { flex: none; padding: 0; }
+.lead-head .agent-pick-panel { left: auto; right: 0; }
+.lead-chat .thread { padding: 24px max(28px, calc((100% - 860px) / 2)); gap: 16px; }
+.lead-chat .composer { border-top: var(--border-w) solid var(--line); padding: 16px max(28px, calc((100% - 860px) / 2)); }
+.lead-chat .bubble { font-size: 15px; background: var(--card); border-radius: 12px 12px 12px 4px; max-width: min(100%, 680px); }
+.lead-chat .msg.me .bubble { background: var(--me); border-radius: 12px 12px 4px 12px; }
+.live-head .typing-dots { display: none; }
+.lead-chat .live-head::before { display: none; }
+.lead-chat .live-head .typing-dots { display: inline-flex; }
+.lead-chat .thread .live { border: 0; border-radius: 12px 12px 12px 4px; background: var(--card); max-width: 680px; }
+.chat-asks { flex: none; max-height: 45%; overflow-y: auto; display: grid; gap: 10px; padding: 12px max(28px, calc((100% - 860px) / 2)); border-top: 1px solid var(--amber-line); }
+.chat-asks[hidden] { display: none; }
+@media (max-width: 1000px) {
+  .lead-chat .thread { padding: 16px; }
+  .lead-chat .composer, .chat-asks { padding: 10px 16px; }
+}
+
+/* the two ways of working (work-choice.js): the first start, the card on Projects, Settings → Appearance → Layout */
+.work-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; max-width: 560px; }
+.work-card { display: grid; gap: 6px; align-content: start; text-align: left; padding: 14px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--col); color: var(--soft); font: 13px/1.45 var(--sans); cursor: pointer; }
+.work-card strong { color: var(--text); font-size: 15px; }
+.work-card:hover, .work-card:focus-visible, .work-card.on { border-color: var(--amber-line); background: var(--amber-bg); outline: none; }
+.work-sketch { width: 100%; height: auto; max-height: 110px; color: var(--muted); }
+.work-card.on .work-sketch, .work-card:hover .work-sketch { color: var(--amber); }
+.work-offer-actions { display: flex; gap: 8px; flex: none; }
+.intro-card:focus { outline: none; }
+/* a narrow window in the assistant layout: the tabs keep their place, the lead's chip (the same person) leaves */
+@media (max-width: 700px) { html[data-work="assistant"] .team-root { display: none; } }

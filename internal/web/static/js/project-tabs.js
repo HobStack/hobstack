@@ -5,11 +5,18 @@ import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remo
 import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
 import { pruneTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
+import { assistantLayout, onWorkLayout } from "./work-layout.js";
+import { leadsOf, leadFor, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
+import { agentPicker } from "./agent-picker.js";
+import { readRecent } from "./project-switcher.js";
+import { personaName, personaMark } from "./persona.js";
 
 // project-tabs.js: tabs with the projects, on the top bar's first row (ui.topbar), as in a browser. An open project
 // joins the end of the queue on its own (max 8); x / middle click removes it; each tab remembers the last address in the project
 // (Stats, Team...); Cmd/Ctrl+1..9 jumps to a tab. All in localStorage; it can be turned off from Settings > App, where
 // the tabs not opened for a while can also be closed on their own (pruneTabs; the current tab never).
+// In the assistant layout (work-layout.js) the tabs are people: Kai first, then the projects' leads ("<project>/<agent>",
+// lead-logic.js), each opening its chat; that layout keeps its own lists (listKey).
 
 const KEY = "hobstack-tabs";             // the ids, in the order of the tabs
 const ROUTES = "hobstack-tab-routes";    // id -> the last address in the project
@@ -19,6 +26,7 @@ const MAX_AGE = "hobstack-tabs-max-age"; // ms after which an unopened tab close
 const REMOTE_INFO = "hobstack-remote-tab-info"; // another machine's tab -> {name, machine}, the last seen, drawn while it connects
 const REMOTE_WAIT_MS = 120000; // after a start, a remote tab whose machine has not answered yet shows "connecting" this long
 const REMOTE_RETRY_MS = 3000;  // meanwhile its machine's projects are asked again this often
+const LAST_LEAD = "hobstack-lead-last";   // project -> the lead last talked to there
 const MAX = 8;
 const REFRESH_MS = 15000;
 const KEY_HINT = /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318" : "Ctrl+";                // the projects' state (working / need you) is re-read this often
@@ -33,11 +41,17 @@ function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* no localStorage: only on this page */ }
 }
 
+const listKey = (key) => (assistantLayout() ? key + "-leads" : key);
+
 function readTabs() {
-  const ids = load(KEY, []);
+  let ids = load(listKey(KEY), null);
+  if (assistantLayout()) ids = leadTabs(Array.isArray(ids) ? ids : load(KEY, []), cachedProjects() || []); // the first time: from the project tabs
   // this computer's projects are numbers; another machine's are "<machine id>:<project id>" (machines-logic.js)
-  return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) || parseTabId(id)) : [];
+  return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) || parseTabId(id) || (assistantLayout() && parseLeadTab(id))) : [];
 }
+
+// lastLeads: {project: the lead last talked to there}
+export function lastLeads() { return load(LAST_LEAD, {}) || {}; }
 
 export function tabsEnabled() {
   try { return localStorage.getItem(OFF) !== "1"; } catch { return true; }
@@ -64,13 +78,13 @@ export function setTabMaxAge(ms) {
 function prune() {
   if (!tabsEnabled()) return;
   const ids = readTabs();
-  const r = pruneTabs(ids, load(SEEN, {}), { now: Date.now(), maxAgeMs: tabMaxAge(), current: currentProject() });
-  save(SEEN, r.seen);
+  const r = pruneTabs(ids, load(listKey(SEEN), {}), { now: Date.now(), maxAgeMs: tabMaxAge(), current: currentProject() });
+  save(listKey(SEEN), r.seen);
   if (r.ids.length === ids.length) return;
-  save(KEY, r.ids);
-  const routes = load(ROUTES, {});
+  save(listKey(KEY), r.ids);
+  const routes = load(listKey(ROUTES), {});
   dropRoutes(routes, r.ids);
-  save(ROUTES, routes);
+  save(listKey(ROUTES), routes);
 }
 
 // dropRoutes: forget the addresses of the tabs that are gone (the keys are strings, the local ids numbers)
@@ -81,14 +95,19 @@ function dropRoutes(routes, ids) {
 
 function currentProject() {
   const m = (location.hash || "").match(/^#\/p\/(\d+)/);
-  if (m) return Number(m[1]);
+  if (m) {
+    const lead = assistantLayout() ? leadFor((cachedProjects() || []).find((p) => p.id === Number(m[1])), lastLeads()[m[1]]) : null;
+    return lead ? leadTabId(m[1], lead.id) : Number(m[1]);
+  }
   const r = parseRemoteRoute(location.hash);
   return r?.pid != null ? remoteTabId(r.mid, r.pid) : null;
 }
 
 // hrefOf: where the tab leads: the last address seen in the project, otherwise the board
 function hrefOf(id) {
-  const r = load(ROUTES, {})[id];
+  const lead = parseLeadTab(id);
+  if (lead) return `#/p/${lead.pid}/chat/${lead.agentId}`; // a person: always the conversation
+  const r = load(listKey(ROUTES), {})[id];
   const remote = parseTabId(id);
   const base = remote ? `#/m/${remote.mid}/p/${remote.pid}` : `#/p/${id}`;
   return typeof r === "string" && (r === base || r.startsWith(base + "/")) ? r : base;
@@ -96,17 +115,23 @@ function hrefOf(id) {
 
 // openTab: at every entry on a project address (app.js route). Remembers the address and puts the tab at the end.
 export function openTab(id, hash) {
+  if (assistantLayout() && Number.isInteger(id)) {
+    const agentId = Number(/^#\/p\/\d+\/chat\/(\d+)/.exec(hash)?.[1]);
+    const p = (cachedProjects() || []).find((x) => x.id === id);
+    if (agentId && (!p || leadsOf(p).some((a) => a.id === agentId))) save(LAST_LEAD, { ...lastLeads(), [id]: agentId });
+    id = currentProject() ?? id;
+  }
   let ids = readTabs();
   if (!ids.includes(id)) ids.push(id);
   while (ids.length > MAX) {
     const drop = ids.find((x) => x !== id); // the oldest that is not the current one
     ids = ids.filter((x) => x !== drop);
   }
-  save(KEY, ids);
-  const routes = load(ROUTES, {});
+  save(listKey(KEY), ids);
+  const routes = load(listKey(ROUTES), {});
   dropRoutes(routes, ids);
   routes[id] = hash;
-  save(ROUTES, routes);
+  save(listKey(ROUTES), routes);
   refreshTabs();
 }
 
@@ -114,8 +139,8 @@ function closeTab(id) {
   const ids = readTabs();
   const i = ids.indexOf(id);
   const rest = ids.filter((x) => x !== id);
-  save(KEY, rest);
-  if (currentProject() === id) location.hash = rest.length ? hrefOf(rest[Math.min(i, rest.length - 1)]) : "#/";
+  save(listKey(KEY), rest);
+  if (currentProject() === id) location.hash = rest.length ? hrefOf(rest[Math.min(i, rest.length - 1)]) : assistantLayout() ? "#/kai" : "#/";
   refreshTabs();
 }
 
@@ -134,15 +159,15 @@ function draw(strip, projects) {
   const waiting = Date.now() - startedAt < REMOTE_WAIT_MS;
   let unresolved = false;
   const tabs = ids.map((id) => {
-    const r = parseTabId(id);
-    if (byId.has(id)) {
-      const p = byId.get(id);
+    const r = parseTabId(id), t = parseLeadTab(id);
+    if (byId.has(t ? t.pid : id)) {
+      const p = byId.get(t ? t.pid : id);
       // another machine's project: its name is kept, so the tab reads right while the machine connects after a start
       if (r && (info[id]?.name !== p.name || info[id]?.machine !== p.remote?.machine)) {
         info[id] = { name: p.name, machine: p.remote?.machine || "" };
         infoChanged = true;
       }
-      return { tab: id, p };
+      return { tab: id, p, lead: t ? leadFor(p, t.agentId) : null };
     }
     // another machine's project not in the list (connecting after a start, or the machine is off): the tab stays,
     // with its last known name, "connecting" for a while, then "not connected"
@@ -161,13 +186,16 @@ function draw(strip, projects) {
       loadRemoteProjects().then(() => strips.forEach((s) => s.isConnected && draw(s, cachedProjects() || []))).catch(() => {});
     }, REMOTE_RETRY_MS);
   }
-  strip.hidden = !tabs.length;
-  strip.replaceChildren(...tabs.map(({ tab, p, state }, i) => {
+  const people = assistantLayout();
+  strip.hidden = !tabs.length && !people;
+  strip.setAttribute("aria-label", people ? "Conversations" : "Project tabs");
+  strip.replaceChildren(...(people ? [kaiTab()] : []), ...tabs.map(({ tab, p, state, lead }, at) => {
+    const i = people ? at + 1 : at;
     const needs = needsCount(p);
     // the project's state lives in the tab's tooltip (the bar has no status chips)
     const on = tab === cur;
     const where = p.remote?.machine || "its machine";
-    const label = [p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, needs ? `${needs} need you` : "",
+    const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, needs ? `${needs} need you` : "",
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
     return el("a", {
@@ -178,13 +206,36 @@ function draw(strip, projects) {
     },
     projectMark(p, "ptab-ini"),
     p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
-    el("span", { class: "ptab-name" }, p.name),
+    lead ? el("span", { class: "ptab-who" }, el("span", { class: "ptab-name" }, lead.name), el("span", { class: "ptab-sub" }, p.name))
+      : el("span", { class: "ptab-name" }, p.name),
     state === "connecting" ? el("span", { class: "hook-spin ptab-spin", "aria-hidden": "true" }) : null,
     p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
     needs ? el("span", { class: "ptab-needs", title: `${needs} need you` }, String(needs)) : null,
-    el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${p.name}`,
+    el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
   }));
+}
+
+// kaiTab: the assistant's own tab, always the first, never closed
+function kaiTab() {
+  const on = /^#\/kai\b/.test(location.hash);
+  return el("a", { class: "ptab ptab-kai" + (on ? " active" : ""), href: "#/kai", "aria-current": on ? "page" : null,
+    title: `${personaName()} · ${KEY_HINT}1` }, personaMark("ptab-ini ptab-persona"), el("span", { class: "ptab-name" }, personaName()));
+}
+
+// leadPlus: "+" in the assistant layout: a list with search over the leads and their projects, "New project" under it
+// (the CSS shows this one or the board layout's "+")
+const pluses = new Set();
+export function leadPlus() {
+  const tip = "Talk to a project's lead";
+  const button = el("button", { type: "button", class: "tb-plus", title: tip, "aria-label": tip, "aria-haspopup": "listbox", "aria-expanded": "false" }, "+");
+  const picker = agentPicker({ what: "lead or project", plural: "leads and projects", button, foot: el("a", { class: "picker-foot", href: "#/setup" }, "+ New project"),
+    mark: (c) => projectMark(c.project, "ptab-ini"),
+    onPick: (c) => { location.hash = parseLeadTab(c.id) ? hrefOf(c.id) : `#/p/${c.id}/tasks`; } });
+  picker.el.classList.add("lead-plus");
+  picker.update({ choices: plusChoices(cachedProjects() || [], readRecent()), currentId: null });
+  pluses.add(picker);
+  return picker.el;
 }
 
 // tabStrip: the tabs put in every top bar's first row (ui.topbar). Drawn immediately from the list in memory.
@@ -200,10 +251,14 @@ export function tabStrip() {
 export function refreshTabs(force) {
   for (const s of strips) if (!s.isConnected) strips.delete(s);
   prune();
-  const paint = (list) => strips.forEach((s) => draw(s, list));
+  for (const p of pluses) if (!p.el.isConnected) pluses.delete(p);
+  const paint = (list) => {
+    strips.forEach((s) => draw(s, list));
+    pluses.forEach((p) => p.update({ choices: plusChoices(list, readRecent()), currentId: null }));
+  };
   const cached = cachedProjects();
   if (cached) paint(cached);
-  if (tabsEnabled() ? !readTabs().length : currentProject() == null) return;
+  if (!assistantLayout() && (tabsEnabled() ? !readTabs().length : currentProject() == null)) return;
   if (force || !cached || projectsStale()) loadProjects().then(paint).catch(() => { /* they stay as they were */ });
   // another machine's tabs: its projects' list (names, state, need you) through the tunnels
   if (readTabs().some(parseTabId) && (force || remoteProjectsStale())) {
@@ -213,11 +268,14 @@ export function refreshTabs(force) {
 
 window.addEventListener("keydown", (e) => {
   if (!modKey(e) || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key) || !tabsEnabled()) return;
-  const id = readTabs()[Number(e.key) - 1];
-  if (id == null) return;
+  const list = assistantLayout() ? [null, ...readTabs()] : readTabs(); // the assistant's own tab is the first
+  if (Number(e.key) > list.length) return;
+  const id = list[Number(e.key) - 1];
   e.preventDefault();
-  location.hash = hrefOf(id);
+  location.hash = id === null ? "#/kai" : hrefOf(id);
 });
+
+onWorkLayout(() => refreshTabs());
 
 setInterval(() => {
   if (document.visibilityState === "visible" && document.querySelector(".ptabs:not([hidden])")) refreshTabs(true);

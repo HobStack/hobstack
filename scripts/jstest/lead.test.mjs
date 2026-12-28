@@ -74,3 +74,15 @@ test("where HobStack opens", () => {
   assert.equal(homeHash(true), "#/kai");
   assert.equal(homeHash(false), "#/");
 });
+
+import { projectLink } from "../../internal/web/static/js/needs-bell-logic.js";
+import { pageKey } from "../../internal/web/static/js/onboarding-logic.js";
+import { pageContext } from "../../internal/web/static/js/assistant-logic.js";
+
+test("the bell opens a project's board; the chat page has no tip and Kai knows who is on it", () => {
+  assert.equal(projectLink({ id: 3 }), "#/p/3/tasks");
+  assert.equal(pageKey("#/p/3/chat/7"), null);
+  const ctx = pageContext("#/p/3/chat/7?task=12", { project: { id: 3, name: "Storefront" }, agent: { name: "Orion" } });
+  assert.match(JSON.stringify(ctx), /"chat"/);
+  assert.match(JSON.stringify(ctx), /Orion/);
+});

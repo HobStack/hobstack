@@ -4,6 +4,11 @@ Each agent has its own chat thread; you talk to a root lead to give goals and to
 Open it: the root lead's chip on the top bar; the panel on the right has **Chat** and **Details**, and its head is a
 dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
 
+In the **Assistant** layout (Settings → Appearance → Layout → How you work) a lead's chat is a page of its own
+(`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right, **Team** at the
+top right switches to another agent, and what the agent asks you in chat is answered above the field. A text you did not send waits
+with its agent until HobStack is reloaded.
+
 ## What you can do
 - Write a message; Attach files, paste images or files. **Ask for status** sends a short status question;
   **Give a task** opens the New task form for this agent; **Open T-N** opens its current task.
@@ -27,7 +32,7 @@ dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends 
   ⌘-click shows it in Finder.
 - The name of another HobStack project in a message (written exactly, e.g. Billing Service) is a link: click it to open
   that project. The project you are in is not linked. This also works in reports, descriptions and Kai's answers.
-- Questions an agent asks you are in Needs you, not in the chat.
+- Questions an agent asks you are in Needs you, not in the chat (on the chat page also above the field).
 
 ## Common problems
 - "The team is paused: agents answer your messages but don't pick up tasks until you start it.": press Start team.

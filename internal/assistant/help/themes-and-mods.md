@@ -13,6 +13,7 @@ mods and the global switch: Settings → Mods (`#/settings/mods`).
   "Reset appearance to Default".
 
 ## Layout (Settings → Appearance, tab Layout)
+**How you work** (Assistant / Board + assistant: what the tabs are and where a project opens; themes do not change it), then
 Navigation (Top bar / Sidebar / Rail), Board (Columns / List / Grid), Chat (Drawer / Docked / Floating),
 Task cards (Normal / Compact / Large), Density (Normal / Compact / Airy), Projects page (Table / Cards / List),
 Logo (Logo / Logo and name), Main menu (Top bar / Bottom of the sidebar). "From theme" = the theme decides;

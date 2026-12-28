@@ -14,7 +14,10 @@ import { galleryView } from "./gallery.js";
 import { touchRecent } from "./project-switcher.js";
 import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
-import { openTab, refreshTabs } from "./project-tabs.js";
+import { openTab, refreshTabs, lastLeads } from "./project-tabs.js";
+import { assistantLayout, layoutKnown } from "./work-layout.js";
+import { leadAddress, homeHash } from "./lead-logic.js";
+import { cachedProjects, loadProjects } from "./project-cache.js";
 import { remoteView } from "./remote-view.js";
 import { parseRemoteRoute, remoteTabId } from "./machines-logic.js";
 import { startEmbed } from "./embed.js";
@@ -32,7 +35,8 @@ import { startMods, modsEvent, modsResync, modPageView, modTitle, onPlacesChange
 import { openStream } from "./sse.js";
 import { mountAssistant, assistantEvent, assistantResync } from "./assistant.js";
 import { onPersona, personaName } from "./persona.js";
-import { kaiView, refreshKaiWork } from "./kai.js";
+import { kaiView, retryKaiChat } from "./kai.js";
+import { refreshWork } from "./kai-work.js";
 
 // The appearance (theme + layout): the cached copy at once (index.html already put its attributes on <html>), then
 // the server's. ?theme=default shows the Default look for this load; in the hash it would break the routes, so
@@ -41,7 +45,8 @@ applyCached();
 if (location.hash.includes("theme=default")) {
   history.replaceState(null, "", location.pathname + location.search + withoutThemeParam(location.hash));
 }
-loadAppearance().then(() => migrateLocalThemes());
+const appearanceRead = loadAppearance();
+appearanceRead.then(() => migrateLocalThemes());
 // pages without a project stream get changes made in another window when they come back to the front
 window.addEventListener("focus", () => loadAppearance());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadAppearance(); });
@@ -148,8 +153,16 @@ const routes = [
 let current = null; // { key, cleanup, update, route }
 let seq = 0; // the current route's number: a slow view must not break the new route
 
-async function route() {
+// route: prev = the address before this one (a page may have replaced its own meanwhile: it comes from the browser), fresh = the projects' list was just read for this address
+async function route(prev = "", fresh = false) {
   const hash = location.hash || "#/";
+  // where the address really opens (lead-logic.js): the assistant layout opens a project on its lead's chat
+  const to = leadAddress(hash, prev, { assistant: assistantLayout(), projects: cachedProjects(), last: lastLeads() });
+  if (to === null && !fresh) {
+    loadProjects().catch(() => {}).then(() => { if ((location.hash || "#/") === hash) route(prev, true); });
+    return;
+  }
+  if (to) { location.replace(to); return; }
   const found = routes.map((r) => ({ r, m: hash.match(r.pattern) })).find((x) => x.m);
   if (!found) {
     location.hash = "#/";
@@ -227,6 +240,7 @@ async function route() {
 
 // the assistant got another name or picture (here or in another tab)
 onPersona(() => {
+  refreshTabs(); // its own tab in the assistant layout
   refreshMainNav();
   if (sectionOf(location.hash) === personaName()) updateTitle(location.hash);
 });
@@ -240,12 +254,12 @@ function firstRouteDone() {
   openStream("/api/events", {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
-      if (ev.type === "projects") { refreshNeedsBell(); refreshKaiWork(); } // something in a project changed: the bell's count may too
+      if (ev.type === "projects") { refreshNeedsBell(); refreshWork(); retryKaiChat(); } // something in a project changed: the bell's count may too
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
       if (ev.type === "machines") { machinesEvent(ev.data); refreshNeedsBell(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); refreshKaiWork(); assistantResync(); loadMachines(); },
+    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); refreshWork(); retryKaiChat(); assistantResync(); loadMachines(); },
   });
   startMods();
   mountAssistant(); // the ✦ button and its panel (nothing when the assistant is not available)
@@ -264,7 +278,7 @@ function routeLoading(on) {
   else loadingBar.classList.remove("on");
 }
 
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", (e) => route(new URL(e.oldURL || location.href).hash));
 initViewing();
 
 // Cmd/Ctrl+K on any page: the shared search / ask field in the top bar (omnibox.js). On window, in capture, registered
@@ -337,5 +351,11 @@ startEmbed(); // shown inside another HobStack: hide the first row, report the r
 // Claude Code missing or not logged in: the start page over the app
 initClaudeSetup();
 
-// the first draw at the end: route() uses the title state above (the lets must already be initialized)
-route();
+// the first draw at the end: route() uses the title state above (the lets must already be initialized). A browser that has
+// not kept the appearance yet waits for it (briefly): the way of working decides what HobStack opens on.
+function start() {
+  if (!location.hash) history.replaceState(null, "", location.pathname + location.search + homeHash(assistantLayout()));
+  route();
+}
+if (layoutKnown()) start();
+else Promise.race([appearanceRead, new Promise((r) => setTimeout(r, 1500))]).then(start);

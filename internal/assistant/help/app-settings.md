@@ -16,7 +16,7 @@ Updates (`#/settings/updates`). A project's own settings are on the project (see
 - **Log**: the path of hobstack.log.
 
 ## Interface
-Project tabs, Close tabs I haven't opened for (Never … 1 week; only weekdays count), Recent projects on the side (app
+Project tabs (in the Assistant layout, off = only Kai and the lead you are with), Close tabs I haven't opened for (Never … 1 week; only weekdays count), Recent projects on the side (app
 window only), Tips: Show tips again.
 
 ## Notifications

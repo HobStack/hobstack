@@ -4,6 +4,7 @@
 // variables on <html> before the first paint. The merge and the CSS text are in theme-logic.js (tested).
 import { api } from "./api.js";
 import { EMBEDDED } from "./embed.js";
+import { takeWorkLayout } from "./work-layout.js";
 import { mergeAppearance, fontFaceCSS, backgroundCSS, themeURL, forcedDefault, THEME_VARS } from "./theme-logic.js";
 
 const CACHE_KEY = "hobstack-appearance";
@@ -64,6 +65,7 @@ export function applyAppearance(state, { cache = true } = {}) {
   const assets = active ? [fontFaceCSS(active.slug, m.fonts, rev), backgroundCSS(active.slug, m.background, rev)].filter(Boolean).join("\n") : "";
   const cssHref = active?.customCss ? themeURL(active.slug, m.css || "theme.css", rev) : "";
   paint(merged, assets, cssHref);
+  takeWorkLayout(FORCED ? null : state?.workLayout);
   if (cache && !FORCED) {
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({ state, attrs: merged.attrs, vars: merged.vars, colorScheme: merged.colorScheme }));
@@ -108,7 +110,7 @@ export async function loadAppearance() {
   }
 }
 
-// setAppearance: patch = {theme?, overrides?}; saves on the server, then applies the answer. Throws the
+// setAppearance: patch = {theme?, overrides?, workLayout?}; saves on the server, then applies the answer. Throws the
 // server's error for the caller to show.
 export async function setAppearance(patch) {
   const state = await api("/api/appearance", { method: "PUT", body: patch });

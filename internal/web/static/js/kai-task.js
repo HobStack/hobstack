@@ -6,7 +6,7 @@ import { openStream } from "./sse.js";
 import { setAgentNames } from "./md.js";
 import { taskModal } from "./task-modal.js";
 import { taskActions } from "./task-actions.js";
-import { openChatNext } from "./workspace.js";
+import { openChatNext, agentChat } from "./workspace.js";
 
 // events of the project that change nothing in a task's window
 const OTHER = new Set(["brainstorm", "memory", "hooks", "hook_run", "map", "devstate", "appearance", "files"]);
@@ -44,7 +44,7 @@ export function kaiTask({ onClose }) {
   const actions = {
     ...taskActions({ project: () => project, reload }),
     // these two show in the project: its chat, its Run history
-    watchAgent: (agentId) => { openChatNext(project.id, agentId); location.hash = `#/p/${project.id}`; },
+    watchAgent: (agentId) => { openChatNext(project.id, agentId); location.hash = agentChat(project.id, agentId); },
     openRecurring: (rec) => { location.hash = `#/p/${project.id}/tasks/recurring/${rec.id}`; },
   };
 

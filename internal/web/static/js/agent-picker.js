@@ -5,20 +5,23 @@ import { matchChoices } from "./picker-logic.js";
 // searchable list opens (type part of the name or role, arrows pick,
 // Enter confirms, Esc closes). Kai's page uses it for the project (what, field, mark).
 // - what: what is searched ("agent"); field: what the button sets; mark(choice, size): its picture, or null; fit: the list is as wide as the button.
+// - button: an existing button that opens the list (update then changes only the list); foot: a node under the rows.
 // - onPick(agent): the user picked an agent other than the current one.
 // - onClose(): the list closed (the modal redraws the column, postponed while it was open).
 // Returns { el, update({ label, agent, choices, currentId }), isOpen(), close() }.
-export function agentPicker({ onPick, onClose, what = "agent", field = "Assignee", fit = false, mark = (a, size) => avatar(a.name, kindOf(a), size) }) {
+export function agentPicker({ onPick, onClose, what = "agent", plural = what + "s", field = "Assignee", fit = false, button: own = null, foot = null, mark = (a, size) => avatar(a.name, kindOf(a), size) }) {
   let choices = [];       // the agents that can take the task
   let currentId = 0;      // the current assignee (ticked in the list)
   let shown = [];         // the agents left after the filter
   let active = 0;         // the row highlighted with the arrows
   let open = false;
 
-  const button = el("button", { type: "button", class: "side-value picker-btn", "aria-haspopup": "listbox", "aria-expanded": "false", onclick: toggle });
-  const input = el("input", { type: "text", class: "picker-search", placeholder: `Search ${what}s...`, autocomplete: "off", "aria-label": `Search ${what}s` });
+  const button = own || el("button", { type: "button", class: "side-value picker-btn", "aria-haspopup": "listbox", "aria-expanded": "false" });
+  button.addEventListener("click", toggle);
+  const input = el("input", { type: "text", class: "picker-search", placeholder: `Search ${plural}...`, autocomplete: "off", "aria-label": `Search ${plural}` });
   const list = el("div", { class: "picker-list", role: "listbox" });
-  const panel = el("div", { class: "picker-panel", hidden: true }, input, list);
+  const panel = el("div", { class: "picker-panel", hidden: true }, input, list, foot);
+  foot?.addEventListener("click", () => close(false));
   const root = el("div", { class: "picker" }, button, panel);
 
   input.addEventListener("input", () => { active = 0; draw(); });
@@ -114,6 +117,7 @@ export function agentPicker({ onPick, onClose, what = "agent", field = "Assignee
     update({ label, agent, choices: next, currentId: cur }) {
       choices = next;
       currentId = cur;
+      if (own) return;
       // native replaceChildren writes null as text: we filter out the missing avatar
       button.replaceChildren(...[
         agent ? mark(agent, 26) : null,

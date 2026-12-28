@@ -1079,6 +1079,18 @@ per follow until the user writes or applies; the rest Proposed in every mode; op
 does not start (Manager.held), the news are plain rows and stay undelivered. News no longer true are dropped (lookResult.gone), a quit during a woken run keeps them, and a woken
 run cannot call follow_work / stop_following (its mandate hangs on its follows). Its own effect is absorbed (applyFollowed holds followMu). start_team without
 user_asked is always Proposed. Settings: assistant.followOff, notifyKai; GET /api/assistant follows, DELETE /api/assistant/follows/{id}, app event "follows".
+Done (assistant layout, spec in docs/superpowers/specs/2026-12-28-hobstack-assistant-layout-design.md): app.json workLayout "assistant" | "board"
+("" = not chosen, shown as the board), read / written through /api/appearance (event "appearance"); work-layout.js holds it in the page
+(html[data-work="assistant"]; always the board inside another machine's frame), themes cannot set it. Chosen in the intro's first step
+(work-choice.js; Skip = board), on a one-time card on Projects (workOffer) and in Settings → Appearance → Layout ("How you work"). In the
+assistant layout the tabs are Kai (kaiTab, no x) and the projects' leads, ids "<project>/<agent>" in their own lists (localStorage
+"hobstack-tabs-leads"..., "hobstack-lead-last" = the lead last talked to per project), "+" = agent-picker over the leads (leadPlus). The rules are in
+lead-logic.js (tested): leadTabs (a gone lead -> the current one, none -> the project's tab) and leadAddress, asked by app.js route() before every page
+(#/p/N -> #/p/N/chat/<lead>; a task over the chat, ?task=, unless the project's own board was the previous address, taken from the hashchange
+event's oldURL; null = the projects' list is read first). The page is the project section "chat" (workspace.js placeChat moves the panel's
+own head, Team dropdown and chat into .lead-page and back; works in the board layout too, by address; no side panel there; drafts kept per
+agent in memory; chatAsks = the agent's chat questions and access requests above the field), with kai-work.js workColumn({projectId}) on the right,
+shared with Kai's page. Links with no task from the bell and the work column go to the board (#/p/N/tasks, where Needs you is).
 Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
 Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent
 sessions and outside the project form); the ⚙ at a node's bottom right (canvas.js node-cog, = onEdit, also a double click) opens

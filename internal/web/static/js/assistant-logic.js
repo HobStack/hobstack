@@ -20,7 +20,7 @@ export function looksLikeSentence(text) {
   return words.length >= 4 && ASK_WORDS.has(fold(words[0]));
 }
 
-const TABS = new Set(["tasks", "team", "files", "memory", "map", "brainstorm", "stats", "hooks"]);
+const TABS = new Set(["chat", "tasks", "team", "files", "memory", "map", "brainstorm", "stats", "hooks"]);
 
 // pageContext: what the assistant is told about the page (assistant.Page without clientId).
 // hash = location.hash; known = the objects the page already has ({project:{id,name}, task:{ref|number}, agent:{name}, item:{name}}).
@@ -52,7 +52,7 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     }
     const overlay = /(?:^|&)task=(\d+)/.test(query) || (ctx.section === "tasks" && /^\d+$/.test(parts[3] || ""));
     if (overlay && task) ctx.taskRef = task.ref || (task.number ? "T-" + task.number : "");
-    if (ctx.section === "team" && agent) ctx.agentName = agent.name || "";
+    if ((ctx.section === "team" || ctx.section === "chat") && agent) ctx.agentName = agent.name || "";
   } else if (parts[0] === "library") {
     ctx.section = parts[1] === "item" ? "library/item" : "library" + (parts[1] ? "/" + parts[1] : "");
     if (parts[1] === "item" && item) ctx.itemName = item.name || "";

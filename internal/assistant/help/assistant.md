@@ -10,12 +10,19 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   **Needs you**, **In progress** (your own columns and blocked tasks too), **Review**, **Queued** and **Done** (the last
   7 days). A click on a task opens its window right there, over the page (Cmd / Ctrl+click opens it in the project); other rows open the project; a click on a section's name folds it; the list on top (All projects,
   with a search field) keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
-  floating button is hidden on this page.
+  floating button is hidden on this page and on an agent's chat page.
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
   goes to the assistant with Enter (the first row reads ✦ Ask Kai: "<your text>"). One or two words still search
   projects and tasks.
 - Enter sends a message, Shift+Enter starts a new line; while it answers (three dots in its bubble) Stop, next to the field, ends the answer, and a message
   sent meanwhile waits its turn. Before it looks something up, it first says in one line what it is about to do. A page it opens for you also shows as "Open it again →" in the panel.
+
+## Two ways to work
+Chosen on the first start ("How do you want to work?"), changed any time in Settings → Appearance → Layout → **How you work**:
+- **Assistant**: HobStack opens on Kai's page and the tabs are people: Kai first, then the projects' leads, the project's name
+  under each. A project opens on its lead's chat (`#/p/{project}/chat/{agent}`): the conversation in the center, that project's
+  work on the right, a task's window over it. **Tasks** in the project opens its board. **+** lists every lead and project.
+- **Board + assistant**: projects open on their board, the tabs are projects, and the Ask Kai button is on every page.
 
 ## What it does
 - **Guide**: tells you where something is, with the exact labels, and can open the page for you.

@@ -1,3 +1,4 @@
+import { assistantLayout } from "./work-layout.js";
 import { el, avatar, toast } from "./ui.js";
 import { needsCount } from "./projects.js";
 import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
@@ -177,7 +178,7 @@ export function omnibox(getCtx = () => null) {
       if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + action.route, "_blank");
       else location.hash = action.route;
     } else if (action.type === "project") {
-      const href = `#/p/${action.id}` + (currentSection() ? "/" + currentSection() : "");
+      const href = `#/p/${action.id}` + (currentSection() && !assistantLayout() ? "/" + currentSection() : "");
       close(); input.value = ""; input.blur();
       // in the app's own window (a single window) "new tab" stays in the same window
       if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + href, "_blank");

@@ -1,6 +1,6 @@
 # Assistant layout: work by talking to the leads
 
-Status: waiting for the user's approval. Builds on 2026-12-27-hobstack-kai-general-assistant-design.md (Kai's page).
+Status: approved and implemented (plan docs/superpowers/plans/2026-12-28-hobstack-assistant-layout.md)
 
 ## Why
 Kai's page showed a way of working where the conversation is the center and the board is not needed. The user wants it as a

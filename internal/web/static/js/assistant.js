@@ -76,7 +76,7 @@ function currentPage() {
   const project = pid ? (cachedProjects() || []).find((p) => p.id === pid) || null : null;
   const text = (sel) => document.querySelector(sel)?.textContent?.trim() || "";
   const taskRef = text(".modal-overlay .modal-head-main .task-id");
-  const agentName = text(".console:not([hidden]) .agent-pick-name");
+  const agentName = text(".lead-page:not([hidden]) .member-name") || text(".console:not([hidden]) .agent-pick-name");
   const itemName = text(".lib-item-title");
   return {
     ...pageContext(hash, {
@@ -316,7 +316,7 @@ function setOpen(on, { focus = true } = {}) {
     panel.classList.remove("over-modal");
     if (panel.contains(document.activeElement)) button.focus();
   }
-  button.hidden = on || !!s.page || !!s.prefs.hidden;
+  button.hidden = on || noButton();
   saveState({ open: on });
   placeButton();
 }
@@ -334,6 +334,10 @@ function setExpanded(on, save = true) {
 // placeButton: the button and the panel move left of the agent panel when it covers the bottom-right corner
 // (drawer, docked or floating chat: whatever the layout, its box on screen decides)
 let placeQueued = false;
+// noButton: hidden in Settings, and on the pages that are a conversation themselves (its own, an agent's chat page)
+const noButton = () => !!s.page || !!s.prefs.hidden || /^#\/p\/\d+\/chat\b/.test(location.hash);
+window.addEventListener("hashchange", () => { if (s.ui) s.ui.button.hidden = !s.ui.panel.hidden || noButton(); });
+
 function placeButton() {
   if (placeQueued) return;
   placeQueued = true;
@@ -365,7 +369,7 @@ function render() {
   if (!s.ui) return;
   const { list, typing, working, stopBtn, modeCard, chip, button, dot, sendBtn } = s.ui;
   const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-  button.hidden = !!s.page || !s.ui.panel.hidden || !!s.prefs.hidden;
+  button.hidden = !s.ui.panel.hidden || noButton();
   dot.hidden = !s.unread;
   chip.textContent = modeLabel(s.prefs.mode);
   chip.classList.toggle("unset", !s.prefs.mode);

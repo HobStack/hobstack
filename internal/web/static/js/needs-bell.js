@@ -12,7 +12,7 @@ const REFRESH_MS = 15000;
 let data = null; // the last GET /api/needs
 let seen = null; // needKeys of the previous read (null until the first one)
 let panel = null; // the open panel, or null
-let watcher = null; // Kai's page: called with the data after every read
+const watchers = new Set(); // the work columns (kai-work.js): called with the data after every read
 
 // one button, moved into every new top bar (each page draws its own bar)
 const count = el("span", { class: "needs-bell-count", hidden: true });
@@ -63,7 +63,7 @@ async function load() {
       const text = toastFor(seen, data, currentProject());
       seen = needKeys(data);
       drawCount();
-      watcher?.(data);
+      for (const fn of watchers) fn(data);
       if (text) toast(text, "ok", { label: "Show", onClick: open });
       if (panel && !typing()) drawPanel();
     } while (again);
@@ -182,11 +182,11 @@ export function refreshNeedsBell() {
 }
 
 // watchNeeds: Kai's page shows the same items as the bell, from the same read: fn gets the data now (null before the
-// first read) and after each one. One watcher at a time; -> stop().
+// first read) and after each one. -> stop().
 export function watchNeeds(fn) {
-  watcher = fn;
+  watchers.add(fn);
   fn(data);
-  return () => { if (watcher === fn) watcher = null; };
+  return () => watchers.delete(fn);
 }
 
 // openNeedsBell: open the bell's panel from elsewhere on the page

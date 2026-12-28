@@ -3,12 +3,18 @@
 // The texts live here, next to their page keys (onboarding-logic.js pageKey), so they are easy to edit.
 import { el } from "./ui.js";
 import { pageKey, parseSeen, withSeen } from "./onboarding-logic.js";
+import { workCards, chooseWork } from "./work-choice.js";
+import { layoutChosen, assistantLayout } from "./work-layout.js";
+import { personaName } from "./persona.js";
 
 const INTRO_KEY = "hobstack-intro-done"; // "1" once the intro was closed
 const SEEN_KEY = "hobstack-tips-seen";   // JSON list of the page keys whose tip was closed
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
+// a step with choice = the two ways of working instead of a text (left out once one was chosen); talk = the text in the
+// assistant layout
+const CHOICE = { title: "How do you want to work?", choice: true, text: ["You can change it later in Settings → Appearance → Layout."] };
 const INTRO = [
   { title: "Welcome to HobStack",
     text: ["HobStack runs a team of Claude Code agents on your own code, on this machine.",
@@ -24,7 +30,9 @@ const INTRO = [
       "That is the one place to check. HobStack can also send a system notification."] },
   { title: "Moving around",
     text: [`${mod}K jumps to any project or task, or sends a message to the lead when nothing matches.`,
-      "Each project you open gets a tab at the top. Settings holds the project's brief, folders and how the team works."] },
+      "Each project you open gets a tab at the top. Settings holds the project's brief, folders and how the team works."],
+    talk: () => [`The tabs are ${personaName()} and the projects' leads: talk to them, and their work shows on the right.`,
+      `+ finds any lead or project, ${mod}K any project or task. Tasks, in a project, opens its board.`] },
 ];
 
 const TIPS = {
@@ -87,13 +95,14 @@ function currentBox() { return document.getElementById("view")?.lastElementChild
 export function maybeShowIntro() {
   if (introDone() || !/^#?\/?$/.test(location.hash || "#/")) return;
   if (document.querySelector(".cs-overlay, .upd-overlay")) return; // also an intro already open (.upd-overlay.intro-overlay)
+  const steps = layoutChosen() ? INTRO : [CHOICE, ...INTRO];
   let step = 0;
-  const box = el("div", { class: "upd-box intro-card", role: "dialog", "aria-modal": "true", "aria-label": "Welcome to HobStack" });
+  const box = el("div", { class: "upd-box intro-card", tabindex: "-1", role: "dialog", "aria-modal": "true", "aria-label": "Welcome to HobStack" });
   const overlay = el("div", { class: "upd-overlay intro-overlay", onclick: (e) => { if (e.target === overlay) close(); } }, box);
   const onKey = (e) => {
     if (e.target?.closest?.(".omni")) return;
     if (e.key === "Escape") { e.stopPropagation(); close(); }
-    else if (e.key === "ArrowRight" && step < INTRO.length - 1) { step++; draw(); }
+    else if (e.key === "ArrowRight" && step < steps.length - 1 && !steps[step].choice) { step++; draw(); }
     else if (e.key === "ArrowLeft" && step > 0) { step--; draw(); }
   };
   // the page changed under the intro (a tab shortcut, the ⌘K field): it goes away and comes back on the next #/
@@ -104,28 +113,37 @@ export function maybeShowIntro() {
   }
   function close(then) {
     write(INTRO_KEY, "1");
+    if (!layoutChosen()) chooseWork("board"); // skipped: the board, as HobStack always was
     detach();
     overlay.remove();
     if (then) location.hash = then;
     else placeTip(currentBox(), location.hash);
   }
+  async function pick(way) {
+    if (await chooseWork(way) && overlay.isConnected) { step = 1; draw(); }
+  }
   function draw() {
-    const s = INTRO[step];
-    const last = step === INTRO.length - 1;
+    const s = steps[step];
+    const last = step === steps.length - 1;
+    const talk = assistantLayout();
     box.replaceChildren(
       el("div", { class: "upd-head" }, el("h2", {}, s.title),
         el("button", { type: "button", class: "btn small ghost", onclick: () => close() }, last ? "Close" : "Skip")),
-      ...s.text.map((t) => el("p", {}, t)),
+      s.choice ? workCards(talk ? "assistant" : layoutChosen() ? "board" : "", pick) : "",
+      ...(talk && s.talk ? s.talk() : s.text).map((t) => el("p", {}, t)),
       el("div", { class: "intro-foot" },
-        el("div", { class: "intro-dots", "aria-label": `Step ${step + 1} of ${INTRO.length}` },
-          INTRO.map((_, i) => el("span", { class: i === step ? "on" : "" }))),
+        el("div", { class: "intro-dots", "aria-label": `Step ${step + 1} of ${steps.length}` },
+          steps.map((_, i) => el("span", { class: i === step ? "on" : "" }))),
         el("div", { class: "upd-actions" },
           step > 0 && el("button", { type: "button", class: "btn small", onclick: () => { step--; draw(); } }, "Back"),
-          last
+          s.choice ? null : last && talk
+            ? [el("a", { class: "btn small", href: "#/setup", onclick: (e) => { e.preventDefault(); close("#/setup"); } }, "Set up a project with AI"),
+              el("button", { type: "button", class: "btn small primary", onclick: () => close("#/kai") }, `Talk to ${personaName()}`)]
+            : last
             ? [el("button", { type: "button", class: "btn small", onclick: () => close() }, "I'll look around"),
               el("button", { type: "button", class: "btn small primary", onclick: () => close("#/setup") }, "Set up a project with AI")]
             : el("button", { type: "button", class: "btn small primary", onclick: () => { step++; draw(); } }, "Next"))));
-    box.querySelector(".btn.primary")?.focus();
+    (box.querySelector(".btn.primary") || box).focus(); // the choice: no card looks picked before it is
   }
   document.addEventListener("keydown", onKey, true);
   window.addEventListener("hashchange", onHash);

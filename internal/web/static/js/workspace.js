@@ -43,6 +43,9 @@ import { mountDevbar } from "./devbar.js";
 import { mountTerminal } from "./terminal.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
+import { workColumn } from "./kai-work.js";
+import { assistantLayout, onWorkLayout } from "./work-layout.js";
+import { openTab } from "./project-tabs.js";
 import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
@@ -77,14 +80,21 @@ function saveDrawer(on) {
 
 // openChatNext: the next view of the project opens on this agent's chat (a link from Kai's page)
 let chatNext = null;
+// agentChat: the address of an agent's chat: its own page in the assistant layout, else the project (with openChatNext: the panel)
+export function agentChat(projectId, agentId) { return assistantLayout() ? `#/p/${projectId}/chat/${agentId}` : `#/p/${projectId}`; }
+
+// what was typed and not sent, per agent: it waits while the user talks to another one, in this project or in another
+const drafts = new Map();
 export function openChatNext(projectId, agentId) { chatNext = { projectId, agentId }; }
 
 // BRAINSTORM: the Brainstorm tab; kept equal to the server's config.Brainstorm (off there, its routes answer 404).
 // Off, #/p/<id>/brainstorm falls back to the first tab.
 const BRAINSTORM = true;
 
-// The tabs of the project page; the first is the default. The mods' tabs come after them (tab "mod", see mods.js).
+// The tabs of the project page; HOME_TAB is the default. "chat" is an agent's chat as a page (the assistant layout: a lead's
+// page, beside Kai's); the board layout has the chat in the side panel and does not list it. The mods' tabs come after them (tab "mod", see mods.js).
 const ALL_TABS = [
+  { id: "chat", label: "Chat" },
   { id: "tasks", label: "Tasks" },
   { id: "files", label: "Files" },
   { id: "memory", label: "Memory" },
@@ -95,9 +105,12 @@ const ALL_TABS = [
 ];
 const TABS = ALL_TABS.filter((t) => BRAINSTORM || t.id !== "brainstorm");
 
+const HOME_TAB = "tasks";
+
 // parseWorkspaceRoute: the rest of the hash after #/p/3 -> { tab, agentId, taskId, recurringId, topicId, topicView }.
 // #/p/3/brainstorm/4 opens topic 4 in Brainstorm, #/p/3/brainstorm/4/verdict its verdict.
 // The old links #/p/3/agent/7 lead to the Team tab, with agent 7 selected.
+// #/p/3/chat/7 is the chat with agent 7 as a page.
 // #/p/3/tasks/12 opens the modal of task 12 over the board.
 // "?task=12" at the end opens it over any other tab (a mod's tab: hs.openTask), and closing it stays there.
 export function parseWorkspaceRoute(rest) {
@@ -115,9 +128,9 @@ function parseTabRoute(rest) {
   // a mod's tab: #/p/3/mod/<slug>.<id>[/rest]
   const mod = parts[0] === "mod" ? modRoute("#/mod/" + parts.slice(1).join("/")) : null;
   if (mod) return { tab: "mod", mod, agentId: null, taskId: null, recurringId: null, topicId: null, memoryId: null, mapKey: null };
-  const tab = TABS.some((t) => t.id === parts[0]) ? parts[0] : TABS[0].id;
+  const tab = TABS.some((t) => t.id === parts[0]) ? parts[0] : HOME_TAB;
   const num = /^\d+$/.test(parts[1] || "") ? Number(parts[1]) : null;
-  const agentId = tab === "team" ? num : null;
+  const agentId = tab === "team" || tab === "chat" ? num : null;
   const taskId = tab === "tasks" ? num : null;
   // #/p/3/tasks/recurring/5 opens the Run history of recurring task 5 over the board
   const recurringId = tab === "tasks" && parts[1] === "recurring" && /^\d+$/.test(parts[2] || "") ? Number(parts[2]) : null;
@@ -179,6 +192,8 @@ export async function workspaceView(root, projectId, route) {
     state.drawer = true;
   }
   chatNext = null;
+  if (state.tab === "chat" && !state.selected) state.tab = HOME_TAB; // no agents yet: nobody to talk to
+  const inChat = () => state.tab === "chat";
   // the shared field in the top bar (omnibox.js): this project's tasks, and its root lead for "Send to <root>"
   const omniCtx = {
     projectId,
@@ -295,6 +310,7 @@ export async function workspaceView(root, projectId, route) {
     stickBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
   });
   const input = el("textarea", { rows: 1, "aria-label": "Message" });
+  input.value = drafts.get(state.selected) || "";
   const note = el("span", { class: "hint" });
   const chips = el("div", { class: "chips" });
   const replyBar = el("div", { class: "reply-bar", hidden: true }); // "Replying to <agent>" + the excerpt + ×
@@ -313,7 +329,7 @@ export async function workspaceView(root, projectId, route) {
     input.style.height = "auto";
     input.style.height = input.scrollHeight + "px";
   };
-  input.addEventListener("input", grow);
+  input.addEventListener("input", () => { grow(); drafts.set(state.selected, input.value); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.replyTo) { // Esc drops the reply first (the text stays)
       e.preventDefault();
@@ -336,7 +352,9 @@ export async function workspaceView(root, projectId, route) {
   // paths in the chat become links (code files: the explorer at the line, the rest Show in Finder); the server's answers are remembered per chat
   const paths = pathLinker(projectId, () => state.selected, (ref) => toggleExplorer(ref));
   const quick = el("div", { class: "quick-actions" }); // Ask for status, Give a task, Open T-<nr>
-  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
+  const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks here, answered here
+  let chatAsksKey = "";
+  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatAsks, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
   // @ in a message: the project's code files (paths relative to the selected agent's folder)
   attachMentions(input, chatBox.querySelector(".composer"), async (q) => {
     const agent = state.selected ? `&agent=${state.selected}` : "";
@@ -359,6 +377,38 @@ export async function workspaceView(root, projectId, route) {
     el("div", { class: "drawer-top" }, strip, drawerClose),
     consoleHead, panelTabs, detailsBox, chatBox);
   setupDrop(chatBox, addPending);
+
+  // the chat page (#/p/<id>/chat/<agent>): Kai's page for an agent. The panel's own head, list of agents and chat move here
+  // while it is open (placeChat); on the right, the project's work.
+  const leadHead = el("header", { class: "kai-head lead-head" });
+  const leadChat = el("section", { class: "kai-chat lead-chat" }, leadHead);
+  const leadPage = el("div", { class: "kai-page lead-page", "data-tab": "chat" });
+  const leadTabs = el("div", { class: "kai-tabs", role: "group", "aria-label": "Chat or work" }, [["chat", "Chat"], ["work", "Work"]].map(([key, label]) =>
+    el("button", { type: "button", "aria-pressed": String(key === "chat"), onclick: (e) => {
+      leadPage.dataset.tab = key;
+      for (const b of leadTabs.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+    } }, label)));
+  leadPage.append(leadTabs, leadChat);
+  let workCol = null; // the project's work (kai-work.js), only while the chat page is open
+  function placeChat() {
+    if (inChat() === (chatBox.parentNode === leadChat)) return;
+    if (inChat()) {
+      workCol = workColumn({ projectId: Number(projectId) });
+      leadHead.append(consoleHead, strip);
+      leadChat.append(chatBox);
+      leadPage.append(workCol.el);
+    } else {
+      workCol?.destroy();
+      workCol?.el.remove();
+      workCol = null;
+      consoleBox.querySelector(".drawer-top").prepend(strip);
+      panelTabs.before(consoleHead);
+      consoleBox.append(chatBox);
+    }
+    applyDrawer();
+    grow();
+    scrollDown(true); // moving the thread lost its scroll
+  }
 
   // the Stats tab: the data loads only on entering the tab (no auto-refresh)
   const stats = statsView(projectId, {
@@ -387,6 +437,7 @@ export async function workspaceView(root, projectId, route) {
   // a mod's project tab (mods.js): drawn while it is the open tab
   const modTab = projectTabView(projectId, () => state.project);
   const bodies = {
+    "chat": leadPage,
     "tasks": el("section", { class: "tab-body tasks-body" },
       el("div", { class: "board-toolbar" }, taskSearch, folderChips, pausedNote, el("span", { class: "grow" }), boardTools, count),
       editorSlot,
@@ -412,19 +463,22 @@ export async function workspaceView(root, projectId, route) {
   root.append(ws);
 
   // setDrawer: opens / closes the right panel (chat and details)
+  // On the chat page there is no panel: the chat is the page.
   function setDrawer(on) {
+    if (inChat()) return;
     state.drawer = on;
     saveDrawer(on);
     applyDrawer();
     if (on && !chatBox.hidden) scrollDown(true);
   }
   function applyDrawer() {
-    ws.classList.toggle("drawer-open", state.drawer);
-    consoleBox.hidden = !state.drawer;
+    const on = state.drawer && !inChat();
+    ws.classList.toggle("drawer-open", on);
+    consoleBox.hidden = !on;
   }
   // openAgent: the agent in the panel, on Chat or Details (top bar, avatars)
   async function openAgent(id, panel) {
-    if (state.drawer && id === state.selected && state.panel === panel) { setDrawer(false); return; }
+    if (!inChat() && state.drawer && id === state.selected && state.panel === panel) { setDrawer(false); return; }
     state.panel = panel;
     setDrawer(true);
     await select(id, panel);
@@ -450,7 +504,7 @@ export async function workspaceView(root, projectId, route) {
     explorer = openCodeExplorer({
       projectId: pid, project,
       // the agent in the panel, if it can receive messages (an unlinked agent does not work): otherwise the root
-      defaultAgentId: state.drawer && state.project.agents.some((a) => a.id === state.selected && !a.detached) ? state.selected : rootId,
+      defaultAgentId: (state.drawer || inChat()) && state.project.agents.some((a) => a.id === state.selected && !a.detached) ? state.selected : rootId,
       onAsk: prefillChat,
       onClose: () => { explorer = null; },
       start,
@@ -459,7 +513,7 @@ export async function workspaceView(root, projectId, route) {
 
   // prefillChat: the open agent's chat, with text at the start of the field (the typed text stays after it)
   async function prefillChat(agentId, text) {
-    if (!(state.drawer && state.selected === agentId && state.panel === "chat")) await openAgent(agentId, "chat");
+    if (!((state.drawer || inChat()) && state.selected === agentId && state.panel === "chat")) await openAgent(agentId, "chat");
     input.value = text + input.value.replace(/^\s+/, "");
     input.setSelectionRange(text.length, text.length);
     input.dispatchEvent(new Event("input", { bubbles: true })); // the field's height, the draft
@@ -486,6 +540,7 @@ export async function workspaceView(root, projectId, route) {
     renderBoard();
     renderConsoleHead();
     renderChatShare();
+    renderChatAsks();
     renderNeeds();
     renderDetails();
   }
@@ -587,6 +642,20 @@ export async function workspaceView(root, projectId, route) {
     });
   }
 
+  // renderChatAsks: on the chat page, the agent's questions and access requests that belong to no task, above the field (on the
+  // board they are in Needs you). Redrawn only when the list changes, so a typed answer is not lost.
+  function renderChatAsks() {
+    const mine = (x) => x.agentId === state.selected && !x.taskId;
+    const questions = inChat() ? (state.project.questions || []).filter(mine) : [];
+    const access = inChat() ? (state.project.access || []).filter(mine) : [];
+    const key = [...questions.map((q) => "q" + q.id), ...access.map((r) => `a${r.id}:${r.count}`)].join();
+    if (key === chatAsksKey) return;
+    chatAsksKey = key;
+    chatAsks.replaceChildren(...questions.map(questionNode), ...access.map(accessNode));
+    chatAsks.hidden = !key;
+    scrollDown();
+  }
+
   // openDetails: "Open <agent>" from Needs you stays on the current page and opens the agent's panel on Details
   // (Cmd/Ctrl/Shift/middle click go to the link, in a new tab)
   function openDetails(href, e) {
@@ -594,6 +663,7 @@ export async function workspaceView(root, projectId, route) {
     const id = Number(href.split("/").pop());
     if (!state.project.agents.some((a) => a.id === id)) return; // agent gone: the link leads to Team
     e?.preventDefault();
+    if (inChat()) { location.hash = `#/p/${projectId}/edit?tab=team&agent=${id}`; return; } // no panel there
     state.panel = "details";
     setDrawer(true);
     select(id, "details").then(renderHeader);
@@ -741,13 +811,14 @@ export async function workspaceView(root, projectId, route) {
   function renderTabs() {
     ws.dataset.tab = state.tab;
     tabsNav.replaceChildren(
-      ...TABS.map((t) => el("a", {
-      class: "tab", href: `#/p/${projectId}/${t.id}`,
+      ...TABS.filter((t) => t.id !== "chat" || (assistantLayout() && state.selected) || inChat()).map((t) => el("a", {
+      class: "tab", href: `#/p/${projectId}/${t.id}` + (t.id === "chat" ? `/${state.selected}` : ""),
       "aria-current": t.id === state.tab ? "page" : null,
     }, t.label, t.id === "brainstorm" && bsBadge
       ? el("span", { class: "tab-badge", title: `${bsBadge} ${bsBadge === 1 ? "topic waits" : "topics wait"} on you` }, bsBadge) : null)),
       ...projectTabLinks(projectId, state.project, state.tab === "mod" ? `${state.mod.slug}.${state.mod.id}` : null));
     for (const [id, body] of Object.entries(bodies)) body.hidden = id !== state.tab;
+    placeChat();
     // Done fits the window only while the board is on screen: refit when you come back to Tasks
     if (state.tab === "tasks" && fitTab !== "tasks" && state.project) refitDone();
     fitTab = state.tab;
@@ -759,7 +830,7 @@ export async function workspaceView(root, projectId, route) {
       }, label)));
     consoleBox.classList.toggle("on-details", panel === "details"); // the thread hint is only for chat
     detailsBox.hidden = panel !== "details";
-    chatBox.hidden = panel !== "chat";
+    chatBox.hidden = panel !== "chat" && !inChat();
   }
 
   // renderStrip: the agent the panel shows, as a dropdown (the agents are not listed side by side)
@@ -771,9 +842,9 @@ export async function workspaceView(root, projectId, route) {
     const wasOpen = !!strip.querySelector("details[open]");
     const pick = el("details", { class: "menu agent-pick" },
       el("summary", { class: "agent-pick-btn", title: "Choose who you talk to", "aria-label": "Choose the agent" },
-        a ? avatar(a.name, kindOf(a), 22) : null,
-        el("span", { class: "agent-pick-name" }, a ? a.name : "Choose an agent"),
-        ...(a ? marks(a) : []),
+        a && !inChat() ? avatar(a.name, kindOf(a), 22) : null,
+        el("span", { class: "agent-pick-name" }, inChat() ? "Team" : a ? a.name : "Choose an agent"),
+        ...(a && !inChat() ? marks(a) : []),
         el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾")),
       el("div", { class: "menu-panel filter-panel agent-pick-panel" },
         el("span", { class: "menu-label" }, "Team"),
@@ -829,7 +900,15 @@ export async function workspaceView(root, projectId, route) {
 
   // syncHash: on Team, the address contains the selected agent (refresh keeps it).
   // replaceState does not trigger hashchange, so it does not go through the router.
+  // On the chat page it contains the agent talked to, and the project's tab follows it (project-tabs.js).
   function syncHash() {
+    if (inChat() && state.selected) {
+      const { rest, taskId } = splitTaskParam(location.hash);
+      const at = `#/p/${projectId}/chat/${state.selected}`;
+      if (rest !== at) history.replaceState(null, "", at + (taskId ? `?task=${taskId}` : ""));
+      openTab(Number(projectId), at);
+      return;
+    }
     if (state.tab !== "team" || !state.selected) return;
     const want = `#/p/${projectId}/team/${state.selected}`;
     if (location.hash !== want) history.replaceState(null, "", want);
@@ -837,6 +916,7 @@ export async function workspaceView(root, projectId, route) {
 
   // update: the route changed within the same project (another tab or another agent)
   async function update(r) {
+    if (r.tab === "chat" && !state.project.agents.length) r = { ...r, tab: HOME_TAB };
     syncModal(r.taskId);
     syncHistory(r.recurringId);
     if (r.tab === "team" && state.tab !== "team") state.panel = "details"; // entering Team shows Details
@@ -844,6 +924,13 @@ export async function workspaceView(root, projectId, route) {
     const enteringStats = r.tab === "stats" && state.tab !== "stats";
     state.tab = r.tab;
     state.mod = r.mod || null;
+    if (r.tab === "chat") {
+      const agent = state.project.agents.some((a) => a.id === r.agentId) ? r.agentId : firstRootId();
+      if (agent !== state.selected) await select(agent, "chat");
+    }
+    renderStrip();
+    renderConsoleHead();
+    renderChatAsks();
     renderNeeds(); // the "N need you" label in the top bar appears only outside the board
     if (r.tab === "team" && r.agentId && r.agentId !== state.selected) {
       if (!state.project.agents.some((a) => a.id === r.agentId)) { renderTabs(); return; }
@@ -1870,6 +1957,7 @@ export async function workspaceView(root, projectId, route) {
           taskAction, decide, assign, assignable, deleteTask, waitingOn,
           // "Watch live": closes the modal and opens only the agent's chat, on the current page (not on Team)
           watchAgent: (agentId) => {
+            if (inChat()) { location.hash = `#/p/${projectId}/chat/${agentId}`; return; }
             window.addEventListener("hashchange", () => {
               state.panel = "chat";
               setDrawer(true);
@@ -1890,7 +1978,8 @@ export async function workspaceView(root, projectId, route) {
       return;
     }
     // focus returns to the closed task's card
-    if (closed) board.querySelector(`[data-task-id="${closed}"]`)?.focus();
+    if (closed && inChat()) workCol?.focusRow("t" + closed);
+    else if (closed) board.querySelector(`[data-task-id="${closed}"]`)?.focus();
   }
 
   // syncHistory: opens / closes Run history by the recurringId from the address
@@ -1933,7 +2022,7 @@ export async function workspaceView(root, projectId, route) {
       avatar(a.name, kindOf(a), 40),
       el("div", { class: "console-who" },
         el("div", { class: "member-name" }, a.name),
-        el("div", { class: "member-sub" }, [a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",
+        el("div", { class: "member-sub" }, [inChat() ? state.project.name : "", a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",
           a.effort ? `${model} (${effortLabel(a.effort).toLowerCase()} effort)` : model]
           .filter(Boolean).join(" \u00b7 ")),
         contextCounter(a)),
@@ -1944,7 +2033,7 @@ export async function workspaceView(root, projectId, route) {
         type: "button", class: "btn ghost small new-chat", title: "Start a fresh session; earlier messages stay saved",
         onclick: () => newChat(a),
       }, "New chat"));
-    threadHint.textContent = a.detached
+    threadHint.textContent = inChat() && !a.detached ? "" : a.detached
       ? "Detached: not working. Link it to You or to a lead in Settings \u2192 Team."
       : !boss
         ? "Direct thread. Give it goals here and it delegates to its team."
@@ -1977,11 +2066,13 @@ export async function workspaceView(root, projectId, route) {
     }
     const changed = id !== state.selected;
     state.selected = id;
+    if (changed) { input.value = drafts.get(id) || ""; grow(); }
     if (panel) state.panel = panel;
     renderTabs();
     renderStrip();
     renderConsoleHead();
     renderChatShare();
+    renderChatAsks();
     renderDetails();
     syncHash();
     if (!changed) return;
@@ -2209,6 +2300,7 @@ export async function workspaceView(root, projectId, route) {
       } else {
         m = await api(path, { method: "POST", body: replyTo ? { text, replyTo } : { text } });
       }
+      drafts.delete(agentId);
       // if the user switched the agent in the meantime, we do not touch the other agent's chat and list
       if (state.selected === agentId) {
         input.value = "";
@@ -2370,7 +2462,7 @@ export async function workspaceView(root, projectId, route) {
         }
       },
     }, "Stop");
-    const head = el("div", { class: "live-head" }, label, el("span", { class: "live-hook", hidden: true }), stopBtn);
+    const head = el("div", { class: "live-head" }, el("span", { class: "typing-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")), label, el("span", { class: "live-hook", hidden: true }), stopBtn);
     const box = el("div", { class: "live" }, head);
     thread.append(box);
     renderLiveHook();
@@ -2479,6 +2571,7 @@ export async function workspaceView(root, projectId, route) {
     document.removeEventListener("pointerdown", closeMenus);
     document.removeEventListener("keydown", onShortcut);
     explorer?.close();
+    workCol?.destroy();
     return () => {};
   }
   // The project's stream (sse.js: a ping every 15 s; silent for 45 s = reopened and everything reloaded, otherwise
@@ -2537,6 +2630,7 @@ export async function workspaceView(root, projectId, route) {
 
   // a mod loaded / reloaded / unloaded: its tabs come and go
   const offMods = onPlacesChange(() => { if (!gone()) renderTabs(); });
+  const offLayout = onWorkLayout(() => { if (!gone()) renderTabs(); }); // the Chat section comes or goes
 
   const cleanup = () => {
     disposed = true;
@@ -2547,6 +2641,8 @@ export async function workspaceView(root, projectId, route) {
     clearTimeout(fitTimer);
     taskForm?.close();
     offMods();
+    offLayout();
+    workCol?.destroy();
     modTab.destroy();
     modNeeds.destroy();
     editor?.destroy();

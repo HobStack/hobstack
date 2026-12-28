@@ -1,4 +1,4 @@
-import { tabStrip } from "./project-tabs.js";
+import { tabStrip, leadPlus } from "./project-tabs.js";
 import { omnibox, focusOmnibox } from "./omnibox.js";
 import { menuSection } from "./menu-logic.js";
 import { personaName, personaAvatar, personaMark } from "./persona.js";
@@ -132,6 +132,7 @@ function barRow1(team) {
     tabStrip(),
     el("button", { type: "button", class: "tb-plus", title: "Open a project or search (" + (/Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318K" : "Ctrl+K") + ")",
       "aria-label": "Open a project or search", onclick: () => focusOmnibox() }, "+"),
+    leadPlus(),
     el("span", { class: "grow" }),
     team || el("div", { class: "tb-team" }, modSidebar()),
     topbarMachines && topbarMachines(),

@@ -1,3 +1,4 @@
+import { workOffer } from "./work-choice.js";
 import { api } from "./api.js";
 import { overlapNote } from "./folder-overlap.js";
 import { el, avatar, field, toast, kindOf, clock, topbar } from "./ui.js";
@@ -118,6 +119,7 @@ export async function projectsView(root) {
       projects.length > 5 || hasCats ? search : null,
       el("a", { class: "btn primary", href: "#/setup", title: "Pick a folder; the AI proposes the project and the team" }, "New project")),
     el("div", { class: "page projects-page" },
+      workOffer(),
       setupBox,
       whereBox,
       chips,
