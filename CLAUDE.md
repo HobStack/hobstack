@@ -933,7 +933,7 @@ field in another shape ("a", a JSON-encoded list, a non-string item, met 1.7) is
 met stays in report_done's schema on every task (the tool list is per run, not per task). The New task form checks Done when
 (5 items, 120 characters) before sending; server errors say "Done when".
 The New task form is a modal (workspace.js openTaskForm), opened over any section of the project by + Task, a column's
-"+ Add a task" (the stage preselected) and the agent's Give task (the agent preselected); Esc / a click outside ask before
+"+ Add a task" (the stage preselected); Esc / a click outside ask before
 dropping filled-in text or files. It no longer opens above the board.
 Done (how it works on tasks): report_done takes an optional how_it_works {flow (max 600), parts (1-12 x {name 80, file 200 relative
 to the agent's folder, role 160})}, the same schema for every caller (mcp.argHow: wrong shapes refused, every problem in one error;

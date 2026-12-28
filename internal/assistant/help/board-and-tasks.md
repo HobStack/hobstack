@@ -14,7 +14,7 @@ Needs you (things waiting for you, see Needs you) | Queued | In progress | your 
 - The bar at the bottom of the page shows the folders' git branch and Docker services (see Git and Docker bar).
 
 ## Creating a task
-**+ Task** (top right), "+ Add a task" under Queued or under one of your columns, or **Give a task** in an agent's chat.
+**+ Task** (top right), or "+ Add a task" under Queued or under one of your columns.
 The New task form has Title, Description, Done when (one item per line, at most 5, 120 characters each), the
 assignee or "Column (first free agent)", and Attach files (or paste / drop files). The agent picks it up by itself
 while the team is running.

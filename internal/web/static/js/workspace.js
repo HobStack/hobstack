@@ -350,7 +350,7 @@ export async function workspaceView(root, projectId, route) {
   const threadHint = el("div", { class: "thread-hint" });
   // paths in the chat become links (code files: the explorer at the line, the rest Show in Finder); the server's answers are remembered per chat
   const paths = pathLinker(projectId, () => state.selected, (ref) => toggleExplorer(ref));
-  const quick = el("div", { class: "quick-actions" }); // Ask for status, Give a task, Open T-<nr>
+  const quick = el("div", { class: "quick-actions" }); // Open T-<nr>, while the agent has a task
   const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks here, answered here
   const askNodes = new Map(); // key -> its box, kept while the item is open, so a half-typed answer stays
   const chatBox = el("div", { class: "chat" }, threadHint, thread, chatAsks, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
@@ -2072,12 +2072,8 @@ export async function workspaceView(root, projectId, route) {
         ? "Direct thread. Give it goals here and it delegates to its team."
         : `Direct thread. ${boss.name} is copied on what you write.`;
     input.placeholder = a.detached ? "Link the agent to message it" : isLead ? `Write to ${a.name}...` : `Message ${a.name}...`;
-    const qa = (label, onclick, title) => el("button", { type: "button", class: "quick", onclick, title }, label);
-    quick.replaceChildren(...(a.detached ? [] : [
-      qa("Ask for status", () => sendText(`What's your status? Briefly: what you're working on, what's blocked, what's next.`), "Sends a short status question"),
-      qa("Give a task", () => giveTask(a.id), `New task assigned to ${a.name}`),
-      cur ? qa(`Open T-${cur.number}`, () => { location.hash = `#/p/${projectId}/tasks/${cur.id}`; }, cur.title) : null,
-    ].filter(Boolean)));
+    quick.replaceChildren(...(cur && !a.detached ? [el("button", { type: "button", class: "quick", title: cur.title,
+      onclick: () => { location.hash = `#/p/${projectId}/tasks/${cur.id}`; } }, `Open T-${cur.number}`)] : []));
     input.disabled = sendBtn.disabled = clip.disabled = !!a.detached;
     note.textContent = state.project.paused ? "The team is paused: agents answer your messages but don't pick up tasks until you start it." : "";
   }
@@ -2288,26 +2284,6 @@ export async function workspaceView(root, projectId, route) {
   // Measured after appending, a long answer would look "far from the bottom" and the chat would no longer scroll down.
   function scrollDown(force) {
     if (force || chatEnd.atEnd()) chatEnd.end();
-  }
-
-  // sendText: a ready-written message (the quick actions); the input field stays as it was
-  async function sendText(text) {
-    if (!state.selected || sending) return;
-    const agentId = state.selected;
-    sending = true;
-    try {
-      const m = await api(`/api/agents/${agentId}/messages`, { method: "POST", body: { text } });
-      if (state.selected === agentId) { addMessage(m); scrollDown(true); }
-    } catch (err) {
-      toast(err.message);
-    } finally {
-      sending = false;
-    }
-  }
-
-  // giveTask: the New task window with the agent already chosen
-  function giveTask(agentId) {
-    openTaskForm({ agentId });
   }
 
   async function send(e) {

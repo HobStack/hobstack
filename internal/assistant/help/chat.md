@@ -11,8 +11,7 @@ click switches to another agent, Manage team…), and what the agent asks you in
 with its agent until HobStack is reloaded.
 
 ## What you can do
-- Write a message; Attach files, paste images or files. **Ask for status** sends a short status question;
-  **Give a task** opens the New task form for this agent; **Open T-N** opens its current task.
+- Write a message; Attach files, paste images or files. **Open T-N**, under the field while the agent has a task, opens it.
 - **Reply** (on hover over an agent's message) answers that message: a bar above the field shows what you reply to (×
   or Esc drops it); your message shows the quote above it (click it to jump to the original) and the agent gets the quote
   with your text.
