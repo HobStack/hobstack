@@ -11,6 +11,7 @@ import { openFeedback } from "./feedback.js";
 import { setBotState } from "./bot-live.js";
 import { assistantState } from "./bot-motion.js";
 import { keepAtEnd } from "./chat-end.js";
+import { chatPager, watchTop } from "./chat-pages.js";
 import { personaName, personaMark, setPersona, onPersona } from "./persona.js";
 
 // assistant.js: Kai, HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
@@ -45,6 +46,7 @@ const s = {
   prefs: {},
   files: [],         // attached to the next message
   sending: false,
+  pager: null,       // the older messages (chat-pages.js)
   messages: [],      // the visible conversation, oldest first
   batches: new Map(), // change cards by id (the "batch" rows), as the server last sent them
   keyDrafts: new Map(), // batch id -> {key name: typed value}, only in this page, for the MCP keys on a card
@@ -154,11 +156,36 @@ async function load() {
   s.prefs = d.prefs || {};
   setPersona(s.prefs);
   s.spend = d.spend || {};
-  s.messages = d.messages || [];
-  s.ids = new Set(s.messages.map((m) => m.id));
-  s.batches = new Map((d.batches || []).map((b) => [b.id, b]));
+  setMessages(d);
   setFollows(d.follows);
   return true;
+}
+
+// setMessages: the last messages; the older ones already here stay when the two meet (the same chat, read again)
+function setMessages(d) {
+  const list = d.messages || [], first = list[0]?.id;
+  const meet = first && s.ids.has(first);
+  const older = meet ? s.messages.filter((m) => m.id && m.id < first) : [];
+  s.messages = older.concat(list);
+  s.ids = new Set(s.messages.map((m) => m.id));
+  s.batches = new Map([...(meet ? s.batches : []), ...(d.batches || []).map((b) => [b.id, b])]);
+  if (older.length && s.pager) return; // it goes on from where it was
+  s.pager?.close();
+  s.pager = chatPager({
+    fetch: async (before) => {
+      const p = await api(`/api/assistant/messages?before=${before}`);
+      for (const b of p.batches || []) if (!s.batches.has(b.id)) s.batches.set(b.id, b);
+      return { messages: p.messages || [], more: p.more };
+    },
+    show: (old) => {
+      for (const m of old) s.ids.add(m.id);
+      s.messages = old.concat(s.messages);
+      if (!s.ui) return;
+      s.ui.end.prepend(render);
+      s.ui.checkTop();
+    },
+  });
+  s.pager.start({ messages: list, more: d.more });
 }
 
 // refreshAssistant: Settings → Assistant changed something (mode, button, new chat): read it again and redraw
@@ -282,6 +309,7 @@ function build() {
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
   s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
+  s.ui.checkTop = watchTop(list, () => s.pager?.older());
   document.body.append(button, panel);
   drawPersona();
   onPersona(() => { drawPersona(); render(); });
@@ -412,7 +440,7 @@ function render() {
   if (!s.messages.length) rows.push(emptyNode());
   const local = [...s.local];
   for (const m of s.messages) {
-    rows.push(messageNode(m));
+    rows.push(keptNode(m));
     while (local.length && local[0].after <= (m.id || 0)) rows.push(openedNode(local.shift()));
   }
   for (const o of local) rows.push(openedNode(o));
@@ -455,6 +483,14 @@ function emptyNode() {
       ask("How do I add a hook?"),
       ask("Why did my team stop?"),
       ask("Where do I change the Claude account?")));
+}
+
+// keptNode: a message is drawn once: its pictures and its place stay across redraws (a change card changes, so it is redrawn)
+const drawn = new WeakMap();
+function keptNode(m) {
+  if (m.role === "batch") return messageNode(m);
+  if (!drawn.has(m)) drawn.set(m, messageNode(m));
+  return drawn.get(m);
 }
 
 function messageNode(m) {

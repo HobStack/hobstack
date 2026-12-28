@@ -345,3 +345,28 @@ func TestAssistantFiles(t *testing.T) {
 		}
 	}
 }
+
+// The assistant's conversation in parts: the last 20 with it, then the ones before, only of this chat.
+func TestAssistantInParts(t *testing.T) {
+	e, _ := asstEnv(t)
+	for range 25 {
+		e.st.AddAssistantMessage(&store.AssistantMessage{Role: "assistant", Text: "x"})
+	}
+	var got struct {
+		Messages []store.AssistantMessage
+		More     bool
+	}
+	_, raw := e.do(t, "GET", "/api/assistant", nil)
+	if json.Unmarshal(raw, &got); len(got.Messages) != 20 || !got.More {
+		t.Fatalf("%d, more %v", len(got.Messages), got.More)
+	}
+	first := got.Messages[0].ID
+	got.Messages = nil
+	_, raw = e.do(t, "GET", "/api/assistant/messages?before="+itoa(first), nil)
+	if json.Unmarshal(raw, &got); len(got.Messages) != 5 || got.More || got.Messages[4].ID != first-1 {
+		t.Fatalf("%s", raw)
+	}
+	if code, _ := e.do(t, "GET", "/api/assistant/messages", nil); code != 400 {
+		t.Fatalf("without before = %d", code)
+	}
+}

@@ -165,6 +165,22 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// ?limit=20[&before=<id>][&chat=1]: one part of the chat, the newest first asked (the page loads the older ones as they are read)
+	if q := r.URL.Query(); q.Get("limit") != "" {
+		limit, err := strconv.Atoi(q.Get("limit"))
+		if err != nil || limit < 1 || limit > 200 {
+			writeErr(w, http.StatusBadRequest, "limit must be between 1 and 200")
+			return
+		}
+		before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+		page, err := s.st.ChatPage(id, q.Get("chat") != "1", before, limit)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, page)
+		return
+	}
 	// ?chat=1: only the current chat (since the last "New chat") and how many messages are hidden
 	if r.URL.Query().Get("chat") == "1" {
 		msgs, earlier, err := s.st.ListChat(id)

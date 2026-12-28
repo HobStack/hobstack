@@ -474,6 +474,7 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .thread-hint { font-size: 13px; color: var(--muted); padding: 9px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .thread-hint:empty { display: none; }
 .details { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px; }
+.thread, .hsa-list { overflow-anchor: none; } /* chat-end.js keeps the place */
 .thread { flex: 1; overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: var(--sp-3); }
 .thread .earlier { align-self: center; }
 .msg { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; min-width: 0; }

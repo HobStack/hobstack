@@ -1124,6 +1124,10 @@ Done (files for Kai, message fields): the assistant's chat has the clip, paste a
 page as JSON, files; 50 MB / 200 MB), saved in <data>/assistant/files, assistant_messages.files (migration 075, JSON), GET /api/assistant/files/{stored} and POST .../open|reveal only for a
 file a message has. Its run gets their paths in the turn and prompt.ReadRule on that folder instead of the deny on Read, only while the conversation has files (verified with claude 2.1.358: any other path
 is refused); it cannot pass a file on to a task. grow-field.js growField: every chat's field grows with no scroll up to 6 rows, then scrolls.
+Done (chats load in parts): chat-pages.js chatPager (tested): the last 20 messages (PAGE) are drawn, the 20 before them wait loaded in memory; near the top (watchTop, 400 px) those are drawn at once and the
+next 20 are asked for. GET /api/agents/{id}/messages?limit=20[&before=<id>][&chat=1] -> store.ChatPage {messages, more, earlier, from} (without the notes that belong to a task; the forms without limit stay);
+GET /api/assistant has the last 20 + more, GET /api/assistant/messages?before=<id>. At the start of the current chat "Earlier messages (N)" goes on into the chats before it (pager.widen); a quote loads the
+chat up to the message it answers (pager.reach). keepAtEnd.prepend keeps what is on screen in place (overflow-anchor is off: Safari has none).
 Done (chat at its end, rail names): chat-end.js keepAtEnd (a ResizeObserver on the list and its messages; afterScroll tested) keeps the agents' chat and
 Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. rail-tip.js:
 with nav rail, hovering (or keyboard focus on) an icon with data-tip / data-tip-sub / data-tip-more shows name, project, state in a box on body.

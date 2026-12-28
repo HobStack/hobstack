@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"time"
 )
 
@@ -81,8 +82,27 @@ func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 
 // AssistantMessages returns the newest `limit` messages with id >= fromID, oldest first.
 func (s *Store) AssistantMessages(fromID int64, limit int) ([]AssistantMessage, error) {
+	return s.assistantMessages(fromID, math.MaxInt64, limit)
+}
+
+// AssistantPage: the newest `limit` messages with id >= fromID and < before (0 = the newest), oldest first; more = there are
+// older ones.
+func (s *Store) AssistantPage(fromID, before int64, limit int) (msgs []AssistantMessage, more bool, err error) {
+	if before <= 0 {
+		before = math.MaxInt64
+	}
+	if msgs, err = s.assistantMessages(fromID, before, limit+1); err != nil {
+		return nil, false, err
+	}
+	if more = len(msgs) > limit; more {
+		msgs = msgs[1:]
+	}
+	return msgs, more, nil
+}
+
+func (s *Store) assistantMessages(fromID, before int64, limit int) ([]AssistantMessage, error) {
 	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at, files FROM
-		(SELECT * FROM assistant_messages WHERE id >= ? ORDER BY id DESC LIMIT ?) ORDER BY id`, fromID, limit)
+		(SELECT * FROM assistant_messages WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT ?) ORDER BY id`, fromID, before, limit)
 	if err != nil {
 		return nil, err
 	}

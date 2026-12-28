@@ -17,6 +17,7 @@ with its agent until HobStack is reloaded.
   with your text.
 - `@` opens the project's code files: choosing one writes its path, and the agent reads the file.
 - `/` as the first character lists the skills turned on in the project; choosing one makes the agent load it.
+- The chat opens with its last 20 messages; scroll up and the older ones come by themselves.
 - **New chat** starts a fresh Claude session; earlier messages stay saved and come back with "Earlier messages".
 - While the agent works, the "is working" block shows its live output and a **Stop** button (stops only this agent;
   the team keeps working).

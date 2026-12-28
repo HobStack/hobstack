@@ -27,14 +27,15 @@ import (
 // maxAssistantText: the longest message the user can send to the assistant.
 const maxAssistantText = 8000
 
-// assistantMessagesShown: how many messages GET /api/assistant returns (the last ones since "New chat").
-const assistantMessagesShown = 200
+// assistantMessagesShown: how many messages GET /api/assistant and GET /api/assistant/messages return at once.
+const assistantMessagesShown = 20
 
 // SetAssistant enables the assistant routes.
 func (s *Server) SetAssistant(m *assistant.Manager) { s.assistant = m }
 
 func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/assistant", s.getAssistant)
+	mux.HandleFunc("GET /api/assistant/messages", s.olderAssistantMessages)
 	mux.HandleFunc("POST /api/assistant/messages", s.postAssistantMessage)
 	mux.HandleFunc("GET /api/assistant/files/{file}", s.assistantFile)
 	mux.HandleFunc("POST /api/assistant/files/{file}/open", s.assistantFile)
@@ -132,7 +133,7 @@ func (s *Server) assistantPrefs() appprefs.Assistant {
 	return appprefs.Assistant{}
 }
 
-// getAssistant: GET /api/assistant -> {status, mode, prefs, spend, messages, batches, follows}.
+// getAssistant: GET /api/assistant -> {status, mode, prefs, spend, messages (the last ones), more, batches, follows}.
 func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
 		return
@@ -142,7 +143,7 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	msgs, err := s.st.AssistantMessages(state.ChatFrom, assistantMessagesShown)
+	msgs, more, err := s.st.AssistantPage(state.ChatFrom, 0, assistantMessagesShown)
 	if err != nil {
 		fail(w, err)
 		return
@@ -157,9 +158,33 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 			"month": state.SpendMonth, "monthUsd": state.SpendMonthUSD, "totalUsd": state.SpendTotalUSD,
 		},
 		"messages": msgs,
+		"more":     more,                      // older ones: GET /api/assistant/messages?before=
 		"batches":  s.assistant.Batches(msgs), // the change cards the rows show
 		"follows":  s.assistant.Follows(),
 	})
+}
+
+// olderAssistantMessages: GET /api/assistant/messages?before=<id> -> {messages, more, batches}: the ones before it in this chat.
+func (s *Server) olderAssistantMessages(w http.ResponseWriter, r *http.Request) {
+	if !s.assistantReady(w) {
+		return
+	}
+	before, err := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	if err != nil || before < 1 {
+		writeErr(w, http.StatusBadRequest, "before must be a message id")
+		return
+	}
+	state, err := s.st.AssistantState()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	msgs, more, err := s.st.AssistantPage(state.ChatFrom, before, assistantMessagesShown)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": msgs, "more": more, "batches": s.assistant.Batches(msgs)})
 }
 
 // postAssistantMessage: POST /api/assistant/messages {text, page} (or a form: text, page as JSON, files) -> {message: the saved row, status}. The status is

@@ -10,6 +10,7 @@ import { modRequestBox } from "./mods-install.js";
 import { el, agentAvatar, svg, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
 import { keepAtEnd } from "./chat-end.js";
+import { PAGE, chatPager, watchTop } from "./chat-pages.js";
 import { pickAgentAvatar } from "./avatar-picker.js";
 import { liveRenderer } from "./live.js";
 import { stagesEditor } from "./stages.js";
@@ -309,6 +310,8 @@ export async function workspaceView(root, projectId, route) {
   const thread = el("div", { class: "thread", "aria-live": "polite" });
   // the chat stays at its last message; if the user scrolled up to read, new messages no longer bring them down
   const chatEnd = keepAtEnd(thread);
+  let pager = null; // the older messages of the open chat (chat-pages.js)
+  const checkTop = watchTop(thread, () => pager?.older());
   const input = el("textarea", { rows: 1, "aria-label": "Message" });
   input.value = drafts.get(state.selected) || "";
   const note = el("span", { class: "hint" });
@@ -2109,24 +2112,42 @@ export async function workspaceView(root, projectId, route) {
   async function loadThread() {
     const id = state.selected;
     if (!id) return;
-    // by default only the current chat (since the last "New chat"); "Earlier messages" brings everything
-    const all = state.showAllFor === id;
-    const data = all ? { messages: await api(`/api/agents/${id}/messages`), earlier: 0 }
-      : await api(`/api/agents/${id}/messages?chat=1`);
+    // the last messages of the current chat (since the last "New chat"); the older ones come as the user reads up
+    // (chat-pages.js), and at its start "Earlier messages" goes on into the chats before it
+    let all = false;
+    const part = (before) => api(`/api/agents/${id}/messages?limit=${PAGE}${all ? "" : "&chat=1"}${before ? `&before=${before}` : ""}`);
+    const data = await part(0);
     if (gone() || id !== state.selected) return; // the selection changed in the meantime
     stopLive();
     state.seen = new Set();
     paths.reset(); // another agent or reloaded chat: the files may have changed
+    pager?.close();
     thread.replaceChildren();
-    if (data.earlier > 0) {
-      thread.append(el("button", {
-        type: "button", class: "btn small earlier",
-        onclick: async () => { state.showAllFor = id; await loadThread(); syncLive(); },
-      }, `Earlier messages (${data.earlier})`));
-    }
+    const earlier = data.earlier > 0 && el("button", { type: "button", class: "btn small earlier",
+      onclick: () => {
+        all = true;
+        earlier.remove();
+        // a message of an earlier chat still waiting for the agent is shown in this one: it goes back to its place
+        for (const n of thread.querySelectorAll(":scope > [data-id]")) if (Number(n.dataset.id) < data.from) { state.seen.delete(Number(n.dataset.id)); n.remove(); }
+        mine.widen(data.from);
+        mine.older();
+      } }, `Earlier messages (${data.earlier})`);
+    const atStart = () => { if (earlier && !all && mine.done()) thread.prepend(earlier); };
+    const mine = pager = chatPager({ fetch: part, show: (list) => {
+      if (gone()) return;
+      chatEnd.prepend(() => {
+        const nodes = list.filter((m) => !state.seen.has(m.id)).map(newNode);
+        thread.prepend(...nodes);
+        atStart();
+      });
+      checkTop(); // still near the top (short messages): the next part too
+    } });
     if (!data.messages.length) thread.append(el("div", { class: "empty" }, "No messages yet."));
     data.messages.forEach(addMessage);
+    mine.start(data);
+    atStart();
     scrollDown(true);
+    checkTop();
   }
 
   // newChat: a new Claude session with the agent; the history stays saved (Earlier messages)
@@ -2135,7 +2156,6 @@ export async function workspaceView(root, projectId, route) {
     try {
       await api(`/api/agents/${a.id}/new-chat`, { method: "POST" });
       if (state.selected !== a.id) return;
-      state.showAllFor = null;
       state.panel = "chat"; // the new chat is seen immediately, even if Details was open
       renderTabs();
       syncHash();
@@ -2150,6 +2170,7 @@ export async function workspaceView(root, projectId, route) {
     // the "delivered" event may arrive over SSE before the POST's answer (free agent): the delivery is not lost
     if (m.delivered) state.delivered.add(m.id);
     else if (state.delivered.has(m.id)) m = { ...m, delivered: true };
+    if (pager?.isOlder(m)) return; // not drawn yet: it comes with its part
     if (state.seen.has(m.id)) {
       // the same message, new state (e.g. delivered): we redraw it in place
       const fresh = messageNode(m);
@@ -2157,14 +2178,22 @@ export async function workspaceView(root, projectId, route) {
       thread.querySelector(`[data-id="${m.id}"]`)?.replaceWith(fresh);
       return;
     }
-    state.seen.add(m.id);
     thread.querySelector(".empty")?.remove();
-    const node = messageNode(m);
-    if (m.kind !== "event") paths.link(node); // the paths in the message: click = Show in Finder
+    const node = newNode(m);
     const live = thread.querySelector(".live");
     if (live) thread.insertBefore(node, live); // the live block stays last
     else thread.append(node);
     scrollDown();
+  }
+
+  // newNode: a message drawn for the first time
+  function newNode(m) {
+    if (m.delivered) state.delivered.add(m.id);
+    else if (state.delivered.has(m.id)) m = { ...m, delivered: true };
+    state.seen.add(m.id);
+    const node = messageNode(m);
+    if (m.kind !== "event") paths.link(node); // the paths in the message: click = Show in Finder
+    return node;
   }
 
   // eventNode: the team's notifications (approvals, reports, send-backs) enter the chat only as a short row;
@@ -2213,9 +2242,10 @@ export async function workspaceView(root, projectId, route) {
       mine && !m.delivered && el("span", { class: "pending" }, "queued"));
   }
 
-  // quoteNode: the excerpt a reply quotes; a click scrolls to the quoted message when it is loaded in the chat
+  // quoteNode: the excerpt a reply quotes; a click scrolls to the quoted message, loading the chat up to it if needed
   function quoteNode(m) {
-    const go = () => {
+    const go = async () => {
+      await pager?.reach(m.replyToId);
       const target = thread.querySelector(`.msg[data-id="${m.replyToId}"]`);
       if (!target) { toast("That message is no longer shown in this chat."); return; }
       target.scrollIntoView({ block: "center", behavior: "smooth" });
