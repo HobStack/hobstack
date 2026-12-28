@@ -1160,7 +1160,7 @@ Max 3 per project, one per task; after 2 h long_ask = asked: Needs you (key lc:<
 changes are not in the task's Changes. The Windows side (LockFileEx, taskkill) only compiles, not tried on a real machine.
 Done (reminders): "notify me in 10 seconds", "remind me at 17:00": the assistant's remind_user {text, in_seconds | at} / cancel_reminder (waiting ones in get_overview) and, for root leads, notify_user with in_seconds / at / cancel_waiting (team.NotifyLater). One clock,
 internal/remind (table reminders, migration 081, agent_id NULL = the assistant; max 20 waiting each, one timer to the next one, at most 30 s naps because timers stop while the computer sleeps; past due ones are told at startup). Due: the assistant
-gets a message with run_id store.ReminderRun (AssistantNudge.say: the bubble says it word for word; a toast in every page, also over its chat), a lead a message in its chat + its notice; a system notification as for notices (web.popUp).
+gets a message with run_id store.ReminderRun (AssistantNudge.say: the bubble says it word for word; a toast in the pages where its chat is not open), a lead a message in its chat + its notice; a system notification as for notices (web.popUp).
 Done (avatars each stand their own way): bot-logic.js restOf(bot): tilt 9-19 degrees to either side and the eyes aside, from shape + body color, the same in still and live drawings (motion.rest; LEAN only without one).
 Done (no blink in the sidebar): project-tabs.js draw keeps each tab's element while it shows the same thing (kits: id -> {key, node}; the highlight and the href change in place) and a new page takes the old page's row of tabs (keepStrip, app.js reveal);
 rail-tip.js does not show a clicked icon's box again until the mouse goes elsewhere.

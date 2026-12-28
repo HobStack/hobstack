@@ -75,7 +75,7 @@ Chosen on the first start ("How do you want to work?"), changed any time in Sett
 
 ## Reminders
 "Notify me in 10 seconds", "remind me at 17:00 to call Ana": it sends the words at that time. They pop up in the bubble next to the desktop
-icon (or as a system notification), in a corner message inside HobStack, and stay in its chat. Ask it which ones wait, or to cancel one. A reminder
+icon (or as a system notification), in a corner message inside HobStack when its chat is not open, and stay in its chat. Ask it which ones wait, or to cancel one. A reminder
 only carries text; for "tell me when T-12 is ready" it follows the work instead. One that came due while HobStack was closed comes at the next start.
 Leads can do the same in their chats.
 
