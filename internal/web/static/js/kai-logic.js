@@ -10,7 +10,8 @@ const SECTIONS = [["needs", "Needs you", false], ["in_progress", "In progress", 
 
 // workSections: -> [{key, label, folded, rows}]. A Needs you row is {key, project, text, href}, the others {key, project,
 // task, href}. projectId 0 = every project. A blocked task that already waits in Needs you is not repeated.
-export function workSections(work, needs, projectId) {
+// follows: what Kai follows (GET /api/assistant): the section Following, only while there is something in it.
+export function workSections(work, needs, projectId, follows = []) {
   const wanted = (id) => !projectId || id === projectId;
   const projects = new Map((work?.projects || []).map((p) => [p.id, p]));
   const rows = { needs: [], in_progress: [], review: [], queued: [], done: [] };
@@ -29,7 +30,20 @@ export function workSections(work, needs, projectId) {
     if (t.status === "blocked" && waiting.has(href)) continue;
     rows[t.group].push({ key: "t" + t.id, project: projects.get(t.projectId) || { id: t.projectId, name: "", avatar: "" }, task: t, href });
   }
-  return SECTIONS.map(([key, label, folded]) => ({ key, label, folded, rows: rows[key] }));
+  const out = SECTIONS.map(([key, label, folded]) => ({ key, label, folded, rows: rows[key] }));
+  const mine = follows.filter((f) => wanted(f.projectId)).map((f) => ({
+    key: "f" + f.id, id: f.id, text: f.title, state: f.state, project: projects.get(f.projectId) || { id: f.projectId, name: "", avatar: "" },
+    href: `#/p/${f.projectId}` + (f.taskId ? `/tasks/${f.taskId}` : ""), agentId: f.taskId ? 0 : f.agentId || 0 }));
+  if (mine.length) out.splice(1, 0, { key: "following", label: "Following", folded: false, rows: mine });
+  return out;
+}
+
+// followTone: the color of a follow's state
+export function followTone(state) {
+  if (state === "blocked") return "bad";
+  if (/^(in review|waiting for Start team|paused)$/.test(state)) return "wait";
+  if (state === "queued") return "off";
+  return "work";
 }
 
 // visibleRows: the rows to draw and how many "Show all" would add

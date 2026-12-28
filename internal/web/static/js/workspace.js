@@ -74,6 +74,10 @@ function saveDrawer(on) {
   try { localStorage.setItem("hobstack-drawer", on ? "1" : "0"); } catch {}
 }
 
+// openChatNext: the next view of the project opens on this agent's chat (a link from Kai's page)
+let chatNext = null;
+export function openChatNext(projectId, agentId) { chatNext = { projectId, agentId }; }
+
 // BRAINSTORM: the Brainstorm tab; kept equal to the server's config.Brainstorm (off there, its routes answer 404).
 // Off, #/p/<id>/brainstorm falls back to the first tab.
 const BRAINSTORM = true;
@@ -169,6 +173,11 @@ export async function workspaceView(root, projectId, route) {
   // the view is closed if cleanup was called or if #view was emptied in the meantime
   const gone = () => disposed || !header.isConnected;
   state.selected = state.project.agents.some((a) => a.id === route.agentId) ? route.agentId : firstRootId();
+  if (chatNext?.projectId === Number(projectId) && state.project.agents.some((a) => a.id === chatNext.agentId)) {
+    state.selected = chatNext.agentId;
+    state.drawer = true;
+  }
+  chatNext = null;
   // the shared field in the top bar (omnibox.js): this project's tasks, and its root lead for "Send to <root>"
   const omniCtx = {
     projectId,

@@ -34,6 +34,7 @@ type Prefs struct {
 	// system notifications (Settings > App); nil = on
 	NotifyDone  *bool `json:"notifyDone,omitempty"`
 	NotifyNeeds *bool `json:"notifyNeeds,omitempty"`
+	NotifyKai   *bool `json:"notifyKai,omitempty"` // the assistant reported by itself
 	// the floating button on the desktop (Settings > App, macOS); nil = off
 	Floating *bool  `json:"floating,omitempty"`
 	FloatPos *Point `json:"floatPos,omitempty"` // the button's origin, set by dragging it
@@ -199,6 +200,9 @@ func (p Prefs) FloatingOn() bool { return p.Floating != nil && *p.Floating }
 func (p Prefs) Notify() (done, needs bool) {
 	return p.NotifyDone == nil || *p.NotifyDone, p.NotifyNeeds == nil || *p.NotifyNeeds
 }
+
+// KaiReports: a notification when the assistant reports by itself; missing = on.
+func (p Prefs) KaiReports() bool { return p.NotifyKai == nil || *p.NotifyKai }
 
 var mu sync.Mutex // Update: read + write without two changes overwriting each other
 

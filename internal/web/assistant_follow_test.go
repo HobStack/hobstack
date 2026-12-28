@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -312,5 +313,93 @@ func TestReplyReopensFollow(t *testing.T) {
 	e.wake(t)
 	if !strings.Contains(e.st.specs[len(e.st.specs)-1].Prompt, "already did 1 of the 5") {
 		t.Fatal(e.st.specs[len(e.st.specs)-1].Prompt)
+	}
+}
+
+func TestFollowsAPI(t *testing.T) {
+	e := followEnv(t, "ask")
+	task := e.reviewTask(t, e.p, e.lead, "Search")
+	e.must(t, e.userRun(t), "follow_work", map[string]any{"task": task.Ref()}, "You follow")
+	list := func() []assistant.FollowView {
+		code, raw := e.do(t, "GET", "/api/assistant", nil)
+		var v struct {
+			Follows []assistant.FollowView `json:"follows"`
+		}
+		if err := json.Unmarshal(raw, &v); err != nil || code != 200 || v.Follows == nil {
+			t.Fatalf("%d %s", code, raw)
+		}
+		return v.Follows
+	}
+	f := list()
+	if len(f) != 1 || f[0].TaskID != task.ID || f[0].ProjectID != e.p.ID {
+		t.Fatalf("%+v", f)
+	}
+	for _, want := range []int{204, 404} { // the second time it is no longer followed
+		if code, raw := e.do(t, "DELETE", "/api/assistant/follows/"+itoa(f[0].ID), nil); code != want {
+			t.Fatalf("%d %s", code, raw)
+		}
+	}
+	if len(list()) != 0 {
+		t.Fatal("still listed")
+	}
+	if code, raw := e.do(t, "PUT", "/api/assistant/settings", map[string]any{"followOff": true}); code != 200 || !strings.Contains(string(raw), `"followOff":true`) {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if code, raw := e.do(t, "PUT", "/api/assistant/settings", map[string]any{"mode": "ask"}); code != 200 || !strings.Contains(string(raw), `"followOff":true`) {
+		t.Fatalf("lost: %d %s", code, raw)
+	}
+}
+
+func TestKaiReportNotification(t *testing.T) {
+	e := setup(t)
+	e.srv.SetApp("", t.TempDir(), t.TempDir(), "", func() {})
+	var sent []string
+	report := func() int {
+		sent = nil
+		e.srv.KaiReport("Kai · Fernly", "Search is done", func(title, body string) { sent = append(sent, title+"|"+body) })
+		return len(sent)
+	}
+	if report() != 1 || sent[0] != "Kai · Fernly|Search is done" {
+		t.Fatalf("%q", sent)
+	}
+	look := func(kai, focused bool) {
+		if code, raw := e.do(t, "POST", "/api/app/viewing", map[string]any{"client": "a", "project": 0, "kai": kai, "focused": focused}); code != 204 {
+			t.Fatalf("%d %s", code, raw)
+		}
+	}
+	look(true, true)
+	if report() != 0 {
+		t.Fatal("notified while the user looks at Kai")
+	}
+	look(true, false)
+	if report() != 1 {
+		t.Fatal("not notified without focus")
+	}
+	look(false, true)
+	if report() != 1 {
+		t.Fatal("not notified on another page")
+	}
+	code, raw := e.do(t, "PUT", "/api/app/notify", map[string]any{"kai": false})
+	if code != 200 || !strings.Contains(string(raw), `"notifyKai":false`) || !strings.Contains(string(raw), `"notifyDone":true`) {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if report() != 0 {
+		t.Fatal("notified with the switch off")
+	}
+}
+
+// The snapshot says whose item it is and which tasks wait for the user.
+func TestNotifySnapshotFollowFields(t *testing.T) {
+	e := followEnv(t, "ask")
+	task := e.reviewTask(t, e.p, e.lead, "Search")
+	if err := e.env.st.AddQuestion(&store.Question{ProjectID: e.p.ID, AgentID: e.lead.ID, Text: "Blue?"}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := e.srv.ProjectSnapshot(e.p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Decides) != 1 || s.Decides[0] != task.ID || len(s.Needs) != 1 || s.Needs[0].AgentID != e.lead.ID {
+		t.Fatalf("%+v", s)
 	}
 }

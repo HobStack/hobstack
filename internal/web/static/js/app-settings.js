@@ -167,7 +167,8 @@ export function notificationSettings() {
       sectionHead("Notifications", "System notifications while you are not looking at the project. A project can turn them off in its Settings."),
       el("div", { class: "set-group" },
         row("done", st.notifyDone !== false, "When a project finishes", "A project that was working has stopped for a minute."),
-        row("needs", st.notifyNeeds !== false, "When something needs me", "New questions, approvals and blocked tasks in Needs you.")));
+        row("needs", st.notifyNeeds !== false, "When something needs me", "New questions, approvals and blocked tasks in Needs you."),
+        row("kai", st.notifyKai !== false, `${personaName()}'s reports`, `${personaName()} reported by itself about work it follows, while you were not looking at its chat.`)));
   }
   draw();
   s.load();
@@ -251,6 +252,10 @@ export function assistantSettings() {
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
       el("p", { class: "hint set-note" }, MODES_NOW),
       el("p", { class: "hint set-note" }, "In every mode, anything with a key or token, installing an MCP server that runs a command, installing a skill and turning on Full autonomy always wait for you."),
+      el("h3", { class: "set-sub" }, "Following"),
+      el("div", { class: "set-group" },
+        settingRow("Follow work", `${personaName()} follows the work it was given and what you ask it to follow, and reports by itself when it is done, stuck or needs you: at most once a minute and 30 times a day. Off: what it follows is kept, but it does not look.`,
+          toggle(!p.followOff, "Follow work", (on) => put({ followOff: !on }), busy))),
       el("h3", { class: "set-sub" }, "Model"),
       el("div", { class: "set-group" },
         settingRow("Model", "The Claude model that answers. Sonnet by default.", model),

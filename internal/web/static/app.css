@@ -3030,6 +3030,10 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .kai-row:hover { border-color: var(--line-2); }
 .kai-need { background: var(--amber-bg); border-color: var(--amber-line); }
 .kai-need:hover { border-color: var(--amber); }
+.kai-follow { position: relative; min-width: 0; }
+.kai-follow .kai-title { padding-right: 24px; }
+.kai-unfollow { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 400 17px/1 var(--sans); cursor: pointer; }
+.kai-unfollow:hover { background: var(--line); color: var(--text); }
 .kai-title { font-size: 13.5px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .kai-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; color: var(--muted); }
 .kai-mark { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 700 9px var(--sans); overflow: hidden; }

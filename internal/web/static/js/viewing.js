@@ -5,6 +5,10 @@ import { api } from "./api.js";
 const client = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let last = "";
 let lastAt = 0;
+let kaiOpen = () => false;
+
+// setKaiOpen: assistant.js says whether its chat is on screen (its page or the panel)
+export function setKaiOpen(f) { kaiOpen = f; }
 
 function projectOf(hash) {
   const m = /^#\/p\/(\d+)/.exec(hash);
@@ -14,13 +18,16 @@ function projectOf(hash) {
 function report(force) {
   const project = projectOf(location.hash);
   const focused = document.visibilityState === "visible" && document.hasFocus();
-  const key = `${project}:${focused}`;
+  const kai = kaiOpen();
+  const key = `${project}:${kai}:${focused}`;
   //   // without a change we send only so the report does not expire (and only while it has focus)
   if (!force && key === last && (!focused || Date.now() - lastAt < 20000)) return;
   last = key;
   lastAt = Date.now();
-  api("/api/app/viewing", { method: "POST", body: { client, project, focused } }).catch(() => { /* does not matter */ });
+  api("/api/app/viewing", { method: "POST", body: { client, project, kai, focused } }).catch(() => { /* does not matter */ });
 }
+
+export function viewingChanged() { report(false); }
 
 export function initViewing() {
   for (const ev of ["focus", "blur", "hashchange", "pageshow"]) window.addEventListener(ev, () => report(false));

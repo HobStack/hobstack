@@ -30,7 +30,9 @@ func (s *Server) appState() map[string]any {
 		"logFile":   a.logFile,
 		"running":   max(s.runs.ActiveCount(), s.team.ActiveCount()),
 	}
-	st["notifyDone"], st["notifyNeeds"] = appprefs.Load(a.root).Notify()
+	prefs := appprefs.Load(a.root)
+	st["notifyDone"], st["notifyNeeds"] = prefs.Notify()
+	st["notifyKai"] = prefs.KaiReports()
 	st["floating"], st["floatingSupported"] = s.floatingState()
 	for k, v := range s.windowState() {
 		st[k] = v

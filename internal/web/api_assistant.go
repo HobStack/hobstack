@@ -36,6 +36,7 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assistant/stop", s.stopAssistant)
 	mux.HandleFunc("POST /api/assistant/new-chat", s.assistantNewChat)
 	mux.HandleFunc("PUT /api/assistant/settings", s.putAssistantSettings)
+	mux.HandleFunc("DELETE /api/assistant/follows/{id}", s.stopFollow)
 	mux.HandleFunc("PUT /api/assistant/avatar", s.setAssistantAvatar) // api_assistant_avatar.go
 	mux.HandleFunc("DELETE /api/assistant/avatar", s.deleteAssistantAvatar)
 	mux.HandleFunc("GET /api/assistant/avatar/{file}", s.getAssistantAvatar)
@@ -43,6 +44,22 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assistant/batches/{id}/apply", s.assistantApply)
 	mux.HandleFunc("POST /api/assistant/batches/{id}/drop", s.assistantBatch((*assistant.Manager).Drop))
 	mux.HandleFunc("POST /api/assistant/batches/{id}/undo", s.assistantBatch((*assistant.Manager).Undo))
+}
+
+// stopFollow: DELETE /api/assistant/follows/{id}; 404 when it is not followed (any more).
+func (s *Server) stopFollow(w http.ResponseWriter, r *http.Request) {
+	if !s.assistantReady(w) {
+		return
+	}
+	id, err := pathID(r)
+	if err == nil {
+		err = s.assistant.StopFollowing(id)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // assistantBatch: Apply / Drop / Undo on a change card -> the card's new view. 409 when it was already decided;
@@ -109,7 +126,7 @@ func (s *Server) assistantPrefs() appprefs.Assistant {
 	return appprefs.Assistant{}
 }
 
-// getAssistant: GET /api/assistant -> {status, mode, prefs, spend, messages}.
+// getAssistant: GET /api/assistant -> {status, mode, prefs, spend, messages, batches, follows}.
 func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
 		return
@@ -135,6 +152,7 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 		},
 		"messages": msgs,
 		"batches":  s.assistant.Batches(msgs), // the change cards the rows show
+		"follows":  s.assistant.Follows(),
 	})
 }
 
@@ -199,7 +217,7 @@ func (s *Server) assistantNewChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?, name?, persona?}. Only the
+// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?, name?, persona?, followOff?}. Only the
 // given fields change; every other field of app.json stays as it was.
 func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
@@ -215,6 +233,7 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		Effort    *string `json:"effort"`
 		AccountID *int64  `json:"accountId"`
 		Hidden    *bool   `json:"hidden"`
+		FollowOff *bool   `json:"followOff"`
 		// -1 = never, 0 = the default (150K), else 10000..1000000 tokens
 		ContextLimit *int64 `json:"contextLimit"`
 		// the persona; "" = the default (the picture has its own routes, api_assistant_avatar.go)
@@ -282,6 +301,9 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Hidden != nil {
 			a.Hidden = *in.Hidden
+		}
+		if in.FollowOff != nil {
+			a.FollowOff = *in.FollowOff
 		}
 		if in.ContextLimit != nil {
 			a.ContextLimit = *in.ContextLimit

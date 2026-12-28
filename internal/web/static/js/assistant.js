@@ -1,3 +1,4 @@
+import { setKaiOpen, viewingChanged } from "./viewing.js";
 import { api } from "./api.js";
 import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
@@ -112,6 +113,7 @@ export async function attachChat(host, tools, { onChange, show, isClosed }) {
   const { panel, body, chip, ctx } = s.ui;
   const mine = { onChange, show };
   s.page = mine;
+  viewingChanged();
   s.unread = false;
   panel.hidden = true;
   host.append(body);
@@ -122,6 +124,7 @@ export async function attachChat(host, tools, { onChange, show, isClosed }) {
   return () => {
     if (s.page !== mine) return; // another page view took it meanwhile
     s.page = null;
+    viewingChanged();
     panel.append(body);
     s.ui.tools.append(chip, ctx);
     if (readState().open) setOpen(true, { focus: false });
@@ -146,6 +149,7 @@ async function load() {
   s.messages = d.messages || [];
   s.ids = new Set(s.messages.map((m) => m.id));
   s.batches = new Map((d.batches || []).map((b) => [b.id, b]));
+  setFollows(d.follows);
   return true;
 }
 
@@ -161,6 +165,12 @@ export async function refreshAssistant() {
 
 // assistantResync: the app stream came back after a gap: events may have been lost
 export function assistantResync() { if (s.mounted) refreshAssistant(); }
+
+// onFollows: f gets what the assistant follows, now and at every change (Kai's page). -> stop()
+const followers = new Set();
+let follows = [];
+export function onFollows(f) { followers.add(f); f(follows); return () => followers.delete(f); }
+function setFollows(list) { follows = list || []; for (const f of followers) f(follows); }
 
 // openAssistant: open the panel; with a text, send it as a message (⌘K's ask row)
 export async function openAssistant(text) {
@@ -184,6 +194,8 @@ export function assistantEvent(ev) {
     // a change card was made or decided (here or in another tab)
     if (d.id) s.batches.set(d.id, d);
     render();
+  } else if (ev.kind === "follows") {
+    setFollows(ev.data);
   } else if (ev.kind === "status") {
     s.status = { ...s.status, ...d };
     render();
@@ -207,6 +219,7 @@ export function assistantEvent(ev) {
 
 const lastId = () => (s.messages.length ? s.messages[s.messages.length - 1].id || 0 : 0);
 const isOpen = () => !!s.ui && (!!s.page || !s.ui.panel.hidden);
+setKaiOpen(isOpen); // no system notification about its report while the user reads it here
 
 // ---------- the DOM ----------
 
@@ -289,6 +302,7 @@ function setOpen(on, { focus = true } = {}) {
     // opened over a modal (task, file view, code explorer) only on purpose: it goes above that modal's overlay
     panel.classList.toggle("over-modal", !!document.querySelector(".modal-overlay, .fv-overlay, .cx-overlay"));
     panel.hidden = false;
+    viewingChanged();
     s.unread = false;
     render();
     grow(); // a draft typed on Kai's page: it could not be measured while the panel was hidden
@@ -296,6 +310,7 @@ function setOpen(on, { focus = true } = {}) {
     if (focus) s.ui.input.focus();
   } else {
     panel.hidden = true;
+    viewingChanged();
     panel.classList.remove("over-modal");
     if (panel.contains(document.activeElement)) button.focus();
   }

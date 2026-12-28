@@ -19,6 +19,7 @@ const viewingTTL = 45 * time.Second
 // viewer: what a page (a tab or the app window) last reported.
 type viewer struct {
 	project int64
+	kai     bool // the assistant's chat is on screen
 	focused bool
 	at      time.Time
 }
@@ -42,6 +43,7 @@ func (s *Server) setViewing(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Client  string `json:"client"`
 		Project int64  `json:"project"`
+		Kai     bool   `json:"kai"`
 		Focused bool   `json:"focused"`
 	}
 	if err := decode(r, &in); err != nil {
@@ -62,18 +64,25 @@ func (s *Server) setViewing(w http.ResponseWriter, r *http.Request) {
 			delete(s.viewing.m, k)
 		}
 	}
-	s.viewing.m[in.Client] = viewer{project: in.Project, focused: in.Focused, at: now}
+	s.viewing.m[in.Client] = viewer{project: in.Project, kai: in.Kai, focused: in.Focused, at: now}
 	s.viewing.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // Viewing says whether a page with focus has the project open (reported in the last 45 s).
 func (s *Server) Viewing(projectID int64) bool {
+	return s.looking(func(v viewer) bool { return v.project == projectID })
+}
+
+// ViewingKai: a page with focus shows the assistant's chat (its page or the open panel).
+func (s *Server) ViewingKai() bool { return s.looking(func(v viewer) bool { return v.kai }) }
+
+func (s *Server) looking(at func(viewer) bool) bool {
 	s.viewing.mu.Lock()
 	defer s.viewing.mu.Unlock()
 	now := s.viewing.clock()
 	for _, v := range s.viewing.m {
-		if v.focused && v.project == projectID && now.Sub(v.at) <= viewingTTL {
+		if v.focused && at(v) && now.Sub(v.at) <= viewingTTL {
 			return true
 		}
 	}

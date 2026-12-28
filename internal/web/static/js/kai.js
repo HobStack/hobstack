@@ -3,12 +3,13 @@
 // every project on this computer: Needs you (the bell's data), In progress, Review, Queued, Done. The sections and the rows
 // come from kai-logic.js (tested). Stable theme hooks: .kai-page, .kai-chat, .kai-work.
 import { api } from "./api.js";
-import { el, topbar, avatar } from "./ui.js";
+import { el, topbar, avatar, toast } from "./ui.js";
 import { projectMark } from "./project-mark.js";
-import { attachChat, focusChat, newChat } from "./assistant.js";
+import { attachChat, focusChat, newChat, onFollows } from "./assistant.js";
 import { personaName, personaMark, onPersona } from "./persona.js";
 import { watchNeeds, openNeedsBell } from "./needs-bell.js";
-import { workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
+import { openChatNext } from "./workspace.js";
+import { followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
 
 const STORE_KEY = "hobstack-kai"; // {project, folded: {section: bool}}
 function readPrefs() {
@@ -24,7 +25,7 @@ let refresh = null; // the open page's reload, or null
 export function refreshKaiWork() { refresh?.(); }
 
 export async function kaiView(root) {
-  let work = null, needs = null, failed = "", closed = false, detach = null, attaching = false;
+  let work = null, needs = null, follows = [], failed = "", closed = false, detach = null, attaching = false;
   const showAll = new Set(); // sections shown whole, until the page closes
 
   // ---- the chat ----
@@ -49,6 +50,9 @@ export async function kaiView(root) {
   drawPersona();
   const stopPersona = onPersona(drawPersona);
 
+  let stateText = "";
+  function drawState() { state.textContent = stateText + (stateText && follows.length ? ` · following ${follows.length}` : ""); }
+
   // ---- the work ----
   const filter = el("select", { class: "kai-filter", "aria-label": "Project", onchange: () => { savePrefs({ project: Number(filter.value) }); draw(); } });
   const list = el("div", { class: "kai-sections" });
@@ -65,7 +69,22 @@ export async function kaiView(root) {
   page.append(tabs, chat, side);
   root.append(topbar("kai"), page);
 
+  function followNode(r) {
+    // a message's follow opens that agent's chat; × is beside the link, not inside it
+    return el("div", { class: "kai-follow" },
+      el("a", { class: "kai-row", href: r.href, "data-focus": r.key, onclick: () => { if (r.agentId) openChatNext(r.project.id, r.agentId); } },
+        el("span", { class: "kai-title" }, r.text),
+        el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name),
+          el("span", { class: `kai-status ${followTone(r.state)}` }, r.state))),
+      el("button", { type: "button", class: "kai-unfollow", "data-focus": "x-" + r.key, title: "Stop following", "aria-label": `Stop following ${r.text}`, onclick: async () => {
+        try { await api(`/api/assistant/follows/${r.id}`, { method: "DELETE" }); } catch (err) { if (err.status !== 404) { toast(err.message); return; } }
+        follows = follows.filter((f) => f.id !== r.id);
+        draw();
+      } }, "×"));
+  }
+
   function rowNode(r) {
+    if (r.key.startsWith("f")) return followNode(r);
     const mark = projectMark(r.project, "kai-mark");
     if (!r.task) {
       return el("a", { class: "kai-row kai-need", href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.text),
@@ -109,7 +128,7 @@ export async function kaiView(root) {
     if (pressed && !focusKey) { waiting = true; return; }
     waiting = false;
     const prefs = readPrefs();
-    const now = JSON.stringify([failed, work, needs, prefs, [...showAll]]);
+    const now = JSON.stringify([failed, work, needs, follows, prefs, [...showAll]]);
     if (now === drawn) return;
     drawn = now;
     const projects = work?.projects || [];
@@ -132,7 +151,7 @@ export async function kaiView(root) {
     if (work && !projects.length) {
       parts.push(el("div", { class: "kai-none" }, el("p", {}, "No projects yet. Their tasks show here."), el("a", { class: "btn small primary", href: "#/setup" }, "New project")));
     } else if (work) {
-      parts.push(...workSections(work, needs, pid).map((x) => sectionNode(x, prefs)));
+      parts.push(...workSections(work, needs, pid, follows).map((x) => sectionNode(x, prefs)));
     } else if (!failed) {
       parts.push(el("p", { class: "kai-none" }, "Loading…"));
     }
@@ -157,6 +176,7 @@ export async function kaiView(root) {
   refresh = () => { load(); takeChat(); };
   draw();
   const stopNeeds = watchNeeds((d) => { needs = d; draw(); });
+  const stopFollows = onFollows((list) => { follows = list; drawState(); draw(); });
   load();
 
   // takeChat: after the page is on screen (attachChat may wait for the first GET /api/assistant), and again on each refresh
@@ -168,7 +188,8 @@ export async function kaiView(root) {
     attaching = true;
     const back = await attachChat(host, tools, {
       onChange: (status, hasMessages) => {
-        state.textContent = status.working ? "working…" : status.error ? "needs attention" : "ready";
+        stateText = status.working ? "working…" : status.error ? "needs attention" : "ready";
+        drawState();
         newBtn.hidden = !hasMessages;
       },
       show: () => showTab("chat"),
@@ -191,6 +212,7 @@ export async function kaiView(root) {
     window.removeEventListener("pointercancel", released);
     stopNeeds();
     stopPersona();
+    stopFollows();
     detach?.();
   };
 }

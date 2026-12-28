@@ -1,7 +1,7 @@
 // Tests for the work column of Kai's page. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workSections, visibleRows, taskState, remoteNeeds, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
+import { followTone, workSections, visibleRows, taskState, remoteNeeds, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
 
 const task = (id, group, extra) => ({ id, projectId: 1, ref: "T-" + id, title: "Task " + id, status: group, group, stage: "", agentName: "Nico", ...extra });
 const work = (tasks) => ({ projects: [{ id: 1, name: "Fernly", avatar: "" }, { id: 2, name: "Tansy", avatar: "" }], tasks });
@@ -77,4 +77,28 @@ test("what waits on other machines", () => {
   assert.equal(remoteNeeds(null), 0);
   // their rows stay in the bell
   assert.deepEqual(by(workSections(work([]), needs([local, remote]), 0), "needs").rows.map((r) => r.text), ["T-9 is stuck"]);
+});
+
+test("Following comes after Needs you, only while something is followed", () => {
+  const follows = [{ id: 1, kind: "task", projectId: 1, taskId: 7, title: "T-7 Search", state: "in review" },
+    { id: 2, kind: "message", projectId: 2, agentId: 3, title: "add search", state: "waiting for an answer" },
+    { id: 3, kind: "project", projectId: 1, title: "Fernly", state: "waiting for Start team" }];
+  const out = workSections(work([]), needs([]), 0, follows);
+  assert.deepEqual(out.map((x) => x.key).slice(0, 3), ["needs", "following", "in_progress"]);
+  const rows = by(out, "following").rows;
+  assert.deepEqual(rows.map((r) => [r.key, r.text, r.state, r.href, r.agentId]), [
+    ["f1", "T-7 Search", "in review", "#/p/1/tasks/7", 0],
+    ["f2", "add search", "waiting for an answer", "#/p/2", 3],
+    ["f3", "Fernly", "waiting for Start team", "#/p/1", 0]]);
+  assert.equal(rows[1].project.name, "Tansy");
+  assert.deepEqual(by(workSections(work([]), needs([]), 2, follows), "following").rows.map((r) => r.id), [2]);
+  assert.equal(by(workSections(work([]), needs([]), 0, []), "following"), undefined);
+});
+
+test("a follow's tone", () => {
+  assert.equal(followTone("working"), "work");
+  assert.equal(followTone("in review"), "wait");
+  assert.equal(followTone("waiting for Start team"), "wait");
+  assert.equal(followTone("blocked"), "bad");
+  assert.equal(followTone("queued"), "off");
 });

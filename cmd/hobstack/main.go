@@ -39,6 +39,7 @@ import (
 	"hobstack/internal/mcpregistry"
 	"hobstack/internal/moderator"
 	"hobstack/internal/mods"
+	"hobstack/internal/notify"
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
 	"hobstack/internal/remote"
@@ -406,6 +407,14 @@ func start(args []string) error {
 		APIDo:   func(method, path string, body any) (int, []byte) { return webSrv.InternalDo(method, path, body) },
 		LogTail: func(n int) []string { return webSrv.LogTail(n) },
 		Publish: func(ev assistant.Event) { hub.PublishApp("assistant", ev) },
+		// following work: how a project stands, and the notification when it reported by itself
+		Snapshot: func(pid int64) (notify.Snapshot, error) { return webSrv.ProjectSnapshot(pid) },
+		Report: func(title, body string) {
+			webSrv.KaiReport(title, body, func(title, body string) {
+				log.Printf("notification: %s · %s", title, body)
+				go sendNotification(title, body, func() { openUI(paths.Root, url+"/#/kai") })
+			})
+		},
 	})
 	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm))))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
@@ -548,6 +557,9 @@ func start(args []string) error {
 	}
 	// system notifications: project finished / something new in Needs you; click = the project
 	go notifyLoop(ctx, webSrv, url+"/", func(u string) { openUI(paths.Root, u) })
+	// what the assistant follows: looked at when something changes in its project, and once now (what changed while closed)
+	hub.OnProjectChange(am.ProjectChanged)
+	go am.CheckFollows()
 	webSrv.SetModNotifier(modNotifier(url+"/", func(u string) { openUI(paths.Root, u) }))
 
 	log.Printf("%s %s running at %s", config.AppName, config.Version, url)
