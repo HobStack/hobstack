@@ -262,7 +262,7 @@ function firstRouteDone() {
       if (ev.type === "projects") { refreshNeeds(); refreshWork(); retryKaiChat(); } // something in a project changed: what waits on the user may too
       if (ev.type === "avatar_shapes") loadShapes(true); // an own avatar shape was added or deleted
       if (ev.type === "avatar_drawing") drawingEnded(ev.data?.id);
-      if (ev.type === "doing") agentDoing(ev.data); // an agent started or stopped working: its avatar
+      if (ev.type === "doing") { agentDoing(ev.data); refreshWork(); } // an agent started or stopped working: its avatar, its row in the work column
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
       if (ev.type === "machines") { machinesEvent(ev.data); refreshNeeds(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);

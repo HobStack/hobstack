@@ -133,6 +133,14 @@ export function workColumn({ projectId = 0 } = {}) {
   function rowNode(r) {
     if (r.key.startsWith("f")) return followNode(r);
     const mark = projectMark(r.project, "kai-mark");
+    if (r.chat) {
+      const c = r.chat;
+      return el("a", { class: "kai-row", href: agentChat(r.project.id, c.agentId), "data-focus": r.key, title: `Open the chat with ${c.agentName}`, onclick: () => openChatNext(r.project.id, c.agentId) },
+        el("span", { class: "kai-title" }, r.text),
+        el("span", { class: "kai-meta" }, projectId ? null : [mark, el("span", { class: "kai-project" }, r.project.name)],
+          el("span", { class: "kai-status work" }, "in chat"),
+          el("span", { class: "kai-ref" }), el("span", { class: "kai-agent", title: c.agentName }, agentAvatar({ name: c.agentName, avatar: c.agentAvatar }, 20))));
+    }
     if (!r.task) {
       return el("a", { class: "kai-row kai-need", href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.text),
         projectId ? null : el("span", { class: "kai-meta" }, mark, el("span", { class: "kai-project" }, r.project.name)));

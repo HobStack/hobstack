@@ -272,7 +272,7 @@ export function assistantSettings() {
       el("div", { class: "set-group" },
         settingRow("Show the floating button", `The "Ask ${personaName()}" button at the bottom right of every page. Off: its page and ⌘K still open it.`,
           toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
-        app.floatingSupported && settingRow("Bubble next to the desktop icon", `While you have something unread, ${personaName()} says a few funny words beside its icon on the desktop: when it arrives, after 10 minutes and after an hour. Written by ${personaName()}: about what it just did, in your language, with a few extra words in each answer. It shows over every app, also when you share your screen.${app.floating ? "" : " Needs the Floating button on the desktop (Settings → General)."}`, bubble),
+        app.floatingSupported && settingRow("Bubble next to the desktop icon", `While you have something unread, ${personaName()} says a few funny words beside its icon on the desktop, until you read it: other ones after 10 minutes and after an hour. Written by ${personaName()}: about what it just did, in your language, with a few extra words in each answer. It shows over every app, also when you share your screen.${app.floating ? "" : " Needs the Floating button on the desktop (Settings → General)."}`, bubble),
         settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
           el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),
             el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time"))),

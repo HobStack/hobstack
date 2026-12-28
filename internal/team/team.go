@@ -362,6 +362,7 @@ func (t *Team) activeTaskID(agentID int64) int64 {
 type RunInfo struct {
 	AgentID, TaskID, CardID int64
 	Since                   time.Time
+	Request                 string // a chat run: the user's message it answers, "" = none
 }
 
 // ActiveRuns: the project's active runs, the oldest first (then by agent id).
@@ -370,7 +371,11 @@ func (t *Team) ActiveRuns(projectID int64) []RunInfo {
 	var out []RunInfo
 	for id, ar := range t.active {
 		if ar.projectID == projectID {
-			out = append(out, RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started})
+			info := RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started}
+			if ar.request != nil {
+				info.Request = ar.request.Text
+			}
+			out = append(out, info)
 		}
 	}
 	t.mu.Unlock()

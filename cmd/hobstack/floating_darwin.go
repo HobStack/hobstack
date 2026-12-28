@@ -32,14 +32,13 @@ extern void goFloatMoved(double x, double y);
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
-// hsBubble: a few words beside the button for HS_BUBBLE_SECONDS. A click on it is a click on the button.
-#define HS_BUBBLE_SECONDS 6.0
+// hsBubble: a few words beside the button, until the page takes them back. A click on it is a click on the button.
 #define HS_BUBBLE_WIDTH 230.0 // the text's; longer text goes on more lines
 #define HS_BUBBLE_TAIL 8.0
 static HSFloatPanel *hsBubble;
-static int hsBubbleTurn; // which one is on screen: an older one's timer does not close a newer one
 static void hsBubbleHide(void);
-static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
+static void hsBubbleShow(NSString *line); // nothing while the button is not on screen
+static void hsBubblePlace(void);
 
 @interface HSBubbleView : NSView
 @property (strong) NSAttributedString *text;
@@ -49,7 +48,7 @@ static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
 @implementation HSBubbleView
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]]; }
-- (void)mouseUp:(NSEvent *)e { hsBubbleHide(); goFloatClick(1); }
+- (void)mouseUp:(NSEvent *)e { goFloatClick(1); } // it goes as the chat is read
 - (void)drawRect:(NSRect)r {
 	NSRect b = NSInsetRect(self.bounds, 1, 1);
 	b.size.width -= HS_BUBBLE_TAIL;
@@ -124,7 +123,7 @@ static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
 	if ([m.body isKindOfClass:[NSDictionary class]]) {
 		NSString *line = ((NSDictionary *)m.body)[@"bubble"];
 		if (![line isKindOfClass:[NSString class]] || line.length == 0) hsBubbleHide();
-		else if (!hsBubbleShow(line)) [self tell:@"hsFloatButton.missed()"];
+		else hsBubbleShow(line);
 		return;
 	}
 	if ([m.body isEqual:@"mad"] || [m.body isEqual:@"calm"]) { self.mad = [m.body isEqual:@"mad"]; return; }
@@ -191,13 +190,12 @@ static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
 	CGFloat dx = p.x - startMouse.x, dy = p.y - startMouse.y;
 	if (!dragging && hypot(dx, dy) < HS_FLOAT_CLICK) return;
 	dragging = YES;
-	hsBubbleHide();
 	[self.window setFrameOrigin:NSMakePoint(startOrigin.x + dx, startOrigin.y + dy)];
+	hsBubblePlace();
 	[self tell:[NSString stringWithFormat:@"hsFloatButton.drag(%.1f, %.1f)", p.x, -p.y]]; // in circles: it gets dizzy
 }
 - (void)mouseUp:(NSEvent *)e {
 	if (!dragging) {
-		hsBubbleHide();
 		[self tell:@"hsFloatButton.press()"];
 		if (!self.mad) goFloatClick(self.live && self.news);
 		return;
@@ -213,7 +211,6 @@ static HSFloatPanel *hsFloat;
 static BOOL hsFloatWanted; // the switch in Settings > App; the panel is on screen only when HobStack is not active
 
 static void hsBubbleHide(void) {
-	hsBubbleTurn++;
 	NSPanel *old = hsBubble;
 	hsBubble = nil;
 	if (old == nil) return;
@@ -221,8 +218,27 @@ static void hsBubbleHide(void) {
 		completionHandler:^{ [old orderOut:nil]; }];
 }
 
-static BOOL hsBubbleShow(NSString *line) {
-	if (hsFloat == nil || !hsFloat.visible) return NO;
+// hsBubblePlace: beside the button, on the side with more room, inside its screen; again at every step of a drag
+static void hsBubblePlace(void) {
+	if (hsBubble == nil || hsFloat == nil) return;
+	HSBubbleView *v = (HSBubbleView *)hsBubble.contentView;
+	CGFloat w = hsBubble.frame.size.width, h = hsBubble.frame.size.height;
+	NSRect f = hsFloat.frame, s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
+	BOOL left = NSMidX(f) > NSMidX(s);
+	CGFloat x = left ? NSMinX(f) - w + 8 : NSMaxX(f) - 8;
+	CGFloat y = MIN(MAX(NSMidY(f) - h / 2 + 6, NSMinY(s) + 4), NSMaxY(s) - h - 4);
+	CGFloat tail = MIN(MAX(NSMidY(f) - y, 14), h - 14);
+	if (left != v.left || tail != v.tailY) {
+		v.left = left;
+		v.tailY = tail;
+		v.needsDisplay = YES;
+		[hsBubble invalidateShadow];
+	}
+	[hsBubble setFrameOrigin:NSMakePoint(x, y)];
+}
+
+static void hsBubbleShow(NSString *line) {
+	if (hsFloat == nil || !hsFloat.visible) return;
 	hsBubbleHide();
 	NSFont *font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightSemibold];
 	if (@available(macOS 10.15, *)) {
@@ -234,13 +250,7 @@ static BOOL hsBubbleShow(NSString *line) {
 		NSForegroundColorAttributeName: [NSColor colorWithWhite:0.95 alpha:1] }];
 	NSSize t = [v.text boundingRectWithSize:NSMakeSize(HS_BUBBLE_WIDTH, 200) options:NSStringDrawingUsesLineFragmentOrigin].size;
 	CGFloat w = ceil(t.width) + 32 + HS_BUBBLE_TAIL, h = ceil(t.height) + 20;
-	// beside the button, on the side with more room, inside its screen
-	NSRect f = hsFloat.frame, s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
-	v.left = NSMidX(f) > NSMidX(s);
-	CGFloat x = v.left ? NSMinX(f) - w + 8 : NSMaxX(f) - 8;
-	CGFloat y = MIN(MAX(NSMidY(f) - h / 2 + 6, NSMinY(s) + 4), NSMaxY(s) - h - 4);
-	v.tailY = MIN(MAX(NSMidY(f) - y, 14), h - 14);
-	hsBubble = [[HSFloatPanel alloc] initWithContentRect:NSMakeRect(x, y, w, h)
+	hsBubble = [[HSFloatPanel alloc] initWithContentRect:NSMakeRect(0, 0, w, h)
 		styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
 	hsBubble.level = NSStatusWindowLevel;
 	hsBubble.collectionBehavior = hsFloat.collectionBehavior;
@@ -251,15 +261,12 @@ static BOOL hsBubbleShow(NSString *line) {
 	hsBubble.releasedWhenClosed = NO;
 	hsBubble.becomesKeyOnlyIfNeeded = YES;
 	hsBubble.contentView = v;
+	v.tailY = -1; // not placed yet
+	hsBubblePlace();
 	hsBubble.alphaValue = 0;
 	[hsBubble orderFrontRegardless];
 	NSPanel *mine = hsBubble;
 	[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.18; mine.animator.alphaValue = 1; } completionHandler:nil];
-	int turn = hsBubbleTurn;
-	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(HS_BUBBLE_SECONDS * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-		if (turn == hsBubbleTurn) hsBubbleHide();
-	});
-	return YES;
 }
 
 // hsFloatFollow: the mouse moves over the other apps, while the button is on (mouse events need no permission)

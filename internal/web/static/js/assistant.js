@@ -1,3 +1,4 @@
+import { openForWork } from "./project-tabs.js";
 import { setKaiOpen, viewingChanged } from "./viewing.js";
 import { api, upload } from "./api.js";
 import { onPasteFiles, dropZone, pendingFiles, releaseThumb } from "./paste.js";
@@ -203,7 +204,8 @@ export function assistantResync() { if (s.mounted) refreshAssistant(); }
 const followers = new Set();
 let follows = [];
 export function onFollows(f) { followers.add(f); f(follows); return () => followers.delete(f); }
-function setFollows(list) { follows = list || []; for (const f of followers) f(follows); }
+const GIVES_WORK = ["create_task", "message_agent", "start_team", "resume_task", "answer_question"]; // its changes that set a team to work
+function setFollows(list) { follows = list || []; openForWork(follows.map((f) => ({ projectId: f.projectId, agentId: f.agentId, follow: f.id }))); for (const f of followers) f(follows); }
 
 // openAssistant: open the panel; with a text, send it as a message (⌘K's ask row)
 export async function openAssistant(text) {
@@ -225,7 +227,9 @@ export function assistantEvent(ev) {
     render();
   } else if (ev.kind === "batch") {
     // a change card was made or decided (here or in another tab)
+    const was = s.batches.get(d.id)?.status;
     if (d.id) s.batches.set(d.id, d);
+    if (d.status === "applied" && was !== "applied" && GIVES_WORK.includes(d.tool)) openForWork([{ projectId: d.projectId }]);
     render();
   } else if (ev.kind === "follows") {
     setFollows(ev.data);

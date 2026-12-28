@@ -1,7 +1,7 @@
 // Tests for the tabs of the projects that wait on the user without being open (project-tabs-logic.js waitingTabs).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitingTabs } from "../../internal/web/static/js/project-tabs-logic.js";
+import { waitingTabs, workTabs } from "../../internal/web/static/js/project-tabs-logic.js";
 
 const waiting = [{ id: 2, keys: ["q:1"] }, { id: 3, keys: ["s:4", "s:5"] }, { id: "m1:3", keys: ["q:9"] }];
 
@@ -16,4 +16,11 @@ test("with leads: a lead's tab stands for its project, the new ones become leads
 
 test("a closed one stays away until something new waits there", () => {
   assert.deepEqual(waitingTabs([], waiting, { away: { 2: ["q:1"], 3: ["s:4"] } }), [3, "m1:3"]);
+});
+
+test("work given by the assistant opens tabs at the end; over the limit the oldest leave, not the current one", () => {
+  assert.deepEqual(workTabs([1, 2], [3], { max: 8 }), [1, 2, 3]);
+  assert.deepEqual(workTabs([1, 2], [2], { max: 8 }), [1, 2]);
+  assert.deepEqual(workTabs([1, 2, 3], [4], { max: 3, current: 1 }), [1, 3, 4]);
+  assert.deepEqual(workTabs([1], [2, 3], { max: 2, current: 1 }), [1, 2, 3], "all of them needed: over the limit for now");
 });

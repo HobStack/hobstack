@@ -1061,7 +1061,7 @@ Always Proposed besides the first ones: new Library items, folder add / remove /
 UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
 Done (Kai as the general assistant, spec in docs/superpowers/specs/2026-12-27-hobstack-kai-general-assistant-design.md, four plans dated 2026-12-27 / 28):
 (1) Page: #/kai (kai.js, kai-logic.js tested; first in the main menu): the panel's own chat moved there (assistant.js attachChat) and the work of every
-project on the right (GET /api/work + the bell's data). A task's link on the page (or in its window) opens the window over the page: #/kai/p/<pid>/tasks/<id>
+project on the right (GET /api/work + the bell's data; `chats` = the agents at work with no task, rows "in chat" in In progress, re-read on the app event "doing"). A task's link on the page (or in its window) opens the window over the page: #/kai/p/<pid>/tasks/<id>
 (kai-task.js: reads the project and its stream; task-actions.js = the window's actions, shared with workspace.js). The project filter is agent-picker.js with
 what = "project" (picker-logic.js matchChoices, tested). While it works: a bubble with dots, last in the
 list, and Stop by the field; the text a run writes before a tool call is read from its stream and saved at once as role "aside" (assistant/aside.go, max 4, not in
@@ -1128,7 +1128,7 @@ Done (named links): [name](address) in agents' texts shows only the name (md-lin
 paths.js makes clickable (chat: link; the task window: linkNamed, only these); app routes and anything else stay as written. A bare http(s) address is a link too, also in the user's messages (splitWeb / webAddress; not in `code`).
 Done (no bell; needs on the tabs): the Needs you bell and its panel are gone (needs-bell*.js -> needs.js = one read of GET /api/needs + the machines' for the whole page, watchNeeds / refreshNeeds, the toast with Show;
 needs-logic.js, tested: rows with no actions; the proxy /api/machines/{id}/api stays, unused by the UI). project-tabs.js shownTabs = the open tabs + waitingTabs (project-tabs-logic.js, tested): a project with no tab gets one (its lead's in the
-assistant layout, another machine's too) while something waits there; a closed one stays away until something new waits (localStorage "hobstack-tabs-away"). A lead's tab has no number: the avatar's "!" (.ptab.waits
+assistant layout, another machine's too) while something waits there; a closed one stays away until something new waits (localStorage "hobstack-tabs-away"). Work given by the assistant (a new follow, or an applied create_task / message_agent / start_team / resume_task / answer_question) opens the project's tab too, without leaving the page (openForWork, workTabs tested; once per follow: "hobstack-tabs-work"). A lead's tab has no number: the avatar's "!" (.ptab.waits
 keeps it while the team works; an amber "!" without an avatar); project tabs keep the number. The root lead's chip is hidden in the assistant layout; Start / Stop team is on row 2 before Open.
 Done (Kai does what was asked): every change tool of the assistant takes user_asked; in Mixed mode an asked change is applied at once (planned.asked, mustAsk); Ask me every time still asks, a woken run cannot claim it (limitWoken), and
 the `always` ones (Full autonomy, new Library items / MCP servers, folders, create / delete project) still wait for Apply.
@@ -1140,7 +1140,7 @@ Done (moods of the live avatars): five clicks within 2.5 s make one mad for 5 s 
 the page tells the native button "mad" / "calm"). Only the desktop icon: the cursor on it = a hop and happy eyes (touched); dragged around once (0.85 of a turn) within 4 s or shaken (5 turns back within 1.5 s) (hsFloatButton.drag -> spinBy) = dizzy (dizzy-). None with prefers-reduced-motion. Nothing jumps:
 stepMotion blends from the last pose over 380 ms when what it does changes, and the faces fade into each other (.bot-face.off in app.css).
 Done (the desktop icon's bubble): while something is unread (Status.nudge = store.AssistantNudge: the newest unread, ask / bad / lines) float.js speaks at 0, 10 min and 1 h of its age (bubble-logic.js, tested: 83 phrases by moment; not while it works,
-not twice in 60 s at arrival); floating_darwin.go draws it in its own panel for 6 s (hsBubbleShow; not on screen = missed(), said when the icon comes back). app.json assistant.bubble: "" phrases | "ai" (assistant/bubble.go: the turn asks for
+not twice in 60 s at arrival); floating_darwin.go draws it in its own panel (hsBubbleShow), which stays, also along a drag (hsBubblePlace), until the chat is read; hidden with the icon, told again as it comes back (back()). app.json assistant.bubble: "" phrases | "ai" (assistant/bubble.go: the turn asks for
 <bubble>a | b | c</bubble> after the answer, takeBubbles takes it out, assistant_messages.bubbles, migration 077) | "off".
 Done (no blink in the sidebar): project-tabs.js draw keeps each tab's element while it shows the same thing (kits: id -> {key, node}; the highlight and the href change in place) and a new page takes the old page's row of tabs (keepStrip, app.js reveal);
 rail-tip.js does not show a clicked icon's box again until the mouse goes elsewhere.

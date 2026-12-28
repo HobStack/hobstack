@@ -7,7 +7,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   next to the title shows the mode. When an agent's panel is open, the button sits to its left.
 - **Kai**, the first entry of the main menu (`#/kai`), is a page only for the assistant: the same conversation in the
   center (a text you started in the panel is still there) and, on the right, the work of every project on this computer:
-  **Needs you**, **In progress** (your own columns and blocked tasks too), **Review**, **Queued** and **Done** (the last
+  **Needs you**, **In progress** (your own columns and blocked tasks too, and an agent answering a message, with no task: "in chat"), **Review**, **Queued** and **Done** (the last
   7 days). A click on a task opens its window right there, over the page (Cmd / Ctrl+click opens it in the project); other rows open the project; a click on a section's name folds it; the list on top (All projects,
   with a search field) keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
   floating button is hidden on this page and on an agent's chat page.
@@ -24,6 +24,7 @@ Chosen on the first start ("How do you want to work?"), changed any time in Sett
   under each. A project opens on its lead's chat (`#/p/{project}/chat/{agent}`): the conversation in the center, that project's
   work on the right, a task's window over it. **Tasks** in the project opens its board. **+** lists every lead and project.
 - **Board + assistant**: projects open on their board, the tabs are projects, and the Ask Kai button is on every page.
+- In both, when the assistant gives work to a project whose tab is not open, the tab opens by itself; closed, it stays closed until the next work.
 
 ## What it does
 - **Guide**: tells you where something is, with the exact labels, and can open the page for you.
@@ -88,7 +89,7 @@ deleting a project, and starting a team you did not ask to start; keys and token
   context, and Name, picture, personality….
 - **New chat** starts a fresh conversation; earlier messages stay saved.
 - Settings → Assistant → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
-  beside its icon, when it arrives, after 10 minutes and after an hour: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
+  beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
   shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first),
   then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere

@@ -8,7 +8,8 @@ export const ROWS_SHOWN = 20; // a section's rows before "Show all"
 const SECTIONS = [["needs", "Needs you", false], ["in_progress", "In progress", false], ["review", "Review", false],
   ["queued", "Queued", true], ["done", "Done", true]];
 
-// workSections: -> [{key, label, folded, rows}]. A Needs you row is {key, project, text, href}, the others {key, project,
+// workSections: -> [{key, label, folded, rows}]. A Needs you row is {key, project, text, href}, an agent at work
+// with no task {key, project, chat, text} (in In progress), the others {key, project,
 // task, href}. projectId 0 = every project. A blocked task that already waits in Needs you is not repeated.
 // follows: what Kai follows (GET /api/assistant): the section Following, only while there is something in it.
 export function workSections(work, needs, projectId, follows = []) {
@@ -23,6 +24,9 @@ export function workSections(work, needs, projectId, follows = []) {
       waiting.add(href);
       rows.needs.push({ key: `${p.id}/${r.key}`, project: p, text: r.text, href });
     }
+  }
+  for (const c of work?.chats || []) { // at work on a message, with no task: first, it is what happens right now
+    if (wanted(c.projectId)) rows.in_progress.push({ key: "c" + c.agentId, project: projects.get(c.projectId) || { id: c.projectId, name: "", avatar: "" }, chat: c, text: c.text || "Reads its messages" });
   }
   for (const t of work?.tasks || []) {
     if (!wanted(t.projectId) || !rows[t.group]) continue;

@@ -10,6 +10,18 @@ export function waitingTabs(ids, waiting, { away = {}, tabOf = (id) => id } = {}
   return waiting.filter((w) => !open.has(w.id) && w.keys.some((k) => !away[w.id]?.includes(k))).map((w) => tabOf(w.id));
 }
 
+// workTabs: the tabs after the assistant gave work somewhere: the ones of works not open yet go at the end; over max the oldest
+// leave, but never the current one nor one just added.
+export function workTabs(ids, works, { max, current = null }) {
+  let out = [...new Set([...ids, ...works])];
+  while (out.length > max) {
+    const drop = out.find((id) => id !== current && !works.includes(id));
+    if (drop === undefined) break;
+    out = out.filter((id) => id !== drop);
+  }
+  return out;
+}
+
 // pruneTabs: ids = the tabs in order, seen = id -> when the project was last on screen (ms), maxAgeMs = 0 for never.
 // The current project's time becomes now; a tab with no time yet (opened before the setting) starts counting now;
 // the tabs not seen for longer than maxAgeMs close, except the current one. Only weekday time counts (weekdayMs):

@@ -24,28 +24,25 @@ function show(next, stopped = false) {
   speak();
 }
 
-// The bubble: said = the message it spoke about and how far it got (bubble-logic.js STAGES); the native side draws it, and says
-// when it could not (the icon is hidden while HobStack is in front): then it is said when the icon comes back.
+// The bubble: it stays beside the icon until what is unread is read; said = the message it spoke about and how far it got
+// (bubble-logic.js STAGES): each stage has another line. The native side draws it, not while the icon is hidden (HobStack in
+// front): then it is told again as the icon comes back.
 const GATHER_MS = 1200, GAP_MS = 60_000;
-let said = null, spoke = false, timer = 0, lastAt = -Infinity;
+let said = null, line = "", timer = 0, lastAt = -Infinity;
 const recent = [];
 function speak() {
   clearTimeout(timer);
   const n = status.nudge;
-  if (!status.unread || !n || bubble === "off") { tell({ bubble: "" }); if (!status.unread) said = null; return; }
+  if (!status.unread || !n || bubble === "off") { said = null; line = ""; tell({ bubble: "" }); return; }
   if (status.working) return; // more may come: its end brings a new status
   const age = Math.max(0, Date.now() - Date.parse(n.at));
-  // a page that starts (HobStack too) does not say again what was said before
-  if (said === null) said = { id: n.id, stage: age > GAP_MS && !spoke ? stageAt(age) : -1 };
-  if (said.id !== n.id) said = { id: n.id, stage: -1 };
-  spoke = true;
+  if (said?.id !== n.id) said = { id: n.id, stage: -1 };
   const stage = stageAt(age);
   if (stage > said.stage) {
     timer = setTimeout(() => {
-      const quiet = stage === 0 && Date.now() - lastAt < GAP_MS; // several things one after another: said once
       said.stage = stage;
-      if (!quiet) {
-        const line = lineFor(n, stage, { own: bubble === "ai", recent });
+      if (!line || stage > 0 || Date.now() - lastAt >= GAP_MS) { // several things one after another: the line stays
+        line = lineFor(n, stage, { own: bubble === "ai", recent });
         recent.push(line);
         if (recent.length > 20) recent.shift();
         lastAt = Date.now();
@@ -95,8 +92,7 @@ window.hsFloatButton = {
     clearTimeout(rest);
     rest = setTimeout(() => feedCursor(null), REST_MS);
   },
-  missed: () => { clearTimeout(timer); lastAt = -Infinity; if (said) said.stage = -1; }, // the icon was not on screen
-  back: () => speak(),
+  back: () => { if (line) tell({ bubble: line }); }, // the icon is on screen again
   drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
   drop: () => { spin = {}; },
   press: () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),

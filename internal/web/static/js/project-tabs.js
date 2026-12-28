@@ -4,7 +4,7 @@ import { needsCount } from "./projects.js";
 import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
 import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
-import { pruneTabs, waitingTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
+import { pruneTabs, waitingTabs, workTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
 import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
@@ -33,6 +33,7 @@ const REMOTE_INFO = "hobstack-remote-tab-info"; // another machine's tab -> {nam
 const REMOTE_WAIT_MS = 120000; // after a start, a remote tab whose machine has not answered yet shows "connecting" this long
 const REMOTE_RETRY_MS = 3000;  // meanwhile its machine's projects are asked again this often
 const AWAY = "hobstack-tabs-away";        // project -> what waited there when its tab was closed (waitingTabs)
+const WORK_SEEN = "hobstack-tabs-work";     // the assistant's follows whose tab was opened once: closed, it stays closed
 const LAST_LEAD = "hobstack-lead-last";   // project -> the lead last talked to there
 const MAX = 8;
 const REFRESH_MS = 15000;
@@ -160,6 +161,29 @@ export function openTab(id, hash) {
   routes[id] = hash;
   save(listKey(ROUTES), routes);
   refreshTabs();
+}
+
+// openForWork: the assistant gave work to these projects ([{projectId, agentId?, follow?: the follow's id}]): their tabs open, at
+// the end and without leaving the page, so it is seen who works. Once per piece of work: a tab closed after that stays closed.
+export function openForWork(works) {
+  const seen = load(WORK_SEEN, []);
+  const fresh = works.filter((w) => w.projectId && !(w.follow && seen.includes(w.follow)));
+  if (!fresh.length) return;
+  save(WORK_SEEN, [...seen, ...fresh.map((w) => w.follow).filter(Boolean)].slice(-300));
+  if (!tabsEnabled()) return;
+  const ids = readTabs();
+  const tabs = fresh.map(({ projectId, agentId }) => {
+    const p = assistantLayout() ? (cachedProjects() || []).find((x) => x.id === projectId) : null;
+    const asked = leadsOf(p).find((a) => a.id === agentId); // written to a lead: that one's tab, else any open one of the project
+    const open = !asked && ids.find((id) => parseLeadTab(id)?.pid === projectId);
+    const lead = asked || leadFor(p, lastLeads()[projectId]);
+    return open || (lead ? leadTabId(projectId, lead.id) : projectId);
+  });
+  const now = workTabs(ids, tabs, { max: MAX, current: currentProject() });
+  if (now.length === ids.length && now.every((id, i) => id === ids[i])) return;
+  save(listKey(KEY), now);
+  save(listKey(SEEN), { ...load(listKey(SEEN), {}), ...Object.fromEntries(tabs.map((id) => [id, Date.now()])) });
+  refreshTabs(true); // a project just made is not in the list yet
 }
 
 function closeTab(id) {

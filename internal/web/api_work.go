@@ -3,12 +3,14 @@ package web
 import (
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"hobstack/internal/store"
+	"hobstack/internal/team"
 )
 
-// api_work.go: GET /api/work, the tasks of every project in one short list (the right column of Kai's page).
+// api_work.go: GET /api/work, the tasks of every project and the agents at work with no task, in one short list (the right column of Kai's page).
 
 // workDoneFor: how long a finished task stays in the list.
 const workDoneFor = 7 * 24 * time.Hour
@@ -31,6 +33,33 @@ type workTask struct {
 	AgentName string    `json:"agentName"`
 	Avatar    string    `json:"agentAvatar,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// workChat: an agent at work with no task: it answers a message (the user's or the assistant's) or reads its team's notes.
+type workChat struct {
+	AgentID   int64     `json:"agentId"`
+	ProjectID int64     `json:"projectId"`
+	AgentName string    `json:"agentName"`
+	Avatar    string    `json:"agentAvatar,omitempty"`
+	Text      string    `json:"text"` // the start of the message; "" = none
+	Since     time.Time `json:"since"`
+}
+
+// workChats: the project's runs with no task, brainstorming left out
+func workChats(pid int64, runs []team.RunInfo, agents []store.Agent) []workChat {
+	var out []workChat
+	for _, r := range runs {
+		a, ok := store.FindAgent(agents, r.AgentID)
+		if r.TaskID != 0 || r.CardID != 0 || !ok {
+			continue
+		}
+		text := []rune(strings.Join(strings.Fields(r.Request), " "))
+		if len(text) > 160 {
+			text = append(text[:160], '…')
+		}
+		out = append(out, workChat{AgentID: a.ID, ProjectID: pid, AgentName: a.Name, Avatar: a.Avatar, Text: string(text), Since: r.Since})
+	}
+	return out
 }
 
 // workGroup: the section a task is shown in, "" = not shown. A task in one of the project's own columns counts as
@@ -60,7 +89,7 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	outP, outT := []workProject{}, []workTask{}
+	outP, outT, outC := []workProject{}, []workTask{}, []workChat{}
 	for _, p := range projects {
 		outP = append(outP, workProject{ID: p.ID, Name: p.Name, Avatar: p.Avatar})
 		tasks, err := s.st.ListTasks(p.ID)
@@ -68,7 +97,8 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		if len(tasks) == 0 {
+		runs := s.team.ActiveRuns(p.ID)
+		if len(tasks) == 0 && len(runs) == 0 {
 			continue
 		}
 		agents, err := s.st.ListAgents(p.ID)
@@ -76,6 +106,7 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		outC = append(outC, workChats(p.ID, runs, agents)...)
 		stages, err := s.st.ListStages(p.ID)
 		if err != nil {
 			fail(w, err)
@@ -102,5 +133,5 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sort.SliceStable(outT, func(i, j int) bool { return outT[i].UpdatedAt.After(outT[j].UpdatedAt) })
-	writeJSON(w, http.StatusOK, map[string]any{"projects": outP, "tasks": outT})
+	writeJSON(w, http.StatusOK, map[string]any{"projects": outP, "tasks": outT, "chats": outC})
 }

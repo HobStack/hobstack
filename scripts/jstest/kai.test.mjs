@@ -115,3 +115,11 @@ test("the task in the page's address", () => {
   assert.equal(kaiTaskOf("#/kai"), null);
   assert.equal(kaiTaskOf("#/p/3/tasks/12"), null);
 });
+
+test("an agent that works on a message, with no task, is in In progress, first", () => {
+  const w = { ...work([task(7, "in_progress")]), chats: [{ agentId: 3, projectId: 2, agentName: "Atlas", text: "How does it work?" }, { agentId: 4, projectId: 1, agentName: "Mara", text: "" }] };
+  const rows = by(workSections(w, needs([]), 0), "in_progress").rows;
+  assert.deepEqual(rows.map((r) => [r.key, r.text]), [["c3", "How does it work?"], ["c4", "Reads its messages"], ["t7", undefined]]);
+  assert.equal(rows[0].project.name, "Tansy");
+  assert.deepEqual(by(workSections(w, needs([]), 1), "in_progress").rows.map((r) => r.key), ["c4", "t7"]);
+});
