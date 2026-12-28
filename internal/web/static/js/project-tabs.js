@@ -6,7 +6,7 @@ import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
 import { pruneTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
-import { leadFor, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
+import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
 import { readRecent } from "./project-switcher.js";
 import { personaName, personaMark } from "./persona.js";
@@ -95,10 +95,7 @@ function dropRoutes(routes, ids) {
 
 function currentProject() {
   const m = (location.hash || "").match(/^#\/p\/(\d+)/);
-  if (m) {
-    const lead = assistantLayout() ? leadFor((cachedProjects() || []).find((p) => p.id === Number(m[1])), lastLeads()[m[1]]) : null;
-    return lead ? leadTabId(m[1], lead.id) : Number(m[1]);
-  }
+  if (m) return assistantLayout() ? currentLeadTab(location.hash, cachedProjects(), lastLeads(), readTabs()) : Number(m[1]);
   const r = parseRemoteRoute(location.hash);
   return r?.pid != null ? remoteTabId(r.mid, r.pid) : null;
 }
@@ -118,9 +115,7 @@ export function openTab(id, hash) {
   if (assistantLayout() && Number.isInteger(id)) {
     const agentId = Number(/^#\/p\/\d+\/chat\/(\d+)/.exec(hash)?.[1]);
     const p = (cachedProjects() || []).find((x) => x.id === id);
-    // an agent the list does not have yet may be a new lead: kept, and leadFor ignores it while it is not one
-    const known = p?.team?.find((a) => a.id === agentId);
-    if (agentId && (!known || known.isRoot)) save(LAST_LEAD, { ...lastLeads(), [id]: agentId });
+    if (agentId && leadsOf(p).some((a) => a.id === agentId)) save(LAST_LEAD, { ...lastLeads(), [id]: agentId });
     id = currentProject() ?? id;
   }
   let ids = readTabs();

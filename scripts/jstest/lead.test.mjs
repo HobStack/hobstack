@@ -1,7 +1,7 @@
 // Tests for the assistant layout's rules (lead-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { leadsOf, leadFor, leadTabId, parseLeadTab, leadTabs, leadAddress, plusChoices, homeHash } from "../../internal/web/static/js/lead-logic.js";
+import { leadsOf, leadFor, leadTabId, parseLeadTab, leadTabs, leadAddress, plusChoices, homeHash, currentLeadTab } from "../../internal/web/static/js/lead-logic.js";
 
 const agent = (id, name, isRoot = false) => ({ id, name, isRoot });
 const shop = { id: 3, name: "Storefront", team: [agent(8, "Juno"), agent(7, "Orion", true)] };
@@ -85,4 +85,19 @@ test("the bell opens a project's board; the chat page has no tip and Kai knows w
   const ctx = pageContext("#/p/3/chat/7?task=12", { project: { id: 3, name: "Storefront" }, agent: { name: "Orion" } });
   assert.match(JSON.stringify(ctx), /"chat"/);
   assert.match(JSON.stringify(ctx), /Orion/);
+});
+
+test("the current tab: the agent in the address, else the lead last talked to; known before the list is read", () => {
+  const cur = (hash, list = projects, last = {}, ids = []) => currentLeadTab(hash, list, last, ids);
+  assert.equal(cur("#/p/4/chat/20", projects, { 4: 21 }), "4/20"); // another window talked to 21 meanwhile
+  assert.equal(cur("#/p/4/files", projects, { 4: 21 }), "4/21");
+  assert.equal(cur("#/p/3/chat/8"), "3/7"); // not a lead: its lead's tab
+  assert.equal(cur("#/p/5/tasks"), 5);
+  // after a reload the list is not there yet: no new tab beside the one the project already has
+  assert.equal(cur("#/p/4/chat/21", null, {}, ["3/7", "4/20", "4/21"]), "4/21");
+  assert.equal(cur("#/p/3/chat/8", null, {}, ["3/7"]), "3/7");
+  assert.equal(cur("#/p/3/files", null, {}, ["4/20", "3/7"]), "3/7");
+  assert.equal(cur("#/p/4/files", null, { 4: 21 }, ["4/20", "4/21"]), "4/21");
+  assert.equal(cur("#/p/9/files", null, {}, ["3/7"]), 9);
+  assert.equal(cur("#/kai"), null);
 });

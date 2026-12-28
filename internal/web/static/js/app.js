@@ -355,7 +355,8 @@ initClaudeSetup();
 // not kept the appearance yet waits for it (briefly): the way of working decides what HobStack opens on.
 function start() {
   if (!location.hash) history.replaceState(null, "", location.pathname + location.search + homeHash(assistantLayout()));
-  route();
+  // a reload stays where it was: a task open over the board is not moved over the chat
+  route(performance.getEntriesByType("navigation")[0]?.type === "reload" ? location.hash : "");
 }
 if (layoutKnown()) start();
 else Promise.race([appearanceRead, new Promise((r) => setTimeout(r, 1500))]).then(start);

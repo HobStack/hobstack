@@ -62,3 +62,18 @@ export function plusChoices(projects, recent = []) {
 
 // homeHash: the page HobStack opens on
 export function homeHash(assistant) { return assistant ? "#/kai" : "#/"; }
+
+// currentLeadTab: the tab of the project page at hash: the agent in the address, else the lead last talked to there, else the
+// first lead. Before the list is read (a reload) one of the project's open tabs (ids) stands for it, so no tab is added twice.
+export function currentLeadTab(hash, projects, last = {}, ids = []) {
+  const m = /^#\/p\/(\d+)(?:\/chat\/(\d+))?/.exec(hash || "");
+  if (!m) return null;
+  const pid = Number(m[1]), at = Number(m[2]) || 0;
+  const p = (projects || []).find((x) => x.id === pid);
+  if (p) {
+    const lead = leadsOf(p).find((a) => a.id === at) || leadFor(p, last[pid]);
+    return lead ? leadTabId(pid, lead.id) : pid;
+  }
+  const open = ids.filter((id) => parseLeadTab(id)?.pid === pid);
+  return [at, last[pid]].map((a) => leadTabId(pid, a)).find((id) => open.includes(id)) || open[0] || pid;
+}

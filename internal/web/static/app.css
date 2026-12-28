@@ -3352,3 +3352,5 @@ html[data-remote-view] .tb-row2 { display: none; }
 .intro-card:focus { outline: none; }
 /* a narrow window in the assistant layout: the tabs keep their place, the lead's chip (the same person) leaves */
 @media (max-width: 700px) { html[data-work="assistant"] .team-root { display: none; } }
+/* the recent projects on the side (the app's window): the conversation pages leave them room too */
+@media (min-width: 761px) { body.has-rail .kai-page { padding-left: 64px; } }

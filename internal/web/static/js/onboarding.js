@@ -4,7 +4,7 @@
 import { el } from "./ui.js";
 import { pageKey, parseSeen, withSeen } from "./onboarding-logic.js";
 import { workCards, chooseWork } from "./work-choice.js";
-import { layoutChosen, assistantLayout } from "./work-layout.js";
+import { layoutKnown, layoutChosen, assistantLayout } from "./work-layout.js";
 import { personaName } from "./persona.js";
 
 const INTRO_KEY = "hobstack-intro-done"; // "1" once the intro was closed
@@ -96,7 +96,7 @@ export function maybeShowIntro() {
   if (introDone() || !/^#?\/?$/.test(location.hash || "#/")) return;
   if (document.querySelector(".cs-overlay, .upd-overlay")) return; // also an intro already open (.upd-overlay.intro-overlay)
   const steps = layoutChosen() ? INTRO : [CHOICE, ...INTRO];
-  let step = 0;
+  let step = 0, picked = "";
   const box = el("div", { class: "upd-box intro-card", tabindex: "-1", role: "dialog", "aria-modal": "true", "aria-label": "Welcome to HobStack" });
   const overlay = el("div", { class: "upd-overlay intro-overlay", onclick: (e) => { if (e.target === overlay) close(); } }, box);
   const onKey = (e) => {
@@ -112,15 +112,16 @@ export function maybeShowIntro() {
     window.removeEventListener("hashchange", onHash);
   }
   function close(then) {
+    if (!then && picked === "assistant") then = "#/kai"; // however it is closed, it ends on the page just chosen
     write(INTRO_KEY, "1");
-    if (!layoutChosen()) chooseWork("board"); // skipped: the board, as HobStack always was
+    if (layoutKnown() && !layoutChosen()) chooseWork("board"); // skipped: the board, as HobStack always was
     detach();
     overlay.remove();
     if (then) location.hash = then;
     else placeTip(currentBox(), location.hash);
   }
   async function pick(way) {
-    if (await chooseWork(way) && overlay.isConnected) { step = 1; draw(); }
+    if (await chooseWork(way) && overlay.isConnected) { picked = way; step = 1; draw(); }
   }
   function draw() {
     const s = steps[step];

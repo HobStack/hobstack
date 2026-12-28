@@ -327,7 +327,7 @@ export async function workspaceView(root, projectId, route) {
   // the field grows with the text (up to max-height from the CSS, then scroll); after sending it returns to one row
   const grow = () => {
     input.style.height = "auto";
-    input.style.height = input.scrollHeight + "px";
+    if (input.scrollHeight) input.style.height = input.scrollHeight + "px"; // 0 = hidden: measured when it shows
   };
   input.addEventListener("input", () => { grow(); drafts.set(state.selected, input.value); });
   input.addEventListener("keydown", (e) => {
@@ -353,7 +353,7 @@ export async function workspaceView(root, projectId, route) {
   const paths = pathLinker(projectId, () => state.selected, (ref) => toggleExplorer(ref));
   const quick = el("div", { class: "quick-actions" }); // Ask for status, Give a task, Open T-<nr>
   const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks here, answered here
-  let chatAsksKey = "";
+  const askNodes = new Map(); // key -> its box, kept while the item is open, so a half-typed answer stays
   const chatBox = el("div", { class: "chat" }, threadHint, thread, chatAsks, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
   // @ in a message: the project's code files (paths relative to the selected agent's folder)
   attachMentions(input, chatBox.querySelector(".composer"), async (q) => {
@@ -469,7 +469,7 @@ export async function workspaceView(root, projectId, route) {
     state.drawer = on;
     saveDrawer(on);
     applyDrawer();
-    if (on && !chatBox.hidden) scrollDown(true);
+    if (on && !chatBox.hidden) { grow(); scrollDown(true); }
   }
   function applyDrawer() {
     const on = state.drawer && !inChat();
@@ -643,16 +643,21 @@ export async function workspaceView(root, projectId, route) {
   }
 
   // renderChatAsks: on the chat page, the agent's questions and access requests that belong to no task, above the field (on the
-  // board they are in Needs you). Redrawn only when the list changes, so a typed answer is not lost.
+  // board they are in Needs you). Only the boxes that come or go change, so a typed answer is not lost.
   function renderChatAsks() {
-    const mine = (x) => x.agentId === state.selected && !x.taskId;
-    const questions = inChat() ? (state.project.questions || []).filter(mine) : [];
-    const access = inChat() ? (state.project.access || []).filter(mine) : [];
-    const key = [...questions.map((q) => "q" + q.id), ...access.map((r) => `a${r.id}:${r.count}`)].join();
-    if (key === chatAsksKey) return;
-    chatAsksKey = key;
-    chatAsks.replaceChildren(...questions.map(questionNode), ...access.map(accessNode));
-    chatAsks.hidden = !key;
+    if (!inChat()) return;
+    const open = [...(state.project.questions || []).map((q) => [`q${q.id}`, q, questionNode]),
+      ...(state.project.access || []).map((r) => [`a${r.id}:${r.count}`, r, accessNode])].filter(([, x]) => !x.taskId);
+    const keys = new Set(open.map(([key]) => key));
+    for (const key of [...askNodes.keys()]) if (!keys.has(key)) askNodes.delete(key);
+    const nodes = open.filter(([, x]) => x.agentId === state.selected).map(([key, x, draw]) => {
+      if (!askNodes.has(key)) askNodes.set(key, draw(x));
+      return askNodes.get(key);
+    });
+    if (nodes.length === chatAsks.children.length && nodes.every((n, i) => n === chatAsks.children[i])) return;
+    for (const n of [...chatAsks.children]) if (!nodes.includes(n)) n.remove();
+    nodes.forEach((n, i) => { if (chatAsks.children[i] !== n) chatAsks.insertBefore(n, chatAsks.children[i] || null); });
+    chatAsks.hidden = !nodes.length;
     scrollDown();
   }
 
@@ -831,6 +836,7 @@ export async function workspaceView(root, projectId, route) {
     consoleBox.classList.toggle("on-details", panel === "details"); // the thread hint is only for chat
     detailsBox.hidden = panel !== "details";
     chatBox.hidden = panel !== "chat" && !inChat();
+    if (!chatBox.hidden) grow();
   }
 
   // renderStrip: the agent the panel shows, as a dropdown (the agents are not listed side by side)
@@ -903,6 +909,8 @@ export async function workspaceView(root, projectId, route) {
   // On the chat page it contains the agent talked to, and the project's tab follows it (project-tabs.js).
   function syncHash() {
     if (inChat() && state.selected) {
+      // the user may have left while this page was loading: the address is another page's now
+      if (gone() || !new RegExp(`^#/p/${projectId}/chat(/|\\?|$)`).test(location.hash)) return;
       const { rest, taskId } = splitTaskParam(location.hash);
       const at = `#/p/${projectId}/chat/${state.selected}`;
       if (rest !== at) history.replaceState(null, "", at + (taskId ? `?task=${taskId}` : ""));
@@ -2535,8 +2543,19 @@ export async function workspaceView(root, projectId, route) {
       return;
     }
     if (gone()) return;
-    if (!selectedAgent()) { state.selected = firstRootId(); syncHash(); } // agent deleted
+    const lost = !selectedAgent(); // agent deleted: the lead takes over, with its own messages and field
+    if (lost) {
+      clearPending();
+      clearReply();
+      state.selected = firstRootId();
+      input.value = drafts.get(state.selected) || "";
+      grow();
+      if (inChat() && !state.selected) location.hash = `#/p/${projectId}/tasks`; // nobody left to talk to
+      else syncHash();
+    }
     renderAll();
+    if (lost && state.selected) await loadThread();
+    if (gone()) return;
     if (boardPanel === "recurring") recurring?.update(state.project); // the open form is not redrawn
     modal?.refresh(state.project); // the open modal reloads its task
     syncLive();
