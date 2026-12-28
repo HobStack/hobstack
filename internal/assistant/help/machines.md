@@ -62,7 +62,7 @@ HobStack makes its own key once (in its data folder, ssh/id_ed25519) and install
 it can only open the tunnel to that machine's HobStack port. A shell, a command, file transfer or any other port is
 refused, so a copy of the key gives nobody a shell there. The row then says "HobStack key", and **Start HobStack there** does
 not work with it (it needs your own SSH key there): HobStack starts at login on that machine anyway. Changing **HobStack port there** later
-needs **Set up access** again (the key only reaches the old port). Your own keys keep working beside it.
+needs **Set up access** again (the key only reaches the old port). Two HobStacks on one computer are two rows, one per port. Your own keys keep working beside it.
 
 ## States and fixes
 - **Connected · vX**: **Open** works.

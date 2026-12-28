@@ -372,7 +372,7 @@ func (m *Manager) once(ctx context.Context, mc *appprefs.Machine, t *tunnel) (ok
 			return false, false
 		}
 	}
-	cmd := exec.CommandContext(ctx, m.ssh, append(m.keyArgs(), sshArgs(mc.Target, mc.LocalPort, remotePort(*mc))...)...)
+	cmd := exec.CommandContext(ctx, m.ssh, append(m.keyArgs(*mc), sshArgs(mc.Target, mc.LocalPort, remotePort(*mc))...)...)
 	setProcessGroup(cmd)
 	errs := &tail{}
 	cmd.Stderr = errs

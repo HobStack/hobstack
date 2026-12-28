@@ -131,8 +131,26 @@ func TestPairInstallsTheKey(t *testing.T) {
 	if !got.Paired || got.RePair {
 		t.Fatalf("status %+v", got)
 	}
-	if a := m.keyArgs(); len(a) != 2 || a[1] != m.keyPath() {
+	mc, _ := m.machine(st.ID)
+	if a := m.keyArgs(mc); len(a) != 2 || a[1] != m.keyPath() {
 		t.Fatalf("key args %v", a)
+	}
+	// a second HobStack on the same computer: the key is not offered for its port until it is set up for it, and then the
+	// first one still works
+	two, err := m.Add(Input{Name: "Box debug", Target: "user@box", RemotePort: 7779, Auto: &off})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mc, _ := m.machine(two.ID); m.keyArgs(mc) != nil {
+		t.Fatal("the key is offered for a port it cannot open")
+	}
+	if err := m.Pair(two.ID, "s3cret pass"); err != nil {
+		t.Fatal(err)
+	}
+	m.Disconnect(two.ID)
+	b, _ = os.ReadFile(filepath.Join(home, ".ssh", "authorized_keys"))
+	if !strings.Contains(string(b), `permitopen="127.0.0.1:7779",permitopen="127.0.0.1:7777",`) || strings.Count(string(b), "ssh-ed25519") != 1 {
+		t.Fatalf("authorized_keys: %s", b)
 	}
 	// another port later: the key cannot reach it
 	if _, err := m.Update(st.ID, Input{Name: "Box", Target: "user@box", RemotePort: 7778}); err != nil {
