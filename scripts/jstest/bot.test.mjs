@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SHAPES, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape, faint, rgbOf } from "../../internal/web/static/js/bot-logic.js";
+import { SHAPES, SOFT_COLORS, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape, faint, rgbOf } from "../../internal/web/static/js/bot-logic.js";
 import { parsePersona, samePersona } from "../../internal/web/static/js/persona-logic.js";
 
 test("the shapes offered are the ones in the sprite", () => {
@@ -23,7 +23,13 @@ test("a value reads back; anything else is no avatar", () => {
 });
 
 test("every offered color is a valid one", () => {
-  for (const c of [...BODY_COLORS, ...EYE_COLORS]) assert.match(c, /^#[0-9a-f]{6}$/);
+  for (const c of [...SOFT_COLORS, ...BODY_COLORS, ...EYE_COLORS]) assert.match(c, /^#[0-9a-f]{6}$/);
+});
+
+test("the recommended bodies: dark eyes, seen on the dark page, the ones the server gives a new lead", () => {
+  for (const c of SOFT_COLORS) { assert.equal(eyesFor(c), "#14171c"); assert.equal(faint(rgbOf(c), rgbOf("#14171c")), false); }
+  const go = readFileSync(new URL("../../internal/avatars/avatars.go", import.meta.url), "utf8");
+  assert.deepEqual(JSON.parse("[" + /leadBodies = \[\]string\{(.*)\}/.exec(go)[1] + "]"), SOFT_COLORS);
 });
 
 test("the eyes proposed for a body can be seen on it", () => {

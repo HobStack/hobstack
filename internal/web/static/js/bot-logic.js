@@ -6,6 +6,9 @@ export const SHAPES = ["antenna", "terminal", "triangle", "hexagon", "diamond", 
   "star", "apple-leaf", "mushroom", "crescent", "pebble", "flower", "cat", "bunny", "bear", "fox", "frog", "owl", "chick", "octopus", "bat",
   "ghost", "crown", "wizard", "headphones", "mug", "rocket", "heart", "acorn", "speech"];
 
+// SOFT_COLORS: the recommended bodies, muted and equally light (OKLCH 0.78 / 0.075), so none shouts beside the others;
+// the same list as avatars.go leadBodies. BODY_COLORS: the vivid ones.
+export const SOFT_COLORS = ["#d0b380", "#dfaa8d", "#e4a5a4", "#dca4c1", "#c6aadc", "#a9b4e8", "#88c0e1", "#85c7b2", "#acc08c"];
 export const BODY_COLORS = ["#ffb340", "#f2967c", "#f07a6e", "#f0a3c4", "#c79bf2", "#8c9eff", "#7cc4f2", "#5fd0a8", "#b5d86a", "#f4f1ea", "#9aa4b2", "#3a414d"];
 export const EYE_COLORS = ["#14171c", "#ffffff", "#ffb340", "#f07a6e", "#8c9eff", "#5fd0a8"];
 

@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { botMark, ownShapes, loadShapes, onShapes, claudeDraws } from "./bot.js";
 import { liveMark } from "./bot-live.js";
-import { SHAPES, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape, isOwn } from "./bot-logic.js";
+import { SHAPES, SOFT_COLORS, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape, isOwn } from "./bot-logic.js";
 import { guessRoles, nameOf } from "./shape-logic.js";
 import { readSvg, measure, MAX_FILE } from "./svg-import.js";
 import { shapeEditor } from "./shape-editor.js";
@@ -18,7 +18,7 @@ import { projectsChanged } from "./project-cache.js";
 export function pickAvatar({ name, value, onSave, clear = "Use the letter" }) {
   const before = document.activeElement;
   const had = parseBot(value);
-  const body = BODY_COLORS[Math.floor(Math.random() * 9)];
+  const body = SOFT_COLORS[Math.floor(Math.random() * SOFT_COLORS.length)];
   const bot = had ? { ...had } : { shape: SHAPES[Math.floor(Math.random() * SHAPES.length)], body, eyes: eyesFor(body) };
   let ownEyes = !!had; // the user chose the eyes: a new body color no longer changes them
   let busy = false;
@@ -136,13 +136,17 @@ export function pickAvatar({ name, value, onSave, clear = "Use the letter" }) {
     draw();
   }
 
-  // colorRow: the swatches and any other color
-  function colorRow(label, list, get, set) {
+  // colorRow: the swatches and any other color; first = the recommended ones, in a row of their own above
+  function colorRow(label, colors, get, set, first = []) {
+    const list = [...first, ...colors];
     const swatches = list.map((c) => el("button", { type: "button", class: "bot-swatch", style: `background:${c}`, "aria-label": `${label} ${c}`, title: c, onclick: () => { set(c); draw(); } }));
     const own = el("input", { type: "color", "aria-label": `${label}: another color`, oninput: () => { set(own.value.toLowerCase()); draw(); } });
     const other = el("label", { class: "bot-swatch bot-other", title: "Another color" }, own);
     return {
-      node: el("div", { class: "field" }, el("span", { class: "label" }, label), el("div", { class: "bot-swatches", role: "group", "aria-label": label }, swatches, other)),
+      node: el("div", { class: "field" }, el("span", { class: "label" }, label), first.length ? [el("span", { class: "bot-swatches-name" }, "Recommended"),
+          el("div", { class: "bot-swatches", role: "group", "aria-label": `${label}: recommended` }, swatches.slice(0, first.length)),
+          el("span", { class: "bot-swatches-name" }, "Vivid")] : null,
+        el("div", { class: "bot-swatches", role: "group", "aria-label": label }, swatches.slice(first.length), other)),
       draw() {
         const now = get();
         swatches.forEach((b, i) => b.setAttribute("aria-pressed", String(list[i] === now)));
@@ -153,7 +157,7 @@ export function pickAvatar({ name, value, onSave, clear = "Use the letter" }) {
       },
     };
   }
-  const bodyRow = colorRow("Body", BODY_COLORS, () => bot.body, (c) => { bot.body = c; if (!ownEyes) bot.eyes = eyesFor(c); });
+  const bodyRow = colorRow("Body", BODY_COLORS, () => bot.body, (c) => { bot.body = c; if (!ownEyes) bot.eyes = eyesFor(c); }, SOFT_COLORS);
   const eyesRow = colorRow("Eyes", EYE_COLORS, () => bot.eyes, (c) => { bot.eyes = c; ownEyes = true; });
 
   const save = el("button", { type: "button", class: "btn primary", onclick: () => finish(botValue(bot)) }, "Save");

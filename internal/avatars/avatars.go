@@ -20,8 +20,9 @@ var Builtin = []string{"antenna", "terminal", "triangle", "hexagon", "diamond", 
 	"star", "apple-leaf", "mushroom", "crescent", "pebble", "flower", "cat", "bunny", "bear", "fox", "frog", "owl", "chick", "octopus", "bat",
 	"ghost", "crown", "wizard", "headphones", "mug", "rocket", "heart", "acorn", "speech"}
 
-// leadBodies: the body colors a new lead gets; all are light enough for dark eyes and seen on a dark page
-var leadBodies = []string{"#ffb340", "#f2967c", "#f07a6e", "#f0a3c4", "#c79bf2", "#8c9eff", "#7cc4f2", "#5fd0a8", "#b5d86a"}
+// leadBodies: the body colors a new lead gets: the recommended, muted ones (bot-logic.js SOFT_COLORS); all are light
+// enough for dark eyes and seen on a dark page
+var leadBodies = []string{"#d0b380", "#dfaa8d", "#e4a5a4", "#dca4c1", "#c6aadc", "#a9b4e8", "#88c0e1", "#85c7b2", "#acc08c"}
 
 const leadEyes = "#14171c"
 

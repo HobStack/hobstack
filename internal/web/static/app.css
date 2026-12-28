@@ -3449,6 +3449,7 @@ html[data-work="assistant"] .board-team, html[data-work="assistant"] .tb-team:no
 .bot-shape-btn[aria-checked="true"] { border-color: var(--amber); background: var(--card); }
 .bot-shape-btn:focus-visible, .bot-swatch:focus-visible, .bot-other:focus-within { outline: 2px solid var(--amber); outline-offset: 2px; }
 .bot-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.bot-swatches-name { display: block; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .bot-swatch { position: relative; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; cursor: pointer; }
 .bot-swatch[aria-pressed="true"], .bot-other.on { box-shadow: 0 0 0 2px var(--col), 0 0 0 4px var(--amber); }
 .bot-other { background: conic-gradient(#f07a6e, #ffb340, #b5d86a, #5fd0a8, #7cc4f2, #c79bf2, #f07a6e); }

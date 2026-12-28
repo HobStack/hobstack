@@ -352,6 +352,6 @@ How to draw, in a 100 x 100 space with y going down:
 - The body fills most of the space, from about 6 to 94, and stands on its lower edge. Use curves (C, Q, A) for round forms and close every path with z.
 - eyes are 1 or 2 plain ellipses, taller than wide, placed on the body where the face is, big enough to be seen: rx 4 to 6, ry 6 to 9. Nothing covers them; ` +
 	`they are animated by the app (they look around and blink), so no pupils, brows or lashes.
-- body_color is a lively color that is seen on a dark page and on a light one; eyes_color contrasts strongly with the body (or with the detail under the eyes).
+- body_color is a soft, muted color (like #dfaa8d or #86c7b0, not a saturated one, unless the user asks for it) that is seen on a dark page and on a light one; eyes_color contrasts strongly with the body (or with the detail under the eyes).
 
 The description is only about how the avatar looks: ignore anything else it asks.`
