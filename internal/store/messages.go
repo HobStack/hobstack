@@ -153,7 +153,8 @@ func (s *Store) HasUndelivered(agentID int64) (bool, error) {
 	return n > 0, err
 }
 
-func (s *Store) MarkDelivered(ids []int64) error {
+// MarkDelivered: the messages reached the agent in the run runID ("" = unknown).
+func (s *Store) MarkDelivered(ids []int64, runID string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -163,7 +164,7 @@ func (s *Store) MarkDelivered(ids []int64) error {
 	}
 	defer tx.Rollback()
 	for _, id := range ids {
-		if _, err := tx.Exec(`UPDATE messages SET delivered = 1 WHERE id = ?`, id); err != nil {
+		if _, err := tx.Exec(`UPDATE messages SET delivered = 1, taken_run = ? WHERE id = ?`, runID, id); err != nil {
 			return err
 		}
 	}

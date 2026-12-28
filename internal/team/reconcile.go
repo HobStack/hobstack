@@ -214,7 +214,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			}
 		}
 		t.markAnswering(a.ID, notes)
-		if err := t.delivered(p.ID, notes); err != nil {
+		if err := t.delivered(p.ID, a.ID, notes); err != nil {
 			return err
 		}
 		started(a)
@@ -388,7 +388,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		}
 		t.taskEvent(*task, "started", a.Name, a.Name+" started working")
 		t.markAnswering(a.ID, msgs)
-		if err := t.delivered(p.ID, msgs); err != nil {
+		if err := t.delivered(p.ID, a.ID, msgs); err != nil {
 			return err
 		}
 		t.emit(p.ID, "task", *task)
@@ -623,12 +623,15 @@ func (t *Team) texts(projectID int64, msgs []store.Message) []string {
 }
 
 // delivered marks the messages as delivered and notifies the UI (the "pending" label disappears).
-func (t *Team) delivered(projectID int64, msgs []store.Message) error {
+func (t *Team) delivered(projectID, agentID int64, msgs []store.Message) error {
+	t.mu.Lock()
+	runID := t.active[agentID].runID // the run just started with them (finish waits for t.work, held here)
+	t.mu.Unlock()
 	ids := make([]int64, len(msgs))
 	for i, m := range msgs {
 		ids[i] = m.ID
 	}
-	if err := t.st.MarkDelivered(ids); err != nil {
+	if err := t.st.MarkDelivered(ids, runID); err != nil {
 		return err
 	}
 	for _, m := range msgs {

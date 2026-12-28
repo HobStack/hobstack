@@ -307,7 +307,7 @@ func atReviewer(t *testing.T, f *fixture) store.Task {
 	}
 	pending, _ := f.st.Undelivered(f.vera.ID)
 	for _, m := range pending {
-		f.st.MarkDelivered([]int64{m.ID})
+		f.st.MarkDelivered([]int64{m.ID}, "")
 	}
 	return task
 }

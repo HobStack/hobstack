@@ -16,7 +16,7 @@ func TestNewChatAndChatView(t *testing.T) {
 	e.do(t, "POST", base+"/messages", map[string]any{"text": "vechi"})
 	// the not-yet-delivered message stays visible; we mark it delivered so it is "old"
 	all, _ := e.st.ListMessages(w.ID)
-	e.st.MarkDelivered([]int64{all[0].ID})
+	e.st.MarkDelivered([]int64{all[0].ID}, "")
 
 	code, raw := e.do(t, "POST", base+"/new-chat", nil)
 	if code != http.StatusCreated {

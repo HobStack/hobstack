@@ -21,6 +21,9 @@ var _ mcp.Backend = (*Team)(nil) // the compiler checks that Team implements the
 // recordRequest: a task created from a chat run gets the "requested" step
 // with the message of the user who started the run. Called with t.work held.
 func (t *Team) recordRequest(c mcp.Caller, task store.Task, leadName string) {
+	if err := t.st.SetTaskOriginRun(task.ID, c.RunID); err != nil { // the assistant finds the work a message led to
+		log.Printf("%s: its run: %v", task.Ref(), err)
+	}
 	if c.TaskID != 0 {
 		return // task run: the task comes from delegation, not from chat
 	}

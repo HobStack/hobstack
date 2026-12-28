@@ -22,7 +22,7 @@ func markDelivered(t *testing.T, f *fixture, a store.Agent) {
 	for i, m := range msgs {
 		ids[i] = m.ID
 	}
-	if err := f.st.MarkDelivered(ids); err != nil {
+	if err := f.st.MarkDelivered(ids, ""); err != nil {
 		t.Fatal(err)
 	}
 }

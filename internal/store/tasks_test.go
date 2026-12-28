@@ -167,7 +167,7 @@ func TestMessagesDelivery(t *testing.T) {
 	if has, _ := s.HasUndelivered(lead.ID); !has {
 		t.Fatal("HasUndelivered = false")
 	}
-	if err := s.MarkDelivered([]int64{m1.ID, m3.ID}); err != nil {
+	if err := s.MarkDelivered([]int64{m1.ID, m3.ID}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if has, _ := s.HasUndelivered(lead.ID); has {

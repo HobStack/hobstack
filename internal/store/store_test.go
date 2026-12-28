@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 71 {
-			t.Fatalf("user_version = %d, want 71", v)
+		if v != 72 {
+			t.Fatalf("user_version = %d, want 72", v)
 		}
 		s.Close()
 	}
@@ -508,6 +508,9 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		`DROP TABLE git_seen`, `DROP TABLE git_seen_checkouts`,
 		// 071 (the assistant works in projects)
 		`ALTER TABLE messages DROP COLUMN via`,
+		// 072 (the assistant follows the work)
+		`DROP TABLE assistant_events`, `DROP TABLE assistant_follow_items`, `DROP TABLE assistant_follows`,
+		`DROP INDEX tasks_origin_run`, `ALTER TABLE tasks DROP COLUMN origin_run`, `ALTER TABLE messages DROP COLUMN taken_run`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
