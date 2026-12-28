@@ -120,10 +120,7 @@ export function agentAvatar(a, size = 32, place = "") {
 // topbarExtra: an element put in every top bar, before the buttons on the right (the update badge, update.js)
 let topbarExtra = null;
 export function setTopbarExtra(fn) { topbarExtra = fn; }
-// topbarBell: the Needs you bell (needs-bell.js), put in every top bar just before topbarExtra
-let topbarBell = null;
-export function setTopbarBell(fn) { topbarBell = fn; }
-// topbarMachines: the other machines' button (machines.js), hidden while there are none; just before the bell
+// topbarMachines: the other machines' button (machines.js), hidden while there are none
 let topbarMachines = null;
 export function setTopbarMachines(fn) { topbarMachines = fn; }
 
@@ -146,7 +143,6 @@ function barRow1(team) {
     el("span", { class: "grow" }),
     team || el("div", { class: "tb-team" }, modSidebar()),
     topbarMachines && topbarMachines(),
-    topbarBell && topbarBell(),
     topbarExtra && topbarExtra(),
     sideMenu());
 }
@@ -249,12 +245,12 @@ export function topbar(crumbs, ...right) {
   return el("header", { class: "topbar" }, barRow1(null), barRow2(nav, right, page !== "projects" && page !== "gallery"));
 }
 
-// projectTopbar: the bar of a project page. sections = the project's sections (row 2, left); team + teamActions go on
-// row 1, right; right = the buttons on row 2, right; omni = the shared field's context getter (omnibox.js).
-export function projectTopbar({ sections, team, teamActions, right, omni }) {
-  const teamBox = el("div", { class: "tb-team" }, modSidebar(), team, teamActions);
+// projectTopbar: the bar of a project page. sections = the project's sections (row 2, left); team goes on
+// row 1, right (not in the assistant layout, where the lead has its tab); right = the buttons on row 2, right; omni = the shared field's context getter (omnibox.js).
+export function projectTopbar({ sections, team, right, omni }) {
+  const teamBox = el("div", { class: "tb-team" }, modSidebar(), team);
   // shown inside another machine's HobStack (embed.js), row 1 is hidden: the team (the root lead's chip that opens the
-  // chat, Start / Stop team) moves to row 2, before the page's buttons
+  // chat) moves to row 2, before the page's buttons
   if (EMBEDDED) return el("header", { class: "topbar" }, barRow1(null), barRow2(sections, [teamBox, ...right], true, omni));
   return el("header", { class: "topbar" }, barRow1(teamBox), barRow2(sections, right, true, omni));
 }

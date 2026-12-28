@@ -1,11 +1,11 @@
-// kai-work.js: the work column: Needs you (the bell's data), In progress, Review, Queued, Done, from GET /api/work. Kai's page
+// kai-work.js: the work column: Needs you (needs.js), In progress, Review, Queued, Done, from GET /api/work. Kai's page
 // shows it for every project, with a list to pick one (kai.js); a lead's page only for its project (workspace.js). The sections
 // and the rows come from kai-logic.js (tested). Stable theme hook: .kai-work.
 import { api } from "./api.js";
 import { el, agentAvatar, toast } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { personaName } from "./persona.js";
-import { watchNeeds, openNeedsBell } from "./needs-bell.js";
+import { watchNeeds } from "./needs.js";
 import { openChatNext, agentChat } from "./workspace.js";
 import { agentPicker } from "./agent-picker.js";
 import { followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
@@ -68,18 +68,20 @@ export function workColumn({ projectId = 0 } = {}) {
 
   function sectionNode(x, prefs) {
     const folded = prefs.folded?.[x.key] ?? x.folded;
-    const unread = x.key === "needs" && !needs; // the bell has not read yet: do not say that nothing waits
+    const unread = x.key === "needs" && !needs; // not read yet: do not say that nothing waits
     const { rows, more } = visibleRows(x, showAll.has(x.key));
     const toggle = el("button", { type: "button", class: "kai-section-head", "data-focus": "head-" + x.key, "aria-expanded": String(!folded), onclick: () => {
       savePrefs({ folded: { ...readPrefs().folded, [x.key]: !folded } });
       draw();
     } }, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
-    const far = x.key === "needs" && !shownProject ? remoteNeeds(needs) : 0;
+    const far = x.key === "needs" && !shownProject ? remoteNeeds(needs) : [];
     return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") }, el("h2", {}, toggle),
       folded ? null : el("div", { class: "kai-rows" },
         rows.length ? rows.map(rowNode) : el("p", { class: "kai-none" }, unread ? "Loading…" : x.key === "needs" ? "Nothing needs you." : "None."),
         more ? el("button", { type: "button", class: "btn small ghost", "data-focus": "all-" + x.key, onclick: () => { showAll.add(x.key); draw(x.rows[rows.length].key); } }, `Show all (${x.rows.length})`) : null,
-        far ? el("button", { type: "button", class: "btn small ghost", "data-focus": "far", onclick: openNeedsBell }, `${far} more on other machines`) : null));
+        far.map((r) => el("a", { class: "kai-row kai-need", href: r.href, "data-focus": "far-" + r.href },
+          el("span", { class: "kai-title" }, `${r.n} ${r.n === 1 ? "thing needs" : "things need"} you`),
+          el("span", { class: "kai-meta" }, el("span", { class: "kai-project" }, r.name), el("span", { class: "badge-remote" }, "⇄ " + r.machine))))));
   }
 
   // a click needs the same row under the pointer from press to release: a redraw meanwhile waits for the release

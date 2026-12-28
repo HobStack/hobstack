@@ -21,7 +21,7 @@ Stats shows the "Claude usage · <account>" card: the 5-hour and weekly limits, 
 
 When a project's account hits its 5-hour, session or weekly limit, the team pauses (the task goes back to Queued) and
 the board reads "Paused: Claude usage limit on <account> · resets at 21:50. The team starts again by itself then."
-Needs you has a USAGE LIMIT card (also in the bell) with **Switch to <other account>**: the team goes on at once on that
+Needs you has a USAGE LIMIT card with **Switch to <other account>**: the team goes on at once on that
 account and, when its own account resets, goes back to it by itself; meanwhile the board reads "On <other> while
 <account> is used up · back on <account> by itself at 21:50", with **Switch back now** once it has reset. With no other
 account the card offers **Add a Claude account**, and the team simply starts again at the reset. Each switch starts new

@@ -4,7 +4,7 @@ import { needsCount } from "./projects.js";
 import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
 import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
-import { pruneTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
+import { pruneTabs, waitingTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
 import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
@@ -19,7 +19,8 @@ import { personaName, personaMark } from "./persona.js";
 // project-tabs.js: tabs with the projects, on the top bar's first row (ui.topbar), as in a browser. An open project
 // joins the end of the queue on its own (max 8); x / middle click removes it; each tab remembers the last address in the project
 // (Stats, Team...); Cmd/Ctrl+1..9 jumps to a tab. All in localStorage; it can be turned off from Settings > App, where
-// the tabs not opened for a while can also be closed on their own (pruneTabs; the current tab never).
+// the tabs not opened for a while can also be closed on their own (pruneTabs; the current tab never). A project with no tab gets
+// one, after the others, while something waits on the user there (setWaiting); it leaves by itself once that is settled.
 // In the assistant layout (work-layout.js) the tabs are people: Kai first, then the projects' leads ("<project>/<agent>",
 // lead-logic.js), each opening its chat; that layout keeps its own lists (listKey).
 
@@ -31,6 +32,7 @@ const MAX_AGE = "hobstack-tabs-max-age"; // ms after which an unopened tab close
 const REMOTE_INFO = "hobstack-remote-tab-info"; // another machine's tab -> {name, machine}, the last seen, drawn while it connects
 const REMOTE_WAIT_MS = 120000; // after a start, a remote tab whose machine has not answered yet shows "connecting" this long
 const REMOTE_RETRY_MS = 3000;  // meanwhile its machine's projects are asked again this often
+const AWAY = "hobstack-tabs-away";        // project -> what waited there when its tab was closed (waitingTabs)
 const LAST_LEAD = "hobstack-lead-last";   // project -> the lead last talked to there
 const MAX = 8;
 const REFRESH_MS = 15000;
@@ -53,6 +55,28 @@ function readTabs() {
   if (assistantLayout()) ids = leadTabs(Array.isArray(ids) ? ids : load(KEY, []), cachedProjects() || []); // the first time: from the project tabs
   // this computer's projects are numbers; another machine's are "<machine id>:<project id>" (machines-logic.js)
   return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) || parseTabId(id) || (assistantLayout() && parseLeadTab(id))) : [];
+}
+
+// shownTabs: the open tabs (only the current project's with the tabs turned off), then the projects that wait on the user
+let waiting = null; // [{id, keys}] (needs-logic.js waitingProjects), null = not read yet
+function shownTabs() {
+  const cur = currentProject();
+  const ids = tabsEnabled() ? readTabs() : cur != null ? [cur] : [];
+  const tabOf = (id) => {
+    const lead = assistantLayout() && Number.isInteger(id) ? leadFor((cachedProjects() || []).find((p) => p.id === id), lastLeads()[id]) : null;
+    return lead ? leadTabId(id, lead.id) : id;
+  };
+  return [...ids, ...waitingTabs(ids, waiting || [], { away: load(AWAY, {}), tabOf })];
+}
+
+// setWaiting: what waits on the user in every project, after each read that changed it (app.js)
+export function setWaiting(list) {
+  if (JSON.stringify(list) === JSON.stringify(waiting)) return;
+  const first = waiting === null;
+  waiting = list;
+  const away = Object.entries(load(AWAY, {})).filter(([id]) => list.some((w) => String(w.id) === id)); // settled: forget it
+  save(AWAY, Object.fromEntries(away));
+  refreshTabs(!first);
 }
 
 // lastLeads: {project: the lead last talked to there}
@@ -140,6 +164,8 @@ export function openTab(id, hash) {
 function closeTab(id) {
   const ids = readTabs();
   const i = ids.indexOf(id);
+  const w = waiting?.find((x) => x.id === (parseLeadTab(id)?.pid ?? id));
+  if (w) save(AWAY, { ...load(AWAY, {}), [w.id]: w.keys });
   const rest = ids.filter((x) => x !== id);
   save(listKey(KEY), rest);
   if (currentProject() === id) location.hash = rest.length ? hrefOf(rest[Math.min(i, rest.length - 1)]) : assistantLayout() ? "#/kai" : "#/";
@@ -154,8 +180,7 @@ function draw(strip, projects) {
   const byId = new Map((projects || []).map((p) => [p.id, p]));
   for (const p of cachedRemoteProjects() || []) byId.set(remoteTabId(p.remote.machineId, p.id), p);
   const cur = currentProject();
-  // with the tabs turned off, only the current project's tab
-  const ids = tabsEnabled() ? readTabs() : (cur != null ? [cur] : []);
+  const ids = shownTabs();
   const info = load(REMOTE_INFO, {});
   let infoChanged = false;
   const waiting = Date.now() - startedAt < REMOTE_WAIT_MS;
@@ -179,7 +204,7 @@ function draw(strip, projects) {
     return { tab: id, state: waiting ? "connecting" : "offline",
       p: { id: r.pid, name: known.name || (waiting ? "Connecting\u2026" : `Project ${r.pid}`), remote: { machineId: r.mid, machine: known.machine || "" }, team: [] } };
   }).filter(Boolean);
-  for (const id of Object.keys(info)) if (!readTabs().includes(id)) { delete info[id]; infoChanged = true; } // closed tabs
+  for (const id of Object.keys(info)) if (!ids.includes(id)) { delete info[id]; infoChanged = true; } // closed tabs
   if (infoChanged) save(REMOTE_INFO, info);
   // while a remote tab waits for its machine, its projects are asked again (the tunnel comes up a few seconds after a start)
   if (unresolved && waiting && !remoteRetry) {
@@ -200,21 +225,23 @@ function draw(strip, projects) {
     const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, needs ? `${needs} need you` : "",
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
+    const mark = leadMark(p, lead, true);
     return el("a", {
-      href: hrefOf(tab), class: "ptab" + (on ? " active" : "") + (p.remote ? " remote" : "") + (state ? " " + state : ""),
+      href: hrefOf(tab), class: "ptab" + (lead && needs ? " waits" : "") + (on ? " active" : "") + (p.remote ? " remote" : "") + (state ? " " + state : ""),
       "aria-current": on ? "page" : null, "aria-busy": state === "connecting" ? "true" : null,
       title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
       "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
       "data-tip-more": [p.status, needs ? `${needs} need you` : "", state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
       onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
     },
-    leadMark(p, lead, true),
+    mark,
     p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
     lead ? el("span", { class: "ptab-who" }, el("span", { class: "ptab-name" }, lead.name), el("span", { class: "ptab-sub" }, p.name))
       : el("span", { class: "ptab-name" }, p.name),
     state === "connecting" ? el("span", { class: "hook-spin ptab-spin", "aria-hidden": "true" }) : null,
     p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
-    needs ? el("span", { class: "ptab-needs", title: `${needs} need you` }, String(needs)) : null,
+    // a lead's avatar has its own "!" (bot-live.js); one without an avatar gets it here; a project shows how many
+    needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? "!" : String(needs)) : null,
     el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
   }));
@@ -297,17 +324,17 @@ export function refreshTabs(force) {
   };
   const cached = cachedProjects();
   if (cached) paint(cached);
-  if (!assistantLayout() && (tabsEnabled() ? !readTabs().length : currentProject() == null)) return;
+  if (!assistantLayout() && !shownTabs().length) return;
   if (force || !cached || projectsStale()) loadProjects().then((list) => { if (!openNewLead()) paint(list); }).catch(() => { /* they stay as they were */ });
   // another machine's tabs: its projects' list (names, state, need you) through the tunnels
-  if (readTabs().some(parseTabId) && (force || remoteProjectsStale())) {
+  if (shownTabs().some(parseTabId) && (force || remoteProjectsStale())) {
     loadRemoteProjects().then(() => paint(cachedProjects() || [])).catch(() => {});
   }
 }
 
 window.addEventListener("keydown", (e) => {
   if (!modKey(e) || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key) || !tabsEnabled()) return;
-  const list = assistantLayout() ? [null, ...readTabs()] : readTabs(); // the assistant's own tab is the first
+  const list = assistantLayout() ? [null, ...shownTabs()] : shownTabs(); // the assistant's own tab is the first
   if (Number(e.key) > list.length) return;
   const id = list[Number(e.key) - 1];
   e.preventDefault();

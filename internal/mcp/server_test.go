@@ -1212,6 +1212,9 @@ func TestAssistantToolsOnly(t *testing.T) {
 		if then == slices.Contains(assistantReads, tl.Name) {
 			t.Fatalf("%s: then = %v", tl.Name, then)
 		}
+		if _, asked := tl.InputSchema["properties"].(map[string]any)["user_asked"]; asked != then {
+			t.Fatalf("%s: user_asked = %v", tl.Name, asked)
+		}
 	}
 	// its create_task is its own (answered by AssistantTool), and it has none of the agents' team tools
 	for _, team := range []string{"report_done", "ask_user", "start_task", "remember"} {

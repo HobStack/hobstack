@@ -1,4 +1,4 @@
-// popover-logic.js: where the panel of a button on the top bar opens (the bell, Other machines); position: fixed coordinates.
+// popover-logic.js: where the panel of a button on the top bar opens (Other machines); position: fixed coordinates.
 // Pure; tested in scripts/jstest/popover.test.mjs.
 
 // panelPlace: button = its rect, panel = {width, height}, win = {width, height}. beside: the bar is a column on the left (side /

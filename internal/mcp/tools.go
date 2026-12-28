@@ -411,8 +411,7 @@ var assistantTools = []Tool{
 	{
 		Name:        "start_team",
 		Description: "Starts a project's team (agents pick up tasks).",
-		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id"),
-			"user_asked": map[string]any{"type": "boolean", "description": "true only when the user asked to start this team; otherwise it waits for their Apply"}}),
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
 	},
 	{
 		Name:        "stop_team",
@@ -662,12 +661,14 @@ var assistantTools = []Tool{
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
 	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following"}
 
-// every change tool takes "then": what the assistant goes on with after the user's Apply
+// every change tool takes "then" (what the assistant goes on with after the user's Apply) and "user_asked"
 func init() {
 	for _, t := range assistantTools {
 		if !slices.Contains(assistantReads, t.Name) {
 			t.InputSchema["properties"].(map[string]any)["then"] = str("Optional: what you still have to do once this is applied, max 1000. " +
 				"Shown on the card; after the user's Apply you are started again to do it")
+			t.InputSchema["properties"].(map[string]any)["user_asked"] = map[string]any{"type": "boolean",
+				"description": "true when the user asked for this very change in the conversation; it is then done without asking again (unless their mode is Ask). Leave it out for your own ideas"}
 		}
 	}
 }

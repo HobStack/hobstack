@@ -75,7 +75,7 @@ test("where HobStack opens", () => {
   assert.equal(homeHash(false), "#/");
 });
 
-import { projectLink } from "../../internal/web/static/js/needs-bell-logic.js";
+import { projectLink } from "../../internal/web/static/js/needs-logic.js";
 import { pageKey } from "../../internal/web/static/js/onboarding-logic.js";
 import { pageContext } from "../../internal/web/static/js/assistant-logic.js";
 

@@ -10,7 +10,7 @@ machines with their state; the number on it counts the connected ones.
   whoever can ssh into that machine can use its HobStack, nobody else. A machine seen for the first time is
   trusted and remembered (known_hosts); a changed host key is refused.
 - **Open** shows that machine's whole HobStack here, under this top bar.
-- A project of another machine opens as a project tab here, with "⇄" before its name: the first row (tabs, bell) stays
+- A project of another machine opens as a project tab here, with "⇄" before its name: the first row (tabs) stays
   this computer's, the second row (Tasks, Team, ..., its search) and the page are the other machine's. Moving around in
   it updates the address and the tabs; ⌘1..9 and closing work as for any tab. With the machine off, its tab shows why,
   with Connect / Start HobStack there.
@@ -23,9 +23,8 @@ The Projects page (`#/`) also lists the projects of every connected machine, aft
 connected are named in a line under it, with why (click = Settings → Machines). Their star stays on the other machine.
 
 ## Needs you and ⌘K across machines
-- The Needs you bell on the top bar counts what waits on every connected machine too. Their projects carry the
-  "⇄ <machine>" label in the panel, and the one-click buttons (answers, Approve, Allow, Nudge...) act on that machine
-  directly; Open and the project's name open it as a tab here. A new item there brings a toast
+- What waits on you on a connected machine shows here too: its project gets a tab by itself with how many things wait, and the
+  assistant's page lists it under Needs you. Opening it shows that machine's page. A new item there brings a toast
   "<Project> (<machine>): ...".
 - ⌘K finds the other machines' projects when you type (after this computer's, with the "⇄ <machine>" label); Enter opens
   them as a tab here. The empty field keeps this computer's recent projects.

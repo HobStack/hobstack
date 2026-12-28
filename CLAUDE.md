@@ -1126,6 +1126,13 @@ file a message has. Its run gets their paths in the turn and prompt.ReadRule on 
 is refused); it cannot pass a file on to a task. grow-field.js growField: every chat's field grows with no scroll up to 6 rows, then scrolls.
 Done (named links): [name](address) in agents' texts shows only the name (md-link-logic.js LINK / linkTarget, tested; md.js linkNode): http(s) / mailto = <a target=_blank>, file:// and paths = a .path-cand that
 paths.js makes clickable (chat: link; the task window: linkNamed, only these); app routes and anything else stay as written.
+Done (no bell; needs on the tabs): the Needs you bell and its panel are gone (needs-bell*.js -> needs.js = one read of GET /api/needs + the machines' for the whole page, watchNeeds / refreshNeeds, the toast with Show;
+needs-logic.js, tested: rows with no actions; the proxy /api/machines/{id}/api stays, unused by the UI). project-tabs.js shownTabs = the open tabs + waitingTabs (project-tabs-logic.js, tested): a project with no tab gets one (its lead's in the
+assistant layout, another machine's too) while something waits there; a closed one stays away until something new waits (localStorage "hobstack-tabs-away"). A lead's tab has no number: the avatar's "!" (.ptab.waits
+keeps it while the team works; an amber "!" without an avatar); project tabs keep the number. The root lead's chip is hidden in the assistant layout; Start / Stop team is on row 2 before Open.
+Done (Kai does what was asked): every change tool of the assistant takes user_asked; in Mixed mode an asked change is applied at once (planned.asked, mustAsk); Ask me every time still asks, a woken run cannot claim it (limitWoken), and
+the `always` ones (Full autonomy, new Library items / MCP servers, folders, create / delete project) still wait for Apply.
+Done (pictures before sending): paste.js pendingFiles draws the files of the next message in all three chats: a picture is a tile with no name, a click opens it in the viewer (openPicture); other files keep their name chip.
 Done (only leads take messages): the user talks to the root leads only. POST /api/agents/{id}/messages answers 400 for an agent with a lead (Kai's message_agent, mods' sendMessage too). workspace.js canTalk /
 leadOf: the dropdown lists the root leads (none shown when there is one), Ask in the code explorer and in the Docker panel goes to a lead; an agent opened with Watch live, a link or its settings has
 "Activity" instead of Chat: the thread to read, with "Write to <lead>" (.chat-watch) instead of the field, no Reply, no New chat. Answers to its questions and comments on its tasks work as before.

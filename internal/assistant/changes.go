@@ -109,10 +109,11 @@ type planned struct {
 	changes []Change
 	always  string // != "": always Proposed, whatever the mode (why, shown on the card)
 	direct  bool   // Mixed mode applies it directly (tasks, start / stop team)
+	asked   bool   // the user asked for it in the conversation: Mixed mode applies it directly too
 }
 
 // mustAsk: the batch waits for the user's Apply. Until a mode is chosen everything is Proposed; Ask = everything;
-// Mixed = everything but tasks and start / stop team; Direct = nothing but what always asks.
+// Mixed = what the user did not ask for, but tasks and start / stop team; Direct = nothing but what always asks.
 func mustAsk(mode string, p planned) bool {
 	if p.always != "" {
 		return true
@@ -121,7 +122,7 @@ func mustAsk(mode string, p planned) bool {
 	case appprefs.AssistantDirect:
 		return false
 	case appprefs.AssistantMixed:
-		return !p.direct
+		return !p.direct && !p.asked
 	}
 	return true
 }
@@ -144,6 +145,7 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	if len(p.changes) == 0 {
 		return "Nothing to change: the values are already the ones asked." + goOn, nil
 	}
+	p.asked = args["user_asked"] == true
 	m.limitWoken(runID, &p)
 	ops, _ := json.Marshal(p.ops)
 	changes, _ := json.Marshal(p.changes)

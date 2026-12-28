@@ -1,6 +1,6 @@
 import { setKaiOpen, viewingChanged } from "./viewing.js";
 import { api, upload } from "./api.js";
-import { onPasteFiles, dropZone, fileThumb, releaseThumb } from "./paste.js";
+import { onPasteFiles, dropZone, pendingFiles, releaseThumb } from "./paste.js";
 import { growField } from "./grow-field.js";
 import { openImage } from "./image-viewer.js";
 import { el, svg, toast } from "./ui.js";
@@ -29,13 +29,13 @@ const CLIENT_KEY = "hobstack-client-id"; // this tab's id: open_page / draft_bug
 // MODES: the three ways the assistant may act; the texts are the spec's, shared with Settings → Assistant
 export const MODES = [
   ["ask", "Ask me every time", "Every change is proposed first; nothing changes until you Apply."],
-  ["mixed", "Mixed", "New tasks, messages, comments and starting / stopping happen directly; the rest is proposed."],
+  ["mixed", "Mixed", "What you ask for happens directly; what I think of myself is proposed first."],
   ["direct", "Direct", "What you ask happens directly."],
 ];
 // MODES_NOW: the line under the modes (first-use card, Settings → Assistant): what Kai can change, and what always asks
 export const MODES_NOW = "I can change projects' settings, agents, columns, recurring tasks, folders, Library items (and add new " +
   "MCP servers and skills), create projects, work on tasks, write to agents, answer their questions and start / stop teams. Full autonomy, new " +
-  "or turned-on Library items, folders and creating or deleting a project always ask you first; keys, Claude accounts and " +
+  "or turned-on Library items, folders and creating or deleting a project always wait for your Apply; keys, Claude accounts and " +
   "what agents ask permission for stay with you.";
 export const modeLabel = (m) => MODES.find(([k]) => k === m)?.[1] || "Mode not chosen";
 
@@ -340,8 +340,7 @@ function addFiles(list) {
   s.ui.input.focus();
 }
 function drawFiles() {
-  s.ui.chips.replaceChildren(...s.files.map((f) => el("span", { class: "chip" }, fileThumb(f), f.name,
-    el("button", { type: "button", "aria-label": `Remove ${f.name}`, onclick: () => { releaseThumb(f); s.files = s.files.filter((x) => x !== f); drawFiles(); } }, "\u00d7"))));
+  s.ui.chips.replaceChildren(...pendingFiles(s.files, (f) => { s.files = s.files.filter((x) => x !== f); drawFiles(); }));
 }
 // filesNode: what a sent message carries: pictures (a click opens them in the viewer), the rest as links
 function filesNode(files) {

@@ -76,7 +76,8 @@ Chosen on the first start ("How do you want to work?"), changed any time in Sett
 At first use a card above the input asks how it should work (the input works before you choose); change it later in
 Settings → Assistant (`#/settings/assistant`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
-- **Mixed**: new tasks, messages, comments and starting / stopping (a team or a task) happen directly; the rest is proposed.
+- **Mixed**: what you ask for happens directly; what Kai thinks of itself is proposed, except new tasks, messages, comments and
+  starting / stopping (a team or a task), which happen directly too.
 - **Direct**: what you ask happens directly.
 Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
 turning on a Library item in a project, adding a new MCP server or skill, adding, removing or moving a folder, and creating or

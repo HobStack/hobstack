@@ -753,6 +753,7 @@ func (m *Manager) limitWoken(runID string, p *planned) {
 	if !woken {
 		return
 	}
+	p.asked = false // nobody wrote to it
 	id := m.aloneOn(follows, p.ops)
 	if o := &p.ops[0]; o.Kind == opMessage && id != 0 {
 		if f, err := m.d.DB.GetFollow(id); err == nil && f.Kind != store.FollowProject {

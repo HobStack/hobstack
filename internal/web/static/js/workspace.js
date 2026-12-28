@@ -27,7 +27,7 @@ import { taskActions } from "./task-actions.js";
 import { statsView } from "./stats.js";
 import { memoryView } from "./memory.js";
 import { hooksPane } from "./hooks.js";
-import { refreshNeedsBell } from "./needs-bell.js";
+import { refreshNeeds } from "./needs.js";
 import { mapView } from "./map.js";
 import { brainstormView } from "./brainstorm.js";
 import { renderMarkdown, userText, collapsible, setAgentNames, agentText } from "./md.js";
@@ -38,7 +38,7 @@ import { moveAction, moveTask } from "./board-move.js";
 import { heldKey, hookLabel, liveHookText } from "./hooks-logic.js";
 import { deletedPanel } from "./deleted.js";
 import { taskMatcher } from "./omnibox-logic.js";
-import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
+import { onPasteFiles, fileThumb, openPicture, pendingFiles, releaseThumb } from "./paste.js";
 import { growField } from "./grow-field.js";
 import { loadAppearance } from "./theme.js";
 import { openStream } from "./sse.js";
@@ -285,7 +285,7 @@ export async function workspaceView(root, projectId, route) {
   });
   // the team on the top bar's first row: the root lead's chip (click = chat)
   const teamBox = el("div", { class: "board-team", role: "group", "aria-label": "Team" });
-  const teamActions = el("span", { class: "team-actions" }); // Start / Stop team, next to the team on row 1
+  const teamActions = el("span", { class: "team-actions" }); // Start / Stop team, on row 2 next to Open
   let teamKey = null; // what was drawn last time (the list stays open between refreshes)
   const subsOpen = new Set(); // the groups expanded on the board (root id); they stay on refresh
   let boardPanel = null; // "stages" | "recurring" | "deleted" | null
@@ -753,8 +753,8 @@ export async function workspaceView(root, projectId, route) {
     const hookReqs = state.project.hookRequests || [];
     const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0) + (state.project.usage?.waiting ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
-    // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
-    if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
+    // the tabs and the work columns read the same lists: re-read it now, not at its next 15 s tick
+    if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeeds();
     lastNeedsTotal = total;
     needsBox.hidden = !total && !modNeeds.has();
     const qKey = questions.map((q) => q.id).join(",");
@@ -995,7 +995,6 @@ export async function workspaceView(root, projectId, route) {
     if (folders.some((f) => String(f.id) === keep)) openFolder.value = keep;
     openFolder.hidden = folders.length < 2;
     openFolderLabel.hidden = openFolder.hidden;
-    // team-start / team-stop: hooks for the rail navigation (layouts.css), which draws them as icons
     teamActions.replaceChildren(p.paused
       ? el("button", { type: "button", class: "btn team-start", title: "The team is paused: agents answer your messages but don't pick up tasks until you start it.",
         onclick: () => projectAction("resume") }, "Start team")
@@ -1005,11 +1004,10 @@ export async function workspaceView(root, projectId, route) {
       header.append(projectTopbar({
         sections: tabsNav,
         team: teamBox,
-        teamActions,
         omni: () => (gone() ? null : omniCtx),
-        right: [openMenu,
-          el("a", { class: "btn ghost btn-with-icon", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" },
-            menuIcon("settings"), "Settings"),
+        right: [teamActions, openMenu,
+          el("a", { class: "btn ghost btn-with-icon", href: `#/p/${projectId}/edit`, "aria-label": "Settings", title: "Goal, shared context, folders, linked projects" },
+            menuIcon("settings"), el("span", { class: "set-label" }, "Settings")),
           el("button", { type: "button", class: "btn primary", onclick: newTaskFromTop }, "+ Task")],
       }));
     }
@@ -1765,7 +1763,7 @@ export async function workspaceView(root, projectId, route) {
     }
     function drawFiles() {
       fileList.replaceChildren(...files.map((f, i) => el("li", { class: "tf-file" },
-        fileThumb(f),
+        f.type.startsWith("image/") ? el("button", { type: "button", class: "pic-open", title: "See it", "aria-label": `See ${f.name}`, onclick: () => openPicture(files, f) }, fileThumb(f)) : null,
         el("span", { class: "tf-file-name", title: f.name }, f.name),
         el("span", { class: "hint" }, fileSize(f.size)),
         el("button", { type: "button", class: "tf-remove", "aria-label": `Remove ${f.name}`, title: "Remove",
@@ -2382,12 +2380,7 @@ export async function workspaceView(root, projectId, route) {
   }
 
   function renderChips() {
-    chips.replaceChildren(...state.pending.map((f, i) =>
-      el("span", { class: "chip" }, fileThumb(f), f.name,
-        el("button", {
-          type: "button", "aria-label": `Remove ${f.name}`,
-          onclick: () => { releaseThumb(f); state.pending.splice(i, 1); renderChips(); },
-        }, "\u00d7"))));
+    chips.replaceChildren(...pendingFiles(state.pending, (f) => { state.pending.splice(state.pending.indexOf(f), 1); renderChips(); }));
   }
 
   // attachmentNode: an image (thumbnail) or a link, plus Open / Show in Finder (the file is on this machine)

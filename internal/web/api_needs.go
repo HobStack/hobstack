@@ -9,7 +9,7 @@ import (
 	"hobstack/internal/team"
 )
 
-// needsLists: what waits for the user in one project ("Needs you"). getProject (the board) and GET /api/needs (the bell)
+// needsLists: what waits for the user in one project ("Needs you"). getProject (the board) and GET /api/needs (every project)
 // build it through needsOf, so the two cannot disagree. Every list is non-nil (JSON [] rather than null).
 type needsLists struct {
 	Questions        []store.Question    `json:"questions"`
@@ -112,7 +112,7 @@ func (s *Server) needsOf(p store.Project, agents []store.Agent, tasks []store.Ta
 	return n, nil
 }
 
-// needsAgent: the little the bell needs to draw an agent's avatar
+// needsAgent: the little the page needs to draw an agent's avatar
 type needsAgent struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
@@ -134,7 +134,7 @@ type needsProject struct {
 	latest time.Time
 }
 
-// getNeeds: GET /api/needs, everything that waits for the user in every project (the bell on the top bar).
+// getNeeds: GET /api/needs, everything that waits for the user in every project.
 // Only projects with something waiting, the one with the newest item first.
 func (s *Server) getNeeds(w http.ResponseWriter, r *http.Request) {
 	projects, err := s.st.ListProjects()
@@ -166,7 +166,7 @@ func (s *Server) getNeeds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "projects": out})
 }
 
-// needsProjectOf reads only what the bell needs of a project (no usage, activity, counts or links as card does: the bell
+// needsProjectOf reads only what GET /api/needs shows of a project (no usage, activity, counts or links as card does: it
 // polls every 15 s). Needs = the items plus 1 for a failed Claude account.
 func (s *Server) needsProjectOf(p store.Project) (needsProject, needsLists, error) {
 	np := needsProject{ID: p.ID, Name: p.Name, Avatar: p.Avatar, Agents: []needsAgent{}}

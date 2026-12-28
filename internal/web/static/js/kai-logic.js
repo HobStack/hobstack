@@ -1,6 +1,6 @@
 // kai-logic.js: the pure part of the work column on Kai's page (kai.js): the sections and rows made from GET /api/work and
-// the bell's data (needs-bell.js: this computer's GET /api/needs plus the other machines'). No DOM; tested in scripts/jstest/kai.test.mjs.
-import { needRows } from "./needs-bell-logic.js";
+// what waits on the user (needs.js: this computer's GET /api/needs plus the other machines'). No DOM; tested in scripts/jstest/kai.test.mjs.
+import { needRows, projectLink } from "./needs-logic.js";
 
 export const ROWS_SHOWN = 20; // a section's rows before "Show all"
 
@@ -73,7 +73,7 @@ export function taskState(t) {
   return { text: "queued", tone: "off" };
 }
 
-// remoteNeeds: how many things wait on the other machines (their rows stay in the bell)
+// remoteNeeds: the other machines' projects with something waiting: { href, name, machine, n } (each opens its page here)
 export function remoteNeeds(needs) {
-  return (needs?.projects || []).reduce((n, p) => n + (p.remote ? p.needs || 0 : 0), 0);
+  return (needs?.projects || []).filter((p) => p.remote && p.needs).map((p) => ({ href: projectLink(p), name: p.name, machine: p.remote.machine, n: p.needs }));
 }

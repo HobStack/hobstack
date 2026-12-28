@@ -95,11 +95,18 @@ func TestAssistantWorkModes(t *testing.T) {
 			if want := md == appprefs.AssistantDirect || md == appprefs.AssistantMixed && directInMixed[tool]; got != want {
 				t.Errorf("mode %q, %s: direct = %v, want %v", md, tool, got, want)
 			}
+			// asked for by the user: no second approval, unless they chose to approve everything
+			a = args()
+			a["project"], a["user_asked"] = p.Name, true
+			got = strings.HasPrefix(change(t, am, tool, a), "Done")
+			if want := md == appprefs.AssistantDirect || md == appprefs.AssistantMixed; got != want {
+				t.Errorf("mode %q, %s asked by the user: direct = %v, want %v", md, tool, got, want)
+			}
 		}
 	}
 	mode = appprefs.AssistantDirect
 	for tool, args := range map[string]map[string]any{
-		"create_project": {"name": "Shop"}, "delete_project": {"project": p.Name}} {
+		"create_project": {"name": "Shop", "user_asked": true}, "delete_project": {"project": p.Name, "user_asked": true}} {
 		if a := change(t, am, tool, args); !strings.Contains(a, "Proposed") {
 			t.Errorf("%s in Direct mode: %s", tool, a)
 		}

@@ -30,7 +30,7 @@ A project just created starts mapping its code into memory by itself (see Memory
   opens on its lead's chat; its **Tasks** section is the board.
 - ⌘K / Ctrl+K focuses the search field on the top bar: type a project name or a task (title or T-number).
   Its last row, **+ New project** (also when you type "new" or "new project"), opens the AI wizard like the New project button.
-- The bell on the top bar shows everything waiting for you in all projects (see Needs you).
+- A project where something waits for you gets a tab by itself, also when you did not open it (see Needs you).
 
 ## Changing or deleting a project
 The project's **Settings** button (top right on the project page) opens `#/p/{project}/edit` (see Project settings).

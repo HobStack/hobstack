@@ -73,9 +73,9 @@ test("a task's state line", () => {
 test("what waits on other machines", () => {
   const remote = { id: 1, name: "Far", needs: 3, agents: [], stuck: [{ taskId: 4, ref: "T-4" }], remote: { machineId: "ab", machine: "Mini" } };
   const local = { id: 1, name: "Fernly", needs: 1, agents: [], stuck: [{ taskId: 9, ref: "T-9" }] };
-  assert.equal(remoteNeeds(needs([local, remote])), 3);
-  assert.equal(remoteNeeds(null), 0);
-  // their rows stay in the bell
+  assert.deepEqual(remoteNeeds(needs([local, remote])), [{ href: "#/m/ab/p/1", name: "Far", machine: "Mini", n: 3 }]);
+  assert.deepEqual(remoteNeeds(null), []);
+  // one line per project there, not their rows
   assert.deepEqual(by(workSections(work([]), needs([local, remote]), 0), "needs").rows.map((r) => r.text), ["T-9 is stuck"]);
 });
 

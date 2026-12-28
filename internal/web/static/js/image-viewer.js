@@ -6,7 +6,8 @@ import { openButtons } from "./open-file.js";
 
 let current = null; // { overlay, onKey }
 
-// openImage(list, index): list = [{ src, name, base }]; base = "/api/files/7" for Open / Show in Finder.
+// openImage(list, index): list = [{ src, name, base }]; base = "/api/files/7" for Open / Show in Finder / Download, none for a
+// picture not sent yet.
 export function openImage(list, index = 0) {
   closeImage();
   let i = index;
@@ -24,8 +25,8 @@ export function openImage(list, index = 0) {
     img.alt = it.name;
     name.textContent = it.name;
     count.textContent = list.length > 1 ? `${i + 1} / ${list.length}` : "";
-    actions.replaceChildren(...openButtons(it.base, it.name),
-      el("a", { class: "btn ghost small", href: `${it.src}?download=1`, download: it.name }, "Download"));
+    actions.replaceChildren(...(it.base ? [...openButtons(it.base, it.name),
+      el("a", { class: "btn ghost small", href: `${it.src}?download=1`, download: it.name }, "Download")] : []).filter(Boolean));
     prev.hidden = next.hidden = list.length < 2;
   }
   function go(d) {

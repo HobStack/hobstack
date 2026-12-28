@@ -7,7 +7,7 @@
 import { api, upload } from "./api.js";
 import { el, agentAvatar, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
 import { userText } from "./md.js";
-import { onPasteFiles, fileThumb, releaseThumb, dropZone } from "./paste.js";
+import { onPasteFiles, pendingFiles, releaseThumb, dropZone } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
 import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
 import { verdictView, failNote } from "./brainstorm-verdict.js";
@@ -726,11 +726,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   }
   function renderPending() {
     syncSend(); // the hint on Send depends on the files
-    chips.replaceChildren(...st.pending.map((f, i) => el("span", { class: "chip" }, fileThumb(f), f.name,
-      el("button", {
-        type: "button", "aria-label": `Remove ${f.name}`,
-        onclick: () => { releaseThumb(f); st.pending.splice(i, 1); renderPending(); },
-      }, "×"))));
+    chips.replaceChildren(...pendingFiles(st.pending, (f) => { st.pending.splice(st.pending.indexOf(f), 1); renderPending(); }));
   }
 
   // sendRound: the composer's message with its files; selection = a "Work only on the selection" round (the

@@ -996,6 +996,23 @@ a.flow-head:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px
 .tb-nav { overflow-x: auto; scrollbar-width: none; }
 .tb-nav::-webkit-scrollbar { display: none; }
 @media (max-width: 1060px) { .tb-row2 { gap: 10px; padding: 0 16px; grid-template-columns: minmax(0, max-content) minmax(180px, 1fr) max-content; } }
+/* a project's bar with no room for everything: the sections first (they scroll), a short field, Settings as its icon. The room is
+   the window less the sidebar */
+@media (max-width: 1240px) {
+  html .tb-row2:has(.team-actions) { gap: 10px; padding: 0 16px; grid-template-columns: minmax(0, max-content) minmax(120px, 1fr) max-content; }
+  html .tb-row2:has(.team-actions) .tb-nav { overflow-x: auto; scrollbar-width: none; }
+  html .tb-row2:has(.team-actions) .set-label { display: none; }
+}
+@media (max-width: 1320px) {
+  html[data-nav="rail"] .tb-row2:has(.team-actions) { gap: 10px; padding: 0 16px; grid-template-columns: minmax(0, max-content) minmax(120px, 1fr) max-content; }
+  html[data-nav="rail"] .tb-row2:has(.team-actions) .tb-nav { overflow-x: auto; scrollbar-width: none; }
+  html[data-nav="rail"] .tb-row2:has(.team-actions) .set-label { display: none; }
+}
+@media (max-width: 1470px) {
+  html[data-nav="side"] .tb-row2:has(.team-actions) { gap: 10px; padding: 0 16px; grid-template-columns: minmax(0, max-content) minmax(120px, 1fr) max-content; }
+  html[data-nav="side"] .tb-row2:has(.team-actions) .tb-nav { overflow-x: auto; scrollbar-width: none; }
+  html[data-nav="side"] .tb-row2:has(.team-actions) .set-label { display: none; }
+}
 @media (max-width: 1100px) {
   .console { top: 0; z-index: 29; height: 100vh; height: 100dvh; } /* under the modal (30) */
 }
@@ -1627,7 +1644,15 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .tf-file-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the thumbnail of an attached image (pasted / chosen), in the chat chip and in the list in the task form */
 .file-thumb { flex: none; object-fit: cover; border-radius: 4px; background: var(--deep); }
-.chip .file-thumb { width: 22px; height: 22px; margin-left: -6px; }
+/* a picture waiting to be sent: a tile, a click makes it big, x at its corner */
+.pic { position: relative; display: inline-flex; }
+.pic-open { padding: 0; border: 0; background: none; border-radius: 8px; cursor: zoom-in; display: inline-flex; flex: none; }
+.pic-open:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.pic .file-thumb { width: 64px; height: 64px; border-radius: 8px; border: 1px solid var(--line-2); }
+.pic-open:hover .file-thumb { border-color: var(--amber); }
+.pic-x { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%;
+  background: var(--card); color: var(--text); font-size: 13px; line-height: 1; cursor: pointer; }
+.pic-x:hover { color: var(--amber); border-color: var(--amber); }
 .tf-file .file-thumb { width: 40px; height: 40px; margin-left: -6px; border: 1px solid var(--line-2); }
 .tf-remove { flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
 .tf-remove:hover, .tf-remove:focus-visible { color: var(--amber); }
@@ -2517,35 +2542,8 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .lead-plus .picker-panel { z-index: 40; }
 .picker-foot { display: block; margin-top: 4px; padding: 9px 10px; border-top: 1px solid var(--line); color: var(--amber); font-size: 13.5px; text-decoration: none; }
 .picker-foot:hover { text-decoration: underline; }
-/* the Needs you bell (needs-bell.js): everything waiting in every project, with a panel of rows and one-click actions */
-.needs-bell { position: relative; flex: none; width: 34px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px;
-  background: none; color: var(--muted); cursor: pointer; }
-.needs-bell:hover, .needs-bell:focus-visible, .needs-bell[aria-expanded="true"] { background: var(--card); color: var(--text); outline: none; }
-.needs-bell.has-needs { color: var(--amber); }
-.needs-bell-count { position: absolute; top: -2px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
-  background: var(--amber); color: var(--amber-ink); font: 700 10px/16px var(--sans); text-align: center; box-shadow: 0 0 0 2px var(--deep); }
-.needs-bell-count[hidden] { display: none; }
-.needs-bell-panel { position: fixed; z-index: 40; max-height: min(70vh, 640px); overflow-y: auto; background: var(--col);
-  border: 1px solid var(--line-2); border-radius: 12px; box-shadow: var(--shadow, 0 14px 40px rgba(0, 0, 0, .45)); }
-.nb-title { position: sticky; top: 0; z-index: 1; padding: 12px 14px 10px; background: var(--col); border-bottom: 1px solid var(--line);
-  font: 600 12px var(--sans); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.nb-project + .nb-project { border-top: 1px solid var(--line); }
-.nb-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 4px; color: var(--text); text-decoration: none; font-weight: 600; }
-.nb-head:hover .nb-name { text-decoration: underline; }
-.nb-mark { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font: 700 11px var(--sans); flex: none; object-fit: cover; }
-.nb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nb-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--amber); color: var(--amber-ink);
-  font: 700 11px/18px var(--sans); text-align: center; }
-.nb-row { display: grid; gap: 7px; padding: 8px 14px 10px 42px; }
-.nb-text { color: var(--text); text-decoration: none; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
-.nb-text:hover { text-decoration: underline; }
-.nb-code { display: block; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--text); font: 12px/1.45 var(--mono);
-  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
-.nb-actions, .nb-answer { display: flex; flex-wrap: wrap; gap: 6px; }
-.nb-answer-line { display: flex; gap: 6px; flex: 1 0 100%; }
-.nb-answer-input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line-2);
-  background: var(--bg); color: var(--text); font: 13px var(--sans); }
-.nb-empty { margin: 0; padding: 18px 14px; color: var(--muted); font-size: 13.5px; }
+/* a lead who waits on the user keeps the "!" also while its team works (bot-live.js draws it otherwise) */
+.ptab.waits .bot-bang { display: block !important; }
 .ptab-needs { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--amber); color: var(--amber-ink);
   font: 700 11px/18px var(--sans); text-align: center; flex: none; }
 /* the x always keeps its place (only shown on hover / the active tab), so the tabs never move on hover */
@@ -3384,8 +3382,8 @@ html[data-remote-view] .tb-row2 { display: none; }
 .work-card.on .work-sketch, .work-card:hover .work-sketch { color: var(--amber); }
 .work-offer-actions { display: flex; gap: 8px; flex: none; }
 .intro-card:focus { outline: none; }
-/* a narrow window in the assistant layout: the tabs keep their place, the lead's chip (the same person) leaves */
-@media (max-width: 700px) { html[data-work="assistant"] .team-root { display: none; } }
+/* the assistant layout: the lead has its tab, no chip for it on the top bar / at the bottom of the sidebar */
+html[data-work="assistant"] .board-team, html[data-work="assistant"] .tb-team:not(:has(> :not([hidden], .board-team))) { display: none; }
 /* the recent projects on the side (the app's window): the conversation pages leave them room too */
 @media (min-width: 761px) { body.has-rail .kai-page { padding-left: 64px; } }
 

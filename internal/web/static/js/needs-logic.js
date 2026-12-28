@@ -1,0 +1,99 @@
+// needs-logic.js: the pure part of needs.js: the rows of GET /api/needs, one line each, and the toast for what is new between
+// two reads. No DOM; tested in scripts/jstest/needs.test.mjs.
+// The row keys are the ones notify_source.go uses (q:, s:, a:, r:, w:, m:, mod:, l:, f:, c:, u:), the texts the same short lines.
+
+import { resetText } from "./usage-logic.js";
+
+// clip: one line, at most n characters, with "…"
+function clip(s, n) {
+  const t = String(s || "").split(/\s+/).filter(Boolean).join(" ");
+  return t.length <= n ? t : t.slice(0, n - 1).trimEnd() + "…";
+}
+
+// accessText: the same line as notify_source.go
+function accessText(r) {
+  const name = r.agentName || "An agent";
+  if (r.kind === "mcp_auth" && r.server) return `${r.server} needs you to sign in`;
+  if (r.skill) return `${name} wanted the skill "${r.skill}"`;
+  if (r.kind === "blocked") return `${name} can't go on without ${clip(r.prefix, 60)} (blocked)`;
+  if (r.prefix) return `${name} wants to run ${clip(r.prefix, 60)}`;
+  return `${name} was denied ${r.tool || "a tool"}`;
+}
+
+// needRows: one project's rows, in the board's order: account, usage limit, questions, fill-ins, stuck, access, agent
+// requests, MCP, hooks, mods, work, Library. Each row: { key, text, href? } (href: the task's window for a row about a task;
+// the others are settled on the project's board, in Needs you).
+export function needRows(p) {
+  const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
+  const who = (id) => names.get(id) || "An agent";
+  const rows = [];
+  const add = (key, text, taskId = 0) => rows.push({ key, text, ...(taskId ? { href: `#/p/${p.id}/tasks/${taskId}` } : {}) });
+  if (p.accountError) add(`c:${p.id}`, `Claude account ${p.accountName || "Default"} failed`);
+  if (p.usage?.waiting) {
+    const when = resetText(p.usage.until);
+    add(`u:${p.id}`, `Claude usage limit on ${p.usage.accountName}${when ? ` · resets ${when}` : ""}`);
+  }
+  for (const q of p.questions || []) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, q.taskId);
+  for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`, f.taskId);
+  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, s.taskId);
+  for (const r of p.access || []) add(`a:${r.id}`, accessText(r), r.taskId);
+  for (const r of p.agentRequests || []) add(`r:${r.id}`, `${r.leadName || who(r.leadId)} wants to add ${r.spec?.name || "an agent"}`);
+  for (const r of p.mcpRequests || []) add(`m:${r.id}`, `${r.agentName || "An agent"} wants the MCP server ${r.name}`);
+  for (const r of p.hookRequests || []) add(`hk:${r.id}`, `${r.agentName || who(r.agentId)} wants ${r.hookId ? "to change the hook" : "a hook:"} ${r.name}`);
+  for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
+  for (const r of p.workRequests || []) add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`);
+  for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
+  return rows;
+}
+
+// needKeys: the keys of every row, by project uid (or id)
+export function needKeys(resp) {
+  return new Map((resp?.projects || []).map((p) => [p.uid ?? p.id, new Set(needRows(p).map((r) => r.key))]));
+}
+
+// waitingProjects: the projects with something waiting, as the tabs know them: [{ id, keys }], id = the project's number, or
+// "<machine>:<number>" for another machine's
+export function waitingProjects(resp) {
+  return (resp?.projects || []).map((p) => ({ id: p.remote ? p.uid : p.id, keys: needRows(p).map((r) => r.key) })).filter((w) => w.keys.length);
+}
+
+// toastFor: the toast for the rows that were not there at the previous read (prev = needKeys of it; null = the first read,
+// when everything counts as seen), only in projects other than the one on screen (currentPid): { text, href? }, null = no toast.
+export function toastFor(prev, resp, currentPid) {
+  if (!prev) return null;
+  const fresh = []; // [{ project, rows }]
+  for (const p of resp?.projects || []) {
+    if (!p.remote && p.id === currentPid) continue;
+    const seen = prev.get(p.uid ?? p.id) || new Set();
+    const rows = needRows(p).filter((r) => !seen.has(r.key));
+    if (rows.length) fresh.push({ project: p, rows });
+  }
+  if (!fresh.length) return null;
+  if (fresh.length > 1) return { text: `${fresh.length} projects need you` };
+  const { project, rows } = fresh[0];
+  const name = project.remote ? `${project.name} (${project.remote.machine})` : project.name;
+  return { text: rows.length === 1 ? `${name}: ${rows[0].text}` : `${name}: ${rows.length} new items`, href: projectLink(project) };
+}
+
+// mergeRemote: this computer's GET /api/needs plus every machine's (GET /api/machines/needs: [{machine, data}]).
+// A remote project gets remote = {machineId, machine, url} and uid "<machine id>:<project id>" (project ids repeat
+// between machines).
+export function mergeRemote(local, listings) {
+  const projects = (local?.projects || []).map((p) => ({ ...p, uid: String(p.id) }));
+  let total = local?.total || 0;
+  for (const l of listings || []) {
+    const d = l.data;
+    if (!d || !Array.isArray(d.projects) || !l.machine?.url) continue;
+    total += d.total || 0;
+    for (const p of d.projects) {
+      projects.push({ ...p, avatar: "", uid: `${l.machine.id}:${p.id}`,
+        remote: { machineId: l.machine.id, machine: l.machine.name, url: l.machine.url } });
+    }
+  }
+  return { total, projects };
+}
+
+// projectLink: the project's board (#/p/<id>/tasks, where Needs you is), or #/m/<machine>/p/<id> (the machine's page in a tab here).
+export function projectLink(p) {
+  return p.remote ? `#/m/${p.remote.machineId}/p/${p.id}` : `#/p/${p.id}/tasks`;
+}

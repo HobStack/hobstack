@@ -1,5 +1,14 @@
 // project-tabs-logic.js: the pure part of closing the project tabs not opened for a while (project-tabs.js).
-// No DOM and no imports, so it runs under `node --test scripts/jstest/*.test.mjs`.
+// and the tabs of the projects that wait on the user. No DOM; tested in scripts/jstest.
+import { parseLeadTab } from "./lead-logic.js";
+
+// waitingTabs: the tabs to add for the projects that wait on the user and have no tab. ids = the open tabs, waiting = [{id, keys}]
+// (needs-logic.js waitingProjects), tabOf = the tab a project gets (its lead's), away = {project: the keys there when the user
+// closed its tab}: it stays away until something else waits there.
+export function waitingTabs(ids, waiting, { away = {}, tabOf = (id) => id } = {}) {
+  const open = new Set(ids.map((id) => parseLeadTab(id)?.pid ?? id));
+  return waiting.filter((w) => !open.has(w.id) && w.keys.some((k) => !away[w.id]?.includes(k))).map((w) => tabOf(w.id));
+}
 
 // pruneTabs: ids = the tabs in order, seen = id -> when the project was last on screen (ms), maxAgeMs = 0 for never.
 // The current project's time becomes now; a tab with no time yet (opened before the setting) starts counting now;
