@@ -20,9 +20,24 @@ export async function kaiView(root, hash) {
   // ---- the chat ----
   const state = el("span", { class: "kai-state" }, "");
   const tools = el("div", { class: "hsa-tools" });
-  const newBtn = el("button", { type: "button", class: "btn small", hidden: true, onclick: async () => { if (await newChat()) focusChat(); } }, "New chat");
-  const face = el("a", { class: "kai-face", href: "#/settings/assistant", title: "Change the name, picture and personality", "aria-label": "Persona settings" });
+  const newBtn = el("button", { type: "button", class: "btn ghost small", hidden: true, onclick: async () => { who.open = false; if (await newChat()) focusChat(); } }, "New chat");
+  // no bar above the chat: a small button in the middle, its picture and name; the rest is its menu
+  const face = el("span", { class: "kai-face" });
   const title = el("h1", {});
+  const whoBtn = el("summary", { class: "chat-who-btn", title: "New chat, mode, persona" }, face, title, el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾"));
+  const who = el("details", { class: "chat-who" }, whoBtn,
+    el("div", { class: "menu-panel chat-who-panel" },
+      el("div", { class: "chat-who-facts" }, state, tools),
+      el("div", { class: "chat-who-actions" }, newBtn,
+        el("a", { class: "btn ghost small", href: "#/settings/assistant" }, "Name, picture, personality…"))));
+  who.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !who.open) return;
+    e.stopPropagation();
+    who.open = false;
+    whoBtn.focus();
+  });
+  const closeWho = (e) => { if (!who.contains(e.target)) who.open = false; };
+  document.addEventListener("pointerdown", closeWho);
   const offText = el("p", {});
   function drawPersona() {
     face.replaceChildren(personaMark("kai-avatar", "page"));
@@ -32,9 +47,7 @@ export async function kaiView(root, hash) {
   }
   const host = el("div", { class: "kai-chat-body" });
   const chat = el("section", { class: "kai-chat" }, // named in drawPersona
-    el("header", { class: "kai-head" }, face,
-      el("div", { class: "kai-who" }, title, state),
-      tools, newBtn),
+    el("header", { class: "kai-head" }, who),
     host);
   drawPersona();
   const stopPersona = onPersona(drawPersona);
@@ -110,6 +123,7 @@ export async function kaiView(root, hash) {
   return { update: showTask, cleanup: () => {
     closed = true;
     document.removeEventListener("click", onLink);
+    document.removeEventListener("pointerdown", closeWho);
     task.destroy();
     column.destroy();
     if (retry === takeChat) retry = null;

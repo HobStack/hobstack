@@ -182,7 +182,7 @@ export async function workspaceView(root, projectId, route) {
   // a press outside closes the open menus (Open, the chat panel's agent dropdown)
   const closeMenus = (e) => {
     if (!openMenu.contains(e.target)) openMenu.open = false;
-    for (const d of document.querySelectorAll("details.agent-pick[open]")) if (!d.contains(e.target)) d.open = false;
+    for (const d of document.querySelectorAll("details.agent-pick[open], details.chat-who[open]")) if (!d.contains(e.target)) d.open = false;
   };
   document.addEventListener("pointerdown", closeMenus);
   let disposed = false; // the view was closed: we no longer open streams and no longer draw
@@ -379,7 +379,17 @@ export async function workspaceView(root, projectId, route) {
 
   // the chat page (#/p/<id>/chat/<agent>): Kai's page for an agent. The panel's own head, list of agents and chat move here
   // while it is open (placeChat); on the right, the project's work.
-  const leadHead = el("header", { class: "kai-head lead-head" });
+  // no bar above it: a small button in the middle, the agent's picture and name; the rest of the head is its menu
+  const leadName = el("summary", { class: "chat-who-btn", title: "New chat, context, team" });
+  const leadMenu = el("div", { class: "menu-panel chat-who-panel" });
+  const leadWho = el("details", { class: "chat-who" }, leadName, leadMenu);
+  leadWho.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !leadWho.open) return;
+    e.stopPropagation();
+    leadWho.open = false;
+    leadName.focus();
+  });
+  const leadHead = el("header", { class: "kai-head lead-head" }, leadWho);
   const leadChat = el("section", { class: "kai-chat lead-chat" }, leadHead);
   const leadPage = el("div", { class: "kai-page lead-page", "data-tab": "chat" });
   const leadTabs = el("div", { class: "kai-tabs", role: "group", "aria-label": "Chat or work" }, [["chat", "Chat"], ["work", "Work"]].map(([key, label]) =>
@@ -393,7 +403,7 @@ export async function workspaceView(root, projectId, route) {
     if (inChat() === (chatBox.parentNode === leadChat)) return;
     if (inChat()) {
       workCol = workColumn({ projectId: Number(projectId) });
-      leadHead.append(consoleHead, strip);
+      leadMenu.append(consoleHead, strip);
       leadChat.append(chatBox);
       leadPage.append(workCol.el);
     } else {
@@ -404,6 +414,8 @@ export async function workspaceView(root, projectId, route) {
       panelTabs.before(consoleHead);
       consoleBox.append(chatBox);
     }
+    leadWho.open = false;
+    if (selectedAgent()) { renderStrip(); renderConsoleHead(); } // they look different in the two places
     applyDrawer();
     grow();
     scrollDown(true); // moving the thread lost its scroll
@@ -846,23 +858,30 @@ export async function workspaceView(root, projectId, route) {
     const marks = (x) => [
       openQuestionOf(x.id) ? el("span", { class: "ask-mark", title: "Waiting for your answer" }, "?") : null,
       (x.status || "").toLowerCase() === "working" ? el("span", { class: "dot working", title: "Working" }) : null];
+    const rows = [
+      el("span", { class: "menu-label" }, "Team"),
+      state.project.agents.map((x) => el("button", {
+        type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
+        "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
+        onclick: () => { for (const d of [strip.querySelector("details"), leadWho]) if (d) d.open = false; select(x.id); },
+      }, agentAvatar(x, 22),
+        el("span", { class: "grow agent-pick-row" }, el("span", {}, x.name), x.role ? el("span", { class: "agent-pick-role" }, x.role) : null),
+        ...marks(x))),
+      el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")];
+    if (inChat()) { // inside the name's menu: the list itself
+      const at = strip.firstElementChild?.scrollTop || 0;
+      strip.replaceChildren(el("div", { class: "filter-panel agent-pick-panel" }, rows));
+      strip.firstElementChild.scrollTop = at;
+      return;
+    }
     const wasOpen = !!strip.querySelector("details[open]");
     const pick = el("details", { class: "menu agent-pick" },
       el("summary", { class: "agent-pick-btn", title: "Choose who you talk to", "aria-label": "Choose the agent" },
-        a && !inChat() ? agentAvatar(a, 22) : null,
-        el("span", { class: "agent-pick-name" }, inChat() ? "Team" : a ? a.name : "Choose an agent"),
-        ...(a && !inChat() ? marks(a) : []),
+        a ? agentAvatar(a, 22) : null,
+        el("span", { class: "agent-pick-name" }, a ? a.name : "Choose an agent"),
+        ...(a ? marks(a) : []),
         el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾")),
-      el("div", { class: "menu-panel filter-panel agent-pick-panel" },
-        el("span", { class: "menu-label" }, "Team"),
-        state.project.agents.map((x) => el("button", {
-          type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
-          "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
-          onclick: () => { pick.open = false; select(x.id); },
-        }, agentAvatar(x, 22),
-          el("span", { class: "grow agent-pick-row" }, el("span", {}, x.name), x.role ? el("span", { class: "agent-pick-role" }, x.role) : null),
-          ...marks(x))),
-        el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")));
+      el("div", { class: "menu-panel filter-panel agent-pick-panel" }, rows));
     strip.replaceChildren(pick);
     if (wasOpen) pick.open = true;
   }
@@ -2027,21 +2046,26 @@ export async function workspaceView(root, projectId, route) {
     const model = (info.models || []).find((m) => m.id === a.model)?.label.replace(/ \(latest\)$/, "") || a.model;
     const status = (a.status || "Idle").toLowerCase();
     const cur = a.currentTask;
-    consoleHead.replaceChildren(
-      el("button", { type: "button", class: "avatar-edit", title: "Change the avatar", "aria-label": `Change the avatar of ${a.name}`, onclick: () => pickAgentAvatar(a, () => reload()) }, agentAvatar(a, 52, "head")),
-      el("div", { class: "console-who" },
-        el("div", { class: "member-name" }, a.name),
-        el("div", { class: "member-sub" }, [inChat() ? state.project.name : "", a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",
-          a.effort ? `${model} (${effortLabel(a.effort).toLowerCase()} effort)` : model]
-          .filter(Boolean).join(" \u00b7 ")),
-        contextCounter(a)),
-      el("span", { class: "agent-status " + status },
-        el("span", { class: "dot " + status }),
-        a.status || "Idle", cur ? ` \u00b7 T-${cur.number}` : null),
-      a.detached ? null : el("button", {
-        type: "button", class: "btn ghost small new-chat", title: "Start a fresh session; earlier messages stay saved",
-        onclick: () => newChat(a),
-      }, "New chat"));
+    const sub = el("div", { class: "member-sub" }, [inChat() ? state.project.name : "", a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",
+      a.effort ? `${model} (${effortLabel(a.effort).toLowerCase()} effort)` : model]
+      .filter(Boolean).join(" \u00b7 "));
+    const doing = el("span", { class: "agent-status " + status },
+      el("span", { class: "dot " + status }),
+      a.status || "Idle", cur ? ` \u00b7 T-${cur.number}` : null);
+    const fresh = a.detached ? null : el("button", {
+      type: "button", class: "btn ghost small new-chat", title: "Start a fresh session; earlier messages stay saved",
+      onclick: () => { leadWho.open = false; newChat(a); },
+    }, "New chat");
+    const change = () => { leadWho.open = false; pickAgentAvatar(a, () => reload()); };
+    if (inChat()) {
+      leadName.setAttribute("aria-label", `${a.name}: new chat, context, team`);
+      leadName.replaceChildren(agentAvatar(a, 34, "head"), el("span", { class: "member-name" }, a.name), el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "\u25be"));
+      consoleHead.replaceChildren(sub, el("div", { class: "chat-who-facts" }, doing, contextCounter(a)),
+        el("div", { class: "chat-who-actions" }, fresh, el("button", { type: "button", class: "btn ghost small", onclick: change }, "Change avatar\u2026")));
+    } else consoleHead.replaceChildren(
+      el("button", { type: "button", class: "avatar-edit", title: "Change the avatar", "aria-label": `Change the avatar of ${a.name}`, onclick: change }, agentAvatar(a, 52, "head")),
+      el("div", { class: "console-who" }, el("div", { class: "member-name" }, a.name), sub, contextCounter(a)),
+      doing, fresh ?? "");
     threadHint.textContent = inChat() && !a.detached ? "" : a.detached
       ? "Detached: not working. Link it to You or to a lead in Settings \u2192 Team."
       : !boss

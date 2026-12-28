@@ -68,7 +68,10 @@ function paint(k, p) {
   }
 }
 
-const host = (node) => node.closest("a, button") || node;
+const host = (node) => node.closest("a, button, summary") || node;
+// watches: does this one follow the cursor? In the sidebar only the open conversation, and not the assistant's floating
+// button: one pair of eyes on the user, the others live their own life
+const watches = (node) => !node.closest(".ptab:not(.active), .hs-assistant-button");
 
 function tick() {
   frame = 0;
@@ -87,12 +90,12 @@ function tick() {
   // every place is read before anything is written, so the page is laid out once
   const seen = [...live].map(([key, list]) => {
     const node = list.at(-1).node, r = node.getBoundingClientRect();
-    return { m: motions.get(key).m, list, r, over: gaze && r.width > 0 && host(node).matches(":hover") };
+    return { m: motions.get(key).m, list, r, follow: watches(node), over: gaze && r.width > 0 && host(node).matches(":hover") };
   });
   let rest = now - mouse.at > 700 ? 60 : 0;
-  for (const { m, list, r, over } of seen) {
+  for (const { m, list, r, over, follow } of seen) {
     if (!r.width) { m.at = now; continue; } // not shown
-    const pose = stepMotion(m, now, gaze ? aimAt(r.left + r.width / 2, r.top + r.height / 2, mouse.x, mouse.y) : null, over);
+    const pose = stepMotion(m, now, gaze && follow ? aimAt(r.left + r.width / 2, r.top + r.height / 2, mouse.x, mouse.y) : null, over);
     for (const k of list) paint(k, pose);
     rest = Math.min(rest, pace(m, now));
   }

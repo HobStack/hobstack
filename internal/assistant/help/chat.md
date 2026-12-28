@@ -5,8 +5,9 @@ Open it: the root lead's chip on the top bar; the panel on the right has **Chat*
 dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
 
 In the **Assistant** layout (Settings → Appearance → Layout → How you work) a lead's chat is a page of its own
-(`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right, **Team** at the
-top right switches to another agent, and what the agent asks you in chat is answered above the field. A text you did not send waits
+(`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right, the
+button with the agent's picture and name, in the middle above the messages, opens a menu (New chat, context, Change avatar…, the team: a
+click switches to another agent, Manage team…), and what the agent asks you in chat is answered above the field. A text you did not send waits
 with its agent until HobStack is reloaded.
 
 ## What you can do

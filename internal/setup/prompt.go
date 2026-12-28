@@ -76,7 +76,7 @@ func folderBrief(in FolderInput) string {
 	return b.String()
 }
 
-// offeredNames: how many funny names the analyst gets to choose from (a team has at most 6 agents).
+// offeredNames: how many names the analyst gets to choose from (a team has at most 6 agents).
 const offeredNames = 20
 
 func turnPrompt(s *Session) string {

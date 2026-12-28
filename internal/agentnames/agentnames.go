@@ -1,4 +1,4 @@
-// Package agentnames holds the funny names proposed for new agents (one per line in names.txt; the same
+// Package agentnames holds the names proposed for new agents: plain first names (one per line in names.txt; the same
 // list as static/js/agent-names.js, kept equal by a test). The wizard's analyst picks its names from it.
 package agentnames
 

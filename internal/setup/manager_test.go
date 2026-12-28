@@ -423,7 +423,7 @@ func TestStartAsCarriesAccount(t *testing.T) {
 	}
 }
 
-// the analyst gets funny names to pick from; in folder mode none of the existing names
+// the analyst gets names to pick from; in folder mode none of the existing names
 func TestTurnOffersNames(t *testing.T) {
 	m, f := newTest(t)
 	m.Start(nil, "a notes app", "sonnet")

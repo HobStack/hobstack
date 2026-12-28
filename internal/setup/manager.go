@@ -94,7 +94,7 @@ type Session struct {
 	hidden  bool     // hidden from the list (Dismiss or project created from it)
 
 	existing    []string // folder mode: the names of the agents that already exist
-	names       []string // funny names offered to the analyst (agentnames.Pick), fixed for the session
+	names       []string // names offered to the analyst (agentnames.Pick), fixed for the session
 	brief       string   // folder mode: the project and the team, for the analyst's message
 	projectName string   // folder mode: fills in the missing name from the proposal
 }

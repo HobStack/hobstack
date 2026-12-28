@@ -16,10 +16,10 @@ export async function newAgentView(root, projectId, parentHint) {
 
   const name = el("input", { type: "text", maxlength: 40, required: true, placeholder: "e.g. Herald", "aria-label": "Name" });
   const nameAvatar = el("span", { class: "na-avatar" });
-  // the name comes randomly proposed from the funny list; the dice gives another (without counting as touched by the user,
+  // the name comes randomly proposed from the list; the dice gives another (without counting as touched by the user,
   // so the AI draft can replace it)
   name.value = randomAgentName(agents.map((a) => a.name));
-  const dice = el("button", { type: "button", class: "na-dice", title: "Another funny name", "aria-label": "Another funny name",
+  const dice = el("button", { type: "button", class: "na-dice", title: "Another name", "aria-label": "Another name",
     onclick: () => { name.value = randomAgentName(agents.map((a) => a.name), name.value); touched.delete("name"); draw(); name.focus(); } }, "\u{1F3B2}");
   const role = el("input", { type: "text", maxlength: 80, placeholder: "e.g. E-mail & Notifications Developer", "aria-label": "Role" });
   const takes = el("textarea", { rows: 4, maxlength: 2000, "aria-label": "Responsibilities",

@@ -93,7 +93,7 @@ export function teamSettings(projectId, startAgent) {
     return editor;
   }
 
-  // createAgent: a new agent at pos on the canvas, linked as link says ({parentId, detached}), with a free funny name;
+  // createAgent: a new agent at pos on the canvas, linked as link says ({parentId, detached}), with a free name;
   // its settings open so it gets a role
   async function createAgent(pos, { parentId, detached }) {
     const body = agentBody({

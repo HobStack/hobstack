@@ -82,6 +82,8 @@ turning on a Library item in a project, adding a new MCP server or skill, adding
 deleting a project, and starting a team you did not ask to start; keys and tokens never pass through the assistant (you type them on the card or in Settings).
 
 ## More
+- On its page (`#/kai`) the button with its picture and name, in the middle above the messages, opens a menu: New chat, the mode, the
+  context, and Name, picture, personality….
 - **New chat** starts a fresh conversation; earlier messages stay saved.
 - Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
   shapes with your colors for the body and the eyes, Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first;

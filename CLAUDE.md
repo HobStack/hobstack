@@ -625,8 +625,8 @@ container queries: below 1080 px of width, e.g. with the agent drawer open, the 
 (prompt.MemoryIndexShown, the same limits as the index); when they do not all fit, the tab shows the warning "The memory index is
 full" and the label "Not in turn" on the entries left out. Verified with claude
 2.1.332: the lead saved a decision from chat by itself, and a new session answered from the index.
-Done (funny names for new agents): static/js/agent-names.js (AGENT_NAMES, 159 names from docs/ideas/agent-names.csv,
-max 40 characters, no "You"; randomAgentName(taken, avoid) picks a free one, otherwise "New agent N"). The wizard (new project and per folder) offers the analyst
+Done (names for new agents): static/js/agent-names.js (AGENT_NAMES, 419 plain first names, one word each, no everyday English word since names are drawn bold in texts,
+no "You" / "Kai"; before 2026-12-28 a list of funny names); randomAgentName(taken, avoid) picks a free one, otherwise "New agent N". The wizard (new project and per folder) offers the analyst
 20 random free names from the same list (internal/agentnames, names.txt kept equal to agent-names.js by a test; Session.names, the line
 "Names to use for the new agents" in the turn) and its rule says to use them as written. The AI draft gets 10 free names the same way ("Names to choose from"), and add_agent's
 name is optional: without one, team.freeAgentName picks a free name (not in the team nor in open agent requests) and the result
@@ -1098,9 +1098,12 @@ static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes;
 equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent
 object is at hand (places with only a name, like Memory or Library "Made by", keep the letter). avatar-picker.js pickAvatar / pickAgentAvatar =
 the window, opened from the chat's head, the agent's settings and Settings → Assistant → Persona. A lead's tab shows its avatar, else the project's mark.
+Done (no bar above a chat): the chat pages (Kai's and a lead's) have no head bar: .chat-who, a small button centered over the messages (picture + name), whose menu holds the rest
+(Kai: state, mode, context, New chat, persona; a lead: role, status, context, New chat, Change avatar, the team's list, Manage team). The board's side panel keeps its head (renderConsoleHead /
+renderStrip draw both, by inChat()). In the sidebar only the active tab's avatar follows the cursor, and the Ask Kai button's does not (bot-live.js watches).
 Done (live avatars): bot-live.js liveMark(bot, cls, {place, id, style}) draws an avatar that moves, bot-motion.js (pure, tested) says how: idle (floats, eyes
 follow the cursor, the body 30% of it on a slower spring, random blinks), thinking (a chat run), working (a run on a task), needs (hops, head tilted), paused (shut eyes), the moments done (^ ^)
-and error (a shake), hover, click. Used on the tabs, the root lead's chip, a chat's head, Kai's page / panel / button and the avatar window (agentAvatar(a, size, place), personaMark(cls,
+and error (a shake), hover, click. Used on the tabs, the root lead's chip, the button over a chat, Kai's page / panel / button and the avatar window (agentAvatar(a, size, place), personaMark(cls,
 place)); lists and messages keep the still botMark. setBotState(id "a<agent id>" | "kai", state, last run) moves every drawing of one owner; the motion is kept by place + owner, so a redraw goes on.
 One loop for all: pace: ~15 frames a second when only the breath is left, ~30 while reading / thinking, none with the window hidden or prefers-reduced-motion (still, the paused face stays). The state: team.Doing (memberBrief
 doing / lastRun in GET /api/projects) and the app event "doing" at a run's start / end (team.emitDoing); leadState: what waits on the user first, on root leads only.

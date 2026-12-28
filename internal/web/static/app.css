@@ -3028,20 +3028,30 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
    chat and the work scroll on their own. Under 1000 px one of them shows, chosen by the tabs. */
 .kai-page { height: calc(100vh - var(--topbar-h)); display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 420px); min-width: 0; }
 .kai-tabs { display: none; }
-.kai-chat { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.kai-head { display: flex; align-items: center; gap: 12px; padding: 14px 28px; border-bottom: var(--border-w) solid var(--line); flex: none; }
-.kai-avatar { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: var(--amber); color: var(--amber-ink); }
-.kai-face { flex: none; border-radius: 50%; text-decoration: none; }
-.kai-face:hover { box-shadow: 0 0 0 3px var(--amber-bg); }
-.kai-who { display: grid; gap: 1px; min-width: 0; }
-.kai-who h1 { font-size: 17px; line-height: 1.3; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kai-chat { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* above the chat only a small button in the middle, over the messages: who it is; its menu holds the rest (also .lead-head) */
+.kai-head { position: absolute; top: 10px; left: 16px; right: 16px; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+.chat-who { position: relative; max-width: 100%; pointer-events: auto; }
+.chat-who-btn { list-style: none; display: flex; align-items: center; gap: 9px; box-sizing: border-box; max-width: min(340px, 100%); height: 46px; margin: 0 auto; padding: 0 14px 0 8px;
+  border: 1px solid var(--line); border-radius: 23px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); cursor: pointer; }
+.chat-who-btn::-webkit-details-marker { display: none; }
+.chat-who-btn:hover, .chat-who-btn:focus-visible, .chat-who[open] > .chat-who-btn { border-color: var(--line-2); background: var(--card); outline: none; }
+.chat-who-btn:focus-visible { border-color: var(--amber); }
+.chat-who-btn :is(h1, .member-name) { min-width: 0; margin: 0; font: 650 15px/1.3 var(--sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-who-panel { left: 50%; right: auto; transform: translateX(-50%); box-sizing: border-box; width: 320px; max-width: calc(100vw - 32px); display: grid; gap: 12px; }
+.chat-who-panel .console-head { display: grid; gap: 12px; padding: 0; border: 0; }
+.chat-who-facts, .chat-who-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-who-facts .context-chip { margin: 0; }
+.chat-who-facts .hsa-tools { flex: 1; justify-content: flex-end; }
+.chat-who-actions .btn[hidden] { display: none; }
+.chat-who-panel .team-strip { display: block; padding: 8px 0 0; border-top: 1px solid var(--line); }
+.chat-who-panel .agent-pick-panel { min-width: 0; padding: 0; max-height: min(46vh, 360px); }
+.kai-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; background: var(--amber); color: var(--amber-ink); }
+.kai-face { flex: none; display: inline-flex; }
 .kai-state { font-size: 12.5px; color: var(--muted); }
-.kai-head .btn[hidden] { display: none; }
-.kai-head .hsa-tools { justify-content: flex-end; flex: 1 0 auto; }
-.kai-head > .btn { flex: none; }
 .kai-chat-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* a readable column in a wide window: the scrollbar stays at the edge */
-.kai-chat .hsa-list { padding: 24px max(28px, calc((100% - 860px) / 2)); gap: 16px; }
+.kai-chat .hsa-list { padding: 72px max(28px, calc((100% - 860px) / 2)) 24px; gap: 16px; }
 .kai-chat .hsa-answer .md { font-size: 15px; }
 .kai-chat .hsa-bubble { font-size: 15px; }
 .kai-chat .hsa-modes { padding-left: max(28px, calc((100% - 860px) / 2)); padding-right: max(28px, calc((100% - 860px) / 2)); }
@@ -3093,8 +3103,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
   .kai-tabs button[aria-pressed="true"] { background: var(--card); color: var(--text); border-color: var(--line-2); }
   .kai-page[data-tab="chat"] .kai-work, .kai-page[data-tab="work"] .kai-chat { display: none; }
   .kai-work { border-left: 0; }
-  .kai-head { padding: 10px 16px; }
-  .kai-chat .hsa-list { padding: 16px; }
+  .kai-chat .hsa-list { padding: 72px 16px 16px; }
   .kai-chat .hsa-compose { padding: 10px 16px; }
 }
 
@@ -3342,11 +3351,8 @@ html[data-remote-view] .tb-row2 { display: none; }
 .ws[data-tab="chat"] .ws-main { padding: 0; display: block; min-height: 0; }
 .lead-page { height: 100%; }
 .lead-page[hidden] { display: none; }
-.lead-head { gap: 8px; }
-.lead-head .console-head { flex: 1; min-width: 0; padding: 0; border: 0; }
-.lead-head .team-strip { flex: none; padding: 0; }
-.lead-head .agent-pick-panel { left: auto; right: 0; }
-.lead-chat .thread { padding: 24px max(28px, calc((100% - 860px) / 2)); gap: 16px; }
+.lead-chat .thread-hint { padding-top: 66px; text-align: center; }
+.lead-chat .thread { padding: 72px max(28px, calc((100% - 860px) / 2)) 24px; gap: 16px; }
 .lead-chat .composer { border-top: var(--border-w) solid var(--line); padding: 16px max(28px, calc((100% - 860px) / 2)); }
 .lead-chat .bubble { font-size: 15px; background: var(--card); border-radius: 12px 12px 12px 4px; max-width: min(100%, 680px); }
 .lead-chat .msg.me .bubble { background: var(--me); border-radius: 12px 12px 4px 12px; }
@@ -3357,7 +3363,7 @@ html[data-remote-view] .tb-row2 { display: none; }
 .chat-asks { flex: none; max-height: 45%; overflow-y: auto; display: grid; gap: 10px; padding: 12px max(28px, calc((100% - 860px) / 2)); border-top: 1px solid var(--amber-line); }
 .chat-asks[hidden] { display: none; }
 @media (max-width: 1000px) {
-  .lead-chat .thread { padding: 16px; }
+  .lead-chat .thread { padding: 72px 16px 16px; }
   .lead-chat .composer, .chat-asks { padding: 10px 16px; }
 }
 
