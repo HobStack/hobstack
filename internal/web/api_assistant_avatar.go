@@ -14,7 +14,7 @@ import (
 
 func (s *Server) assistantAvatarDir() string { return filepath.Join(s.app.root, "assistant-avatar") }
 
-// saveAssistantAvatar writes the new value ("" = the star), deletes the other files, tells the open pages and answers
+// saveAssistantAvatar writes the new value ("" = the default avatar, persona-logic.js DEFAULT_AVATAR), deletes the other files, tells the open pages and answers
 // with the prefs. Called with assistantAvatarMu held.
 func (s *Server) saveAssistantAvatar(w http.ResponseWriter, value string) {
 	var out appprefs.Assistant

@@ -4,7 +4,7 @@ import { menuSection } from "./menu-logic.js";
 import { parseBot } from "./bot-logic.js";
 import { botMark } from "./bot.js";
 import { liveMark } from "./bot-live.js";
-import { personaName, personaAvatar, personaMark } from "./persona.js";
+import { personaName, personaMark } from "./persona.js";
 import { modPages, modSidebar } from "./mods.js";
 import { EMBEDDED } from "./embed.js";
 // Small utilities for building the DOM without a framework.
@@ -203,7 +203,7 @@ function sideMenu() {
   return el("nav", { class: "side-menu", "aria-label": "Main" },
     mainNav().map(([id, label, href]) => el("a", { class: "side-link" + (id === current ? " active" : ""), href, title: label,
       "aria-current": id === current ? "page" : null },
-      id === "kai" && personaAvatar() ? personaMark("side-icon side-persona") : svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
+      id === "kai" ? personaMark("side-icon side-persona") : svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
         "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
         MENU_ICONS[id].map((d) => svg("path", { d }))),
       el("span", { class: "side-label" }, label))),

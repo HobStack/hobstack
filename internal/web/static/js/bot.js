@@ -1,6 +1,6 @@
 // bot.js: draws an avatar of bot-logic.js. The shapes are one sprite put in the page once, so a redraw never loads anything;
 // a mark drawn before the sprite arrives fills in by itself.
-import { wowPath, heyPath, madPath, dizzyPath, restOf } from "./bot-logic.js";
+import { wowPath, heyPath, madPath, dizzyPath, restOf, faint, rgbOf } from "./bot-logic.js";
 import { el, svg } from "./ui.js";
 
 let sprite = null;
@@ -67,13 +67,25 @@ export function putShape(shape) {
 
 export const botColors = (bot) => `--bot-body:${bot.body};--bot-eyes:${bot.eyes}`;
 
+// edged: a body as dark (or as light) as the page gets a line around (.bot-edge); looked at again when the theme changes
+let page = null;
+export function edged(node, body) {
+  page ||= (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  node.classList.toggle("bot-edge", page.length === 3 && faint(rgbOf(body), page));
+  return node;
+}
+new MutationObserver(() => {
+  page = null;
+  for (const n of document.querySelectorAll(".bot-mark")) edged(n, n.style.getPropertyValue("--bot-body"));
+}).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme"] });
+
 // botMark: the shape on a tile tinted with its color; cls is the place's own class, which sizes it (style: more of it)
 export function botMark(bot, cls, style = "") {
   needSprite();
   const rest = restOf(bot);
-  return el("span", { class: `${cls} bot-mark`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" },
+  return edged(el("span", { class: `${cls} bot-mark`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" },
     svg("svg", { viewBox: "0 0 100 100", style: `transform:rotate(${rest.tilt}deg)` }, svg("use", { href: `#bot-${bot.shape}` }),
-      svg("use", { href: `#eyes-${bot.shape}`, transform: `translate(${rest.x} ${rest.y})` })));
+      svg("use", { href: `#eyes-${bot.shape}`, transform: `translate(${rest.x} ${rest.y})` }))), bot.body);
 }
 
 // botShape: only the shape, inside another drawing (the team canvas)

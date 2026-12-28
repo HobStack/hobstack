@@ -1099,7 +1099,7 @@ own head, Team dropdown and chat into .lead-page and back; works in the board la
 agent in memory; chatAsks = the agent's chat questions and access requests above the field), with kai-work.js workColumn({projectId}) on the right,
 shared with Kai's page. Links with no task from the bell and the work column go to the board (#/p/N/tasks, where Needs you is).
 Done (agent avatars): agents.avatar (migration 073; "" = the letter) = "bot:<shape>:<body #rrggbb>:<eyes #rrggbb>", set only by PUT
-/api/agents/{id}/avatar {avatar} (api_agent_avatar.go; SSE "agent"; UpdateAgent never touches it); the assistant's avatar can be one too (PUT
+/api/agents/{id}/avatar {avatar} (api_agent_avatar.go; SSE "agent"; UpdateAgent never touches it); the assistant's avatar is one too, until the user chooses (persona-logic.js DEFAULT_AVATAR, a white flower), or a picture (PUT
 /api/assistant/avatar as JSON, else the multipart picture). The shapes: assets/agents-icons/NN-name.svg -> `node scripts/agent-icons.mjs` -> the sprite
 static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes; the server checks shapes against it) + SHAPES in bot-logic.js (tested
 equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent

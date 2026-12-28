@@ -4,7 +4,7 @@ import { api, upload } from "./api.js";
 import { el, toast } from "./ui.js";
 import { squareBlob } from "./avatar-field.js";
 import { confirmDialog } from "./dialog.js";
-import { parsePersona, changedFields, followSaved, DEFAULT_NAME } from "./persona-logic.js";
+import { DEFAULT_AVATAR, parsePersona, changedFields, followSaved, DEFAULT_NAME } from "./persona-logic.js";
 import { botMark } from "./bot.js";
 import { pickAvatar } from "./avatar-picker.js";
 import { onPersona } from "./persona.js";
@@ -33,8 +33,7 @@ export function personaSettings(prefs, onSaved) {
 
   function draw() {
     const { avatar, bot } = parsePersona(saved);
-    face.replaceChildren(bot ? botMark(bot, "avatar-mark-ini") : avatar ? el("span", { class: "avatar-mark-ini persona-image" }, el("img", { src: avatar, alt: "The assistant's picture" }))
-      : el("span", { class: "avatar-mark-ini persona-star", "aria-hidden": "true" }, "✦"));
+    face.replaceChildren(bot ? botMark(bot, "avatar-mark-ini") : el("span", { class: "avatar-mark-ini persona-image" }, el("img", { src: avatar, alt: "The assistant's picture" })));
     const n = chars(clean(text.value));
     count.textContent = `${n} / ${MAX_TEXT}`;
     count.classList.toggle("over", n > MAX_TEXT);
@@ -42,7 +41,7 @@ export function personaSettings(prefs, onSaved) {
     nameCount.textContent = `${m} / ${MAX_NAME}`;
     nameCount.classList.toggle("over", m > MAX_NAME);
     name.readOnly = text.readOnly = busy; // what is typed during a save would be lost
-    removeBtn.hidden = !avatar && !bot;
+    removeBtn.hidden = !saved.avatar;
     for (const b of root.querySelectorAll("button")) b.disabled = busy;
     saveBtn.disabled = busy || !Object.keys(changes()).length || n > MAX_TEXT || m > MAX_NAME;
     resetBtn.hidden = !saved.name && !saved.persona && !saved.avatar;
@@ -81,7 +80,7 @@ export function personaSettings(prefs, onSaved) {
 
   // choose: one of the drawn avatars, with its colors
   function choose() {
-    pickAvatar({ name: parsePersona(saved).name, value: saved.avatar, clear: "Use the star", onSave: async (avatar) => {
+    pickAvatar({ name: parsePersona(saved).name, value: saved.avatar || DEFAULT_AVATAR, clear: "Use the default", onSave: async (avatar) => {
       if (!(await run(() => api("/api/assistant/avatar", { method: "PUT", body: { avatar } })))) throw new Error("The avatar was not saved.");
     } });
   }

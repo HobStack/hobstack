@@ -19,14 +19,12 @@ const listeners = new Set();
 
 export const personaName = () => get().name;
 export const personaKey = () => JSON.stringify(get()); // changes when the name or the picture does
-export const personaAvatar = () => !!(get().avatar || get().bot); // it has a picture of its own
 
-// personaMark: the picture, otherwise the star; cls sizes it; place: a drawn avatar lives there (bot-live.js)
+// personaMark: the picture or the drawn avatar; cls sizes it; place: a drawn avatar lives there (bot-live.js)
 export function personaMark(cls, place = "") {
   const { avatar: url, bot } = get();
   if (bot) return place ? liveMark(bot, cls, { place, id: "kai" }) : botMark(bot, cls);
-  return url ? el("span", { class: `${cls} persona-image`, "aria-hidden": "true" }, el("img", { src: url, alt: "", draggable: "false" }))
-    : el("span", { class: cls, "aria-hidden": "true" }, "✦");
+  return el("span", { class: `${cls} persona-image`, "aria-hidden": "true" }, el("img", { src: url, alt: "", draggable: "false" }));
 }
 
 export function setPersona(prefs) {

@@ -101,7 +101,7 @@ deleting a project, and starting a team you did not ask to start; keys and token
 - Settings → Assistant → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
   beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
-  shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first),
+  shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes, a white flower until you choose; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first),
   then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere
   at once; the personality applies from the next message, in a fresh session with a short recap. It never changes what the
   assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Kai.

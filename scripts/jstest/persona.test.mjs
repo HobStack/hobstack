@@ -1,11 +1,14 @@
 // Tests for the assistant's name and avatar. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parsePersona, samePersona, changedFields, followSaved } from "../../internal/web/static/js/persona-logic.js";
+import { DEFAULT_AVATAR, parsePersona, samePersona, changedFields, followSaved } from "../../internal/web/static/js/persona-logic.js";
+import { parseBot } from "../../internal/web/static/js/bot-logic.js";
 
-test("no persona is Kai with the star", () => {
-  assert.deepEqual(parsePersona(null), { name: "Kai", avatar: "" });
-  assert.deepEqual(parsePersona({ name: "  ", avatar: "x" }), { name: "Kai", avatar: "" });
+test("no persona is Kai with the default avatar", () => {
+  const kai = { name: "Kai", avatar: "", bot: parseBot(DEFAULT_AVATAR) };
+  assert.ok(kai.bot);
+  assert.deepEqual(parsePersona(null), kai);
+  assert.deepEqual(parsePersona({ name: "  ", avatar: "x" }), kai);
 });
 
 test("the name as it is, the avatar only from its own route", () => {

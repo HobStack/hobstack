@@ -104,7 +104,7 @@ type Assistant struct {
 	Name    string `json:"name,omitempty"`    // "" = DefaultAssistantName
 	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words
 	Bubble  string `json:"bubble,omitempty"`  // the bubble beside its desktop icon: "" = ready-made phrases, "ai" = it writes them, "off"
-	Avatar  string `json:"avatar,omitempty"`  // "" = the star, "image:<16 hex>.png" or "bot:<shape>:<body>:<eyes>" (web/api_assistant_avatar.go)
+	Avatar  string `json:"avatar,omitempty"`  // "" = the default (persona-logic.js), "image:<16 hex>.png" or "bot:<shape>:<body>:<eyes>" (web/api_assistant_avatar.go)
 }
 
 // Bubble: what the bubble beside the desktop icon says ("" = ready-made phrases).

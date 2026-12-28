@@ -2,8 +2,8 @@
 // it stops as soon as none of them moves, and when the window is hidden. The tabs are drawn
 // again every few seconds: the motion is kept by place and owner, so a new drawing goes on from where the old one was.
 import { el, svg } from "./ui.js";
-import { needSprite, botColors } from "./bot.js";
-import { faint, rgbOf, restOf } from "./bot-logic.js";
+import { needSprite, botColors, edged } from "./bot.js";
+import { restOf } from "./bot-logic.js";
 import { newMotion, setMotion, clickMotion, dizzyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
@@ -34,10 +34,7 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
   // with the surprised face: something waits on the user (top left: a tab's number may be on the right)
   const bang = svg("path", { class: "bot-bang", d: "M6 -8L16 -10L15 13L10 14zM12.5 19a4.6 4.6 0 1 0 .1 0z" });
   const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, bang);
-  // no tile behind it: a body as dark (or as light) as the page gets a line around
-  const page = (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-  const edge = page.length === 3 && faint(rgbOf(bot.body), page) ? " bot-edge" : "";
-  const node = el("span", { class: `${cls} bot-mark bot-live${edge}`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move));
+  const node = edged(el("span", { class: `${cls} bot-mark bot-live`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move)), bot.body);
   const mark = { key, node, move, look, lid, faces, bang, face: "", born: now };
   marks.add(mark);
   paint(mark, still.matches ? stillPose(own.m) : stepMotion(own.m, now, null, false));

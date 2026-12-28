@@ -3065,7 +3065,6 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .navlink[data-id="kai"] { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .persona-form { padding: var(--sp-4); display: grid; gap: 18px; }
 .persona-form textarea { resize: vertical; min-height: 120px; }
-.persona-star { background: var(--amber); color: var(--amber-ink); }
 .persona-under { display: flex; gap: 16px; justify-content: space-between; align-items: baseline; }
 .persona-count { flex: none; font-variant-numeric: tabular-nums; }
 .persona-count.over { color: var(--red); font-weight: 600; }
