@@ -22,12 +22,13 @@ type needsLists struct {
 	WorkRequests     []workRequestView   `json:"workRequests"`
 	FillIns          []store.FillIn      `json:"fillIns"`
 	LibraryProposals []store.LibraryItem `json:"libraryProposals"`
+	Notices          []store.Notice      `json:"notices"` // what a lead told the user; on the board only its lead shows it
 }
 
 // count: how many items the lists hold (the account error is counted by the caller)
 func (n needsLists) count() int {
 	return len(n.Questions) + len(n.Stuck) + len(n.Access) + len(n.AgentRequests) + len(n.MCPRequests) +
-		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals)
+		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals) + len(n.Notices)
 }
 
 // latest: the time of the newest item that has one (fill-ins carry no time); zero when none
@@ -65,6 +66,9 @@ func (n needsLists) latest() time.Time {
 	for _, x := range n.LibraryProposals {
 		see(x.CreatedAt)
 	}
+	for _, x := range n.Notices {
+		see(x.CreatedAt)
+	}
 	return t
 }
 
@@ -94,6 +98,9 @@ func (s *Server) needsOf(p store.Project, agents []store.Agent, tasks []store.Ta
 		return n, err
 	}
 	if n.LibraryProposals, err = s.st.ListOpenProposals(p.ID); err != nil {
+		return n, err
+	}
+	if n.Notices, err = s.st.ListNotices(p.ID); err != nil {
 		return n, err
 	}
 	// the view builders already return non-nil lists; the store ones may not

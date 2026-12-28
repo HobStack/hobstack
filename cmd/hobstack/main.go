@@ -556,8 +556,12 @@ func start(args []string) error {
 	defer tr.Close()
 	// the floating button on the desktop (macOS, Settings > App): click = open, drag = move
 	setFloatingHooks(paths.Root, url+"/float.html", func(chat bool) {
-		if chat { // the assistant has something unread
-			openUI(paths.Root, url+"/#/kai")
+		if chat { // the assistant or a lead has something unread
+			route := "#/kai"
+			if r := webSrv.NoticeRoute(); r != "" { // a lead's message comes first
+				route = r
+			}
+			openUI(paths.Root, url+"/"+route)
 		} else {
 			openUI(paths.Root, url)
 		}
@@ -572,6 +576,10 @@ func start(args []string) error {
 	hub.OnProjectChange(am.ProjectChanged)
 	go am.CheckFollows()
 	webSrv.SetModNotifier(modNotifier(url+"/", func(u string) { openUI(paths.Root, u) }))
+
+	webSrv.SetNoticeSender(func(title, body, route string) {
+		sendNotification(title, body, func() { openUI(paths.Root, url+"/"+route) })
+	})
 
 	log.Printf("%s %s running at %s", config.AppName, config.Version, url)
 	log.Printf("data: %s", paths.Root)

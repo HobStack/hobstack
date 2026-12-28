@@ -44,6 +44,7 @@ var alwaysAllow = []string{"Read", "Glob", "Grep", "mcp__team__*"}
 // Package installs (packageRules) are added to deny only without the "packages" tool.
 var denyAlways = []string{
 	"TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Agent",
+	"PushNotification", // it needs Remote Control; the leads have notify_user
 }
 
 // denyFor: the fixed denials for an agent with the given tools.

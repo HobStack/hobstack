@@ -27,6 +27,15 @@ To steer one agent's work, comment on its task.
 - The CONTEXT chip shows how many tokens the agent's session carries; past the project's limit the agent saves its
   lessons to memory and starts a new session (project Settings → Team → Agent sessions).
 
+## Asking a lead to let you know
+Say it in the chat: "let me know when the Docker image is ready". When it happens (or fails) the lead sends a short message that
+stays until you open its chat:
+- on the desktop, the bubble next to Kai's icon shows the lead's name and words; a click opens that lead's chat (with several, "2 messages: Lead, Quill" opens the newest);
+- in HobStack, the lead gets the surprised face and an "!" on its tab (a tab opens by itself when it has none), a line under **Needs you** on Kai's page, and a
+  message in the corner with **Show**;
+- without the desktop icon (or with its bubble off) and with HobStack not in front, a normal system notification.
+Nothing pops up while you are reading that chat.
+
 ## What chat can and cannot do
 - A chat run is read-only: the agent can look, check and answer, but changes are made on a task. When you ask for a
   change, the agent starts a task (it appears in Queued) and works there.

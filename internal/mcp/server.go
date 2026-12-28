@@ -279,6 +279,7 @@ type Backend interface {
 	TickLeftForUser(c Caller, task string, items []int) (string, error)
 	DeleteFiles(c Caller, paths []string) (string, error)
 	NeedCommand(c Caller, command, why string) (string, error)
+	NotifyUser(c Caller, text string) (string, error)
 	AttachToChat(c Caller, paths []string, note string) (string, error)
 	RequestMCP(c Caller, in MCPRequestInput) (string, error)
 	ProposeMod(c Caller, path, note string) (string, error)
@@ -541,6 +542,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		}
 	case "need_command":
 		text, err = s.backend.NeedCommand(c, arg("command"), arg("why"))
+	case "notify_user":
+		text, err = s.backend.NotifyUser(c, arg("text"))
 	case "delete_files":
 		text, err = s.backend.DeleteFiles(c, argList(p.Arguments, "paths"))
 	case "tick_left_for_user":

@@ -39,7 +39,7 @@ async function load() {
       const news = toastFor(seen, data, currentProject());
       seen = needKeys(data);
       for (const fn of watchers) fn(data);
-      if (news) toast(news.text, "ok", news.href ? { label: "Show", onClick: () => { location.hash = news.href; } } : undefined);
+      if (news) toast(news.text, "ok", news.href ? { label: "Show", onClick: () => { location.hash = news.href; } } : undefined, news.stay ? 30_000 : 0);
     } while (again);
   })();
   try {

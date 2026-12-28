@@ -72,6 +72,10 @@ type Team struct {
 	hookExe string
 	// live: the Claude Code hook commands running now, as the wrapper reports them (claude_hooks_live.go)
 	live *liveHooks
+
+	// notify_user (notify_user.go), set by web; nil in tests
+	noticeViewing func(agentID int64) bool
+	noticeSent    func(store.Notice)
 	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).
 	moderator ModeratorStarter
 

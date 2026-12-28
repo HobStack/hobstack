@@ -4,10 +4,12 @@ import { parseLeadTab } from "./lead-logic.js";
 
 // waitingTabs: the tabs to add for the projects that wait on the user and have no tab. ids = the open tabs, waiting = [{id, keys}]
 // (needs-logic.js waitingProjects), tabOf = the tab a project gets (its lead's), away = {project: the keys there when the user
-// closed its tab}: it stays away until something else waits there.
+// closed its tab}: it stays away until something else waits there. agentId = the lead that has something to tell: its own tab, also
+// beside another lead's of that project.
 export function waitingTabs(ids, waiting, { away = {}, tabOf = (id) => id } = {}) {
   const open = new Set(ids.map((id) => parseLeadTab(id)?.pid ?? id));
-  return waiting.filter((w) => !open.has(w.id) && w.keys.some((k) => !away[w.id]?.includes(k))).map((w) => tabOf(w.id));
+  return waiting.filter((w) => w.keys.some((k) => !away[w.id]?.includes(k))).map((w) => ({ w, tab: tabOf(w.id, w.agentId) }))
+    .filter(({ w, tab }) => !open.has(w.id) || (w.agentId && parseLeadTab(tab) && !ids.includes(tab))).map(({ tab }) => tab);
 }
 
 // workTabs: the tabs after the assistant gave work somewhere: the ones of works not open yet go at the end; over max the oldest

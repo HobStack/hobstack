@@ -126,8 +126,9 @@ type Server struct {
 	modStages modStages // where each staged mod came from (in memory, 30 min)
 	// modLookup resolves a host name for a mod's fetch (tests give a fake one); modNotifier sends a mod's
 	// notification (SetModNotifier; nil = 503)
-	modLookup   func(ctx context.Context, host string) ([]string, error)
-	modNotifier func(title, body string, projectID int64)
+	modLookup    func(ctx context.Context, host string) ([]string, error)
+	modNotifier  func(title, body string, projectID int64)
+	noticeSender func(title, body, route string) // a lead's notify_user as a system notification (api_notices.go)
 
 	assistantAvatarMu sync.Mutex // one change of the assistant's picture at a time
 }
@@ -144,6 +145,7 @@ func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, 
 		tm.SetMCPInstaller(s.installForAgent)
 		// HobStack's own remote fetches (git hooks) refresh the git bar like the bar's fetch does
 		tm.SetDevChanged(s.devChanged)
+		tm.SetNoticeHooks(s.viewingChat, s.noticeSent)
 	}
 	return s
 }
@@ -371,6 +373,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/links", s.createLink)
 	mux.HandleFunc("DELETE /api/projects/{id}/links/{other}", s.deleteLink)
 	mux.HandleFunc("GET /api/needs", s.getNeeds)
+	mux.HandleFunc("GET /api/notices", s.getNotices)
 	mux.HandleFunc("GET /api/work", s.getWork) // the tasks of every project (Kai's page)
 	mux.HandleFunc("POST /api/project-requests/{id}/approve", s.approveProjectRequest)
 	mux.HandleFunc("POST /api/project-requests/{id}/dismiss", s.dismissProjectRequest)

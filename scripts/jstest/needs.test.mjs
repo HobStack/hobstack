@@ -44,6 +44,15 @@ test("the toast: only what is new, in a project that is not on screen", () => {
   assert.deepEqual(toastFor(needKeys(resp()), resp(proj(2, "Shop", stuck(8)), proj(3, "Blog", stuck(1))), 0), { text: "2 projects need you" });
 });
 
+const told = { notices: [{ id: 5, agentId: 1, agentName: "Atlas", text: "The image is ready" }] };
+test("what a lead was asked to tell: its chat, a toast that stays, also over its own project's page", () => {
+  const shop = resp(proj(2, "Shop", told));
+  assert.deepEqual(line(told), ["n:5", "Atlas: The image is ready", "#/p/2/chat/1"]);
+  assert.deepEqual(toastFor(needKeys(resp()), shop, 2), { text: "Shop · Atlas: The image is ready", href: "#/p/2/chat/1", stay: true });
+  assert.equal(toastFor(needKeys(shop), shop, 2), null);
+  assert.deepEqual(waitingProjects(shop), [{ id: 2, keys: ["n:5"], agentId: 1 }]);
+});
+
 test("another machine's projects stay apart from this computer's with the same number", () => {
   const all = mergeRemote({ total: 1, projects: [proj(3, "Here", stuck(9))] }, [
     { machine: { id: "m1", name: "Desk", url: "http://127.0.0.1:7801/" }, data: { total: 2, projects: [proj(3, "There", { ...stuck(9), avatar: "image:a.png" })] } },

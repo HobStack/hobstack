@@ -43,6 +43,7 @@ export function needRows(p) {
   for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
   for (const r of p.workRequests || []) add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`);
   for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
+  for (const n of p.notices || []) rows.push({ key: `n:${n.id}`, text: `${n.agentName}: ${n.text}`, href: `#/p/${p.id}/chat/${n.agentId}`, notice: n.agentId });
   return rows;
 }
 
@@ -52,23 +53,31 @@ export function needKeys(resp) {
 }
 
 // waitingProjects: the projects with something waiting, as the tabs know them: [{ id, keys }], id = the project's number, or
-// "<machine>:<number>" for another machine's
+// "<machine>:<number>" for another machine's; agentId = the lead that told the user something
 export function waitingProjects(resp) {
-  return (resp?.projects || []).map((p) => ({ id: p.remote ? p.uid : p.id, keys: needRows(p).map((r) => r.key) })).filter((w) => w.keys.length);
+  return (resp?.projects || []).map((p) => {
+    const rows = needRows(p), told = !p.remote && rows.find((r) => r.notice);
+    return { id: p.remote ? p.uid : p.id, keys: rows.map((r) => r.key), ...(told ? { agentId: told.notice } : {}) };
+  }).filter((w) => w.keys.length);
 }
 
 // toastFor: the toast for the rows that were not there at the previous read (prev = needKeys of it; null = the first read,
-// when everything counts as seen), only in projects other than the one on screen (currentPid): { text, href? }, null = no toast.
+// when everything counts as seen), only in projects other than the one on screen (currentPid), except what a lead was asked to tell (never sent while its chat is read): { text, href? }, null = no toast.
 export function toastFor(prev, resp, currentPid) {
   if (!prev) return null;
   const fresh = []; // [{ project, rows }]
   for (const p of resp?.projects || []) {
-    if (!p.remote && p.id === currentPid) continue;
+    const here = !p.remote && p.id === currentPid;
     const seen = prev.get(p.uid ?? p.id) || new Set();
-    const rows = needRows(p).filter((r) => !seen.has(r.key));
+    const rows = needRows(p).filter((r) => !seen.has(r.key) && (!here || r.notice));
     if (rows.length) fresh.push({ project: p, rows });
   }
   if (!fresh.length) return null;
+  const told = fresh.flatMap(({ project, rows }) => rows.filter((r) => r.notice).map((r) => ({ project, r })));
+  if (told.length) { // a lead was asked to tell: its words come first
+    const { project, r } = told[0], more = told.length > 1 ? ` (+${told.length - 1} more)` : "";
+    return { text: `${project.name} · ${r.text}${more}`, href: project.remote ? projectLink(project) : r.href, stay: true };
+  }
   if (fresh.length > 1) return { text: `${fresh.length} projects need you` };
   const { project, rows } = fresh[0];
   const name = project.remote ? `${project.name} (${project.remote.machine})` : project.name;

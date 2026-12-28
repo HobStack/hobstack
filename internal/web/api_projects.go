@@ -191,6 +191,7 @@ type memberBrief struct {
 	// Doing: "task" / "chat" while it works; LastRun: how its last run ended (team.Doing). For the live avatar.
 	Doing   string `json:"doing,omitempty"`
 	LastRun string `json:"lastRun,omitempty"`
+	Notice  string `json:"notice,omitempty"` // what it told the user and the user has not seen (notify_user)
 }
 
 type projectCard struct {
@@ -361,10 +362,19 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 	if c.Usage, err = s.usageFor(p); err != nil {
 		return projectCard{}, nil, nil, nil, err
 	}
+	notices, err := s.st.ListNotices(p.ID)
+	if err != nil {
+		return projectCard{}, nil, nil, nil, err
+	}
 	for _, a := range agents {
 		r := store.RolesOf(a, agents)
 		m := memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot, Avatar: a.Avatar}
 		m.Doing, m.LastRun = s.team.Doing(a.ID)
+		for _, n := range notices {
+			if n.AgentID == a.ID {
+				m.Notice = n.Text
+			}
+		}
 		c.Team = append(c.Team, m)
 	}
 	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())

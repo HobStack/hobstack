@@ -64,8 +64,8 @@ let waiting = null; // [{id, keys}] (needs-logic.js waitingProjects), null = not
 function shownTabs() {
   const cur = currentProject();
   const ids = tabsEnabled() ? readTabs() : cur != null ? [cur] : [];
-  const tabOf = (id) => {
-    const lead = assistantLayout() && Number.isInteger(id) ? leadFor((cachedProjects() || []).find((p) => p.id === id), lastLeads()[id]) : null;
+  const tabOf = (id, agentId) => {
+    const lead = assistantLayout() && Number.isInteger(id) ? leadFor((cachedProjects() || []).find((p) => p.id === id), agentId || lastLeads()[id]) : null;
     return lead ? leadTabId(id, lead.id) : id;
   };
   return [...ids, ...waitingTabs(ids, waiting || [], { away: load(AWAY, {}), tabOf })];
@@ -253,11 +253,12 @@ function draw(strip, projects) {
   const look = document.documentElement.dataset.theme || ""; // an avatar gets a line around it by the page's color
   const nodes = [...(people ? [keep("kai", /^#\/kai\b/.test(location.hash), personaKey() + look, kaiTab)] : []), ...tabs.map(({ tab, p, state, lead }, at) => {
     const i = people ? at + 1 : at;
-    const needs = needsCount(p);
+    const told = lead ? lead.notice : (p.team || []).find((a) => a.notice)?.notice; // notify_user, until its chat is opened
+    const needs = needsCount(p) + (told ? 1 : 0);
     // the project's state lives in the tab's tooltip (the bar has no status chips)
     const on = tab === cur;
     const where = p.remote?.machine || "its machine";
-    const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, needs ? `${needs} need you` : "",
+    const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, told || (needs ? `${needs} need you` : ""),
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
     const node = keep(tab, on, JSON.stringify([label, i, lead?.id, lead?.avatar, p.avatar, state, look]), () => {
@@ -267,7 +268,7 @@ function draw(strip, projects) {
         "aria-busy": state === "connecting" ? "true" : null,
         title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
         "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
-        "data-tip-more": [p.status, needs ? `${needs} need you` : "", state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
+        "data-tip-more": [p.status, told || (needs ? `${needs} need you` : ""), state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
         onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
       },
       mark,
@@ -281,7 +282,8 @@ function draw(strip, projects) {
       el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
     });
-    node.setAttribute("href", hrefOf(tab)); // the last address there
+    const teller = !lead && !p.remote && (p.team || []).find((a) => a.notice);
+    node.setAttribute("href", teller ? `#/p/${p.id}/chat/${teller.id}` : hrefOf(tab)); // the last address there
     return node;
   })];
   kits.set(strip, next);
@@ -301,7 +303,7 @@ function leadMark(p, lead, live = false) {
 function showStates(projects) {
   for (const p of [...projects, ...(cachedRemoteProjects() || [])]) {
     const needs = needsCount(p);
-    for (const a of p.team || []) setBotState(botId(p, a), leadState(p, a, a.isRoot ? needs : 0), a.lastRun);
+    for (const a of p.team || []) setBotState(botId(p, a), leadState(p, a, (a.isRoot ? needs : 0) + (a.notice ? 1 : 0)), a.lastRun);
   }
 }
 

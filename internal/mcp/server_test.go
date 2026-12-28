@@ -83,6 +83,8 @@ func (f *fakeBackend) AttachToChat(c Caller, paths []string, note string) (strin
 	return "attached to chat", nil
 }
 
+func (f *fakeBackend) NotifyUser(c Caller, text string) (string, error) { return "told: " + text, nil }
+
 func (f *fakeBackend) NeedCommand(c Caller, command, why string) (string, error) {
 	return "need|" + command + "|" + why, nil
 }
@@ -737,7 +739,7 @@ func TestLinkedProjectTools(t *testing.T) {
 	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,notify_user,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss

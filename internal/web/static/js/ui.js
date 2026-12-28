@@ -276,7 +276,7 @@ export function field(label, input, hint) {
 let toastTimer;
 // kind: "error" (default) or "ok" for short confirmations.
 // action: { label, onClick } puts a button in the toast (e.g. Undo); the toast then stays longer.
-export function toast(message, kind = "error", action = null) {
+export function toast(message, kind = "error", action = null, ms = 0) {
   const box = document.getElementById("toast");
   box.replaceChildren(document.createTextNode(message));
   if (action) {
@@ -290,7 +290,7 @@ export function toast(message, kind = "error", action = null) {
   box.classList.toggle("ok", kind === "ok");
   box.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, action ? 8000 : 5000);
+  toastTimer = setTimeout(() => { box.hidden = true; }, ms || (action ? 8000 : 5000));
 }
 
 // fmtTokens writes a short token number, like prompt.ShortTokens: "214K", "1M", "1.5M".

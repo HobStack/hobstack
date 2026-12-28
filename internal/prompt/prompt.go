@@ -78,6 +78,10 @@ const howDenied = `Command and tool permissions are set in HobStack, not in Clau
 const howShellSimple = `Keep each Bash command simple enough to check: do not put rm in the same command as bash -c or $(...). ` +
 	`Run such steps as separate commands, and put longer shell logic (functions, loops building arguments) in a script file in your folder, then run the script.`
 
+// howNotify: only the root leads, who talk to the user.
+const howNotify = `When the user asks to be told about something ("let me know when it is ready", "ping me"), remember it and call ` +
+	`mcp__team__notify_user as soon as it happens, also when it fails, even if it takes several runs: a chat message alone is easy to miss.`
+
 const howAskWait = `Do not call report_done while you wait for the answer.`
 
 // howAuto replaces howAsk / howAskWait when the project is in full autonomy mode.
@@ -291,6 +295,9 @@ func System(p store.Project, a store.Agent, l Links) string {
 	}
 	if slices.Contains(a.Tools, "shell") {
 		how = append(how, howShellSimple)
+	}
+	if isRoot {
+		how = append(how, howNotify)
 	}
 	how = append(how, howMemory, howCodeNotes, howVisuals, howDenied)
 	if len(l.BlockedCommands) > 0 {

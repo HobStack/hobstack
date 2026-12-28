@@ -13,6 +13,7 @@ import { agentEditor, editableKey } from "./agent.js";
 import { keepAtEnd } from "./chat-end.js";
 import { PAGE, chatPager, watchTop } from "./chat-pages.js";
 import { pickAgentAvatar } from "./avatar-picker.js";
+import { setChatOpen, viewingChanged } from "./viewing.js";
 import { liveNow } from "./live.js";
 import { stagesEditor } from "./stages.js";
 import { moveStage } from "./stage-order.js";
@@ -474,6 +475,8 @@ export async function workspaceView(root, projectId, route) {
     el("div", { class: "ws-dock" }, terminal.panel, devbar.el));
   root.append(ws);
 
+  setChatOpen(() => (chatBox.isConnected && !chatBox.hidden && (inChat() || state.drawer) ? state.selected : 0));
+
   // setDrawer: opens / closes the right panel (chat and details)
   // On the chat page there is no panel: the chat is the page.
   function setDrawer(on) {
@@ -487,6 +490,7 @@ export async function workspaceView(root, projectId, route) {
     const on = state.drawer && !inChat();
     ws.classList.toggle("drawer-open", on);
     consoleBox.hidden = !on;
+    viewingChanged();
   }
   // openAgent: the agent in the panel, on Chat or Details (top bar, avatars)
   async function openAgent(id, panel) {
@@ -2109,6 +2113,7 @@ export async function workspaceView(root, projectId, route) {
     renderChatAsks();
     renderDetails();
     syncHash();
+    viewingChanged(); // its chat is before the user's eyes now
     if (!changed) return;
     await loadThread();
     syncLive();

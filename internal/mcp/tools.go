@@ -927,6 +927,16 @@ var deleteFilesTool = Tool{
 	}),
 }
 
+var notifyUserTool = Tool{
+	Name: "notify_user",
+	Description: "Gets the user's attention: a short message pops up on their screen and stays on you in the sidebar until they " +
+		"open your chat. Use it when the user asked to be told about something (\"let me know when the build is ready\", " +
+		"\"ping me\") and it has just happened, also when it failed. Not for ordinary answers. The details go in your chat message.",
+	InputSchema: schema([]string{"text"}, map[string]any{
+		"text": str("One short sentence with the news itself, in the user's language, at most 140 characters, e.g. \"The Docker image is ready, port 8084 answers\""),
+	}),
+}
+
 var needCommandTool = Tool{
 	Name: "need_command",
 	Description: "Tells the user that your task cannot be finished without a command that is blocked in this project " +
@@ -1291,6 +1301,9 @@ func toolsFor(c Caller) []Tool {
 		out = append(out, startTaskTool, takeTaskTool)
 	}
 	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool)
+	if c.IsRoot {
+		out = append(out, notifyUserTool)
+	}
 	out = append(out, hookTools...)
 	out = append(out, memoryTools...)
 	return out

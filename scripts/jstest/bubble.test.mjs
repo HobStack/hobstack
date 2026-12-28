@@ -1,7 +1,7 @@
 // Tests for the desktop icon's speech bubble (bubble-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHRASES, STAGES, MAX_LINE, stageAt, nextIn, phrasesFor, lineFor } from "../../internal/web/static/js/bubble-logic.js";
+import { PHRASES, STAGES, MAX_LINE, stageAt, nextIn, phrasesFor, lineFor, noticeLine } from "../../internal/web/static/js/bubble-logic.js";
 
 const noon = new Date(2026, 11, 28, 12), night = new Date(2026, 11, 28, 23), saturday = new Date(2026, 11, 26, 12);
 
@@ -41,4 +41,10 @@ test("it does not repeat itself while it has something else to say", () => {
   const recent = PHRASES.fresh.slice(1);
   assert.equal(lineFor({}, 0, { now: noon, recent }), PHRASES.fresh[0]);
   assert.ok(lineFor({}, 0, { now: noon, recent: PHRASES.fresh }));
+});
+
+test("what the leads told: the news itself, or who has some", () => {
+  const n = (agentName, text) => ({ agentName, text });
+  assert.equal(noticeLine([n("Lead", "The image is ready")]), "Lead: The image is ready");
+  assert.equal(noticeLine([n("Lead", "a"), n("Quill", "b")]), "2 messages: Lead, Quill");
 });

@@ -7,7 +7,7 @@ import { personaMark, setPersona, onPersona } from "./persona.js";
 import { loadShapes } from "./bot.js";
 import { setBotState, feedCursor, spinned } from "./bot-live.js";
 import { assistantState, spinBy, MAD } from "./bot-motion.js";
-import { stageAt, nextIn, lineFor } from "./bubble-logic.js";
+import { stageAt, nextIn, lineFor, noticeLine } from "./bubble-logic.js";
 
 const REST_MS = 5000;
 let rest = 0;
@@ -15,12 +15,14 @@ const who = document.getElementById("who");
 const tell = (what) => window.webkit?.messageHandlers?.float?.postMessage(what);
 const draw = () => who.replaceChildren(personaMark("float-mark", "float"));
 
+let notices = []; // what the leads told the user (notify_user), the newest first: before anything of the assistant's own
 let status = {}, bubble = ""; // bubble: Settings → Assistant ("" ready-made phrases, "ai" its own, "off")
 function show(next, stopped = false) {
   status = { ...status, ...next };
-  setBotState("kai", assistantState(status), status.error ? "failed" : stopped ? "stopped" : "done");
-  who.classList.toggle("news", !!status.unread);
-  tell(status.unread ? "news" : "read"); // a click then opens its chat
+  const unread = !!status.unread || notices.length > 0;
+  setBotState("kai", assistantState({ ...status, unread }), status.error ? "failed" : stopped ? "stopped" : "done");
+  who.classList.toggle("news", unread);
+  tell(unread ? "news" : "read"); // a click then opens its chat
   speak();
 }
 
@@ -28,10 +30,19 @@ function show(next, stopped = false) {
 // (bubble-logic.js STAGES): each stage has another line. The native side draws it, not while the icon is hidden (HobStack in
 // front): then it is told again as the icon comes back.
 const GATHER_MS = 1200, GAP_MS = 60_000;
+let told = false; // the bubble holds a lead's words
 let said = null, line = "", timer = 0, lastAt = -Infinity;
 const recent = [];
 function speak() {
   clearTimeout(timer);
+  if (notices.length && bubble !== "off") {
+    told = true;
+    said = null;
+    const next = noticeLine(notices);
+    if (next !== line) tell({ bubble: line = next });
+    return;
+  }
+  if (told) { told = false; line = ""; tell({ bubble: "" }); } // read: back to its own
   const n = status.nudge;
   if (!status.unread || !n || bubble === "off") { said = null; line = ""; tell({ bubble: "" }); return; }
   if (status.working) return; // more may come: its end brings a new status
@@ -68,19 +79,24 @@ async function load() {
   } catch { tell("none"); }
 }
 
+async function loadNotices() {
+  try { notices = await api("/api/notices"); show({}); } catch { /* the next event reads them again */ }
+}
+
 onPersona(draw);
 openStream("/api/events", {
   onEvent: (ev) => {
     if (ev.type === "avatar_shapes") loadShapes(true).then(draw);
+    if (ev.type === "notices") loadNotices();
     if (ev.type !== "assistant") return;
     const { kind, data } = ev.data || {};
     if (kind === "status") show(data || {});
     if (kind === "message" && data?.role !== "user" && data?.role !== "aside") load(); // unread, or read as it came
     if (kind === "settings") load();
   },
-  onResync: load,
+  onResync: () => { load(); loadNotices(); },
 });
-load();
+load().then(loadNotices);
 
 // clicked too many times: the native button does not open HobStack until it calms down
 document.addEventListener("bot-mad", () => { tell("mad"); setTimeout(() => tell("calm"), MAD); });

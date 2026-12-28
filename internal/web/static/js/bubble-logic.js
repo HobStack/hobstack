@@ -33,6 +33,13 @@ export const PHRASES = {
   off: ["Read it tomorrow. I won't tell", "Shouldn't you be on a couch?", "Tomorrow-you can handle this"], // late or on a weekend
 };
 
+// noticeLine: what the leads told the user: the news itself, or who has some
+export function noticeLine(notices) {
+  if (notices.length === 1) return `${notices[0].agentName}: ${notices[0].text}`;
+  const names = [...new Set(notices.map((n) => n.agentName))];
+  return `${notices.length} messages: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`;
+}
+
 // stageAt: the last stage an unread message of this age has reached
 export const stageAt = (age) => STAGES.findLastIndex((from) => age >= from);
 // nextIn: ms until the next stage, 0 = there is none

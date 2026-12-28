@@ -19,7 +19,8 @@ const viewingTTL = 45 * time.Second
 // viewer: what a page (a tab or the app window) last reported.
 type viewer struct {
 	project int64
-	kai     bool // the assistant's chat is on screen
+	kai     bool  // the assistant's chat is on screen
+	agent   int64 // the agent whose chat is on screen, 0 = none
 	focused bool
 	at      time.Time
 }
@@ -44,6 +45,7 @@ func (s *Server) setViewing(w http.ResponseWriter, r *http.Request) {
 		Client  string `json:"client"`
 		Project int64  `json:"project"`
 		Kai     bool   `json:"kai"`
+		Agent   int64  `json:"agent"`
 		Focused bool   `json:"focused"`
 	}
 	if err := decode(r, &in); err != nil {
@@ -64,10 +66,13 @@ func (s *Server) setViewing(w http.ResponseWriter, r *http.Request) {
 			delete(s.viewing.m, k)
 		}
 	}
-	s.viewing.m[in.Client] = viewer{project: in.Project, kai: in.Kai, focused: in.Focused, at: now}
+	s.viewing.m[in.Client] = viewer{project: in.Project, kai: in.Kai, agent: in.Agent, focused: in.Focused, at: now}
 	s.viewing.mu.Unlock()
 	if in.Kai && in.Focused && s.assistant != nil {
 		s.assistant.Seen()
+	}
+	if in.Agent != 0 && in.Focused && s.team != nil {
+		s.team.SeeNotice(in.Agent)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

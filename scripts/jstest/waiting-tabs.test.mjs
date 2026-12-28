@@ -14,6 +14,14 @@ test("with leads: a lead's tab stands for its project, the new ones become leads
   assert.deepEqual(waitingTabs(["2/7"], waiting, { tabOf: (id) => (id === 3 ? "3/12" : id) }), ["3/12", "m1:3"]);
 });
 
+test("a lead with something to tell gets its own tab, also beside another lead of the project", () => {
+  const tabOf = (id, agentId) => `${id}/${agentId || 7}`;
+  const w = [{ id: 2, keys: ["n:5"], agentId: 9 }];
+  assert.deepEqual(waitingTabs(["2/7"], w, { tabOf }), ["2/9"]);
+  assert.deepEqual(waitingTabs(["2/9"], w, { tabOf }), []);
+  assert.deepEqual(waitingTabs([2], w), [], "a project's own tab shows it");
+});
+
 test("a closed one stays away until something new waits there", () => {
   assert.deepEqual(waitingTabs([], waiting, { away: { 2: ["q:1"], 3: ["s:4"] } }), [3, "m1:3"]);
 });
