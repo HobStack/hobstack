@@ -5,7 +5,7 @@ Themes: Settings → Appearance (`#/settings/appearance`). Mods: **Mods** in the
 mods and the global switch: Settings → Mods (`#/settings/mods`).
 
 ## Themes (Settings → Appearance, tab Theme)
-- Built-in themes: Default, Neon night, Sakura. Click a card to use it (marked Current).
+- Built-in themes: Default, Neon night, Lilac TTY, Daylight, Obsidian, Rebel. Click a card to use it (marked Current).
 - **Import theme…**: a .zip, a theme.json, or drop a theme folder on the section. **From GitHub**: paste the GitHub
   address of a theme folder.
 - Made for you: ask the lead of the **HobStack - Creator** project (any agent can also install a theme it made: install_theme).

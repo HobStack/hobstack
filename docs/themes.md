@@ -5,10 +5,11 @@ A theme changes how HobStack looks: the colors, the fonts, a background picture,
 Themes are picked in **Settings > Appearance**. The same section imports, exports and removes them, and lets you
 override any layout zone of the active theme.
 
-HobStack ships three built-in themes that cannot be removed or replaced: **Default**, **Neon night** and **Sakura**.
+HobStack ships six built-in themes that cannot be removed or replaced: **Default**, **Neon night**, **Lilac TTY**,
+**Daylight** (light), **Obsidian** and **Rebel**.
 Their files are in `internal/web/static/themes/<slug>/` and are a good starting point for your own. Neon night is a
 sidebar (`nav` `side`) with the name beside the logo and the main menu at its bottom (`brand` `name`, `menu` `side`);
-Sakura is a rail with the main menu as icons at its bottom (`nav` `rail`, `menu` `side`).
+Obsidian is a rail with the main menu as icons at its bottom (`nav` `rail`, `menu` `side`); Daylight keeps the top bar.
 
 ## Making a theme
 
@@ -106,6 +107,8 @@ for a theme shared on GitHub, in the website's Gallery: on the card and large in
   (text on it), `--amber-bg`, `--amber-line`, `--teal` (working now), `--teal-bg`, `--teal-line`, `--red`, `--red-bg`,
   `--green`, `--blue`, `--purple`, `--me` (your chat bubbles), `--them` (the agents' bubbles), `--glow` (a color the theme's own
   css may use for a halo; HobStack itself does not read it).
+  The grays between them (hover fills, the team canvas, code backgrounds) are mixed from these colors by HobStack. For text
+  that reads well on every page keep `--muted` at 4.5:1 or more on `--card`, and `--dim` (placeholders, hints) at about 3.6:1.
 - Sizes (px, like `12px`):
   - `--radius` (default `12px`): sections, cards on the list pages, panels. The board columns and Needs you use
     `--radius` + 2px, the modals `--radius` + 4px.
@@ -142,7 +145,7 @@ In a window narrower than 1100 px, `nav` goes back to `top` and `chat` to `drawe
 
 There are no built-in effects. The old `fx` field of theme.json (`glow`, `stars`, `petals`, `scanlines`, `grain`) was
 removed: an old theme that still has it imports fine, the field is ignored. A theme that wants decoration draws it
-itself in its `theme.css`, for example a faint starfield (Neon night and Sakura do exactly this):
+itself in its `theme.css`, for example a faint starfield (Neon night does exactly this):
 
 ```css
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;

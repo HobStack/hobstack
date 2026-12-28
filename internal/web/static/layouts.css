@@ -171,14 +171,14 @@
   /* Feedback / Report a bug: buttons styled as links, under a thin line, a little quieter */
   html[data-menu="side"] .side-extra { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
   html[data-menu="side"] .side-action { width: 100%; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
-  /* side: the two on one row, half each (the labels are short); rail keeps them stacked as icons */
+  /* side: the two on one row, sharing it by their length; rail keeps them stacked as icons */
   html[data-menu="side"][data-nav="side"] .side-extra { flex-direction: row; }
-  html[data-menu="side"][data-nav="side"] .side-action { flex: 1 1 0; min-width: 0; width: auto; gap: 8px; padding: 0 8px; }
+  html[data-menu="side"][data-nav="side"] .side-action { flex: 1 1 auto; min-width: 0; width: auto; gap: 6px; padding: 0 5px; }
   html[data-menu="side"][data-nav="rail"] .side-extra { align-items: center; }
   html[data-menu="side"][data-nav="rail"] .side-action { width: 50px; }
-  html[data-menu="side"] .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-menu="side"] .side-menu .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* hover and the active link: like the project tabs in the column */
-  html[data-menu="side"] .side-link:hover { color: var(--text); background: rgba(255, 255, 255, .035); }
+  html[data-menu="side"] .side-link:hover { color: var(--text); background: color-mix(in srgb, var(--text) 3.5%, transparent); }
   html[data-menu="side"] .side-link.active { color: var(--text); background: var(--bg); border-color: var(--line); font-weight: 600; }
   html[data-menu="side"] .side-link.active::after { content: ""; position: absolute; left: -13px; top: 8px; bottom: 8px; width: 3px;
     border-radius: 0 3px 3px 0; background: var(--amber); }
@@ -190,7 +190,7 @@
   html[data-menu="side"][data-nav="rail"] .side-menu { align-items: center; }
   html[data-menu="side"][data-nav="rail"] .side-link { width: 50px; height: 50px; padding: 0; gap: 0; justify-content: center; }
   html[data-menu="side"][data-nav="rail"] .side-icon { width: 22px; height: 22px; }
-  html[data-menu="side"][data-nav="rail"] .side-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-menu="side"][data-nav="rail"] .side-menu .side-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* ---------- chat: docked and floating ----------

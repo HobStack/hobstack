@@ -70,7 +70,7 @@ func New(dir string, builtin fs.FS) *Store {
 }
 
 // builtinOrder is how the built-in themes are listed; any others follow by name.
-var builtinOrder = []string{"default", "neon-night", "sakura"}
+var builtinOrder = []string{"default", "neon-night", "lilac-tty", "daylight", "obsidian", "rebel"}
 
 var allExts = append(append(append([]string{}, imageExts...), fontExts...), cssExts...)
 
@@ -184,7 +184,7 @@ func (s *Store) rev(slug string, builtin bool, manifest []byte, m *Manifest) str
 // Get returns one theme by slug.
 func (s *Store) Get(slug string) (*Theme, error) { return s.load(slug) }
 
-// List returns the built-in themes (default, neon-night, sakura first) and then the
+// List returns the built-in themes (builtinOrder first) and then the
 // imported ones by name. An imported folder that no longer parses is skipped.
 func (s *Store) List() ([]Theme, error) {
 	var out []Theme

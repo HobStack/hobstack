@@ -7,7 +7,7 @@
 .map-status { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; font-size: 13.5px; line-height: 1.45;
   background: var(--col); border: 1px solid var(--line); color: var(--soft); }
 .map-status.running { border-color: var(--teal-line); background: var(--teal-bg); color: var(--text); }
-.map-status.error { border-color: rgba(240, 122, 110, .45); background: var(--red-bg); color: var(--text); }
+.map-status.error { border-color: color-mix(in srgb, var(--red) 45%, transparent); background: var(--red-bg); color: var(--text); }
 .map-spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--teal-line); border-top-color: var(--teal); animation: map-spin .9s linear infinite; flex: none; }
 @keyframes map-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .map-spinner { animation: none; } }

@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "name": "Obsidian",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "HobStack",
   "colorScheme": "dark",
   "vars": {
@@ -14,8 +14,8 @@
     "--line-2": "#2f2f38",
     "--text": "#ededf0",
     "--soft": "#c4c4cc",
-    "--muted": "#8a8a96",
-    "--dim": "#5a5a66",
+    "--muted": "#9696a3",
+    "--dim": "#757582",
     "--amber": "#a78bfa",
     "--amber-ink": "#140a30",
     "--amber-bg": "rgba(167, 139, 250, .12)",

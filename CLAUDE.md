@@ -827,8 +827,9 @@ and --topbar-h 61px for side / rail; the --sp-* density scale). ?theme=default i
 (preview or swatches, Built-in / Uses custom CSS / Current, Export, Remove), one Import theme… button and drag and drop on the section (theme-logic.js importKind tells a .zip, a bare .json and a folder's files apart; a dropped folder is walked, hidden entries skipped; asks before replacing),
 Layout rows with schematic tiles and "From theme", Reset to theme; everything applies live. Built-ins:
 Default; Neon night (the old neon-night.json palette, side / grid / docked / large / projects cards / brand name / menu side, its own glow + stars in theme.css, Orbitron OFL woff2 as --display, a night
-city skyline bg.svg at 0.25, neon edges on .col / .task:hover / .modal); Sakura (light: cream, sakura pink, lavender, teal; rail / list /
-floating / airy / projects list / menu side, its own petals in theme.css, --radius 18px, a cherry branch bg.svg at 0.6). The stable contract for theme.css (attributes, variables, hook
+city skyline bg.svg at 0.18, neon edges on .col / .task:hover / .modal); since 2026-12-28 also Lilac TTY, Daylight (light), Obsidian and Rebel (moved from examples/themes;
+Sakura went the other way, to examples/themes; themes.builtinOrder). The five keep --muted / status colors at 4.5+ and --dim at 3.6+ on their cards. The grays between a theme's colors (--fill, --fill-low, --dip, --press, --canvas,
+--node, --amber-hi, --red-hi, --red-ink, --pink, --sky, --code) are not set by themes: app.css :root has Default's values and html[data-theme]:not([data-theme="default"]) mixes them from the theme's colors; no fixed gray or accent rgba in app.css / layouts.css / map.css. The stable contract for theme.css (attributes, variables, hook
 classes) is in docs/themes.md. Decorative effects (glow, stars, petals, scanlines, grain, the old fx / data-fx / Effects tab) were removed from the system: themes draw their own in theme.css; themes.Parse still accepts an old `fx` field and ignores it, and an old app.json / PUT with appearance fx is ignored. TestBuiltinThemesValid (internal/web) imports every built-in folder like a user theme.
 The projects zone (the Projects page): projects.js view() builds the table (the same markup as before), the cards (.proj-cards, a grid
 of .proj-card tiles: the colored initial as on the project tabs, name + badges + star, the status line, the category label that filters,
@@ -852,7 +853,7 @@ by default (pixel-identical Default). layouts.css: brand name shows the name in 
 only from 1280 px (rail: never); menu side with nav side / rail (from 1101 px) makes the menu the sidebar's last grid row, pinned at the
 bottom (the tabs scroll, the team and the update badge above it), icons only with the label visually hidden in the rail, active / hover
 like the project tabs, and hides .tb-row2 .mainnav; with nav top (and under 1100 px) the menu stays on row 2. Neon night: brand name +
-menu side; Sakura: menu side. .logo-name / .side-menu are in docs/themes.md's stable contract.
+menu side. .logo-name / .side-menu are in docs/themes.md's stable contract.
 Done (weekly feedback prompt, short design in docs/superpowers/specs/2026-12-08-hobstack-feedback-prompt-design.md): feedback.js
 "What's missing in HobStack?" (textarea, Don't ask again / Later / Send on GitHub). Send opens GitHub's new-issue page on
 config.UpdateRepo prefilled by feedback-logic.js feedbackURL (title = first line, max 80; body = the text, max 4000, + "HobStack v<ver> · <OS>";
@@ -896,7 +897,7 @@ mods-settings.js (Settings > Mods: managing only, the global "Load mods" switch 
 a page load. hs.openTask from a mod's project tab opens the task modal over that tab ("?task=N" on the address, workspace.js
 parseWorkspaceRoute; closing it stays on the tab), elsewhere over the board. docs/mods.md documents it all; docs/examples/mods/hello is the example. At startup web.SeedLibrary also adds once (seeds table) the published,
 non-default skill hobstack-mods (internal/web/seed/hobstack-mods/SKILL.md = the workflow + docs/mods.md, kept equal by a test).
-Done (examples in the repo): examples/themes/<slug>/ (daylight, lilac-tty, mixtape, neon-sign, obsidian, pixel, rebel) and
+Done (examples in the repo): examples/themes/<slug>/ (mixtape, neon-sign, pixel, sakura) and
 examples/mods/team-chat/, the ones offered on the landing page. They are not release assets: the landing's Gallery reads examples/ on
 main from GitHub in the browser (hobstack-landing app/src/lib/examples.js), links to the folders and gives an install prompt for an agent.
 Themes import from GitHub too: POST /api/themes JSON {url} (owner/repo/folder or a github.com link; api_themes_github.go, pinned to the

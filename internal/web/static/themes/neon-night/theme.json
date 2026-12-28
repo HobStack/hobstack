@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "name": "Neon night",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "HobStack",
   "colorScheme": "dark",
   "vars": {
@@ -14,8 +14,8 @@
     "--line-2": "#3d3380",
     "--text": "#ece8ff",
     "--soft": "#cbc3f2",
-    "--muted": "#9088c2",
-    "--dim": "#5f588f",
+    "--muted": "#a098d0",
+    "--dim": "#7c74b0",
     "--amber": "#ff3ea5",
     "--amber-ink": "#1a0410",
     "--amber-bg": "rgba(255, 62, 165, .14)",
@@ -23,8 +23,8 @@
     "--teal": "#2de2e6",
     "--teal-bg": "rgba(45, 226, 230, .13)",
     "--teal-line": "rgba(45, 226, 230, .5)",
-    "--red": "#ff5c7a",
-    "--red-bg": "rgba(255, 92, 122, .15)",
+    "--red": "#ff7a66",
+    "--red-bg": "rgba(255, 122, 102, .15)",
     "--green": "#39f5a6",
     "--blue": "#7aa2ff",
     "--purple": "#b98cff",
@@ -37,7 +37,7 @@
   },
   "layout": { "nav": "side", "board": "grid", "chat": "docked", "card": "large", "density": "normal", "projects": "cards", "brand": "name", "menu": "side" },
   "fonts": [{ "family": "Orbitron", "file": "orbitron.woff2", "weight": "400 900", "use": "display" }],
-  "background": { "image": "bg.svg", "opacity": 0.25, "blur": 0, "fit": "cover" },
+  "background": { "image": "bg.svg", "opacity": 0.18, "blur": 0, "fit": "cover" },
   "css": "theme.css",
   "preview": "preview.png"
 }
