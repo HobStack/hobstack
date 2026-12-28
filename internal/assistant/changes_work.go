@@ -362,6 +362,10 @@ func (m *Manager) planMessage(p store.Project, args map[string]any) (planned, er
 	if a.Detached {
 		return planned{}, fmt.Errorf("%s is detached from the team, so it gets no messages; link it back first", a.Name)
 	}
+	if a.ParentID != nil {
+		return planned{}, fmt.Errorf("%s is not a root lead: only root leads get messages. Leave agent empty to write to the project's lead, "+
+			"which passes the work on; about a task of %s, use comment_task", a.Name, a.Name)
+	}
 	o := op{Kind: opMessage, ProjectID: p.ID, AgentID: a.ID, Body: map[string]any{"text": text}, Follow: args["follow"] != false}
 	if o.Before, err = m.state(o); err != nil {
 		return planned{}, err

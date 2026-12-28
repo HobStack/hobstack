@@ -63,7 +63,7 @@ func TestAssistantWorkModes(t *testing.T) {
 	p := e.pausedProject(t)
 	dev := e.addWorker(t, p.ID, "Pixel")
 	calls := map[string]func() map[string]any{
-		"message_agent": func() map[string]any { return map[string]any{"agent": "pixel", "text": "hi"} },
+		"message_agent": func() map[string]any { return map[string]any{"text": "hi"} },
 		"comment_task":  func() map[string]any { return map[string]any{"task": e.reviewTask(t, p, dev, "a").Ref(), "text": "hi"} },
 		"stop_task": func() map[string]any {
 			task := store.Task{ProjectID: p.ID, Title: "q", AssigneeID: dev.ID}
@@ -130,7 +130,8 @@ func TestAssistantMessageAgent(t *testing.T) {
 	if msgs, _ = e.st.ListMessages(root.ID); msgs[1].Via != "" {
 		t.Fatalf("the user's own message: %+v", msgs[1])
 	}
-	for _, bad := range []map[string]any{{"agent": "Nobody", "text": "x"}, {"text": "  "}, {"text": strings.Repeat("a", 10001)}} {
+	e.addWorker(t, p.ID, "Helper")
+	for _, bad := range []map[string]any{{"agent": "Nobody", "text": "x"}, {"agent": "Helper", "text": "x"}, {"text": "  "}, {"text": strings.Repeat("a", 10001)}} {
 		bad["project"] = p.Name
 		if _, err := am.Change("r", "message_agent", bad); err == nil {
 			t.Errorf("accepted %.60v", bad)
@@ -251,7 +252,14 @@ func TestAssistantReusedIDs(t *testing.T) {
 	mode := appprefs.AssistantAsk
 	e, am := changesEnv(t, &mode)
 	p := e.pausedProject(t)
-	dev := e.addWorker(t, p.ID, "Pixel")
+	second := func(name string) store.Agent { // another root lead
+		a := store.Agent{ProjectID: p.ID, Name: name, Model: "sonnet"}
+		if err := e.st.CreateAgent(&a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	dev := second("Pixel")
 	q := store.Question{ProjectID: p.ID, AgentID: dev.ID, Text: "Which DB?", Options: []string{"PG", "Lite"}}
 	e.st.AddQuestion(&q)
 	msg := batchID(t, change(t, am, "message_agent", map[string]any{"project": p.Name, "agent": "Pixel", "text": "secret plan"}))
@@ -263,7 +271,7 @@ func TestAssistantReusedIDs(t *testing.T) {
 	if err := e.st.DeleteAgent(dev.ID); err != nil {
 		t.Fatal(err)
 	}
-	nova := e.addWorker(t, p.ID, "Nova")
+	nova := second("Nova")
 	q2 := store.Question{ProjectID: p.ID, AgentID: nova.ID, Text: "Delete prod?"}
 	e.st.AddQuestion(&q2)
 	if nova.ID != dev.ID || q2.ID != q.ID {

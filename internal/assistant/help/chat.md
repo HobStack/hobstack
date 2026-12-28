@@ -1,14 +1,17 @@
 # Chat with an agent
-Each agent has its own chat thread; you talk to a root lead to give goals and to any agent to ask or steer.
+You talk to the root lead: give it goals, ask, steer. The other agents get their work from their lead, so they take no messages from you.
 
 Open it: the root lead's chip on the top bar; the panel on the right has **Chat** and **Details**, and its head is a
-dropdown to switch to another agent. Pressing Enter on ⌘K with no match sends the text to the root lead.
+dropdown to switch to another root lead (when there are several). Pressing Enter on ⌘K with no match sends the text to the root lead.
 
 In the **Assistant** layout (Settings → Appearance → Layout → How you work) a lead's chat is a page of its own
 (`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right, the
-button with the agent's picture and name, in the middle above the messages, opens a menu (New chat, context, Change avatar…, the team: a
-click switches to another agent, Manage team…), and what the agent asks you in chat is answered above the field. A text you did not send waits
+button with the agent's picture and name, in the middle above the messages, opens a menu (New chat, context, Change avatar…, the other root leads when
+there are any, Manage team…), and what the agent asks you in chat is answered above the field. A text you did not send waits
 with its agent until HobStack is reloaded.
+
+**Watch live** on a task opens the working agent's **Activity**: its live output, only to read (**Write to <lead>** takes you to the lead).
+To steer one agent's work, comment on its task.
 
 ## What you can do
 - Write a message; Attach files, paste images or files. **Open T-N**, under the field while the agent has a task, opens it.

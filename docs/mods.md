@@ -228,7 +228,7 @@ All of these return promises.
 | --- | --- |
 | `hs.createTask(pid, {title, description?, assignee?, stage?})` | Creates a task like the + Task form (assignee / stage are ids). |
 | `hs.comment(taskId, text)` | Comments on a task (wakes the assignee, like the user's comment). |
-| `hs.sendMessage(agentId, text)` | A chat message to an agent. |
+| `hs.sendMessage(agentId, text)` | A chat message to a root lead (other agents get their work from their lead: 400). |
 | `hs.answer(questionId, text)` | Answers a Needs you question. |
 | `hs.remember(pid, {key, summary, body?})` | Saves a project memory entry. |
 | `hs.open(route)` | Goes to a route (`"/p/3/tasks"` or `"#/p/3/tasks"`). |

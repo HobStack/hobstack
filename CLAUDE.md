@@ -1124,6 +1124,9 @@ Done (files for Kai, message fields): the assistant's chat has the clip, paste a
 page as JSON, files; 50 MB / 200 MB), saved in <data>/assistant/files, assistant_messages.files (migration 075, JSON), GET /api/assistant/files/{stored} and POST .../open|reveal only for a
 file a message has. Its run gets their paths in the turn and prompt.ReadRule on that folder instead of the deny on Read, only while the conversation has files (verified with claude 2.1.358: any other path
 is refused); it cannot pass a file on to a task. grow-field.js growField: every chat's field grows with no scroll up to 6 rows, then scrolls.
+Done (only leads take messages): the user talks to the root leads only. POST /api/agents/{id}/messages answers 400 for an agent with a lead (Kai's message_agent, mods' sendMessage too). workspace.js canTalk /
+leadOf: the dropdown lists the root leads (none shown when there is one), Ask in the code explorer and in the Docker panel goes to a lead; an agent opened with Watch live, a link or its settings has
+"Activity" instead of Chat: the thread to read, with "Write to <lead>" (.chat-watch) instead of the field, no Reply, no New chat. Answers to its questions and comments on its tasks work as before.
 Done (chats load in parts): chat-pages.js chatPager (tested): the last 20 messages (PAGE) are drawn, the 20 before them wait loaded in memory; near the top (watchTop, 400 px) those are drawn at once and the
 next 20 are asked for. GET /api/agents/{id}/messages?limit=20[&before=<id>][&chat=1] -> store.ChatPage {messages, more, earlier, from} (without the notes that belong to a task; the forms without limit stay);
 GET /api/assistant has the last 20 + more, GET /api/assistant/messages?before=<id>. At the start of the current chat "Earlier messages (N)" goes on into the chats before it (pager.widen); a quote loads the

@@ -11,7 +11,7 @@ import (
 func TestNewChatAndChatView(t *testing.T) {
 	e := setup(t)
 	p := e.createProject(t, t.TempDir())
-	w := e.addWorker(t, p.ID, "Rook")
+	w := e.root(t, p.ID)
 	base := "/api/agents/" + itoa(w.ID)
 	e.do(t, "POST", base+"/messages", map[string]any{"text": "vechi"})
 	// the not-yet-delivered message stays visible; we mark it delivered so it is "old"

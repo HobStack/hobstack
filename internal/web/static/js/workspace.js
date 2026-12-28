@@ -353,7 +353,9 @@ export async function workspaceView(root, projectId, route) {
   const quick = el("div", { class: "quick-actions" }); // Open T-<nr>, while the agent has a task
   const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks here, answered here
   const askNodes = new Map(); // key -> its box, kept while the item is open, so a half-typed answer stays
-  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatAsks, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
+  const writeBox = el("div", { class: "composer" }, replyBar, chips, composer, quick, note);
+  const watchOnly = el("div", { class: "chat-watch", hidden: true }); // instead of the field, for an agent that is not a root lead
+  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatAsks, chatShare, watchOnly, writeBox);
   // @ in a message: the project's code files (paths relative to the selected agent's folder)
   attachMentions(input, chatBox.querySelector(".composer"), async (q) => {
     const agent = state.selected ? `&agent=${state.selected}` : "";
@@ -375,7 +377,7 @@ export async function workspaceView(root, projectId, route) {
   const consoleBox = el("aside", { class: "console", "aria-label": "Agent panel" },
     el("div", { class: "drawer-top" }, strip, drawerClose),
     consoleHead, panelTabs, detailsBox, chatBox);
-  setupDrop(chatBox, addPending);
+  setupDrop(chatBox, (files) => { if (canTalk(selectedAgent())) addPending(files); });
 
   // the chat page (#/p/<id>/chat/<agent>): Kai's page for an agent. The panel's own head, list of agents and chat move here
   // while it is open (placeChat); on the right, the project's work.
@@ -514,8 +516,8 @@ export async function workspaceView(root, projectId, route) {
     explorerPid = pid;
     explorer = openCodeExplorer({
       projectId: pid, project,
-      // the agent in the panel, if it can receive messages (an unlinked agent does not work): otherwise the root
-      defaultAgentId: (state.drawer || inChat()) && state.project.agents.some((a) => a.id === state.selected && !a.detached) ? state.selected : rootId,
+      // the lead in the panel, otherwise the root
+      defaultAgentId: (state.drawer || inChat()) && canTalk(selectedAgent()) ? state.selected : rootId,
       onAsk: prefillChat,
       onClose: () => { explorer = null; },
       start,
@@ -524,6 +526,7 @@ export async function workspaceView(root, projectId, route) {
 
   // prefillChat: the open agent's chat, with text at the start of the field (the typed text stays after it)
   async function prefillChat(agentId, text) {
+    agentId = leadOf(agentId);
     if (!((state.drawer || inChat()) && state.selected === agentId && state.panel === "chat")) await openAgent(agentId, "chat");
     input.value = text + input.value.replace(/^\s+/, "");
     input.setSelectionRange(text.length, text.length);
@@ -841,7 +844,7 @@ export async function workspaceView(root, projectId, route) {
     if (state.tab === "tasks" && fitTab !== "tasks" && state.project) refitDone();
     fitTab = state.tab;
     const panel = state.panel;
-    panelTabs.replaceChildren(...[["details", "Details"], ["chat", "Chat"]].map(([id, label]) =>
+    panelTabs.replaceChildren(...[["details", "Details"], ["chat", canTalk(selectedAgent()) ? "Chat" : "Activity"]].map(([id, label]) =>
       el("button", {
         type: "button", role: "tab", class: "panel-tab", "aria-selected": String(panel === id),
         onclick: () => { state.panel = id; renderTabs(); if (id === "chat") scrollDown(true); },
@@ -858,9 +861,10 @@ export async function workspaceView(root, projectId, route) {
     const marks = (x) => [
       openQuestionOf(x.id) ? el("span", { class: "ask-mark", title: "Waiting for your answer" }, "?") : null,
       (x.status || "").toLowerCase() === "working" ? el("span", { class: "dot working", title: "Working" }) : null];
+    const leads = state.project.agents.filter(canTalk); // who the user talks to; an agent opened to be watched is not in the list
     const rows = [
-      el("span", { class: "menu-label" }, "Team"),
-      state.project.agents.map((x) => el("button", {
+      leads.length > 1 || a && !canTalk(a) ? el("span", { class: "menu-label" }, leads.length > 1 ? "Leads" : "Lead") : null,
+      (leads.length > 1 || a && !canTalk(a) ? leads : []).map((x) => el("button", {
         type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
         "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
         onclick: () => { for (const d of [strip.querySelector("details"), leadWho]) if (d) d.open = false; select(x.id); },
@@ -2034,6 +2038,16 @@ export async function workspaceView(root, projectId, route) {
     return state.project.agents.find((a) => a.isRoot)?.id ?? state.project.agents[0]?.id ?? null;
   }
 
+  // canTalk: the user talks to the root leads; the other agents get their work from their lead, and their chat is only watched
+  function canTalk(a) { return !!a?.isRoot; }
+
+  // leadOf: the root lead above an agent (itself when it is one)
+  function leadOf(id) {
+    let a = state.project.agents.find((x) => x.id === id);
+    while (a?.parentId) a = state.project.agents.find((x) => x.id === a.parentId);
+    return canTalk(a) ? a.id : firstRootId();
+  }
+
   function selectedAgent() {
     return state.project.agents.find((a) => a.id === state.selected);
   }
@@ -2052,7 +2066,7 @@ export async function workspaceView(root, projectId, route) {
     const doing = el("span", { class: "agent-status " + status },
       el("span", { class: "dot " + status }),
       a.status || "Idle", cur ? ` \u00b7 T-${cur.number}` : null);
-    const fresh = a.detached ? null : el("button", {
+    const fresh = !canTalk(a) ? null : el("button", {
       type: "button", class: "btn ghost small new-chat", title: "Start a fresh session; earlier messages stay saved",
       onclick: () => { leadWho.open = false; newChat(a); },
     }, "New chat");
@@ -2068,9 +2082,12 @@ export async function workspaceView(root, projectId, route) {
       doing, fresh ?? "");
     threadHint.textContent = inChat() && !a.detached ? "" : a.detached
       ? "Detached: not working. Link it to You or to a lead in Settings \u2192 Team."
-      : !boss
-        ? "Direct thread. Give it goals here and it delegates to its team."
-        : `Direct thread. ${boss.name} is copied on what you write.`;
+      : !boss ? "Direct thread. Give it goals here and it delegates to its team." : "";
+    const top = state.project.agents.find((x) => x.id === leadOf(a.id));
+    writeBox.hidden = !canTalk(a) && !a.detached;
+    watchOnly.hidden = !writeBox.hidden;
+    if (!watchOnly.hidden) watchOnly.replaceChildren(el("span", { class: "grow" }, `${a.name} gets its work from ${boss?.name || "its lead"}.`),
+      top && top.id !== a.id ? el("button", { type: "button", class: "btn small", onclick: () => select(top.id, "chat") }, `Write to ${top.name}`) : null);
     input.placeholder = a.detached ? "Link the agent to message it" : isLead ? `Write to ${a.name}...` : `Message ${a.name}...`;
     quick.replaceChildren(...(cur && !a.detached ? [el("button", { type: "button", class: "quick", title: cur.title,
       onclick: () => { location.hash = `#/p/${projectId}/tasks/${cur.id}`; } }, `Open T-${cur.number}`)] : []));
@@ -2232,7 +2249,7 @@ export async function workspaceView(root, projectId, route) {
     if (m.kind === "event") return eventNode(m);
     const mine = m.author === "user";
     // an agent's message has Reply (shown on hover / focus); a reply shows the quoted excerpt above its text
-    const reply = !mine && m.text && el("button", { type: "button", class: "msg-reply", title: "Reply to this message",
+    const reply = !mine && m.text && canTalk(selectedAgent()) && el("button", { type: "button", class: "msg-reply", title: "Reply to this message",
       "aria-label": `Reply to ${m.author}'s message`, onclick: () => startReply(m) }, "\u21A9 Reply");
     return el("div", { class: "msg" + (mine ? " me" : ""), "data-id": m.id },
       el("span", { class: "msg-meta" }, `${mine ? "You" : m.author}${m.via ? ` (via ${m.via})` : ""} · ${clock(m.createdAt)}`, reply),

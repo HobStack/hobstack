@@ -14,18 +14,8 @@ const DAEMON = {
   compose_v1: "Docker Compose v2 needed",
 };
 
-// askAgents: who can get "Ask <agent> to fix it": the folder's own agents (a project with several folders), the
-// one working there first, then the root lead.
-export function askAgents(project, folderId) {
-  const agents = (project?.agents || []).filter((a) => !a.detached);
-  const first = project?.folders?.[0]?.id;
-  const many = (project?.folders || []).length > 1;
-  const own = many ? agents.filter((a) => !a.isRoot && (a.folderId ?? first) === folderId) : [];
-  own.sort((a, b) => Number(!!b.activeRunId) - Number(!!a.activeRunId));
-  const roots = agents.filter((a) => a.isRoot);
-  const out = [...own, ...roots];
-  return out.length ? out : agents.slice(0, 1);
-}
+// askAgents: who can get "Ask <lead> to fix it": the root leads, who pass it on.
+export function askAgents(project) { return (project?.agents || []).filter((a) => a.isRoot); }
 
 // portCells: the published ports; a running web service's are links to its page.
 function portCells(s, up) {
@@ -71,8 +61,10 @@ export function dockerPanel(ctx) {
   async function ask(agent, s) {
     let logs = "";
     try { logs = (await api(`${base}/logs?service=${encodeURIComponent(s.name)}&tail=20`)).lines; } catch { /* the message goes without them */ }
+    const folders = ctx.getProject()?.folders || [];
+    const where = folders.length > 1 ? `In the folder ${folders.find((f) => f.id === folderId)?.path || ""}: ` : ""; // the lead has several
     ctx.close();
-    ctx.prefillChat(agent.id, askText(s.name, s.exitCode, s.since, logs));
+    ctx.prefillChat(agent.id, where + askText(s.name, s.exitCode, s.since, logs));
   }
 
   function draw() {
@@ -138,7 +130,7 @@ export function dockerPanel(ctx) {
       last.line ? el("div", { class: "devbar-mono" }, `last log line: ${last.line}`) : null) : null;
 
     const first = firstStopped(services);
-    const agents = askAgents(ctx.getProject(), folderId);
+    const agents = askAgents(ctx.getProject());
     const askBtn = first && agents.length ? (agents.length === 1
       ? el("button", { type: "button", class: "btn small", onclick: () => ask(agents[0], first) }, `Ask ${agents[0].name} to fix it`)
       : (() => {

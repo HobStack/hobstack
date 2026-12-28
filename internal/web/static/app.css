@@ -496,6 +496,9 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 :is(.thread, .wizard, .hobstack-chat) .live pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; max-height: 240px; overflow: auto; font-family: var(--mono); }
 .err { color: var(--red); }
 .composer { border-top: 1px solid var(--line); padding: 14px 20px 16px; display: grid; position: relative; gap: 8px; }
+.composer[hidden] { display: none; }
+.chat-watch { display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line); padding: 14px 20px; color: var(--muted); font-size: 13.5px; }
+.chat-watch[hidden] { display: none; }
 .composer form { display: flex; gap: 8px; align-items: flex-end; background: var(--col); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px; }
 .composer form:focus-within { border-color: var(--amber); }
 .composer textarea { min-height: 40px; height: 40px; border: 0; background: transparent; padding: 10px 8px; box-shadow: none !important; resize: none; }

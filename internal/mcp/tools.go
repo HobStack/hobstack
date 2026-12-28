@@ -591,10 +591,10 @@ var assistantTools = []Tool{
 	},
 	{
 		Name:        "message_agent",
-		Description: "Writes a message in an agent's chat for the user (marked via Kai). The agent answers in its chat. Can't be undone.",
+		Description: "Writes a message in a root lead's chat for the user (marked via Kai). It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
 		InputSchema: schema([]string{"project", "text"}, map[string]any{
 			"project": str("The project's name or numeric id"),
-			"agent":   str("The agent's name; empty = the root lead"),
+			"agent":   str("The root lead's name, when the project has several; empty = the root lead"),
 			"text":    str("The whole message, self-contained"),
 			"follow":  map[string]any{"type": "boolean", "description": "Follow the answer and the work it leads to: you are started again with the news (default true)"},
 		}),

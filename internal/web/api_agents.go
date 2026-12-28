@@ -227,6 +227,10 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 	} else if a.Detached {
 		fail(w, badRequest("the agent is not linked. Link it to You or to a lead so it can work"))
 		return
+	} else if a.ParentID != nil {
+		// the user talks to the root leads; the others get their work from their lead
+		fail(w, badRequest(a.Name+" takes its work from its lead: write to the project's lead instead"))
+		return
 	}
 	var text string
 	var replyTo int64 // the chat message this one replies to; 0 = not a reply

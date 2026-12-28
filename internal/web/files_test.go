@@ -182,7 +182,7 @@ func TestUploadTooBig(t *testing.T) {
 func TestMessageWithAttachment(t *testing.T) {
 	e := setup(t)
 	p := e.createProject(t, t.TempDir())
-	rook := e.addWorker(t, p.ID, "Rook")
+	rook := e.root(t, p.ID)
 	path := "/api/agents/" + itoa(rook.ID) + "/messages"
 	code, raw := upload(t, e, path, map[string]string{"text": "look"}, map[string][]byte{"bug.png": []byte("\x89PNG")}, true)
 	if code != http.StatusCreated {
