@@ -2,11 +2,11 @@ import { el } from "./ui.js";
 import { highlightInto, languageFor } from "./highlight.js";
 import { mentionRegex, splitMentions, projectMentions } from "./agent-mention-logic.js";
 import { cachedProjects } from "./project-cache.js";
-import { isDiffBlock } from "./md-block-logic.js";
+import { isDiffBlock, tableAt } from "./md-block-logic.js";
 import { LINK, linkTarget } from "./md-link-logic.js";
 
 // Minimal Markdown for the texts written by agents (reports, messages).
-// It knows: paragraphs, lists (- * 1.), headings (#), ``` blocks and diff lines (+/-),
+// It knows: paragraphs, lists (- * 1.), headings (#), tables, ``` blocks and diff lines (+/-),
 // and inline: `code`, **bold** and [name](address), of which only the name shows. Everything is built with el(), so the text
 // stays text: an agent cannot inject HTML.
 //
@@ -178,6 +178,16 @@ export function renderMarkdown(text, stats) {
       continue;
     }
 
+    const table = tableAt(lines, i);
+    if (table) {
+      const cell = (tag) => (c, n) => el(tag, { class: table.align[n] === "left" ? null : `to-${table.align[n]}` }, inline(c, stats));
+      root.append(el("div", { class: "md-table" }, el("table", {},
+        el("thead", {}, el("tr", {}, table.head.map(cell("th")))),
+        el("tbody", {}, table.rows.map((r) => el("tr", {}, r.map(cell("td"))))))));
+      i = table.next;
+      continue;
+    }
+
     if (LIST.test(line)) {
       const ordered = /^\s*\d/.test(line);
       const start = ordered ? parseInt(line, 10) : null; // "2." stays 2, does not become 1
@@ -185,7 +195,7 @@ export function renderMarkdown(text, stats) {
       while (i < lines.length && lines[i].trim()) {
         const m = LIST.exec(lines[i]);
         if (m && (/^\d/.test(m[1]) === ordered)) items.push([m[2]]);
-        else if (m) break; // another kind of list: a new block starts
+        else if (m || tableAt(lines, i)) break; // another kind of list: a new block starts
         else if (items.length) items[items.length - 1].push(lines[i].trim()); // the continuation of the item
         i++;
       }
@@ -195,7 +205,7 @@ export function renderMarkdown(text, stats) {
 
     const body = [];
     while (i < lines.length && lines[i].trim() && !LIST.test(lines[i]) && !/^\s*```/.test(lines[i])
-      && !/^#{1,6}\s/.test(lines[i]) && !DIFF.test(lines[i])) body.push(lines[i++]);
+      && !/^#{1,6}\s/.test(lines[i]) && !DIFF.test(lines[i]) && !tableAt(lines, i)) body.push(lines[i++]);
     if (!body.length) body.push(lines[i++]); // line "+ x" without a pair: stays text
     root.append(para(body, stats));
   }

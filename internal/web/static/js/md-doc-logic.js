@@ -211,7 +211,7 @@ function list(lines, i, refs, out) {
 }
 
 // splitRow: a table row's cells; \| and pipes inside `code` stay in the cell
-function splitRow(line) {
+export function splitRow(line) {
   let s = line.trim();
   if (s.startsWith("|")) s = s.slice(1);
   if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);

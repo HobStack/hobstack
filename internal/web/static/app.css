@@ -151,6 +151,7 @@ a.crumb:hover { color: var(--text); }
 /* an agent's own avatar (bot.js): the shape in its two colors, on a tile tinted with the body's color */
 .bot-mark.bot-mark { display: inline-grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--bot-body) 20%, var(--card)); color: var(--bot-body); }
 .bot-mark svg { width: 80%; height: 80%; display: block; }
+.bot-mark:not(.bot-live) svg { transform: rotate(6deg); } /* LEAN in bot-motion.js */
 .bot-shape { color: var(--bot-body); }
 /* a live one (bot-live.js): no tile, the shape fills the place and may hop out of it */
 .bot-mark.bot-mark.bot-live { background: none; overflow: visible; box-shadow: none; }
@@ -849,6 +850,15 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .md p, .md ul, .md ol { margin: 0; }
 .md ul, .md ol { padding-left: 20px; display: grid; gap: 4px; }
 .md li::marker { color: var(--muted); }
+/* a table: as wide as it needs; a wider one than the message scrolls in its own frame */
+.md-table { justify-self: start; max-width: 100%; box-sizing: border-box; margin: 4px 0; overflow-x: auto; border: 1px solid var(--line-2); border-radius: var(--radius-sm); }
+.md-table table { border-collapse: collapse; font-size: .94em; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.md-table :is(th, td) { padding: 8px 16px; text-align: left; vertical-align: top; min-width: 40px; max-width: 420px; overflow-wrap: break-word; }
+.md-table th { color: var(--muted); font-weight: 600; background: color-mix(in srgb, var(--text) 5%, transparent); }
+.md-table td { border-top: 1px solid var(--line-2); }
+.md-table tbody tr:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.md-table .to-right { text-align: right; white-space: nowrap; }
+.md-table .to-center { text-align: center; }
 .md strong { color: var(--text); font-weight: 650; }
 /* an agent of the project named in a text (md.js agentText): bold everywhere, in its surrounding color */
 .agent-mention { font-weight: 650; }
@@ -3064,7 +3074,25 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-chat .hsa-compose { padding: 16px max(28px, calc((100% - 860px) / 2)); background: none; }
 .kai-off { margin: auto; padding: 24px; max-width: 420px; text-align: center; color: var(--soft); }
 .kai-work { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: var(--border-w) solid var(--line); background: var(--col); }
-.kai-work-head { padding: 14px 18px 6px; flex: none; }
+.kai-work-head { padding: 14px 18px 6px; flex: none; display: flex; align-items: center; gap: 8px; }
+.kai-work-name { font: 650 14px var(--sans); }
+.kai-filter { flex: 1; min-width: 0; }
+.kai-min, .kai-strip-btn { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); cursor: pointer; }
+.kai-min { margin-left: auto; margin-right: -8px; }
+.kai-min:hover, .kai-strip-btn:hover { background: var(--card); color: var(--text); }
+:is(.kai-min, .kai-strip-btn) svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kai-strip { display: none; }
+/* minimized: only the strip */
+@media (min-width: 1001px) {
+  .kai-page:has(> .kai-work.min) { grid-template-columns: minmax(0, 1fr) 60px; }
+  .kai-work.min > :not(.kai-strip) { display: none; }
+  .kai-work.min > .kai-strip { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; overflow-y: auto; scrollbar-width: none; }
+  .kai-strip-btn { position: relative; width: 44px; height: 44px; }
+  .kai-strip-btn svg { width: 21px; height: 21px; }
+  .kai-strip-n { position: absolute; top: 2px; right: 1px; min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: var(--line-2); color: var(--text); font: 700 10.5px/17px var(--sans); text-align: center; }
+  .kai-strip-needs.has-rows { color: var(--amber); }
+  .kai-strip-needs .kai-strip-n { background: var(--amber); color: var(--amber-ink); }
+}
 .kai-filter .picker-btn { display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; min-height: 42px; padding: 6px 12px; background: var(--bg); border-color: var(--line-2); border-radius: var(--radius-sm); color: var(--text); font: 15px var(--sans); }
 .kai-filter .picker-btn > span:not(.picker-caret):not(.kai-mark) { color: var(--text); }
 .kai-filter .picker-caret { margin-left: auto; }
@@ -3103,6 +3131,8 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-none { margin: 0; font-size: 13px; color: var(--muted); }
 .kai-failed { font-size: 13px; color: var(--red); }
 @media (max-width: 1000px) {
+  .kai-min { display: none; }
+  .kai-work.one .kai-work-head { display: none; }
   .kai-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .kai-tabs { display: flex; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   .kai-tabs button { flex: 1; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--muted); font: 600 14px var(--sans); padding: 8px; cursor: pointer; }

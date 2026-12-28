@@ -18,6 +18,7 @@ let text = ""; // the personality: nobody draws it but its form, which follows t
 const listeners = new Set();
 
 export const personaName = () => get().name;
+export const personaKey = () => JSON.stringify(get()); // changes when the name or the picture does
 export const personaAvatar = () => !!(get().avatar || get().bot); // it has a picture of its own
 
 // personaMark: the picture, otherwise the star; cls sizes it; place: a drawn avatar lives there (bot-live.js)

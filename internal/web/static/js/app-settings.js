@@ -108,7 +108,7 @@ export function generalSettings() {
           { off: !st.supported }),
         openIn(st),
         st.floatingSupported && settingRow("Floating button on the desktop",
-          "A round HobStack button above all windows; click it to open HobStack, drag it to move it.",
+          `${personaName()}'s icon above all windows; click it to open HobStack, drag it to move it.`,
           toggle(!!st.floating, "Floating button on the desktop", (on) => s.put("/api/app/floating", { on }), s.busy)),
         st.os === "windows" && settingRow("Notification area", "HobStack also sits next to the clock: click the H to open it, right-click to quit.", null)),
       el("h3", { class: "set-sub" }, "Feedback"),

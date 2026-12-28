@@ -2,7 +2,7 @@
 // shows it for every project, with a list to pick one (kai.js); a lead's page only for its project (workspace.js). The sections
 // and the rows come from kai-logic.js (tested). Stable theme hook: .kai-work.
 import { api } from "./api.js";
-import { el, agentAvatar, toast } from "./ui.js";
+import { el, svg, agentAvatar, toast } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { personaName } from "./persona.js";
 import { watchNeeds } from "./needs.js";
@@ -10,13 +10,26 @@ import { openChatNext, agentChat } from "./workspace.js";
 import { agentPicker } from "./agent-picker.js";
 import { followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
 
-const STORE_KEY = "hobstack-kai"; // {project, folded: {section: bool}}
+const STORE_KEY = "hobstack-kai"; // {project, folded: {section: bool}, min: only the strip of icons shows}
 function readPrefs() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {}; } catch { return {}; }
 }
 function savePrefs(patch) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify({ ...readPrefs(), ...patch })); } catch { /* not kept */ }
 }
+
+// ICONS: the sections on the strip (24 x 24, strokes)
+const ICONS = {
+  needs: ["M12 7v6", "M12 16.5v.1", "M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0"],
+  following: ["M2.5 12S6 5.5 12 5.5S21.5 12 21.5 12S18 18.5 12 18.5S2.5 12 2.5 12z", "M14.7 12a2.7 2.7 0 1 1-5.4 0a2.7 2.7 0 0 1 5.4 0"],
+  in_progress: ["M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0", "M10 8.5v7l5.5-3.5z"],
+  review: ["M17.5 11a6.5 6.5 0 1 1-13 0a6.5 6.5 0 0 1 13 0", "M15.7 15.7L20.5 20.5"],
+  queued: ["M4 6.5h16", "M4 12h16", "M4 17.5h10"],
+  done: ["M4.5 12.5l5 5l10-11"],
+  close: ["M13 6l6 6l-6 6", "M5 6l6 6l-6 6"],
+  open: ["M11 6l-6 6l6 6", "M19 6l-6 6l6 6"],
+};
+const icon = (name) => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, ICONS[name].map((d) => svg("path", { d })));
 
 const open = new Set(); // the reads of the columns on the page
 
@@ -33,8 +46,31 @@ export function workColumn({ projectId = 0 } = {}) {
     onPick: (p) => { savePrefs({ project: p.id }); draw(); } });
   const filter = el("div", { class: "kai-filter" }, picker.el);
   const list = el("div", { class: "kai-sections" });
+  const strip = el("div", { class: "kai-strip" });
+  const closeBtn = el("button", { type: "button", class: "kai-min", title: "Minimize", "aria-label": "Minimize the work", onclick: () => minimize(true) }, icon("close"));
   const side = el("aside", { class: "kai-work" + (projectId ? " one" : ""), "aria-label": projectId ? "Work in this project" : "Work in every project" },
-    projectId ? null : el("div", { class: "kai-work-head" }, filter), list);
+    el("div", { class: "kai-work-head" }, projectId ? el("span", { class: "kai-work-name" }, "Work") : filter, closeBtn), list, strip);
+
+  // minimize: the column becomes a strip of icons with counts, on every page that has it; an icon opens it at its section
+  function minimize(min, section = "") {
+    savePrefs({ min, ...(section ? { folded: { ...readPrefs().folded, [section]: false } } : {}) });
+    draw();
+    const to = min ? strip.firstElementChild : section ? list.querySelector(`.kai-${section} .kai-section-head`) : closeBtn;
+    to?.focus({ preventScroll: true });
+    if (section) to?.scrollIntoView({ block: "start" });
+  }
+
+  function drawStrip(sections) {
+    const focus = strip.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
+    strip.replaceChildren(
+      el("button", { type: "button", class: "kai-strip-btn", "data-focus": "open", title: "Show the work", "aria-label": "Show the work", onclick: () => minimize(false) }, icon("open")),
+      ...sections.map((x) => {
+        const n = x.rows.length, label = n ? `${x.label}: ${n}` : x.label;
+        return el("button", { type: "button", class: `kai-strip-btn kai-strip-${x.key}` + (n ? " has-rows" : ""), "data-focus": x.key, title: label, "aria-label": label,
+          onclick: () => minimize(false, x.key) }, icon(x.key), n ? el("span", { class: "kai-strip-n" }, n > 99 ? "99+" : String(n)) : null);
+      }));
+    if (focus) [...strip.children].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
+  }
 
   function followNode(r) {
     // a message's follow opens that agent's chat; × is beside the link, not inside it
@@ -109,6 +145,9 @@ export function workColumn({ projectId = 0 } = {}) {
     filter.hidden = !projects.length;
 
     const top = list.scrollTop, focus = focusKey || (list.contains(document.activeElement) ? document.activeElement.dataset.focus : "");
+    side.classList.toggle("min", !!prefs.min);
+    const sections = work && projects.length ? workSections(work, needs, pid, follows) : [];
+    drawStrip(sections);
     const parts = [];
     if (failed) {
       parts.push(el("div", { class: "kai-failed", role: "alert" }, el("p", {}, `The work could not be loaded: ${failed}`),
@@ -117,7 +156,7 @@ export function workColumn({ projectId = 0 } = {}) {
     if (work && !projects.length) {
       parts.push(el("div", { class: "kai-none" }, el("p", {}, `No projects yet. Their tasks show here. Ask ${personaName()} to create one, or start it yourself:`), el("a", { class: "btn small primary", href: "#/setup" }, "New project")));
     } else if (work) {
-      parts.push(...workSections(work, needs, pid, follows).map((x) => sectionNode(x, prefs)));
+      parts.push(...sections.map((x) => sectionNode(x, prefs)));
     } else if (!failed) {
       parts.push(el("p", { class: "kai-none" }, "Loading…"));
     }

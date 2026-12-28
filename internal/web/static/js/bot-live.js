@@ -4,14 +4,14 @@
 import { el, svg } from "./ui.js";
 import { needSprite, botColors } from "./bot.js";
 import { faint, rgbOf } from "./bot-logic.js";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace } from "./bot-motion.js";
+import { LEAN, newMotion, setMotion, clickMotion, stepMotion, aimAt, pace } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motions = new Map(); // "place id" -> {id, m, seen}
 const states = new Map();  // id -> {state, last}
 const marks = new Set();   // {key, node, move, look, lid, faces, bang, face, born}
-const mouse = { x: 0, y: 0, at: -Infinity };
+const mouse = { x: 0, y: 0, at: -Infinity, fed: false }; // fed: told by feedCursor, not seen by the page
 let over = false; // the cursor is on the place of one of them
 let frame = 0, timer = 0, seeds = 0;
 
@@ -52,7 +52,7 @@ export function setBotState(id, state, last = "") {
   if (still.matches) drawStill(); else wake();
 }
 
-const stillPose = (m) => ({ x: 0, y: 0, rot: 0, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : "eyes" });
+const stillPose = (m) => ({ x: 0, y: 0, rot: LEAN, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : "eyes" });
 function drawStill() { for (const k of marks) { const own = motions.get(k.key); if (own) paint(k, stillPose(own.m)); } }
 
 const n = (v) => Math.round(v * 50) / 50; // finer than a screen shows
@@ -89,7 +89,7 @@ function tick() {
   // every place is read before anything is written, so the page is laid out once
   const seen = [...live].map(([key, list]) => {
     const node = list.at(-1).node, r = node.getBoundingClientRect(), place = host(node);
-    const hover = mouse.at > 0 && r.width > 0 && place.matches(":hover");
+    const hover = mouse.at > 0 && r.width > 0 && (mouse.fed || place.matches(":hover"));
     return { m: motions.get(key).m, list, r, hover, reach: hover ? Math.min(120, Math.max(place.offsetWidth, place.offsetHeight, 48) / 2) : 0 };
   });
   let rest = Infinity;
@@ -101,6 +101,14 @@ function tick() {
   }
   if (rest === Infinity) return; // still: the cursor, a click or a new state wakes it
   if (rest) timer = setTimeout(() => { timer = 0; next(); }, rest - 8); else next(); // a frame is up to 16 ms away
+}
+
+// feedCursor: the cursor's place on a page that does not see it (float.js, one avatar alone); null = it left
+export function feedCursor(at) {
+  mouse.fed = !!at;
+  if (at) { mouse.x = at.x; mouse.y = at.y; }
+  mouse.at = at ? performance.now() : -Infinity;
+  wake();
 }
 
 const next = () => { frame ||= requestAnimationFrame(tick); };

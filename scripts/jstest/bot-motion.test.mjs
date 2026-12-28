@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, LEAN } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -31,6 +31,16 @@ test("idle stands perfectly still: no float, no blink, no looking around", () =>
   }
 });
 
+test("at rest the head leans a little, from the first moment; looking at the cursor straightens it", () => {
+  for (const state of ["idle", "paused"]) {
+    const m = newMotion(1, 0); setMotion(m, state, 0);
+    assert.equal(stepMotion(m, 0, null, false).rot, LEAN);
+  }
+  const m = newMotion(1, 0);
+  assert.ok(Math.abs(run(m, 0, 2000, { aim: { x: 0, y: -1 }, hover: true }).at(-1).rot) < 0.1);
+  assert.ok(Math.abs(run(m, 2000, 5000).at(-1).rot - LEAN) < 0.1, "and leans again after");
+});
+
 test("under the cursor it blinks every 3 to 6 seconds, and stops when the cursor leaves", () => {
   const m = newMotion(1, 0);
   const p = run(m, 0, 30000, { hover: true, aim: { x: 0, y: 0 } });
@@ -57,7 +67,7 @@ test("needs you hops once, then only keeps its head tilted", () => {
   assert.ok(p.filter((q) => q.t < 1700).some((q) => q.y < -8));
   const later = p.filter((q) => q.t > 4000);
   assert.ok(span(later, "y") === 0 && span(later, "rot") < 0.01);
-  assert.ok(Math.abs(p.at(-1).rot) > 4);
+  assert.ok(p.at(-1).rot > LEAN + 3, "more than at rest");
   assert.ok(p.every((q) => q.face === "wow"), "surprised for as long as it waits");
   assert.ok(run(m, 30000, 31000, { hover: true, aim: { x: 1, y: 0 } }).at(-1).ex > 5, "and still looks at the cursor");
   setMotion(m, "idle", 31000); assert.equal(run(m, 31000, 31100).at(-1).face, "eyes");
@@ -114,7 +124,7 @@ test("pace: no frames at all when it stands still, full speed only for what move
   run(m, 100, 2000, { hover: true, aim: { x: 1, y: 1 } }); assert.ok(pace(m, 2000) < 50, "the cursor is on it");
   run(m, 2000, 2050); assert.equal(pace(m, 2050), 0, "goes back");
   const p = run(m, 2050, 6000).at(-1); assert.equal(pace(m, 6000), Infinity);
-  assert.ok(Math.abs(p.ex) + Math.abs(p.x) + Math.abs(p.rot) < 0.1, "back in its place");
+  assert.ok(Math.abs(p.ex) + Math.abs(p.x) + Math.abs(p.rot - LEAN) < 0.1, "back in its place");
   clickMotion(m, 6000); assert.equal(pace(m, 6010), 0);
   const w = newMotion(1, 0); setMotion(w, "working", 0); assert.equal(pace(w, 100), 0); assert.equal(pace(w, 5000), 28);
   const n = newMotion(1, 0); setMotion(n, "needs", 0); assert.equal(pace(n, 300), 0); run(n, 0, 6000); assert.equal(pace(n, 6000), Infinity);

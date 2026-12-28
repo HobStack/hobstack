@@ -4,6 +4,7 @@
 import { el } from "./ui.js";
 import { inSidebar } from "./popover-logic.js";
 
+let pressed = "", at = [0, 0]; // whose icon was clicked, and where: its box stays away until the mouse goes elsewhere
 let box = null, of = null, title = ""; // title: the icon's own, off while the box shows (the browser would draw it too)
 
 export function hideTip() {
@@ -13,8 +14,11 @@ export function hideTip() {
   box = of = null;
 }
 
+const whose = (n) => `${n.dataset.tip}/${n.dataset.tipSub || ""}`;
+
 function show(node) {
-  if (node === of) return;
+  if (node === of || whose(node) === pressed) return;
+  pressed = "";
   hideTip();
   if (!inSidebar() || document.documentElement.dataset.nav !== "rail" || !node.closest(".tb-row1")) return;
   title = node.title;
@@ -33,11 +37,11 @@ const target = (e) => (e.target instanceof Element ? e.target.closest("[data-tip
 
 // startRailTips: once, from app.js
 export function startRailTips() {
-  document.addEventListener("mouseover", (e) => { const n = target(e); if (n) show(n); else hideTip(); });
+  document.addEventListener("mouseover", (e) => { const n = target(e); if (n) show(n); else { if (Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 4) pressed = ""; hideTip(); } }); // not when the page changes under a still mouse
   document.documentElement.addEventListener("mouseleave", hideTip);
   document.addEventListener("focusin", (e) => { const n = target(e); if (n?.matches(":focus-visible")) show(n); else hideTip(); });
   document.addEventListener("focusout", hideTip);
-  document.addEventListener("pointerdown", hideTip, true);
+  document.addEventListener("pointerdown", (e) => { const n = target(e); pressed = n ? whose(n) : ""; at = [e.clientX, e.clientY]; hideTip(); }, true);
   document.addEventListener("scroll", (e) => { if (of && e.target.contains(of)) hideTip(); }, true); // not a chat that grows
   window.addEventListener("hashchange", hideTip);
 }

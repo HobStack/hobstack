@@ -14,7 +14,7 @@ import { parseBot, isOwn } from "./bot-logic.js";
 import { botMark } from "./bot.js";
 import { liveMark, setBotState } from "./bot-live.js";
 import { leadState } from "./bot-motion.js";
-import { personaName, personaMark } from "./persona.js";
+import { personaName, personaMark, personaKey } from "./persona.js";
 
 // project-tabs.js: tabs with the projects, on the top bar's first row (ui.topbar), as in a browser. An open project
 // joins the end of the queue on its own (max 8); x / middle click removes it; each tab remembers the last address in the project
@@ -39,6 +39,7 @@ const REFRESH_MS = 15000;
 const KEY_HINT = /Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318" : "Ctrl+";                // the projects' state (working / need you) is re-read this often
 
 const strips = new Set(); // the rows of tabs in the top bars on the page
+const kits = new WeakMap(); // a row -> its tabs as drawn: id -> {key, node}
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
@@ -216,7 +217,17 @@ function draw(strip, projects) {
   const people = assistantLayout();
   strip.hidden = !tabs.length && !people;
   strip.setAttribute("aria-label", people ? "Conversations" : "Project tabs");
-  strip.replaceChildren(...(people ? [kaiTab()] : []), ...tabs.map(({ tab, p, state, lead }, at) => {
+  // a tab stays the same element while it shows the same thing: a switch only moves the highlight, nothing blinks under the cursor
+  const kept = kits.get(strip) || new Map(), next = new Map();
+  const keep = (id, on, key, make) => {
+    const was = kept.get(id), node = was?.key === key ? was.node : make();
+    node.classList.toggle("active", on);
+    if (on) node.setAttribute("aria-current", "page"); else node.removeAttribute("aria-current");
+    next.set(id, { key, node });
+    return node;
+  };
+  const look = document.documentElement.dataset.theme || ""; // an avatar gets a line around it by the page's color
+  const nodes = [...(people ? [keep("kai", /^#\/kai\b/.test(location.hash), personaKey() + look, kaiTab)] : []), ...tabs.map(({ tab, p, state, lead }, at) => {
     const i = people ? at + 1 : at;
     const needs = needsCount(p);
     // the project's state lives in the tab's tooltip (the bar has no status chips)
@@ -225,26 +236,32 @@ function draw(strip, projects) {
     const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, needs ? `${needs} need you` : "",
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
-    const mark = leadMark(p, lead, true);
-    return el("a", {
-      href: hrefOf(tab), class: "ptab" + (lead && needs ? " waits" : "") + (on ? " active" : "") + (p.remote ? " remote" : "") + (state ? " " + state : ""),
-      "aria-current": on ? "page" : null, "aria-busy": state === "connecting" ? "true" : null,
-      title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
-      "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
-      "data-tip-more": [p.status, needs ? `${needs} need you` : "", state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
-      onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
-    },
-    mark,
-    p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
-    lead ? el("span", { class: "ptab-who" }, el("span", { class: "ptab-name" }, lead.name), el("span", { class: "ptab-sub" }, p.name))
-      : el("span", { class: "ptab-name" }, p.name),
-    state === "connecting" ? el("span", { class: "hook-spin ptab-spin", "aria-hidden": "true" }) : null,
-    p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
-    // a lead's avatar has its own "!" (bot-live.js); one without an avatar gets it here; a project shows how many
-    needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? "!" : String(needs)) : null,
-    el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
-      onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
-  }));
+    const node = keep(tab, on, JSON.stringify([label, i, lead?.id, lead?.avatar, p.avatar, state, look]), () => {
+      const mark = leadMark(p, lead, true);
+      return el("a", {
+        class: "ptab" + (lead && needs ? " waits" : "") + (p.remote ? " remote" : "") + (state ? " " + state : ""),
+        "aria-busy": state === "connecting" ? "true" : null,
+        title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
+        "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
+        "data-tip-more": [p.status, needs ? `${needs} need you` : "", state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
+        onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
+      },
+      mark,
+      p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
+      lead ? el("span", { class: "ptab-who" }, el("span", { class: "ptab-name" }, lead.name), el("span", { class: "ptab-sub" }, p.name))
+        : el("span", { class: "ptab-name" }, p.name),
+      state === "connecting" ? el("span", { class: "hook-spin ptab-spin", "aria-hidden": "true" }) : null,
+      p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
+      // a lead's avatar has its own "!" (bot-live.js); one without an avatar gets it here; a project shows how many
+      needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? "!" : String(needs)) : null,
+      el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
+    });
+    node.setAttribute("href", hrefOf(tab)); // the last address there
+    return node;
+  })];
+  kits.set(strip, next);
+  if (nodes.length !== strip.children.length || nodes.some((n, i) => strip.children[i] !== n)) strip.replaceChildren(...nodes);
   refreshTip();
 }
 
@@ -266,8 +283,7 @@ function showStates(projects) {
 
 // kaiTab: the assistant's own tab, always the first, never closed
 function kaiTab() {
-  const on = /^#\/kai\b/.test(location.hash);
-  return el("a", { class: "ptab ptab-kai" + (on ? " active" : ""), href: "#/kai", "aria-current": on ? "page" : null,
+  return el("a", { class: "ptab ptab-kai", href: "#/kai",
     title: `${personaName()} · ${KEY_HINT}1`, "data-tip": personaName(), "data-tip-sub": "Assistant", "data-tip-more": `${KEY_HINT}1` }, personaMark("ptab-ini ptab-persona", "tab"), el("span", { class: "ptab-name" }, personaName()));
 }
 
@@ -293,6 +309,20 @@ export function tabStrip() {
   const cached = cachedProjects();
   if (cached) draw(strip, cached);
   return strip;
+}
+
+// keepStrip: the new page takes the old one's row of tabs as it is (app.js, as the new page shows)
+export function keepStrip(from, to) {
+  const old = from?.querySelector(".tb-row1 > .ptabs"), fresh = to.querySelector(".tb-row1 > .ptabs");
+  if (!old || !fresh || !strips.has(old)) return;
+  const top = old.scrollTop, left = old.scrollLeft, focus = old.contains(document.activeElement) ? document.activeElement : null;
+  strips.delete(fresh);
+  fresh.replaceWith(old);
+  old.scrollTop = top;
+  old.scrollLeft = left;
+  focus?.focus({ preventScroll: true });
+  const cached = cachedProjects();
+  if (cached) draw(old, cached);
 }
 
 // openNewLead: a fresh list may bring a lead that is already on screen (just added): its tab opens now

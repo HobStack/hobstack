@@ -1,19 +1,20 @@
 // bot-motion.js: how a live avatar moves (bot-live.js draws it). Pure: a motion is a plain object, stepMotion moves it to a
 // moment and gives the pose. Units: the shape is 100 wide. No DOM; tested in scripts/jstest/bot-motion.test.mjs.
 //
-// It stands still unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
+// It stands still, the head leaning a little (LEAN), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
 // needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click.
 
 const EYES = { x: 7, y: 6 }; // how far the eyes go
 const BODY = 0.3;            // the body goes this much of it
+export const LEAN = 6;       // degrees, at rest; the still drawings lean as much (app.css .bot-mark)
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
 const TAU = Math.PI * 2;
 
 // newMotion: seed = any number, so two bots never move together
 export function newMotion(seed, now) {
   const m = { seed, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
-    eyes: [0, 0, 0, 0], body: [0, 0, 0, 0], tilt: [0, 0], size: [1, 0], blinks: [], hover: false };
+    eyes: [0, 0, 0, 0], body: [0, 0, 0, 0], tilt: [LEAN, 0], size: [1, 0], blinks: [], hover: false };
   m.phase = random(m) * TAU;
   return m;
 }
@@ -90,7 +91,7 @@ export function stepMotion(m, now, aim, hover) {
   const follow = m.state === "working" && !hover ? 0.1 : BODY; // reading moves the eyes, not the whole body
   spring(m.body, 0, 2, look.x * EYES.x * follow, 70, 9, dt);
   spring(m.body, 1, 2, look.y * EYES.y * follow, 70, 9, dt);
-  spring(m.tilt, 0, 1, (m.state === "needs" ? 8 : 0) + look.x * (hover ? 9 : 4), 90, 10, dt);
+  spring(m.tilt, 0, 1, (m.state === "needs" ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : LEAN) + look.x * (hover ? 9 : 4), 90, 10, dt);
   spring(m.size, 0, 1, hover ? 1.05 : 1, 160, 14, dt);
 
   let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = m.size[0], sy = m.size[0];

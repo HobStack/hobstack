@@ -16,7 +16,7 @@ import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
 import { loadShapes } from "./bot.js";
 import { drawingEnded } from "./shape-draw.js";
-import { openTab, refreshTabs, agentDoing, lastLeads, setWaiting } from "./project-tabs.js";
+import { openTab, refreshTabs, agentDoing, lastLeads, setWaiting, keepStrip } from "./project-tabs.js";
 import { assistantLayout, layoutKnown } from "./work-layout.js";
 import { leadAddress, homeHash } from "./lead-logic.js";
 import { cachedProjects, loadProjects } from "./project-cache.js";
@@ -212,6 +212,7 @@ async function route(prev = "", fresh = false) {
   const reveal = () => {
     if (shown || my !== seq) return;
     shown = true;
+    if (old) keepStrip(old, box); // the sidebar does not blink
     for (const c of [...root.children]) if (c !== box) c.remove();
     box.classList.remove("view-pending");
     window.scrollTo(0, 0); // as before, when the empty page brought the scroll to the top

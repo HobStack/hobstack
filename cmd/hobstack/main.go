@@ -554,7 +554,7 @@ func start(args []string) error {
 	tr := startTray(func() { openUI(paths.Root, url) }, stop, func() int { return max(mgr.ActiveCount(), tm.ActiveCount()) })
 	defer tr.Close()
 	// the floating button on the desktop (macOS, Settings > App): click = open, drag = move
-	setFloatingHooks(paths.Root, func() { openUI(paths.Root, url) })
+	setFloatingHooks(paths.Root, url+"/float.html", func() { openUI(paths.Root, url) })
 	webSrv.SetFloating(web.FloatingButton{Supported: floatingSupported(), Apply: showFloating})
 	if floatingSupported() && appprefs.Load(paths.Root).FloatingOn() {
 		showFloating(true)
