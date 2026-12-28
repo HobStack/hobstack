@@ -2,7 +2,7 @@
 // moment and gives the pose. Units: the shape is 100 wide. No DOM; tested in scripts/jstest/bot-motion.test.mjs.
 //
 // It stands still unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
-// needs (one hop, then the head stays tilted), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
+// needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click.
 
 const EYES = { x: 7, y: 6 }; // how far the eyes go
@@ -68,7 +68,7 @@ const since = (now, at, len) => { const u = (now - at) / len; return u >= 0 && u
 // jelly: a squash that springs back, 0..1 in, around 0 out
 const jelly = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
 
-// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut}
+// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow}
 export function stepMotion(m, now, aim, hover) {
   const dt = Math.min(0.05, Math.max(0, (now - m.at) / 1000));
   m.at = now;
@@ -115,7 +115,7 @@ export function stepMotion(m, now, aim, hover) {
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
   if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (hover) nextBlink(m, now); else m.blinks = []; }
-  return { x, y, rot, sx, sy, ex: m.eyes[0], ey: m.eyes[1], lid, face: done >= 0 ? "happy" : asleep ? "shut" : "eyes" };
+  return { x, y, rot, sx, sy, ex: m.eyes[0], ey: m.eyes[1], lid, face: done >= 0 ? "happy" : m.state === "needs" ? "wow" : asleep ? "shut" : "eyes" };
 }
 
 // pace: how long the next frame may wait, in ms; Infinity = nothing moves until something happens

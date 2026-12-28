@@ -10,7 +10,7 @@ const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motions = new Map(); // "place id" -> {id, m, seen}
 const states = new Map();  // id -> {state, last}
-const marks = new Set();   // {key, node, move, look, lid, faces, face, born}
+const marks = new Set();   // {key, node, move, look, lid, faces, bang, face, born}
 const mouse = { x: 0, y: 0, at: -Infinity };
 let over = false; // the cursor is on the place of one of them
 let frame = 0, timer = 0, seeds = 0;
@@ -26,15 +26,17 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
     motions.set(key, own);
   }
   const use = (kind) => svg("g", { class: `bot-${kind}` }, svg("use", { href: `#${kind}-${bot.shape}` }));
-  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut") };
+  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow") };
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
-  const look = svg("g", {}, lid, faces.happy, faces.shut);
-  const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look);
+  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow);
+  // with the surprised face: something waits on the user (top left: a tab's number may be on the right)
+  const bang = svg("path", { class: "bot-bang", d: "M6 -8L16 -10L15 13L10 14zM12.5 19a4.6 4.6 0 1 0 .1 0z" });
+  const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, bang);
   // no tile behind it: a body as dark (or as light) as the page gets a line around
   const page = (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
   const edge = page.length === 3 && faint(rgbOf(bot.body), page) ? " bot-edge" : "";
   const node = el("span", { class: `${cls} bot-mark bot-live${edge}`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move));
-  const mark = { key, node, move, look, lid, faces, face: "", born: now };
+  const mark = { key, node, move, look, lid, faces, bang, face: "", born: now };
   marks.add(mark);
   paint(mark, still.matches ? stillPose(own.m) : stepMotion(own.m, now, null, false));
   wake();
@@ -50,7 +52,7 @@ export function setBotState(id, state, last = "") {
   if (still.matches) drawStill(); else wake();
 }
 
-const stillPose = (m) => ({ x: 0, y: 0, rot: 0, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : "eyes" });
+const stillPose = (m) => ({ x: 0, y: 0, rot: 0, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : "eyes" });
 function drawStill() { for (const k of marks) { const own = motions.get(k.key); if (own) paint(k, stillPose(own.m)); } }
 
 const n = (v) => Math.round(v * 50) / 50; // finer than a screen shows
@@ -66,6 +68,7 @@ function paint(k, p) {
   if (k.face !== p.face) {
     k.face = p.face;
     for (const [name, g] of Object.entries(k.faces)) g.style.display = name === p.face ? "" : "none";
+    k.bang.style.display = p.face === "wow" ? "" : "none";
   }
 }
 

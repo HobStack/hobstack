@@ -7,7 +7,7 @@ import { parsePersona, samePersona } from "../../internal/web/static/js/persona-
 
 test("the shapes offered are the ones in the sprite", () => {
   const sprite = readFileSync(new URL("../../internal/web/static/agent-shapes.svg", import.meta.url), "utf8");
-  for (const kind of ["bot", "eyes", "happy", "shut"]) assert.deepEqual([...sprite.matchAll(new RegExp(`<symbol id="${kind}-([a-z-]+)"`, "g"))].map((m) => m[1]), SHAPES);
+  for (const kind of ["bot", "eyes", "happy", "shut", "wow"]) assert.deepEqual([...sprite.matchAll(new RegExp(`<symbol id="${kind}-([a-z-]+)"`, "g"))].map((m) => m[1]), SHAPES);
   assert.ok(!sprite.includes("NaN"));
 });
 

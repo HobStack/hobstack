@@ -12,6 +12,16 @@ export const EYE_COLORS = ["#14171c", "#ffffff", "#ffb340", "#f07a6e", "#8c9eff"
 // isOwn: a shape the user added (avatar-shapes.js), by its id
 export const isOwn = (shape) => /^my-[0-9a-f]{12}$/.test(shape);
 
+// wowPath: the surprised face: eyes wide open and round, a small open mouth under them. at = the middle of each eye.
+// (scripts/agent-icons.mjs draws the built-in shapes' with it)
+export function wowPath(at) {
+  const gap = at.length > 1 ? Math.min(...at.slice(1).map((e, i) => Math.abs(e[0] - at[i][0]))) : 24;
+  const oval = (x, y, rx, ry) => `M${(x - rx).toFixed(1)} ${y.toFixed(1)}a${rx.toFixed(1)} ${ry.toFixed(1)} 0 1 0 ${(2 * rx).toFixed(1)} 0a${rx.toFixed(1)} ${ry.toFixed(1)} 0 1 0 ${(-2 * rx).toFixed(1)} 0z`;
+  const r = Math.max(3, Math.min(7.5, gap / 2 - 1.6));
+  const mid = (i) => at.reduce((s, e) => s + e[i], 0) / at.length;
+  return at.map(([x, y]) => oval(x, y - 2, r, r * 1.25)).join("") + oval(mid(0), mid(1) + r * 1.25 + 6, r * 0.5, r * 0.62);
+}
+
 // parseBot -> {shape, body, eyes}, or null when the value is not one of ours (nothing else reaches a style)
 export function parseBot(value) {
   const m = typeof value === "string" ? /^bot:([a-z0-9-]+):(#[0-9a-f]{6}):(#[0-9a-f]{6})$/.exec(value) : null;

@@ -58,6 +58,9 @@ test("needs you hops once, then only keeps its head tilted", () => {
   const later = p.filter((q) => q.t > 4000);
   assert.ok(span(later, "y") === 0 && span(later, "rot") < 0.01);
   assert.ok(Math.abs(p.at(-1).rot) > 4);
+  assert.ok(p.every((q) => q.face === "wow"), "surprised for as long as it waits");
+  assert.ok(run(m, 30000, 31000, { hover: true, aim: { x: 1, y: 0 } }).at(-1).ex > 5, "and still looks at the cursor");
+  setMotion(m, "idle", 31000); assert.equal(run(m, 31000, 31100).at(-1).face, "eyes");
 });
 
 test("done: happy eyes for a moment after the work, then idle; not after a stop, a failure shakes", () => {
