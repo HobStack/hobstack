@@ -23,6 +23,11 @@ The old hand-filled form (`#/new`) is no longer linked from Projects, but its ad
 
 A project just created starts mapping its code into memory by itself (see Memory and code notes).
 
+## HobStack - Creator
+A project HobStack comes with: its lead makes themes and mods for HobStack itself. Ask it in its chat; a theme shows at once, a mod waits
+in Needs you. Its folder (`~/HobStack/hobstack-creator`) has the documentation and examples in `reference`. Nothing runs there until you ask,
+and once deleted it does not come back.
+
 ## Opening and switching projects
 - Click a row. Each opened project gets a tab on the top bar (up to 8; Cmd/Ctrl+1..9 switch). Turn tabs off in
   Settings → Interface.

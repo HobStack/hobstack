@@ -1,39 +1,11 @@
-// onboarding.js: the intro shown on the first start (a few steps in a modal, skippable) and the tip card shown
-// the first time each page is opened ("Got it" hides it for good). Settings > App "Show tips again" resets both.
+// onboarding.js: the tip card shown the first time each page is opened ("Got it" hides it for good), after the setup of the
+// first start (setup-first.js). Settings > Interface "Set up again" resets both.
 // The texts live here, next to their page keys (onboarding-logic.js pageKey), so they are easy to edit.
 import { el } from "./ui.js";
 import { pageKey, parseSeen, withSeen } from "./onboarding-logic.js";
-import { workCards, chooseWork } from "./work-choice.js";
-import { layoutKnown, layoutChosen, assistantLayout } from "./work-layout.js";
-import { personaName } from "./persona.js";
 
-const INTRO_KEY = "hobstack-intro-done"; // "1" once the intro was closed
+const INTRO_KEY = "hobstack-intro-done"; // "1" once the setup was closed
 const SEEN_KEY = "hobstack-tips-seen";   // JSON list of the page keys whose tip was closed
-
-const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
-
-// a step with choice = the two ways of working instead of a text (left out once one was chosen); talk = the text in the
-// assistant layout
-const CHOICE = { title: "How do you want to work?", choice: true, text: ["You can change it later in Settings → Appearance → Layout."] };
-const INTRO = [
-  { title: "Welcome to HobStack",
-    text: ["HobStack runs a team of Claude Code agents on your own code, on this machine.",
-      "You give the work; the agents plan it, write it, check it and report back. You decide what is done."] },
-  { title: "A project is folders and a team",
-    text: ["Each project points at one or more folders. Each agent works in its own folder and can read the others.",
-      "The team is a tree: the lead at the top talks to you and splits the work between the agents under it."] },
-  { title: "The board",
-    text: ["Every piece of work is a task: Queued, In progress, Review, Done.",
-      "Write a task with + Task, or just tell the lead in chat what you want. Click a task to see its history, files and changes."] },
-  { title: "Needs you",
-    text: ["When an agent has a question, needs an approval or is stuck, it shows up in Needs you, the first column on the board.",
-      "That is the one place to check. HobStack can also send a system notification."] },
-  { title: "Moving around",
-    text: [`${mod}K jumps to any project or task, or sends a message to the lead when nothing matches.`,
-      "Each project you open gets a tab at the top. Settings holds the project's brief, folders and how the team works."],
-    talk: () => [`The tabs are ${personaName()} and the projects' leads: talk to them, and their work shows on the right.`,
-      `+ finds any lead or project, ${mod}K any project or task. Tasks, in a project, opens its board.`] },
-];
 
 const TIPS = {
   projects: ["Your projects", "Each row is a project with its team. Set up a new one with AI: it reads your folder and proposes the team. The dot shows which projects are working; the amber number, what needs you."],
@@ -69,7 +41,7 @@ function seen() {
 export function placeTip(box, hash) {
   if (!box) return;
   for (const old of box.querySelectorAll(".page-tip:not(.work-offer)")) old.remove();
-  if (!introDone() || document.querySelector(".intro-overlay")) return;
+  if (!introDone() || document.querySelector(".first-setup")) return;
   const key = pageKey(hash);
   const list = seen();
   if (!key || !TIPS[key] || !list || list.includes(key)) return;
@@ -89,70 +61,12 @@ export function placeTip(box, hash) {
   else { card.classList.add("outside"); before.before(card); }
 }
 
-function currentBox() { return document.getElementById("view")?.lastElementChild || null; }
+// showTip: the tip of the page on screen (after the setup, which kept them away)
+export function showTip() { placeTip(document.getElementById("view")?.lastElementChild || null, location.hash); }
 
-// maybeShowIntro: the intro on the Projects page, once, never over the Claude setup page or the update window.
-export function maybeShowIntro() {
-  if (introDone() || !/^#?\/?$/.test(location.hash || "#/")) return;
-  if (document.querySelector(".cs-overlay, .upd-overlay")) return; // also an intro already open (.upd-overlay.intro-overlay)
-  const steps = layoutChosen() ? INTRO : [CHOICE, ...INTRO];
-  let step = 0, picked = "";
-  const box = el("div", { class: "upd-box intro-card", tabindex: "-1", role: "dialog", "aria-modal": "true", "aria-label": "Welcome to HobStack" });
-  const overlay = el("div", { class: "upd-overlay intro-overlay", onclick: (e) => { if (e.target === overlay) close(); } }, box);
-  const onKey = (e) => {
-    if (e.target?.closest?.(".omni")) return;
-    if (e.key === "Escape") { e.stopPropagation(); close(); }
-    else if (e.key === "ArrowRight" && step < steps.length - 1 && !steps[step].choice) { step++; draw(); }
-    else if (e.key === "ArrowLeft" && step > 0) { step--; draw(); }
-  };
-  // the page changed under the intro (a tab shortcut, the ⌘K field): it goes away and comes back on the next #/
-  const onHash = () => { if (!/^#?\/?$/.test(location.hash || "#/")) { detach(); overlay.remove(); } };
-  function detach() {
-    document.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("hashchange", onHash);
-  }
-  function close(then) {
-    if (!then && picked === "assistant") then = "#/kai"; // however it is closed, it ends on the page just chosen
-    write(INTRO_KEY, "1");
-    if (layoutKnown() && !layoutChosen()) chooseWork("board"); // skipped: the board, as HobStack always was
-    detach();
-    overlay.remove();
-    if (then) location.hash = then;
-    else placeTip(currentBox(), location.hash);
-  }
-  async function pick(way) {
-    if (await chooseWork(way) && overlay.isConnected) { picked = way; step = 1; draw(); }
-  }
-  function draw() {
-    const s = steps[step];
-    const last = step === steps.length - 1;
-    const talk = assistantLayout();
-    box.replaceChildren(
-      el("div", { class: "upd-head" }, el("h2", {}, s.title),
-        el("button", { type: "button", class: "btn small ghost", onclick: () => close() }, last ? "Close" : "Skip")),
-      s.choice ? workCards(talk ? "assistant" : layoutChosen() ? "board" : "", pick) : "",
-      ...(talk && s.talk ? s.talk() : s.text).map((t) => el("p", {}, t)),
-      el("div", { class: "intro-foot" },
-        el("div", { class: "intro-dots", "aria-label": `Step ${step + 1} of ${steps.length}` },
-          steps.map((_, i) => el("span", { class: i === step ? "on" : "" }))),
-        el("div", { class: "upd-actions" },
-          step > 0 && el("button", { type: "button", class: "btn small", onclick: () => { step--; draw(); } }, "Back"),
-          s.choice ? null : last && talk
-            ? [el("a", { class: "btn small", href: "#/setup", onclick: (e) => { e.preventDefault(); close("#/setup"); } }, "Set up a project with AI"),
-              el("button", { type: "button", class: "btn small primary", onclick: () => close("#/kai") }, `Talk to ${personaName()}`)]
-            : last
-            ? [el("button", { type: "button", class: "btn small", onclick: () => close() }, "I'll look around"),
-              el("button", { type: "button", class: "btn small primary", onclick: () => close("#/setup") }, "Set up a project with AI")]
-            : el("button", { type: "button", class: "btn small primary", onclick: () => { step++; draw(); } }, "Next"))));
-    (box.querySelector(".btn.primary") || box).focus(); // the choice: no card looks picked before it is
-  }
-  document.addEventListener("keydown", onKey, true);
-  window.addEventListener("hashchange", onHash);
-  document.body.append(overlay);
-  draw();
-}
+export function finishIntro() { write(INTRO_KEY, "1"); }
 
-// resetOnboarding: Settings > App "Show tips again".
+// resetOnboarding: Settings > App "Set up again"
 export function resetOnboarding() {
   try { localStorage.removeItem(INTRO_KEY); localStorage.removeItem(SEEN_KEY); } catch { /* no storage */ }
 }

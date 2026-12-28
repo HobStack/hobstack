@@ -3,7 +3,7 @@ import { el, toast, effortSelect } from "./ui.js";
 import { railEnabled, setRailEnabled } from "./recent-rail.js";
 import { tabsEnabled, setTabsEnabled, tabMaxAge, setTabMaxAge } from "./project-tabs.js";
 import { TAB_AGES } from "./project-tabs-logic.js";
-import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
+import { setupAgain } from "./setup-first.js";
 import { feedbackRows } from "./feedback.js";
 import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
@@ -143,12 +143,8 @@ export function interfaceSettings() {
         window.hobstackApp && settingRow("Recent projects on the side",
           "Up to 5 recently opened projects at the left edge of this window; click one to open it.",
           toggle(railEnabled(), "Recent projects on the side", (on) => setRailEnabled(on))),
-        settingRow("Tips", "The welcome intro and the short note at the top of each page the first time you open it.",
-          el("button", { type: "button", class: "btn small", onclick: () => {
-            resetOnboarding();
-            toast("Tips will show again", "ok");
-            if (location.hash === "#/" || !location.hash) maybeShowIntro(); else location.hash = "#/";
-          } }, "Show tips again"))));
+        settingRow("Setup", "Goes through how you work, the theme and the layouts again, and brings back the short note at the top of each page.",
+          el("button", { type: "button", class: "btn small", onclick: setupAgain }, "Set up again"))));
   }
   draw();
   return box;

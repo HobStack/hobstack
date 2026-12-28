@@ -446,6 +446,9 @@ func start(args []string) error {
 	if err := webSrv.SeedLibrary(); err != nil {
 		log.Printf("library seed: %v", err)
 	}
+	if err := webSrv.SeedCreator(); err != nil {
+		log.Printf("creator project: %v", err)
+	}
 	// Connect / Disconnect, /oauth/callback and /mcp-proxy/; it also hooks the connect / disconnect
 	// callbacks (team.MCPConnected / MCPDisconnected + the "mcp_auth" event)
 	webSrv.SetMCPAuth(ma)

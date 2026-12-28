@@ -19,7 +19,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   sent meanwhile waits its turn. Before it looks something up, it first says in one line what it is about to do. A page it opens for you also shows as "Open it again →" in the panel.
 
 ## Two ways to work
-Chosen on the first start ("How do you want to work?"), changed any time in Settings → Appearance → Layout → **How you work**:
+Chosen in the first start's setup ("How do you want to work?"), changed any time in Settings → Appearance → Layout → **How you work**:
 - **Assistant**: HobStack opens on Kai's page and the tabs are people: Kai first, then the projects' leads, the project's name
   under each. A project opens on its lead's chat (`#/p/{project}/chat/{agent}`): the conversation in the center, that project's
   work on the right, a task's window over it. **Tasks** in the project opens its board. **+** lists every lead and project.

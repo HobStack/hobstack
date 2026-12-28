@@ -169,6 +169,9 @@ func (s *Server) importTheme(w http.ResponseWriter, r *http.Request) {
 // themeImported answers an import; a new version of the active theme makes the other open pages reload it, as after
 // PUT /api/appearance.
 func (s *Server) themeImported(w http.ResponseWriter, th *themes.Theme) {
+	if err := s.st.SetThemeMaker(th.Slug, 0); err != nil {
+		log.Printf("theme %s: %v", th.Slug, err)
+	}
 	if root := s.prefsRoot(); root != "" && appprefs.Load(root).Theme == th.Slug {
 		s.hub.PublishAll("appearance", nil)
 	}
@@ -202,6 +205,9 @@ func (s *Server) deleteTheme(w http.ResponseWriter, r *http.Request) {
 	if err := st.Delete(slug); err != nil {
 		themeFail(w, err)
 		return
+	}
+	if err := s.st.SetThemeMaker(slug, 0); err != nil {
+		log.Printf("theme %s: %v", slug, err)
 	}
 	// the active theme is gone: back to Default
 	if root := s.prefsRoot(); root != "" {

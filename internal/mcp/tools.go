@@ -921,6 +921,17 @@ var proposeModTool = Tool{
 	}),
 }
 
+var installThemeTool = Tool{
+	Name: "install_theme",
+	Description: "Installs a HobStack theme you built: a folder in your folder with theme.json (and optionally theme.css, a background, fonts) " +
+		"that changes how HobStack looks. The folder is checked and any problem comes back to you. Install it again after each change; a theme " +
+		"of the same name is replaced only if this project made it. No approval is needed: a theme has no code.",
+	InputSchema: schema([]string{"path"}, map[string]any{
+		"path": str("The theme's folder, relative to your folder, e.g. themes/forest"),
+		"use":  map[string]any{"type": "boolean", "description": "true = also switch HobStack to it now, when the user asked for the theme or wants to see it"},
+	}),
+}
+
 var attachFilesTool = Tool{
 	Name: "attach_files",
 	Description: "Shows the user files you made, so they can open and check them: screenshots, images, SVGs, PDFs, " +
@@ -1349,7 +1360,7 @@ func toolsFor(c Caller) []Tool {
 	if c.TaskID == 0 {
 		out = append(out, startTaskTool, takeTaskTool)
 	}
-	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool)
+	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool, installThemeTool)
 	if c.IsRoot {
 		out = append(out, notifyUserTool)
 	}

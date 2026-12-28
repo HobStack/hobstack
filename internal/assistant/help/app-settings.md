@@ -18,7 +18,7 @@ Updates (`#/settings/updates`). A project's own settings are on the project (see
 
 ## Interface
 Project tabs (in the Assistant layout, off = only Kai and the lead you are with), Close tabs I haven't opened for (Never … 1 week; only weekdays count), Recent projects on the side (app
-window only), Tips: Show tips again.
+window only), Setup: Set up again (the first start's setup: how you work, the theme, every layout; also brings back the pages' tips).
 
 ## Notifications
 When a project finishes; When something needs me. A project can turn them off in its Settings → Team.

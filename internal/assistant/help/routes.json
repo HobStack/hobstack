@@ -35,7 +35,7 @@
   {"route": "#/mods", "page": "Mods", "what": "Install mods (GitHub, .zip / files, a folder), the installed ones, and From the community."},
   {"route": "#/settings", "page": "Settings", "what": "The app's Settings (opens on General)."},
   {"route": "#/settings/general", "page": "Settings · General", "what": "Start HobStack when I log in, Open HobStack in, Floating button on the desktop, Feedback, Quit, the log file path."},
-  {"route": "#/settings/interface", "page": "Settings · Interface", "what": "Project tabs, Close tabs I haven't opened for, Recent projects on the side, Show tips again."},
+  {"route": "#/settings/interface", "page": "Settings · Interface", "what": "Project tabs, Close tabs I haven't opened for, Recent projects on the side, Set up again."},
   {"route": "#/settings/appearance", "page": "Settings · Appearance", "what": "Theme (import, From GitHub, export, remove) and Layout (navigation, board, chat, cards, density...)."},
   {"route": "#/settings/mods", "page": "Settings · Mods", "what": "Load mods switch and managing installed mods (settings, update, export, remove)."},
   {"route": "#/settings/notifications", "page": "Settings · Notifications", "what": "System notifications: When a project finishes, When something needs me."},

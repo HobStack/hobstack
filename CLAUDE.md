@@ -733,13 +733,15 @@ rules too). For an agent with Shell, a Bash denial that no command rule and no f
 makes a card in Needs you (it had only Dismiss and left the task In progress forever): only the denied event; on a task the run's end
 puts it back in Queued with a note to split the command or use a script (unverifiedNote, at most maxUnverifiedRequeues = 2 per task,
 then the run ends as any run without report_done); in chat a note in the thread. The prompt rule howShellSimple for agents with Shell.
-Done (onboarding, spec in docs/superpowers/specs/2026-11-30-hobstack-onboarding-design.md): onboarding.js. On #/ the first time, a 5-step
-intro modal (what HobStack is, project = folders + team, the board, Needs you, ⌘K and tabs; Back / Next / Skip, Esc, arrows; the end
-"Set up a project with AI" or "I'll look around"), never over the Claude setup page (app.js waits for claude-setup.claudeChecked; closing that
-page calls maybeShowIntro) or the update window. Then each page shows once a tip card ("Got it") at the top of .ws-main / .page /
-.settings-page, placed by app.js after every route and on a project's section change (before .lib-page / .lib-item, which redraw); the texts sit in onboarding.js TIPS by page key
-(onboarding-logic.js pageKey, tested; add MCP / skill have none). No tips before the intro is done. localStorage "hobstack-intro-done" /
-"hobstack-tips-seen"; Settings > App "Show tips again" clears both.
+Done (first start: setup, tips; it replaces the text intro of docs/superpowers/specs/2026-11-30-hobstack-onboarding-design.md): setup-first.js maybeShowSetup on the first #/ (after claude-setup.js, never with the
+update window or inside another machine's frame): a panel at the bottom (.first-setup) over the real, inert page; steps in setup-logic.js STEPS (tested: every zone of theme-logic ZONES has its place): how you work, theme, navigation, board, projects,
+chat, done. Each pick is PUT /api/appearance at once and the page behind is the one it changes (pageOf: Kai / a board / Projects). A pick equal to the theme's own value is no override. localStorage "hobstack-setup-step" = where a reload goes on,
+"hobstack-intro-done" = done; a workLayout already chosen elsewhere = done. Skip keeps the choices. Settings > Interface "Set up again" resets both and the tips. The drawings of the zones are in layout-tiles.js, shared with Settings > Appearance.
+onboarding.js keeps the tip card of each page's first visit ("Got it"; texts in TIPS by onboarding-logic.js pageKey, tested; localStorage "hobstack-tips-seen"), none before the setup is done.
+Done (HobStack - Creator): web.SeedCreator (seed_creator.go, from main at every start; once per installation, seeds "creator-project"; a deleted one stays deleted) makes a project in <workspaces>/hobstack-creator with one lead for themes and mods, the
+documentation in reference/ (themes.md, mods.md, two examples; rewritten when the version changes it; internal/web/seed/creator kept equal to docs/ by TestCreatorMatchesDocs), a first message and, on a HobStack with no other project, two held starter tasks.
+The MCP tool install_theme {path, use} (every agent; team/install_theme.go, web/install_theme.go): the agent's folder goes through themes.ImportFiles with no approval (a theme has no code); use switches HobStack to it only for work the user asked for
+(requestOf or a ByUser task); a theme of the same name is replaced only by the project that made it (theme_makers, migration 083; importing or removing it by hand clears the row).
 Done (MCP sign-in, spec in docs/superpowers/specs/2026-12-02-hobstack-mcp-oauth-design.md): remote MCP servers that need OAuth
 (Atlassian and the like) are signed in from HobStack. A sign-in belongs to one project or to one Claude account (scope 'account', scope_id =
 claude_accounts.id, 0 = Default); a project uses its own connected row, otherwise its account's (store.EffectiveMCPOAuth, projects.account_id
@@ -1086,7 +1088,7 @@ run cannot call follow_work / stop_following (its mandate hangs on its follows).
 user_asked is always Proposed. Settings: assistant.followOff, notifyKai; GET /api/assistant follows, DELETE /api/assistant/follows/{id}, app event "follows".
 Done (assistant layout, spec in docs/superpowers/specs/2026-12-28-hobstack-assistant-layout-design.md): app.json workLayout "assistant" | "board"
 ("" = not chosen, shown as the board), read / written through /api/appearance (event "appearance"); work-layout.js holds it in the page
-(html[data-work="assistant"]; always the board inside another machine's frame), themes cannot set it. Chosen in the intro's first step
+(html[data-work="assistant"]; always the board inside another machine's frame), themes cannot set it. Chosen in the setup's first step
 (work-choice.js; Skip = board), on a one-time card on Projects (workOffer) and in Settings → Appearance → Layout ("How you work"). In the
 assistant layout the tabs are Kai (kaiTab, no x) and the projects' leads, ids "<project>/<agent>" in their own lists (localStorage
 "hobstack-tabs-leads"..., "hobstack-lead-last" = the lead last talked to per project), "+" = agent-picker over the leads (leadPlus). The rules are in

@@ -31,7 +31,8 @@ import { startRailTips } from "./rail-tip.js";
 import { initMachines, machinesEvent, loadMachines } from "./machines.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
 import { initViewing } from "./viewing.js";
-import { placeTip, maybeShowIntro } from "./onboarding.js";
+import { placeTip } from "./onboarding.js";
+import { maybeShowSetup } from "./setup-first.js";
 import { maybeAskFeedback } from "./feedback.js";
 import { applyCached, loadAppearance, migrateLocalThemes, defaultForced, setAppearance, clearCache } from "./theme.js";
 import { withoutThemeParam } from "./theme-logic.js";
@@ -223,7 +224,7 @@ async function route(prev = "", fresh = false) {
   try {
     const res = await r.view(box, m);
     reveal();
-    if (my === seq) { placeTip(box, hash); claudeChecked.then(() => { maybeShowIntro(); maybeAskFeedback(); }); } // the page's first-visit tip; the intro on the first start; the weekly feedback popup
+    if (my === seq) { placeTip(box, hash); claudeChecked.then(() => { maybeShowSetup(); maybeAskFeedback(); }); } // the page's first-visit tip; the setup on the first start; the weekly feedback popup
     if (my === seq) modsEvent("route", { route: hash });
     firstRouteDone();
     const cleanup = typeof res === "function" ? res : res?.cleanup;

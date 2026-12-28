@@ -54,6 +54,8 @@ type Team struct {
 	installMCP MCPInstaller
 	// stageMod: checks an agent's mod folder for propose_mod (web); nil = no mods, propose_mod fails.
 	stageMod ModStager
+	// installTheme: imports an agent's theme folder for install_theme (web); nil = no themes.
+	installTheme ThemeInstaller
 	// hooks gets the board-column changes of tasks (project hooks); nil = no hooks.
 	hooks HookSink
 

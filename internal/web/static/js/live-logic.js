@@ -10,7 +10,7 @@ const TEAM = {
   remember: "Saving it to the project's memory", recall: "Checking the project's memory", search_memory: "Checking the project's memory",
   forget: "Tidying the project's memory", add_agent: "Adding an agent", remove_agent: "Removing an agent",
   list_linked_projects: "Looking at the linked projects", ask_project: "Asking another project", reply_to_project: "Answering another project",
-  request_project_work: "Asking another project for work", install_mcp: "Asking for a new MCP server", propose_mod: "Proposing a mod",
+  request_project_work: "Asking another project for work", install_mcp: "Asking for a new MCP server", propose_mod: "Proposing a mod", install_theme: "Installing a theme",
   propose_library_item: "Proposing something for the Library", propose_setup: "Putting the proposal together", propose_agent: "Putting the proposal together",
   save_diagram: "Drawing a diagram", brainstorm_answer: "Writing its answer", brainstorm_react: "Writing its reaction",
   brainstorm_signoff: "Signing the verdict", brainstorm_verdict: "Writing the verdict",

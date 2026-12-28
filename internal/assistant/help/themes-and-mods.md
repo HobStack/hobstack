@@ -8,6 +8,7 @@ mods and the global switch: Settings → Mods (`#/settings/mods`).
 - Built-in themes: Default, Neon night, Sakura. Click a card to use it (marked Current).
 - **Import theme…**: a .zip, a theme.json, or drop a theme folder on the section. **From GitHub**: paste the GitHub
   address of a theme folder.
+- Made for you: ask the lead of the **HobStack - Creator** project (any agent can also install a theme it made: install_theme).
 - Export (a .zip), Remove (not for built-ins). A card may say "Uses custom CSS".
 - If a theme breaks the page, open HobStack with `?theme=default` at the end of the address for that load and use
   "Reset appearance to Default".

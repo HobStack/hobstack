@@ -286,6 +286,7 @@ type Backend interface {
 	AttachToChat(c Caller, paths []string, note string) (string, error)
 	RequestMCP(c Caller, in MCPRequestInput) (string, error)
 	ProposeMod(c Caller, path, note string) (string, error)
+	InstallTheme(c Caller, path string, use bool) (string, error)
 	CommentTask(c Caller, task, text string) (string, error)
 	ReviewApprove(c Caller, task, note string) (string, error)
 	ReviewReject(c Caller, task, feedback string) (string, error)
@@ -531,6 +532,9 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			Args: argList(p.Arguments, "args"), Secrets: argList(p.Arguments, "secrets")})
 	case "propose_mod":
 		text, err = s.backend.ProposeMod(c, arg("path"), arg("note"))
+	case "install_theme":
+		use, _ := p.Arguments["use"].(bool)
+		text, err = s.backend.InstallTheme(c, arg("path"), use)
 	case "attach_files":
 		paths := argList(p.Arguments, "paths")
 		switch {

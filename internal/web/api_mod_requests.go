@@ -69,7 +69,7 @@ func (s *Server) proposeModCheck(projectID, agentID int64, dir string) (string, 
 
 // stageAgentMod reads the agent's mod folder, stages it and checks who owns the slug (see agentModSlug).
 func (s *Server) stageAgentMod(projectID, agentID int64, dir string) (string, *mods.Manifest, bool, error) {
-	files, err := s.readAgentModFolder(projectID, agentID, dir)
+	files, err := s.readAgentFolder(projectID, agentID, dir, "mod")
 	if err != nil {
 		return "", nil, false, err
 	}
@@ -119,13 +119,13 @@ func reviewProblem(err error) bool {
 	return errors.As(err, &ie) || errors.As(err, &st)
 }
 
-// readAgentModFolder reads the files of dir, relative to the agent's own folder, through os.OpenRoot: a path or a
+// readAgentFolder (what = "mod" or "theme", for the errors) reads the files of dir, relative to the agent's own folder, through os.OpenRoot: a path or a
 // link that leads out of the agent's folder is refused. The mod limits are checked while reading (the hidden entries
 // Stage would skip are not read at all, so a .git folder does not count).
-func (s *Server) readAgentModFolder(projectID, agentID int64, dir string) (map[string][]byte, error) {
+func (s *Server) readAgentFolder(projectID, agentID int64, dir, what string) (map[string][]byte, error) {
 	a, err := s.st.GetAgent(agentID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && a.ProjectID != projectID) {
-		return nil, &mods.ImportError{Msg: "The agent who proposed the mod no longer exists."}
+		return nil, &mods.ImportError{Msg: "The agent who proposed the " + what + " no longer exists."}
 	}
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func (s *Server) readAgentModFolder(projectID, agentID int64, dir string) (map[s
 	if home.Path == "" {
 		return nil, &mods.ImportError{Msg: "The agent has no folder."}
 	}
-	gone := &mods.ImportError{Msg: fmt.Sprintf("The mod folder %s is missing or is not a folder inside the agent's folder.", dir)}
+	gone := &mods.ImportError{Msg: fmt.Sprintf("The %s folder %s is missing or is not a folder inside the agent's folder.", what, dir)}
 	root, err := os.OpenRoot(home.Path)
 	if err != nil {
 		return nil, gone
@@ -170,7 +170,7 @@ func (s *Server) readAgentModFolder(projectID, agentID int64, dir string) (map[s
 			return nil
 		}
 		if len(files) >= mods.MaxFiles {
-			return &mods.ImportError{Msg: fmt.Sprintf("The mod has more than %d files.", mods.MaxFiles)}
+			return &mods.ImportError{Msg: fmt.Sprintf("The %s has more than %d files.", what, mods.MaxFiles)}
 		}
 		f, err := sub.Open(filepath.FromSlash(p))
 		if err != nil {
@@ -185,7 +185,7 @@ func (s *Server) readAgentModFolder(projectID, agentID int64, dir string) (map[s
 			return &mods.ImportError{Msg: fmt.Sprintf("%q is larger than %d MB.", p, mods.MaxFileSize>>20)}
 		}
 		if total += len(data); total > mods.MaxTotalSize {
-			return &mods.ImportError{Msg: fmt.Sprintf("The mod is larger than %d MB.", mods.MaxTotalSize>>20)}
+			return &mods.ImportError{Msg: fmt.Sprintf("The %s is larger than %d MB.", what, mods.MaxTotalSize>>20)}
 		}
 		files[p] = data
 		return nil
