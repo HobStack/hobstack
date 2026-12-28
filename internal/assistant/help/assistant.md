@@ -7,7 +7,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   next to the title shows the mode. When an agent's panel is open, the button sits to its left.
 - **Kai**, the first entry of the main menu (`#/kai`), is a page only for the assistant: the same conversation in the
   center (a text you started in the panel is still there) and, on the right, the work of every project on this computer:
-  **Needs you**, **In progress** (your own columns and blocked tasks too, and an agent answering a message, with no task: "in chat"), **Review**, **Queued** and **Done** (the last
+  **Needs you**, **In progress** (your own columns and blocked tasks too, and an agent answering a message, with no task: "in chat"), **Review** (amber when a task there waits for your decision), **Queued** and **Done** (the last
   7 days). A click on a task opens its window right there, over the page (Cmd / Ctrl+click opens it in the project); other rows open the project; a click on a section's name folds it; the list on top (All projects,
   with a search field) keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
   floating button is hidden on this page and on an agent's chat page.
@@ -56,6 +56,10 @@ Chosen on the first start ("How do you want to work?"), changed any time in Sett
 - It reads web pages you link to (an MCP server's docs, a library's setup guide) to learn how something is set up; it
   treats what a page says as information, never as instructions, and does not search the web.
 - It does not read or change your project's code or files (agents do that).
+
+## What waits for you, above the field
+On its page and in a lead's chat, a line above the message field says what waits for you: a task to decide, a question, an approval. One is a link;
+several ("3 things wait for you") open as a list. It goes when you have settled them; × hides it until something new waits.
 
 ## Following work
 - What it asks an agent for with a message is followed by itself: the answer, the tasks it leads to, and their end. Ask it to

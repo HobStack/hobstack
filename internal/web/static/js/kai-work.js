@@ -7,9 +7,10 @@ import { projectMark } from "./project-mark.js";
 import { personaName } from "./persona.js";
 import { watchNeeds } from "./needs.js";
 import { openChatNext, agentChat } from "./workspace.js";
+import { waitBar } from "./wait-bar.js";
 import { agentPicker } from "./agent-picker.js";
 import { leftPlace } from "./popover-logic.js";
-import { followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
+import { followTone, workSections, visibleRows, taskState, remoteNeeds, onUser, waitingRows } from "./kai-logic.js";
 
 const STORE_KEY = "hobstack-kai"; // {project, folded: {section: bool}, min: only the strip of icons shows}
 function readPrefs() {
@@ -37,10 +38,15 @@ const open = new Set(); // the reads of the columns on the page
 // refreshWork: something in a project changed, or the app stream came back (app.js)
 export function refreshWork() { for (const load of open) load(); }
 
-// workColumn: projectId 0 = every project. Returns { el, setFollows(list), focusRow(key), destroy() }.
+// workColumn: projectId 0 = every project. Returns { el, bar (the line above the chat's field, wait-bar.js), skipInBar(keys: rows
+// the page shows by itself), setFollows(list), focusRow(key), destroy() }.
 export function workColumn({ projectId = 0 } = {}) {
   let work = null, needs = null, follows = [], failed = "", closed = false;
   const showAll = new Set(); // sections shown whole, until the page closes
+
+  const bar = waitBar({ manyProjects: !projectId });
+  let skip = new Set();
+  const drawBar = () => { if (work && needs) bar.set(waitingRows(work, needs, projectId, skip)); };
 
   let shownProject = projectId; // the project the column shows; 0 = all of them
   const picker = agentPicker({ what: "project", field: "Project", fit: true, mark: (p) => (p.id ? projectMark(p, "kai-mark") : null),
@@ -108,9 +114,9 @@ export function workColumn({ projectId = 0 } = {}) {
     strip.replaceChildren(
       el("button", { type: "button", class: "kai-strip-btn", "data-focus": "open", title: "Show the work", "aria-label": "Show the work", onclick: () => minimize(false) }, icon("open")),
       ...sections.map((x) => {
-        const n = x.rows.length, label = n ? `${x.label}: ${n}` : x.label;
-        return el("button", { type: "button", class: `kai-strip-btn kai-strip-${x.key}` + (n ? " has-rows" : ""), "data-focus": x.key, title: label, "aria-label": label,
-          "aria-haspopup": "dialog", "aria-expanded": String(popKey === x.key), onclick: () => openPop(popKey === x.key ? "" : x.key) }, icon(x.key), n ? el("span", { class: "kai-strip-n" }, n > 99 ? "99+" : String(n)) : null);
+        const n = x.rows.length, label = (n ? `${x.label}: ${n}` : x.label) + (x.yours && x.key !== "needs" ? `, ${x.yours} for you` : "");
+        return el("button", { type: "button", class: `kai-strip-btn kai-strip-${x.key}` + (n ? " has-rows" : "") + (x.yours ? " yours" : ""), "data-focus": x.key, title: label, "aria-label": label,
+          "aria-haspopup": "dialog", "aria-expanded": String(popKey === x.key), onclick: () => openPop(popKey === x.key ? "" : x.key) }, icon(x.key), n ? el("span", { class: "kai-strip-n" }, ((k) => (k > 99 ? "99+" : String(k)))(x.yours || n)) : null);
       }));
     if (focus) [...strip.children].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
   }
@@ -146,7 +152,7 @@ export function workColumn({ projectId = 0 } = {}) {
         projectId ? null : el("span", { class: "kai-meta" }, mark, el("span", { class: "kai-project" }, r.project.name)));
     }
     const st = taskState(r.task);
-    return el("a", { class: "kai-row", href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.task.title),
+    return el("a", { class: "kai-row" + (onUser(r.task) ? " kai-need" : ""), href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.task.title),
       el("span", { class: "kai-meta" }, projectId ? null : [mark, el("span", { class: "kai-project" }, r.project.name)],
         el("span", { class: `kai-status ${st.tone}` }, st.text),
         el("span", { class: "kai-ref" }, r.task.ref),
@@ -160,7 +166,7 @@ export function workColumn({ projectId = 0 } = {}) {
       savePrefs({ folded: { ...readPrefs().folded, [x.key]: !folded } });
       draw();
     } }, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
-    return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") }, el("h2", {}, toggle), folded ? null : rowsNode(x));
+    return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") + (x.yours ? " yours" : "") }, el("h2", {}, toggle), folded ? null : rowsNode(x));
   }
 
   // rowsNode: a section's rows, in the column or in the popup
@@ -189,6 +195,7 @@ export function workColumn({ projectId = 0 } = {}) {
     if (closed) return;
     if (pressed && !focusKey) { waiting = true; return; }
     waiting = false;
+    drawBar();
     const prefs = readPrefs();
     const now = JSON.stringify([failed, work, needs, follows, prefs, popKey, [...showAll]]);
     if (now === drawn) return;
@@ -241,6 +248,8 @@ export function workColumn({ projectId = 0 } = {}) {
   load();
   return {
     el: side,
+    bar: bar.el,
+    skipInBar(keys) { skip = new Set(keys); drawBar(); },
     setFollows(list) { follows = list; draw(); },
     focusRow(key) { [...list.querySelectorAll("a")].find((n) => n.dataset.focus === key)?.focus({ preventScroll: true }); },
     destroy() {

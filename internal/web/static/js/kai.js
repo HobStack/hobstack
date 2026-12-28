@@ -115,6 +115,7 @@ export async function kaiView(root, hash) {
     detach = back;
     if (!back) { host.append(off); return; }
     off.remove();
+    host.querySelector(".hsa-compose")?.before(column.bar);
     if (window.innerWidth > 1000) focusChat();
   }
   takeChat();
@@ -126,6 +127,7 @@ export async function kaiView(root, hash) {
     document.removeEventListener("pointerdown", closeWho);
     task.destroy();
     column.destroy();
+    column.bar.remove();
     if (retry === takeChat) retry = null;
     stopPersona();
     stopFollows();

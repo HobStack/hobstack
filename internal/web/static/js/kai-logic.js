@@ -34,12 +34,40 @@ export function workSections(work, needs, projectId, follows = []) {
     if (t.status === "blocked" && waiting.has(href)) continue;
     rows[t.group].push({ key: "t" + t.id, project: projects.get(t.projectId) || { id: t.projectId, name: "", avatar: "" }, task: t, href });
   }
-  const out = SECTIONS.map(([key, label, folded]) => ({ key, label, folded, rows: rows[key] }));
+  // what waits on the user comes first in its section, and gives the section its color (yours = how many)
+  const out = SECTIONS.map(([key, label, folded]) => {
+    const mine = rows[key].filter((r) => r.task && onUser(r.task)), rest = rows[key].filter((r) => !r.task || !onUser(r.task));
+    return { key, label, folded, rows: [...mine, ...rest], yours: key === "needs" ? rows[key].length : mine.length };
+  });
   const mine = follows.filter((f) => wanted(f.projectId)).map((f) => ({
     key: "f" + f.id, id: f.id, text: f.title, state: f.state, project: projects.get(f.projectId) || { id: f.projectId, name: "", avatar: "" },
     href: `#/p/${f.projectId}` + (f.taskId ? `/tasks/${f.taskId}` : ""), agentId: f.taskId ? 0 : f.agentId || 0 }));
   if (mine.length) out.splice(1, 0, { key: "following", label: "Following", folded: false, rows: mine });
   return out;
+}
+
+// onUser: the task itself waits on the user: their decision in Review, or their OK before it starts
+export const onUser = (t) => !!(t.yours || t.held);
+
+// waitingRows: all that waits on the user, once each: what is in Needs you, then the tasks to decide and to approve.
+// skip = the keys of rows the page shows by itself. line = what the line above the field says.
+export function waitingRows(work, needs, projectId, skip = new Set()) {
+  const seen = new Set(), out = [];
+  for (const x of workSections(work, needs, projectId)) {
+    for (const r of x.rows) {
+      if (x.key !== "needs" && !(r.task && onUser(r.task))) continue;
+      if (skip.has(r.key) || (/\/tasks\/\d+$/.test(r.href) && seen.has(r.href))) continue;
+      seen.add(r.href);
+      out.push({ key: r.key, project: r.project, href: r.href, line: r.task ? `${r.task.ref} waits for your ${r.task.yours ? "decision" : "OK"}: ${r.task.title}` : r.text });
+    }
+  }
+  return out;
+}
+
+// waitBarView: the rows not put away (away = their keys) and the title over several
+export function waitBarView(rows, away) {
+  const left = rows.filter((r) => !away.includes(r.key));
+  return { rows: left, title: `${left.length} things wait for you` };
 }
 
 // taskOverKai: the address that opens a task's window over Kai's page, from the task's own address; "" = not a task's
@@ -72,7 +100,7 @@ export function visibleRows(section, showAll) {
 export function taskState(t) {
   if (t.status === "blocked") return { text: "blocked", tone: "bad" };
   if (t.group === "in_progress") return { text: t.stage || "in progress", tone: "work" };
-  if (t.group === "review") return { text: "in review", tone: "wait" };
+  if (t.group === "review") return t.yours ? { text: "waits for your decision", tone: "wait" } : { text: "in review", tone: "off" };
   if (t.group === "done") return { text: "done", tone: "done" };
   if (t.held) return { text: "waits for your OK", tone: "wait" };
   return { text: "queued", tone: "off" };

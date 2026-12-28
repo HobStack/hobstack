@@ -408,9 +408,11 @@ export async function workspaceView(root, projectId, route) {
       leadMenu.append(consoleHead, strip);
       leadChat.append(chatBox);
       leadPage.append(workCol.el);
+      writeBox.before(workCol.bar);
     } else {
       workCol?.destroy();
       workCol?.el.remove();
+      workCol?.bar.remove();
       workCol = null;
       consoleBox.querySelector(".drawer-top").prepend(strip);
       panelTabs.before(consoleHead);
@@ -665,6 +667,7 @@ export async function workspaceView(root, projectId, route) {
     if (!inChat()) return;
     const open = [...(state.project.questions || []).map((q) => [`q${q.id}`, q, questionNode]),
       ...(state.project.access || []).map((r) => [`a${r.id}:${r.count}`, r, accessNode])].filter(([, x]) => !x.taskId);
+    workCol?.skipInBar(open.filter(([, x]) => x.agentId === state.selected).map(([key, x]) => `${projectId}/${key[0]}:${x.id}`)); // they are right here
     const keys = new Set(open.map(([key]) => key));
     for (const key of [...askNodes.keys()]) if (!keys.has(key)) askNodes.delete(key);
     const nodes = open.filter(([, x]) => x.agentId === state.selected).map(([key, x, draw]) => {

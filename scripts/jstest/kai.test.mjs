@@ -1,7 +1,7 @@
 // Tests for the work column of Kai's page. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { taskOverKai, kaiTaskOf, followTone, workSections, visibleRows, taskState, remoteNeeds, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
+import { taskOverKai, kaiTaskOf, followTone, workSections, visibleRows, taskState, remoteNeeds, waitingRows, waitBarView, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
 
 const task = (id, group, extra) => ({ id, projectId: 1, ref: "T-" + id, title: "Task " + id, status: group, group, stage: "", agentName: "Nico", ...extra });
 const work = (tasks) => ({ projects: [{ id: 1, name: "Fernly", avatar: "" }, { id: 2, name: "Tansy", avatar: "" }], tasks });
@@ -65,7 +65,8 @@ test("a task's state line", () => {
   assert.deepEqual(taskState(task(1, "in_progress")), { text: "in progress", tone: "work" });
   assert.deepEqual(taskState(task(1, "in_progress", { status: "blocked" })), { text: "blocked", tone: "bad" });
   assert.deepEqual(taskState(task(1, "in_progress", { status: "review", stage: "Testing" })), { text: "Testing", tone: "work" });
-  assert.deepEqual(taskState(task(1, "review")), { text: "in review", tone: "wait" });
+  assert.deepEqual(taskState(task(1, "review")), { text: "in review", tone: "off" });
+  assert.deepEqual(taskState(task(1, "review", { yours: true })), { text: "waits for your decision", tone: "wait" });
   assert.deepEqual(taskState(task(1, "queued")), { text: "queued", tone: "off" });
   assert.deepEqual(taskState(task(1, "done")), { text: "done", tone: "done" });
 });
@@ -127,4 +128,20 @@ test("an agent that works on a message, with no task, is in In progress, first",
 test("a held task says that it waits for the user", () => {
   assert.deepEqual(taskState(task(1, "queued", { held: true })), { text: "waits for your OK", tone: "wait" });
   assert.equal(followTone("waits for your OK"), "wait");
+});
+
+test("a review the user decides comes first and colors its section; one at a lead does not", () => {
+  const out = workSections(work([task(1, "review"), task(2, "review", { yours: true }), task(3, "queued", { held: true }), task(4, "queued")]), needs([]), 0);
+  assert.deepEqual(by(out, "review").rows.map((r) => r.task.id), [2, 1]);
+  assert.deepEqual(["needs", "review", "queued", "in_progress"].map((k) => by(out, k).yours), [0, 1, 1, 0]);
+});
+
+test("the line above the field: what waits on the user, each thing once", () => {
+  const p = { id: 1, name: "Fernly", agents: [{ id: 3, name: "Mara" }], questions: [{ id: 5, agentId: 3, text: "Stripe?" }, { id: 6, agentId: 3, text: "Why?", taskId: 2 }] };
+  const w = work([task(1, "review"), task(2, "review", { yours: true }), task(7, "review", { yours: true }), task(8, "queued", { held: true, projectId: 2 })]);
+  assert.deepEqual(waitingRows(w, needs([p]), 0).map((r) => r.line), ["Mara asks: Stripe?", "Mara asks: Why?", "T-7 waits for your decision: Task 7", "T-8 waits for your OK: Task 8"]);
+  const one = waitingRows(w, needs([p]), 1, new Set(["1/q:5"]));
+  assert.deepEqual(one.map((r) => r.key), ["1/q:6", "t7"]);
+  assert.equal(waitBarView(one, []).title, "2 things wait for you");
+  assert.deepEqual(waitBarView(one, ["t7"]).rows.map((r) => r.key), ["1/q:6"]);
 });

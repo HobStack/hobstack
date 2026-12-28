@@ -31,6 +31,7 @@ type workTask struct {
 	Group     string    `json:"group"`          // the section: queued, in_progress, review, done
 	Stage     string    `json:"stage"`          // the project's own column; "" = none
 	Held      bool      `json:"held,omitempty"` // waits for the user's OK
+	Yours     bool      `json:"yours,omitempty"` // in review and the user decides, not a lead
 	AgentName string    `json:"agentName"`
 	Avatar    string    `json:"agentAvatar,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -98,6 +99,7 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		autonomy := p.Autonomy
 		runs := s.team.ActiveRuns(p.ID)
 		if len(tasks) == 0 && len(runs) == 0 {
 			continue
@@ -126,6 +128,7 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			row := workTask{ID: t.ID, ProjectID: p.ID, Ref: t.Ref(), Title: t.Title, Status: t.Status, Group: group, Held: t.Held,
+				Yours: s.team.UserDecides(t, agents, autonomy),
 				AgentName: agentName[t.AssigneeID], Avatar: avatar[t.AssigneeID], UpdatedAt: t.UpdatedAt}
 			if t.StageID != nil {
 				row.Stage = stageName[*t.StageID]

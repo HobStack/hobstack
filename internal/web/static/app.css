@@ -3108,8 +3108,8 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
   .kai-strip-btn { position: relative; width: 44px; height: 44px; }
   .kai-strip-btn svg { width: 21px; height: 21px; }
   .kai-strip-n { position: absolute; top: 2px; right: 1px; min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: var(--line-2); color: var(--text); font: 700 10.5px/17px var(--sans); text-align: center; }
-  .kai-strip-needs.has-rows { color: var(--amber); }
-  .kai-strip-needs .kai-strip-n { background: var(--amber); color: var(--amber-ink); }
+  .kai-strip-btn.yours { color: var(--amber); }
+  .kai-strip-btn.yours .kai-strip-n { background: var(--amber); color: var(--amber-ink); }
 }
 .kai-filter .picker-btn { display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; min-height: 42px; padding: 6px 12px; background: var(--bg); border-color: var(--line-2); border-radius: var(--radius-sm); color: var(--text); font: 15px var(--sans); }
 .kai-filter .picker-btn > span:not(.picker-caret):not(.kai-mark) { color: var(--text); }
@@ -3120,7 +3120,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-sections { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 18px 24px; display: flex; flex-direction: column; gap: 14px; }
 .kai-section h2 { margin: 0; font-size: inherit; }
 .kai-section-head { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--text); font: 650 14px var(--sans); padding: 6px 0; cursor: pointer; text-align: left; }
-.kai-needs.has-rows .kai-section-head { color: var(--amber); }
+.kai-section.yours .kai-section-head { color: var(--amber); }
 .kai-count { color: var(--muted); font-weight: 500; }
 .kai-fold { margin-left: auto; color: var(--muted); transition: transform .12s; }
 .kai-section-head[aria-expanded="true"] .kai-fold { transform: rotate(90deg); }
@@ -3414,6 +3414,23 @@ html[data-remote-view] .tb-row2 { display: none; }
 .lead-chat .live-head::before { display: none; }
 .lead-chat .live-head .typing-dots { display: inline-flex; }
 .lead-chat .thread .live { border: 0; border-radius: 12px 12px 12px 4px; background: var(--card); max-width: 680px; }
+/* what waits on the user, above the field (wait-bar.js) */
+.wait-bar { flex: none; margin: 0 max(28px, calc((100% - 860px) / 2)) 12px; padding: 4px 6px 4px 12px; border: 1px solid var(--amber-line); border-radius: var(--radius-sm); background: var(--amber-bg); font-size: 13.5px; }
+.wait-bar[hidden] { display: none; }
+.wait-bar + :is(.hsa-compose, .writer, .composer) { border-top: 0; padding-top: 0; }
+.wait-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.wait-dot { flex: none; color: var(--amber); font-weight: 800; }
+.wait-bar a { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; color: var(--text); text-decoration: none; }
+.wait-bar a:hover .wait-text { text-decoration: underline; }
+.wait-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wait-project { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; }
+.wait-more { flex: 1; text-align: left; padding: 4px 0; border: 0; background: none; color: var(--text); font: 600 13.5px var(--sans); cursor: pointer; }
+.wait-caret { display: inline-block; margin-left: 8px; color: var(--muted); transition: transform .12s; }
+.wait-more[aria-expanded="true"] .wait-caret { transform: rotate(90deg); }
+.wait-x { flex: none; width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 400 17px/1 var(--sans); cursor: pointer; }
+.wait-x:hover { background: var(--card); color: var(--text); }
+.wait-list { display: grid; gap: 2px; max-height: 210px; overflow-y: auto; padding: 2px 8px 8px 0; }
+.wait-list a { padding: 6px 0 6px 16px; }
 .chat-asks { flex: none; max-height: 45%; overflow-y: auto; display: grid; gap: 10px; padding: 12px max(28px, calc((100% - 860px) / 2)); border-top: 1px solid var(--amber-line); }
 .chat-asks[hidden] { display: none; }
 @media (max-width: 1000px) {

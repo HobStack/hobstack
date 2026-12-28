@@ -90,3 +90,35 @@ func TestWorkAPI(t *testing.T) {
 		t.Error("the description is sent")
 	}
 }
+
+// yours: only the reviews the user decides, not the ones at a lead.
+func TestWorkYours(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	lead := e.root(t, p.ID)
+	for title, creator := range map[string]*int64{"Mine": nil, "The lead's": &lead.ID} {
+		task := store.Task{ProjectID: p.ID, Title: title, AssigneeID: lead.ID, CreatorID: creator, ByUser: creator == nil, Status: store.StatusReview, ReviewStage: store.StageLead}
+		if err := e.st.CreateTask(&task); err != nil {
+			t.Fatal(err)
+		}
+		task.Status, task.ReviewStage = store.StatusReview, store.StageLead
+		if err := e.st.SaveTask(&task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, raw := e.do(t, "GET", "/api/work", nil)
+	var got struct {
+		Tasks []struct {
+			Title string
+			Yours bool
+		}
+	}
+	if err := json.Unmarshal(raw, &got); err != nil || len(got.Tasks) != 2 {
+		t.Fatal(err, string(raw))
+	}
+	for _, x := range got.Tasks {
+		if x.Yours != (x.Title == "Mine") {
+			t.Errorf("%+v", x)
+		}
+	}
+}
