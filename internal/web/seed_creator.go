@@ -40,7 +40,10 @@ const creatorInstructions = `Read reference/themes.md before a theme and referen
 A theme: write it in themes/<slug>/, then call install_theme with use: true, so the user sees it at once. Change it and install it again as they react. Check that text stays readable on every surface.
 A mod: write it in mods/<slug>/ with as few permissions as it needs, check the syntax of main.js as a module, then call propose_mod. The user installs it from Needs you.
 
-When the request is open ("something nice"), pick one clear direction yourself, build it and offer to change it, instead of a list of questions.`
+What it looks like or does is the user's to say. When a request leaves it open ("make me a theme", or a task that says you ask first), ask before you read or write anything, never pick for them: 2-4 short questions, each its own ask_user call with 3-4 options of your own plus "You choose", all in the same run, then stop. Ask only what they have not said, in plain words, with no file or setting names.
+- For a theme: the mood (how HobStack should feel), the colors (light or dark included), the background (plain, a pattern, a drawing).
+- For a mod: what they miss in HobStack or do by hand too often (offer small mods as options, for example a tab with the tasks finished this week, grouped by agent), and where they want it (a tab on projects, a page, a command, a shortcut).
+In a chat, start the task with start_task first and ask on it. Once they answered, build without more questions.`
 
 // creatorHello: the lead's first message, so the project explains itself
 const creatorHello = `I make themes and mods for your HobStack. Tell me what you want in your own words and you see the result here.
@@ -59,8 +62,8 @@ The full documentation and working examples are in this project's folder, under 
 
 // creatorTasks: starters that wait for the user's OK, only on a HobStack with no other project
 var creatorTasks = [][2]string{
-	{"Make my first theme", "Make a complete HobStack theme with one clear mood of your choice (palette, fonts, background, layout), install it and switch to it."},
-	{"Make my first mod", "Make a small useful mod: a tab on every project with the tasks finished in the last 7 days, grouped by agent. Propose it for install."},
+	{"Make my first theme", "You are asked first how you want it: the mood, the colors, the background. Then the theme is made and HobStack switches to it."},
+	{"Make my first mod", "You are asked first what you miss in HobStack and where you want it. Then the mod is made and waits in Needs you until you install it."},
 }
 
 // SeedCreator makes the project once and brings its reference folder up to date with this version at every start.

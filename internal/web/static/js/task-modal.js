@@ -845,6 +845,12 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       if (!destroyed) btn.disabled = false;
       return ok;
     };
+    // decided: the user's part on the task is over (accepted, sent back, approved); over a chat the window then closes
+    const decided = async (done) => {
+      const ok = await done;
+      if (ok && !destroyed) actions.onDecided?.();
+      return ok;
+    };
     const parts = [];
     if (mine) {
       // Decide + the action area (decide.js); the written note is kept when the box is rebuilt
@@ -852,7 +858,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
         (askName ? ` A question for ${askName}? Write it and press Ask; Send back starts the work again.` : "");
       dbox = decideBox({
         decisions: open, hint, note: dbox ? dbox.note() : "",
-        onSubmit: (action, feedback, answers) => actions.decide(t, action, feedback, answers),
+        onSubmit: (action, feedback, answers) => decided(actions.decide(t, action, feedback, answers)),
         // a question is not Send back: it goes as a comment only to the assignee
         ask: askName ? { name: askName, onAsk: async (text) => {
           try {
@@ -875,13 +881,13 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     if (t.status === "blocked") {
       const accept = el("button", { type: "button", class: "btn small primary" }, "Accept");
       const unblock = el("button", { type: "button", class: "btn small" }, "Unblock");
-      accept.addEventListener("click", run(accept, () => actions.taskAction(t, "accept")));
+      accept.addEventListener("click", run(accept, () => decided(actions.taskAction(t, "accept"))));
       unblock.addEventListener("click", run(unblock, () => actions.taskAction(t, "unblock")));
       parts.push(el("div", { class: "actions" }, accept, unblock));
     }
     if (t.status === "queued" && t.stopped) {
       const resume = el("button", { type: "button", class: "btn small primary" }, t.held ? "Approve" : "Resume");
-      resume.addEventListener("click", run(resume, () => actions.taskAction(t, "resume")));
+      resume.addEventListener("click", run(resume, () => { const done = actions.taskAction(t, "resume"); return t.held ? decided(done) : done; }));
       parts.push(el("div", { class: "actions" }, el("span", { class: "hint" }, t.held ? "No agent starts this task until you approve it." : "You stopped this task; no one picks it up until you resume it."), el("span", { class: "grow" }), resume));
     } else if (data.command && !worker) {
       // a long command HobStack runs for the agent (run_long_command): after hours the user says whether it may go on

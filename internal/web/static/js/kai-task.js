@@ -43,6 +43,7 @@ export function kaiTask({ onClose }) {
 
   const actions = {
     ...taskActions({ project: () => project, reload }),
+    onDecided: onClose, // back to the chat
     // these two show in the project: its chat, its Run history
     watchAgent: (agentId) => { openChatNext(project.id, agentId); location.hash = agentChat(project.id, agentId); },
     openRecurring: (rec) => { location.hash = `#/p/${project.id}/tasks/recurring/${rec.id}`; },

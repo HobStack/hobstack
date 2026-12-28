@@ -44,6 +44,14 @@ func TestSeedCreator(t *testing.T) {
 	if chat, _ := e.st.ListMessages(agents[0].ID); len(chat) != 1 || chat[0].Author != agents[0].Name || !chat[0].Delivered {
 		t.Fatalf("%+v", chat)
 	}
+	for _, task := range tasks { // the user says what they want before anything is made
+		if !strings.Contains(task.Description, "asked first") {
+			t.Errorf("%s does not ask first", task.Title)
+		}
+	}
+	if !strings.Contains(agents[0].Instructions, "each its own ask_user call") {
+		t.Error("the lead is not told to ask")
+	}
 	ref := filepath.Join(p.Folders[0].Path, "reference")
 	for _, f := range []string{"themes.md", "mods.md", "examples/mod-hello/mod.json", "examples/theme-neon-night/theme.json"} {
 		if _, err := os.Stat(filepath.Join(ref, filepath.FromSlash(f))); err != nil {

@@ -1981,11 +1981,13 @@ export async function workspaceView(root, projectId, route) {
     modal?.destroy();
     modal = null;
     if (taskId && !gone()) {
+      const closeTask = () => { location.hash = splitTaskParam(location.hash).taskId ? splitTaskParam(location.hash).rest : `#/p/${projectId}/tasks`; };
       modal = taskModal({
         projectId, taskId, project: state.project, info, ...keepFlow,
         // a modal over another tab ("?task=N") closes back to that tab
-        onClose: () => { location.hash = splitTaskParam(location.hash).taskId ? splitTaskParam(location.hash).rest : `#/p/${projectId}/tasks`; },
+        onClose: closeTask,
         actions: {
+          onDecided: () => { if (inChat()) closeTask(); }, // on the board the window stays
           taskAction, decide, assign, assignable, deleteTask, waitingOn,
           // "Watch live": closes the modal and opens only the agent's chat, on the current page (not on Team)
           watchAgent: (agentId) => {
