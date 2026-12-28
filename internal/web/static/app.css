@@ -2469,6 +2469,13 @@ body:has(.hs-assistant-button:not([hidden])) .bs-composer > form { margin-right:
   padding: 4px 9px; border-radius: 7px; background: var(--card-hi); color: var(--text); font-size: 12px; font-weight: 500;
   box-shadow: var(--shadow, 0 4px 14px rgba(0, 0, 0, .35)); opacity: 0; pointer-events: none; transition: opacity .12s; }
 .rr-item:hover .rr-name, .rr-item:focus-visible .rr-name { opacity: 1; }
+/* the narrow sidebar's icons: whose conversation it is, on hover (rail-tip.js) */
+.rail-tip { position: fixed; z-index: 60; display: grid; gap: 2px; max-width: 280px; padding: 9px 13px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--col); color: var(--text); box-shadow: var(--shadow, 0 10px 28px rgba(0, 0, 0, .45)); font-size: 13px; line-height: 1.35; pointer-events: none; }
+.rail-tip strong { font-size: 14px; }
+.rail-tip > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rail-tip-sub { color: var(--soft); }
+.rail-tip-more { color: var(--muted); font-size: 12px; }
 body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 @media (max-width: 760px) { .recent-rail { display: none; } body.has-rail .page, body.has-rail .ws-main { padding-left: 16px; } }
 

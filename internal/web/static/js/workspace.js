@@ -9,6 +9,7 @@ import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
 import { el, agentAvatar, svg, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
+import { keepAtEnd } from "./chat-end.js";
 import { pickAgentAvatar } from "./avatar-picker.js";
 import { liveRenderer } from "./live.js";
 import { stagesEditor } from "./stages.js";
@@ -305,11 +306,8 @@ export async function workspaceView(root, projectId, route) {
   setupDrop(filesSection, uploadProjectFiles);
   const consoleHead = el("div", { class: "console-head" });
   const thread = el("div", { class: "thread", "aria-live": "polite" });
-  // stickBottom: the user is at the end of the chat (under 120px); if they scrolled up to read, new messages no longer bring them down
-  let stickBottom = true;
-  thread.addEventListener("scroll", () => {
-    stickBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
-  });
+  // the chat stays at its last message; if the user scrolled up to read, new messages no longer bring them down
+  const chatEnd = keepAtEnd(thread);
   const input = el("textarea", { rows: 1, "aria-label": "Message" });
   input.value = drafts.get(state.selected) || "";
   const note = el("span", { class: "hint" });
@@ -1008,7 +1006,7 @@ export async function workspaceView(root, projectId, route) {
     if (root) {
       const label = paused ? "paused" : working(root) ? "working" : "idle";
       chip = el("button", {
-        type: "button", class: `team-root s-${label}`, title: `${root.name} (${label}): chat`,
+        type: "button", class: `team-root s-${label}`, "data-tip": root.name, "data-tip-sub": state.project.name, "data-tip-more": label, title: `${root.name} (${label}): chat`,
         "aria-label": `Chat with ${root.name}`, onclick: () => openAgent(root.id, "chat"),
       }, agentAvatar(root, 26), el("span", { class: "team-state" }, label),
         // a chat bubble + "Chat": a click on the chip opens the chat with the root lead
@@ -2262,13 +2260,10 @@ export async function workspaceView(root, projectId, route) {
     return bubble;
   }
 
-  // scrollDown: scrolls to the end if the user was at the bottom before the new message (stickBottom, from the last scroll).
+  // scrollDown: scrolls to the end if the user was at the bottom before the new message (chat-end.js).
   // Measured after appending, a long answer would look "far from the bottom" and the chat would no longer scroll down.
   function scrollDown(force) {
-    if (force || stickBottom) {
-      thread.scrollTop = thread.scrollHeight;
-      stickBottom = true;
-    }
+    if (force || chatEnd.atEnd()) chatEnd.end();
   }
 
   // sendText: a ready-written message (the quick actions); the input field stays as it was

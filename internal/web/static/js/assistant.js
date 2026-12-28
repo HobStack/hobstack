@@ -5,6 +5,7 @@ import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
+import { keepAtEnd } from "./chat-end.js";
 import { personaName, personaMark, setPersona, onPersona } from "./persona.js";
 
 // assistant.js: Kai, HobStack's own assistant (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md).
@@ -269,7 +270,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, mark, title, button, dot, list, typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn };
   document.body.append(button, panel);
   drawPersona();
   onPersona(() => { drawPersona(); render(); });
@@ -361,14 +362,14 @@ function watchPlacement() {
 
 function scrollDown() {
   if (!s.ui) return;
-  requestAnimationFrame(() => { s.ui.list.scrollTop = s.ui.list.scrollHeight; });
+  requestAnimationFrame(() => s.ui.end.end());
 }
 
 // render: the whole panel from the state (the conversation is short: up to 200 rows)
 function render() {
   if (!s.ui) return;
   const { list, typing, working, stopBtn, modeCard, chip, button, dot, sendBtn } = s.ui;
-  const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  const stick = s.ui.end.atEnd();
   button.hidden = !s.ui.panel.hidden || noButton();
   dot.hidden = !s.unread;
   chip.textContent = modeLabel(s.prefs.mode);

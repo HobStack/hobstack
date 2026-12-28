@@ -1098,6 +1098,9 @@ static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes;
 equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent
 object is at hand (places with only a name, like Memory or Library "Made by", keep the letter). avatar-picker.js pickAvatar / pickAgentAvatar =
 the window, opened from the chat's head, the agent's settings and Settings → Assistant → Persona. A lead's tab shows its avatar, else the project's mark.
+Done (chat at its end, rail names): chat-end.js keepAtEnd (a ResizeObserver on the list and its messages; afterScroll tested) keeps the agents' chat and
+Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. rail-tip.js:
+with nav rail, hovering (or keyboard focus on) an icon with data-tip / data-tip-sub / data-tip-more shows name, project, state in a box on body.
 Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
 Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent
 sessions and outside the project form); the ⚙ at a node's bottom right (canvas.js node-cog, = onEdit, also a double click) opens

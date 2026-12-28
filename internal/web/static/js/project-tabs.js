@@ -9,6 +9,7 @@ import { assistantLayout, onWorkLayout } from "./work-layout.js";
 import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
 import { readRecent } from "./project-switcher.js";
+import { refreshTip } from "./rail-tip.js";
 import { parseBot } from "./bot-logic.js";
 import { botMark } from "./bot.js";
 import { personaName, personaMark } from "./persona.js";
@@ -201,6 +202,8 @@ function draw(strip, projects) {
       href: hrefOf(tab), class: "ptab" + (on ? " active" : "") + (p.remote ? " remote" : "") + (state ? " " + state : ""),
       "aria-current": on ? "page" : null, "aria-busy": state === "connecting" ? "true" : null,
       title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
+      "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
+      "data-tip-more": [p.status, needs ? `${needs} need you` : "", state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
       onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
     },
     leadMark(p, lead?.avatar),
@@ -213,6 +216,7 @@ function draw(strip, projects) {
     el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
   }));
+  refreshTip();
 }
 
 // leadMark: a lead's own avatar, else its project's mark
@@ -222,7 +226,7 @@ const leadMark = (p, avatar) => { const bot = parseBot(avatar); return bot ? bot
 function kaiTab() {
   const on = /^#\/kai\b/.test(location.hash);
   return el("a", { class: "ptab ptab-kai" + (on ? " active" : ""), href: "#/kai", "aria-current": on ? "page" : null,
-    title: `${personaName()} · ${KEY_HINT}1` }, personaMark("ptab-ini ptab-persona"), el("span", { class: "ptab-name" }, personaName()));
+    title: `${personaName()} · ${KEY_HINT}1`, "data-tip": personaName(), "data-tip-sub": "Assistant", "data-tip-more": `${KEY_HINT}1` }, personaMark("ptab-ini ptab-persona"), el("span", { class: "ptab-name" }, personaName()));
 }
 
 // leadPlus: "+" in the assistant layout: a list with search over the leads and their projects, "New project" under it

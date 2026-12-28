@@ -24,6 +24,7 @@ import { startEmbed } from "./embed.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
 import { initNeedsBell, refreshNeedsBell } from "./needs-bell.js";
+import { startRailTips } from "./rail-tip.js";
 import { initMachines, machinesEvent, loadMachines } from "./machines.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
 import { initViewing } from "./viewing.js";
@@ -346,6 +347,7 @@ api("/api/info").then(({ name }) => {
 // the update badge in the top bar (before the first draw, so topbar picks it up)
 initUpdates();
 initNeedsBell();
+startRailTips();
 initMachines();
 startEmbed(); // shown inside another HobStack: hide the first row, report the route to it
 // Claude Code missing or not logged in: the start page over the app
