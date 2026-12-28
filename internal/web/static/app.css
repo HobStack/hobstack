@@ -696,6 +696,23 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 /* ---------- "New project with AI" wizard ---------- */
 .wizard { display: grid; gap: 18px; }
 .wizard-step { max-width: 780px; }
+.start-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.start-choice { display: grid; gap: 4px; align-content: start; padding: 14px 16px; text-align: left; font: 13px/1.45 var(--sans); color: var(--muted); background: var(--card);
+  border: 1px solid var(--line-2); border-radius: var(--radius-sm, calc(var(--radius) - 1px)); cursor: pointer; }
+.start-choice strong { color: var(--text); font-size: 15px; font-weight: 600; }
+.start-choice:hover { border-color: var(--muted); }
+.start-choice[aria-pressed="true"] { border-color: var(--amber); background: var(--amber-bg); color: var(--soft); }
+.start-choice:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.start-fields { display: grid; gap: 18px; }
+.start-fields:empty, .start-describe:empty, .start-note[hidden], .start-options[hidden], .wizard-step .actions[hidden], .wizard-step .btn[hidden] { display: none; }
+.start-fields .field, .start-options .field { margin: 0; }
+.start-describe { display: grid; gap: 8px; }
+.start-note { margin: 0; font-size: 13px; color: var(--amber); }
+.start-note.bad { color: var(--red); }
+.start-options { display: grid; }
+.start-options > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--soft); }
+.start-options > summary span { font-weight: 400; color: var(--muted); }
+.start-options[open] > .start-options-in { display: grid; gap: 14px; padding-top: 14px; }
 .wizard-live { max-height: 60vh; overflow-y: auto; }
 .wizard-review { display: grid; gap: 18px; }
 .wizard-tree { font-family: var(--mono); font-size: 12.5px; color: var(--soft); background: var(--deep); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin: 0; white-space: pre-wrap; }

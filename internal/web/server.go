@@ -248,6 +248,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/setup", s.listSetups)
 	mux.HandleFunc("POST /api/setup", s.startSetup)
 	mux.HandleFunc("DELETE /api/setup/{id}", s.dismissSetup)
+	mux.HandleFunc("GET /api/setup/folder", s.setupFolder)
+	mux.HandleFunc("POST /api/setup/clone", s.setupClone)
 	mux.HandleFunc("GET /api/setup/{id}", s.getSetup)
 	mux.HandleFunc("POST /api/setup/{id}/stop", s.stopSetup)
 	mux.HandleFunc("POST /api/setup/{id}/chat", s.chatSetup)
@@ -497,7 +499,7 @@ func guard(next http.Handler) http.Handler {
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
-		"version": config.Version, "host": hostname()})
+		"version": config.Version, "host": hostname(), "workspaces": s.dirs.Workspaces})
 }
 
 // hostname: this machine's name, so another HobStack connected through a tunnel can show it.

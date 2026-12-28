@@ -3,7 +3,7 @@
   {"route": "#/kai/p/{project}/tasks/{task}", "page": "Kai", "what": "One task's modal over the assistant's own page. {task} is the task's id, not its T-number."},
   {"route": "#/", "page": "Projects", "what": "The list of projects: status, lead, team, progress, activity, total cost; the New project button (the AI wizard)."},
   {"route": "#/new", "page": "New project", "what": "The hand-filled project form (not linked from Projects anymore): name, goal, folders, shared context, files, how the team works."},
-  {"route": "#/setup", "page": "New project", "what": "Pick folders; an AI analyst reads them and proposes the project and its team."},
+  {"route": "#/setup", "page": "New project", "what": "Say where the project starts (a folder, a git repository, from scratch); an AI analyst proposes the project and its team."},
   {"route": "#/p/{project}", "page": "Project board", "what": "The project's Tasks section (same as #/p/{project}/tasks)."},
   {"route": "#/p/{project}/chat/{agent}", "page": "Chat", "what": "An agent's chat as a page, with the project's work on the right; in the Assistant layout a project opens here, on its lead. ?task=<task id> opens a task over it."},
   {"route": "#/p/{project}/tasks", "page": "Tasks", "what": "The board: Needs you, Queued, In progress, your own columns, Review, Done; Columns, ↻ Recurring and Deleted panels."},

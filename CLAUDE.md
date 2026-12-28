@@ -515,6 +515,11 @@ usage (web/account_limit.go: account, until, waiting, home, switchTo with each o
 (workspace.js limitNode, Switch to <account>, used-up accounts disabled), the board's line ("Paused: Claude usage limit on X · resets at
 21:50…" + Switch to; "On Y while X is used up · back … at 21:50" + Switch back now), the bell row u:<pid> (one click per working account);
 usage-logic.js (tested) resetText / switchChoices / usageLine. Notifications key u:<pid>.
+Done (New project asks where it starts): step 1 of the wizard is setup-start.js (setup-start-logic.js tested): A folder on this computer | A git repository | From scratch, nothing chosen at first, then only what that needs;
+model and account under Options. The description is required only when there is nothing to read (setup.EmptyDir: no files or only .git; GET /api/setup/folder?path= -> {exists, empty}), else it is an optional note. Git: POST /api/setup/clone
+{url, dir} (devstate.RepoURL: https / http / ssh / git / git@host: and owner/repo = GitHub, never local paths or ext::; devstate.Clone into <dir>.cloning-<hex>, renamed at the end, an existing folder with files refused, the user's own git access, no
+password prompts) answers one JSON object per line ({progress} ..., then {path, empty} or {error}); closing the request cancels it. Create goes to #/p/<id>/chat, where the root lead's first message (web.leadHello, only with
+setupId, so not for projects the assistant makes) asks what to start with; no run is started for it. The folder mode (agents for a folder of a project) keeps its own step 1.
 Done (folder used by another project): GET /api/folder-overlap?path=&project= (web/folder_overlap.go, tested: the other
 projects whose folder is the same, holds the path or sits in it; ~ expanded, relative paths ignored) and folder-overlap.js
 overlapNote(input, exceptId): an amber note under a folder path in the wizard's step 1 and the project form's Folders

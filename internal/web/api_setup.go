@@ -224,7 +224,7 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p.AccountID = ref
-	_, err = s.st.CreateProjectWithTeam(&p, in.Proposal.Members())
+	team, err := s.st.CreateProjectWithTeam(&p, in.Proposal.Members())
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusBadRequest, "an agent with this name already exists in the project")
 		return
@@ -248,6 +248,9 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	}
 	if s.wizard != nil && in.SetupID != "" {
 		s.wizard.Dismiss(in.SetupID) // the session may have expired; it does not matter
+	}
+	if in.SetupID != "" { // from the page, which goes to the lead's chat
+		s.leadHello(p, team)
 	}
 	s.autoMapCode(p)
 	writeJSON(w, http.StatusCreated, p)

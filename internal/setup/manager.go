@@ -151,11 +151,9 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 	if len(dirs) == 0 && description == "" {
 		return Session{}, ValidationError("choose a folder or describe what you want to do")
 	}
-	// a single empty folder says nothing about the project: without a description we have nothing to analyze
-	if len(dirs) == 1 && description == "" {
-		if entries, _ := os.ReadDir(dirs[0]); len(entries) == 0 {
-			return Session{}, ValidationError("the folder is empty: describe what you want to do")
-		}
+	// empty folders say nothing about the project: without a description we have nothing to analyze
+	if len(dirs) > 0 && description == "" && !slices.ContainsFunc(dirs, func(d string) bool { return !EmptyDir(d) }) {
+		return Session{}, ValidationError("the folder is empty: describe what you want to build")
 	}
 
 	m.cleanupOld()
@@ -183,6 +181,12 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 		return Session{}, err
 	}
 	return m.snapshot(s), nil
+}
+
+// EmptyDir: the folder has nothing to read: no files, or only a new repository's .git.
+func EmptyDir(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() != ".git" && e.Name() != ".DS_Store" })
 }
 
 // cleanWorkdirs checks the folders chosen at step 1 (absolute, existing; ~ expanded) and drops the

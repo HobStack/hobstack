@@ -12,13 +12,19 @@ Open it: `#/` (Projects in the main menu).
 - How the list looks (Table / Cards / List) is chosen in Settings → Appearance → Layout ("Projects page").
 
 ## Creating a project
-The **New project** button at the top right (`#/setup`): pick the project folders, write "What do you want to do?",
-choose the model and the Claude account, then **Analyze**. An AI analyst reads the folders (read-only) and proposes the
+The **New project** button at the top right (`#/setup`) asks where the project starts:
+- **A folder on this computer**: pick it (+ Add folder for a product with several parts), then **Analyze**. With code in it nothing
+  else is needed; **+ Add a note for the analysis** is optional. An empty folder asks "What do you want to build?".
+- **A git repository**: its address (`https://…`, `git@…` or `owner/repo` for GitHub) and where to put it (`~/HobStack/<name>` unless
+  changed), then **Clone and analyze**. It uses the git access this computer already has; Cancel stops the clone and leaves nothing behind.
+- **From scratch**: say what you want to build, then **Propose the team**. The folder is made when you create the project.
+The model of the analysis and the Claude account are under **Options**. An AI analyst reads the folders (read-only) and proposes the
 project, its context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with
 Watch, Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,
 Effort, Reports to, Reviewed by, Folder, Tools); the HobStack panel on that page changes the proposal on request.
 Under Category, **Linked projects** shows the chosen category's projects as toggles (click to link, ✓ = linked) and
 "Link another project…" for any other; the links are made when you click Create project.
+**Create project** opens the chat with the lead, who asks what to start with.
 The old hand-filled form (`#/new`) is no longer linked from Projects, but its address still opens it.
 
 A project just created starts mapping its code into memory by itself (see Memory and code notes).
@@ -43,6 +49,7 @@ The project's **Settings** button (top right on the project page) opens `#/p/{pr
 
 ## Common problems
 - "The project needs a name." / "Choose the repository first.": fill in the name / pick a folder.
+- "git on this computer has no access to this repository": sign in to git in a terminal (or fix the address), then try again.
 - The analysis failed: Retry on its card, or check the Claude account (see Claude accounts and Troubleshooting).
 - "At most 6 folders.": a project holds at most 6 folders.
 - "This folder is already in the project X" (amber, under a folder path): another project uses that folder (or one
