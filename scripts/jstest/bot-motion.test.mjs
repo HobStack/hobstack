@@ -181,7 +181,7 @@ test("clicked five times quickly it gets mad: it shakes its head at more clicks,
   for (let i = 0; i < 12; i++) assert.equal(clickMotion(slow, i * 900), false, "slow clicks are fine");
 });
 
-test("dragged in circles: dizzy; along a line, shaken or in one wide curve: not", () => {
+test("dragged in circles or shaken: dizzy; along a line, in a curve, moved there and back: not", () => {
   const drag = (at, ms = 2000) => { const s = {}; let n = 0; for (let i = 0; i <= 120; i++) { const [x, y] = at(i / 120); if (spinBy(s, x, y, (i / 120) * ms)) n++; } return n; };
   const round = (turns) => (u) => [Math.cos(u * turns * 2 * Math.PI) * 80, Math.sin(u * turns * 2 * Math.PI) * 80];
   assert.ok(drag(round(3)) > 0);
@@ -189,7 +189,11 @@ test("dragged in circles: dizzy; along a line, shaken or in one wide curve: not"
   assert.ok(drag(round(1)) > 0, "one turn is enough");
   assert.equal(drag(round(0.5)), 0, "half a turn: only a curve");
   assert.equal(drag((u) => [u * 900, u * 300]), 0);
-  assert.equal(drag((u) => [Math.sin(u * 40) * 150, 0]), 0, "shaken");
+  assert.ok(drag((u) => [Math.sin(u * 40) * 150, 0]) > 0, "shaken");
+  assert.ok(drag((u) => [u * 60, Math.sin(u * 40) * 70]) > 0, "up and down, not quite straight");
+  assert.equal(drag((u) => [Math.sin(u * 2 * Math.PI * 1.5) * 200, 0]), 0, "there and back");
+  assert.equal(drag((u) => [Math.sin(u * 40) * 12, 0]), 0, "a trembling hand");
+  assert.equal(drag((u) => [Math.sin(u * 40) * 150, 0], 15000), 0, "slowly there and back");
   assert.equal(drag(round(2), 20000), 0, "slowly");
 });
 

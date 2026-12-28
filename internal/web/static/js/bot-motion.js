@@ -67,18 +67,29 @@ export function clickMotion(m, now) {
 export function dizzyMotion(m, now) { m.dizzy = now; }
 
 // spinBy: the way it is dragged. s = {} at the start of a drag; true once it went around, nearly a whole turn, within 4 s: the turns of its
-// path add up, one way minus the other. A sharp turn back (a shake) is no part of a circle.
+// path add up, one way minus the other. A sharp turn back is no part of a
+// circle: SHAKES of them within 1.5 s, each after at least 40 px, are a shake, and that makes it dizzy too.
+const SHAKES = 5;
 export function spinBy(s, x, y, now) {
-  if (s.x === undefined) { Object.assign(s, { x, y, turns: [] }); return false; }
+  if (s.x === undefined) { Object.assign(s, { x, y, turns: [], backs: [], went: 0 }); return false; }
   const dx = x - s.x, dy = y - s.y;
   if (Math.hypot(dx, dy) < 6) return false;
   const way = Math.atan2(dy, dx);
+  let shaken = false;
   if (s.way !== undefined) {
     const turn = Math.atan2(Math.sin(way - s.way), Math.cos(way - s.way));
     if (Math.abs(turn) < 2.4) s.turns.push([now, turn]);
+    else {
+      if (s.went >= 40) s.backs = [...s.backs.filter((at) => now - at < 1500), now];
+      s.went = 0;
+      shaken = s.backs.length >= SHAKES;
+      if (shaken) s.backs = s.backs.slice(2); // two more keep it dizzy
+    }
   }
   s.turns = s.turns.filter(([at]) => now - at < 4000);
+  s.went += Math.hypot(dx, dy);
   Object.assign(s, { x, y, way });
+  if (shaken) return true;
   if (Math.abs(s.turns.reduce((a, [, t]) => a + t, 0)) < TAU * 0.85) return false;
   s.turns = s.turns.slice(Math.floor(s.turns.length / 2)); // one more turn keeps it dizzy
   return true;
