@@ -122,6 +122,8 @@ const (
 )
 
 type run struct {
+	said      string // only heard touches it: text not yet known to be an aside or the answer (heard)
+	asides    int    // shown so far
 	id, token string
 	startedAt time.Time
 	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
@@ -341,7 +343,10 @@ func (m *Manager) start(r *run) error {
 		}
 	}
 	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
-	_, err = m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
+	live, err := m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
+	if err == nil && live != nil {
+		go m.listen(r, live)
+	}
 	return err
 }
 

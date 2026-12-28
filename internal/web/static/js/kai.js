@@ -213,7 +213,7 @@ export async function kaiView(root, hash) {
     attaching = true;
     const back = await attachChat(host, tools, {
       onChange: (status, hasMessages) => {
-        stateText = status.working ? "working…" : status.error ? "needs attention" : "ready";
+        stateText = status.working ? "typing…" : status.error ? "needs attention" : "ready";
         drawState();
         newBtn.hidden = !hasMessages;
       },

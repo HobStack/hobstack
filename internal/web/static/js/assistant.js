@@ -188,7 +188,7 @@ export function assistantEvent(ev) {
     if (d.id && s.ids.has(d.id)) return;
     if (d.id) s.ids.add(d.id);
     s.messages.push(d);
-    if (d.role !== "user" && !isOpen()) s.unread = true;
+    if (d.role !== "user" && d.role !== "aside" && !isOpen()) s.unread = true;
     render();
   } else if (ev.kind === "batch") {
     // a change card was made or decided (here or in another tab)
@@ -228,8 +228,10 @@ function build() {
   const sendBtn = el("button", { type: "button", class: "btn small primary hsa-send", onclick: () => submit() }, "Send");
   const stopBtn = el("button", { type: "button", class: "btn small hsa-stop", onclick: stop }, "Stop");
   const list = el("div", { class: "hsa-list", role: "log", "aria-live": "polite" });
-  const working = el("div", { class: "hsa-working", hidden: true },
-    el("span", { class: "hsa-spinner", "aria-hidden": "true" }), el("span", {}, "working…"), stopBtn);
+  // its bubble while it writes: the last row of the list, always the same node, so the dots go on across redraws
+  const typing = el("div", { class: "hsa-msg hsa-answer hsa-typing", "aria-hidden": "true" },
+    el("div", { class: "hsa-bubble" }, el("span", { class: "typing-dots" }, el("i"), el("i"), el("i"))));
+  const working = el("div", { class: "hsa-said", role: "status" }); // the same for a screen reader
   const modeCard = el("div", { class: "hsa-modes", hidden: true });
   const ctx = el("span", { class: "hsa-context" });
   const chip = el("button", { type: "button", class: "hsa-chip", title: "How freely it acts · Settings → Assistant",
@@ -240,7 +242,7 @@ function build() {
       el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
       el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/settings/assistant"; } }, "Settings")));
   const tools = el("div", { class: "hsa-tools" }, chip, ctx);
-  const body = el("div", { class: "hsa-body" }, list, working, modeCard, el("div", { class: "hsa-compose" }, input, sendBtn));
+  const body = el("div", { class: "hsa-body" }, list, working, modeCard, el("div", { class: "hsa-compose" }, input, stopBtn, sendBtn));
   const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
   const minBtn = el("button", { type: "button", class: "hsa-icon-btn", "aria-label": "Minimize", title: "Minimize",
     onclick: () => setOpen(false) }, "–");
@@ -267,7 +269,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, mark, title, button, dot, list, working, modeCard, chip, ctx, expandBtn, input, sendBtn };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn };
   document.body.append(button, panel);
   drawPersona();
   onPersona(() => { drawPersona(); render(); });
@@ -361,7 +363,7 @@ function scrollDown() {
 // render: the whole panel from the state (the conversation is short: up to 200 rows)
 function render() {
   if (!s.ui) return;
-  const { list, working, modeCard, chip, button, dot, sendBtn } = s.ui;
+  const { list, typing, working, stopBtn, modeCard, chip, button, dot, sendBtn } = s.ui;
   const stick = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   button.hidden = !!s.page || !s.ui.panel.hidden || !!s.prefs.hidden;
   dot.hidden = !s.unread;
@@ -378,9 +380,12 @@ function render() {
     while (local.length && local[0].after <= (m.id || 0)) rows.push(openedNode(local.shift()));
   }
   for (const o of local) rows.push(openedNode(o));
+  if (s.status.working) rows.push(typing);
   list.replaceChildren(...rows);
 
-  working.hidden = !s.status.working;
+  const says = s.status.working ? `${personaName()} is typing` : "";
+  if (working.textContent !== says) working.textContent = says;
+  stopBtn.hidden = !s.status.working;
   sendBtn.textContent = s.status.working ? "Queue" : "Send";
   sendBtn.title = s.status.working ? "It answers after the current answer" : "";
   drawModes(modeCard);
@@ -409,7 +414,7 @@ function drawContext(box, used, limit) {
 function emptyNode() {
   const ask = (q) => el("button", { type: "button", class: "hsa-suggest", onclick: () => send(q) }, q);
   return el("div", { class: "hsa-empty" },
-    el("p", {}, `I'm ${personaName()}. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page, or make the change for you.`),
+    el("p", { class: "hsa-bubble hsa-hello" }, `I'm ${personaName()}. I know HobStack: where things are, how they work, and why something is stuck. I can open the right page, or make the change for you.`),
     el("div", { class: "hsa-suggests" },
       ask("How do I add a hook?"),
       ask("Why did my team stop?"),
@@ -431,7 +436,8 @@ function messageNode(m) {
   }
   const body = renderMarkdown(m.text || "");
   linkRoutes(body);
-  return el("div", { class: "hsa-msg hsa-answer" }, body);
+  // "aside": what it says before it looks something up; the answer comes after it
+  return el("div", { class: "hsa-msg hsa-answer" }, el("div", { class: "hsa-bubble" }, body));
 }
 
 // batchNode: a change card. Each line is "<label>: <from> → <to>"; long values are cut with a "more" toggle.

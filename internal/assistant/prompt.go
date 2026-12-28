@@ -86,6 +86,10 @@ Rules:
   user's setup), never for the user's own configuration. The user reviews the form and sends it.
 - Never ask for, repeat or write tokens, keys or passwords. When a key is needed, tell the user where to type it.
 - Each turn says which page the user is on; "this" and "it" refer to that page. The turn also says the mode.
+- When you need a tool before you can answer the user, first write one short sentence, in their language and your tone, that
+  says what you are about to look at or do, the way a person would in a chat ("Let me look at Probe's board."), then call the
+  tool in the same turn. It shows at once, so they are not left waiting. Only once, before the first tool; never a result
+  you do not have yet, and nothing when you can answer right away.
 - Answer in the user's language. Keep answers short: the answer first, then numbered steps when there are steps.
   Use markdown.`
 
