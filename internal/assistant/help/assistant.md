@@ -48,6 +48,21 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   treats what a page says as information, never as instructions, and does not search the web.
 - It does not read or change your project's code or files (agents do that).
 
+## Following work
+- What it asks an agent for with a message is followed by itself: the answer, the tasks it leads to, and their end. Ask it to
+  follow a task or a whole project ("tell me when T-12 is ready") and it does that too.
+- When there is news (an agent answered, a task is done, waits for your decision, is blocked, a question or an approval waits for
+  you, a run failed, HobStack stopped the team), HobStack starts it without a message from you and it reports in the chat. News
+  are gathered for 20 seconds; it reports by itself at most once a minute and 30 times a day. Your own Stop team is not news.
+- When it started by itself it may only go on with that same work (write to its agent, answer its question, comment, accept or send
+  back when your mode allows), at most 5 times before you write again. Everything else waits for your Apply, in every mode.
+  Starting a team that you did not ask to start waits for your Apply too.
+- On its page (`#/kai`), **Following** lists what it follows and how it stands ("waiting for Start team", "in review"...); **×**
+  stops following. A follow ends by itself with its work; a followed project stays until you stop it. New chat keeps them.
+- Settings → Assistant → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Kai's
+  reports** (`#/settings/notifications`) is the system notification when it reported while you were not looking at its chat.
+- When it cannot start (the daily limit, no Claude), the news show in the chat as plain rows, and it gets them with your next message.
+
 ## How freely it acts
 At first use a card above the input asks how it should work (the input works before you choose); change it later in
 Settings → Assistant (`#/settings/assistant`):
@@ -56,7 +71,7 @@ Settings → Assistant (`#/settings/assistant`):
 - **Direct**: what you ask happens directly.
 Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
 turning on a Library item in a project, adding a new MCP server or skill, adding, removing or moving a folder, and creating or
-deleting a project; keys and tokens never pass through the assistant (you type them on the card or in Settings).
+deleting a project, and starting a team you did not ask to start; keys and tokens never pass through the assistant (you type them on the card or in Settings).
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.

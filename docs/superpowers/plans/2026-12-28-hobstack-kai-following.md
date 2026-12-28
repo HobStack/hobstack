@@ -1,6 +1,6 @@
 # Kai Follows the Work Implementation Plan (part 4 of 4)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Kai follows the work he was given, wakes by himself when it is ready, stuck or needs the user, and reports in his chat.
 
@@ -69,12 +69,12 @@ Differences are saved as events, gathered for 20 seconds, then one run starts wh
 - `MarkDelivered(ids []int64, runID string)`; `Task.OriginRun`; `SetTaskOriginRun(taskID, runID)`;
   `TasksOfRun(runID)` (created or taken by it, plus the tasks made from its questions); `LastFailedRun(taskIDs)`.
 
-- [ ] Failing store tests: `TestFollowRoundTrip`; `TestFollowEventsOncePerKey` (the same key while undelivered adds nothing,
+- [x] Failing store tests: `TestFollowRoundTrip`; `TestFollowEventsOncePerKey` (the same key while undelivered adds nothing,
   after delivery it adds again); `TestDeleteProjectDropsFollows`; `TestWakeCountResetsPerDay`.
-- [ ] Failing team tests: `TestMessageKnowsItsRun` (chat run, and a message delivered inside a task's run);
+- [x] Failing team tests: `TestMessageKnowsItsRun` (chat run, and a message delivered inside a task's run);
   `TestTasksOfRun` (create_task, create_task with stage, start_task, take_task, a task made from an answered question).
-- [ ] Run `go test ./internal/store ./internal/team -run 'Follow|Wake|MessageKnows|TasksOfRun'`. Expected: FAIL.
-- [ ] Implement; run again. Expected: PASS. Commit "Kai's follows: tables, and the run a message and a task belong to".
+- [x] Run `go test ./internal/store ./internal/team -run 'Follow|Wake|MessageKnows|TasksOfRun'`. Expected: FAIL.
+- [x] Implement; run again. Expected: PASS. Commit "Kai's follows: tables, and the run a message and a task belong to".
 
 ### Task 2: What changed (pure comparison)
 
@@ -85,7 +85,7 @@ Differences are saved as events, gathered for 20 seconds, then one run starts wh
   tasks (ref, title, status, top, user decides, last failed run); needs (key, line); agent busy; open question.
 - `type seen struct` (JSON on the follow). `compare(kind string, prev seen, now facts, at time.Time) (seen, []event, ended bool)`.
 
-- [ ] Failing table test `TestCompare`, one case per line:
+- [x] Failing table test `TestCompare`, one case per line:
   - nothing changed → no event; progress, a finished sub-task under a working parent, an agent's review → no event;
   - reply arrived → `Mara answered: "…"`; the run failed or was interrupted without a reply → says so;
   - top task done / waits for the user's review / blocked / deleted → one event each, with its outcome when it has one;
@@ -95,8 +95,8 @@ Differences are saved as events, gathered for 20 seconds, then one run starts wh
     busy agent; ends when all its tasks ended; ends with an event when its agent was deleted;
   - project follow: 60 s quiet after task work → "stopped working: 3 tasks done"; never ends by itself;
   - several changes since the last look → the current state only.
-- [ ] Run `go test ./internal/assistant -run TestCompare`. Expected: FAIL. Implement. Expected: PASS.
-- [ ] Commit "Kai's follows: what counts as news".
+- [x] Run `go test ./internal/assistant -run TestCompare`. Expected: FAIL. Implement. Expected: PASS.
+- [x] Commit "Kai's follows: what counts as news".
 
 ### Task 3: Change events and woken runs
 
@@ -118,18 +118,18 @@ Behavior: `ProjectChanged` adds the tasks that joined, compares, saves events an
 under "Work you follow has news". Events are marked delivered when the run is done, stopped by the user or timed out; not
 when it failed or HobStack stopped.
 
-- [ ] Failing tests that a change event comes for each thing that is news (real team and hub): `TestNewsPublishesChange` (an agent's
+- [x] Failing tests that a change event comes for each thing that is news (real team and hub): `TestNewsPublishesChange` (an agent's
   answer, done, review, blocked, deleted, a question, an access request, a failed run, a pause by HobStack, stuck).
-- [ ] Failing tests with a fake starter and clock: `TestNoChangeNoCheck` (an hour passes without a change event: no snapshot is read);
+- [x] Failing tests with a fake starter and clock: `TestNoChangeNoCheck` (an hour passes without a change event: no snapshot is read);
   `TestChangeGathersThenWakes` (nothing at 19 s, one run at 20 s with both
   events); `TestWakeAtMostOncePerMinute`; `TestWakeDailyLimit` (the 31st: one event row about the limit, the events as plain
   rows, no run); `TestUserMessageTakesTheEvents`; `TestFailedStartKeepsEventsAndDoesNotLoop`;
   `TestRestartNeitherLosesNorRepeats` (a new Manager on the same store); `TestFollowOffPauses`; `TestNewChatKeepsFollows`;
   `TestSharedTaskReportedOnce`; `TestDecisionDuringReport` (the user accepts while the report on "waits for your review" is
   written: one later event, "done", and the review is not listed again); `TestFollowOffThenOn` (one event, the current state).
-- [ ] Failing web test `TestNotifySnapshotFollowFields`.
-- [ ] Run `go test ./internal/assistant ./internal/web ./internal/events ./internal/team -run 'Change|Wake|Follow|Events|Restart|SharedTask'`. Expected: FAIL.
-- [ ] Implement; expected PASS. Commit "Kai wakes for news of the work he follows".
+- [x] Failing web test `TestNotifySnapshotFollowFields`.
+- [x] Run `go test ./internal/assistant ./internal/web ./internal/events ./internal/team -run 'Change|Wake|Follow|Events|Restart|SharedTask'`. Expected: FAIL.
+- [x] Implement; expected PASS. Commit "Kai wakes for news of the work he follows".
 
 ### Task 4: Tools and the limits of a woken run
 
@@ -141,7 +141,7 @@ when it failed or HobStack stopped.
 - `message_agent.follow` (default true), `create_task.follow` (default false), `start_team.user_asked` (default false).
 - `op.Follow bool`: saved with a card, so the follow starts at Apply. `get_overview` lists the follows with their ids.
 
-- [ ] Failing tests:
+- [x] Failing tests:
   - `TestMessageIsFollowed` (direct, and only after Apply when proposed; not with `follow: false`); `TestCreateTaskFollow`;
   - `TestFollowTwice` (answers "already following", no second row); `TestSecondMessageJoins`;
   - `TestStoppedTeamIsSaid` (the tool's answer says the work waits for Start team);
@@ -151,8 +151,8 @@ when it failed or HobStack stopped.
     resets the count; `open_page` and `draft_bug_report` are refused;
   - `TestOwnActionDoesNotWake` (accepting T-16 himself brings no event; the lead's reply to his message does);
   - `TestReplyReopensFollow` (a follow that ended with the reply is open again when he writes back in the woken run).
-- [ ] Run `go test ./internal/web ./internal/mcp -run 'Follow|Woken|Stopped|StartTeam|OwnAction|SecondMessage'`. Expected: FAIL.
-- [ ] Implement, with the prompt section "Following work". Expected: PASS. Commit "Kai's follow tools, and what he may do unasked".
+- [x] Run `go test ./internal/web ./internal/mcp -run 'Follow|Woken|Stopped|StartTeam|OwnAction|SecondMessage'`. Expected: FAIL.
+- [x] Implement, with the prompt section "Following work". Expected: PASS. Commit "Kai's follow tools, and what he may do unasked".
 
 ### Task 5: Page, settings and notification
 
@@ -165,13 +165,13 @@ when it failed or HobStack stopped.
   the "assistant" app event with kind `follows`; settings field `followOff`; `/api/app/notify` field `kai` (`notifyKai`, on by default).
 - `POST /api/app/viewing` + `kai: bool` (Kai's page or the open panel); `(s *Server) ViewingKai() bool`.
 
-- [ ] Failing Go tests: `TestFollowsAPI` (list, ×, 404 on an unknown id), `TestViewingKai`, `TestKaiReportNotification` (one per
+- [x] Failing Go tests: `TestFollowsAPI` (list, ×, 404 on an unknown id), `TestViewingKai`, `TestKaiReportNotification` (one per
   report, none while the user looks at Kai, none with the switch off).
-- [ ] Failing JS tests: `workSections` puts **Following** after Needs you, filters it by project and links the task, the agent's
+- [x] Failing JS tests: `workSections` puts **Following** after Needs you, filters it by project and links the task, the agent's
   chat or the project; state texts "waiting for Start team", "working", "in review".
-- [ ] Implement: the section with ×, "following 2" in the page's head, Settings → Assistant **Follow work**, Notifications
+- [x] Implement: the section with ×, "following 2" in the page's head, Settings → Assistant **Follow work**, Notifications
   **Kai's reports**; a click on the notification opens `#/kai`.
-- [ ] Run `go test ./internal/web ./cmd/hobstack` and `node --test scripts/jstest/*.test.mjs`. Expected: PASS. Commit.
+- [x] Run `go test ./internal/web ./cmd/hobstack` and `node --test scripts/jstest/*.test.mjs`. Expected: PASS. Commit.
 
 ### Task 6: Guide, notes and the whole check
 

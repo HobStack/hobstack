@@ -807,6 +807,8 @@ func (m *Manager) Follows() []FollowView {
 			v.State = "paused"
 		case p.Paused && (tasks > 0 || f.Kind == store.FollowProject) && v.State != "in review" && v.State != "blocked":
 			v.State = "waiting for Start team"
+		case tasks == 0 && f.Kind == store.FollowTask:
+			v.State = "done" // until the look that ends it, a second later
 		case tasks == 0 && f.Kind == store.FollowMessage:
 			v.State = "waiting for an answer"
 		case tasks > 1:
