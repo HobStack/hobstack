@@ -62,6 +62,11 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     ctx.section = "mods";
   } else if (parts[0] === "kai") {
     ctx.section = "kai";
+    if (parts[1] === "p" && parts[3] === "tasks") { // a task's window over Kai's page
+      ctx.projectId = Number(parts[2]) || 0;
+      ctx.projectName = project?.name || "";
+      if (task) ctx.taskRef = task.ref || (task.number ? "T-" + task.number : "");
+    }
   } else if (parts[0] === "setup" || parts[0] === "new") {
     ctx.section = "new-project";
   } else if (!parts.length) {

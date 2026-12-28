@@ -38,6 +38,18 @@ export function workSections(work, needs, projectId, follows = []) {
   return out;
 }
 
+// taskOverKai: the address that opens a task's window over Kai's page, from the task's own address; "" = not a task's
+export function taskOverKai(href) {
+  const m = /^#\/p\/(\d+)\/tasks\/(\d+)\/?$/.exec(href || "");
+  return m ? `#/kai/p/${m[1]}/tasks/${m[2]}` : "";
+}
+
+// kaiTaskOf: the task open over Kai's page, from the page's address; null = none
+export function kaiTaskOf(hash) {
+  const m = /^#\/kai\/p\/(\d+)\/tasks\/(\d+)\/?$/.exec(hash || "");
+  return m ? { projectId: Number(m[1]), taskId: Number(m[2]) } : null;
+}
+
 // followTone: the color of a follow's state
 export function followTone(state) {
   if (state === "blocked") return "bad";

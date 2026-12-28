@@ -33,7 +33,7 @@ const LONG_TEXT = 600;
 // - actions: the functions from workspace, so we do not duplicate requests:
 //   taskAction(t, "accept"|"unblock"|"nudge"), decide(t, action, feedback, answers), assign(t, agentId),
 //   assignable(stageId) -> agents, waitingOn(t) -> the name a task in review is waiting on,
-//   openRecurring() -> closes the modal and opens the Recurring panel.
+//   openRecurring({ id, title }) -> closes the modal and opens the Recurring panel.
 //   The actions return true if they succeeded.
 // - initialTab: the starting tab (e.g. "flow"); missing = automatic choice on the first response.
 // - flowOpen: Set of expanded Flow steps, taken over from the replaced modal (see flowView).
@@ -440,7 +440,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       el("a", { href: `#/p/${projectId}/tasks/${parent.id}` }, el("span", { class: "task-id" }, `T-${parent.number}`), " ", parent.title)) : null);
     row("From", t.fromProject ? el("span", { class: "side-value" }, el("span", { class: "dot", style: "background:var(--teal)" }), t.fromProject) : null);
     row("Recurring", data.recurring ? el("span", { class: "side-value" },
-      el("button", { type: "button", class: "link-btn", onclick: () => actions.openRecurring() }, data.recurring.title)) : null);
+      el("button", { type: "button", class: "link-btn", onclick: () => actions.openRecurring(data.recurring) }, data.recurring.title)) : null);
     row("Files", data.changesCount || modList.length ? el("span", { class: "side-value" },
       el("button", { type: "button", class: "link-btn", onclick: () => filesBox.scrollIntoView({ block: "nearest" }) }, filesLabel())) : null);
     if (t.sendBacks) row("Sent back", el("span", { class: "side-value" }, `${t.sendBacks}\u00d7`));

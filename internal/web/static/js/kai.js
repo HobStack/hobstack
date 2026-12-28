@@ -9,7 +9,9 @@ import { attachChat, focusChat, newChat, onFollows } from "./assistant.js";
 import { personaName, personaMark, onPersona } from "./persona.js";
 import { watchNeeds, openNeedsBell } from "./needs-bell.js";
 import { openChatNext } from "./workspace.js";
-import { followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
+import { agentPicker } from "./agent-picker.js";
+import { kaiTask } from "./kai-task.js";
+import { taskOverKai, kaiTaskOf, followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
 
 const STORE_KEY = "hobstack-kai"; // {project, folded: {section: bool}}
 function readPrefs() {
@@ -24,7 +26,8 @@ let refresh = null; // the open page's reload, or null
 // refreshKaiWork: something in a project changed, or the app stream came back (app.js)
 export function refreshKaiWork() { refresh?.(); }
 
-export async function kaiView(root) {
+// hash: the page's address; it may hold a task, whose window opens over the page
+export async function kaiView(root, hash) {
   let work = null, needs = null, follows = [], failed = "", closed = false, detach = null, attaching = false;
   const showAll = new Set(); // sections shown whole, until the page closes
 
@@ -54,7 +57,10 @@ export async function kaiView(root) {
   function drawState() { state.textContent = stateText + (stateText && follows.length ? ` · following ${follows.length}` : ""); }
 
   // ---- the work ----
-  const filter = el("select", { class: "kai-filter", "aria-label": "Project", onchange: () => { savePrefs({ project: Number(filter.value) }); draw(); } });
+  let shownProject = 0; // the project the column shows; 0 = all of them
+  const picker = agentPicker({ what: "project", field: "Project", mark: (p) => (p.id ? projectMark(p, "kai-mark") : null),
+    onPick: (p) => { savePrefs({ project: p.id }); draw(); } });
+  const filter = el("div", { class: "kai-filter" }, picker.el);
   const list = el("div", { class: "kai-sections" });
   const side = el("aside", { class: "kai-work", "aria-label": "Work in every project" }, el("div", { class: "kai-work-head" }, filter), list);
 
@@ -106,7 +112,7 @@ export async function kaiView(root) {
       savePrefs({ folded: { ...readPrefs().folded, [x.key]: !folded } });
       draw();
     } }, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
-    const far = x.key === "needs" && !Number(filter.value) ? remoteNeeds(needs) : 0;
+    const far = x.key === "needs" && !shownProject ? remoteNeeds(needs) : 0;
     return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") }, el("h2", {}, toggle),
       folded ? null : el("div", { class: "kai-rows" },
         rows.length ? rows.map(rowNode) : el("p", { class: "kai-none" }, unread ? "Loading…" : x.key === "needs" ? "Nothing needs you." : "None."),
@@ -133,13 +139,9 @@ export async function kaiView(root) {
     drawn = now;
     const projects = work?.projects || [];
     const pid = projects.some((p) => p.id === prefs.project) ? prefs.project : 0; // a deleted project: all of them
-    // the open list of the filter is not redrawn under the user's pointer unless the projects changed
-    const key = JSON.stringify(projects.map((p) => [p.id, p.name]));
-    if (filter.dataset.key !== key) {
-      filter.dataset.key = key;
-      filter.replaceChildren(el("option", { value: "0" }, "All projects"), ...projects.map((p) => el("option", { value: String(p.id) }, p.name)));
-    }
-    filter.value = String(pid);
+    shownProject = pid;
+    const one = projects.find((p) => p.id === pid);
+    picker.update({ label: one ? one.name : "All projects", agent: one || null, choices: [{ id: 0, name: "All projects" }, ...projects], currentId: pid });
     filter.hidden = !projects.length;
 
     const top = list.scrollTop, focus = focusKey || (list.contains(document.activeElement) ? document.activeElement.dataset.focus : "");
@@ -173,6 +175,29 @@ export async function kaiView(root) {
     running = false;
   }
 
+  // a task opens over this page, wherever its link is (the work, the chat, its own window: Flow, Parent); with Cmd / Ctrl /
+  // Shift or the middle button the link opens the project as usual
+  let returnTo = ""; // the row that takes the focus back
+  const task = kaiTask({ onClose: () => { location.hash = "#/kai"; } });
+  const onLink = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    const over = a && a.closest(".kai-page, .modal-overlay") ? taskOverKai(a.getAttribute("href")) : "";
+    if (!over) return;
+    e.preventDefault();
+    if (a.dataset.focus) returnTo = a.dataset.focus;
+    location.hash = over;
+  };
+  document.addEventListener("click", onLink);
+  function showTask(address) {
+    const target = kaiTaskOf(address);
+    task.show(target);
+    if (target || !returnTo) return;
+    [...list.querySelectorAll("a")].find((n) => n.dataset.focus === returnTo)?.focus({ preventScroll: true });
+    returnTo = "";
+  }
+  showTask(hash);
+
   refresh = () => { load(); takeChat(); };
   draw();
   const stopNeeds = watchNeeds((d) => { needs = d; draw(); });
@@ -205,8 +230,11 @@ export async function kaiView(root) {
   takeChat();
 
   const mine = refresh;
-  return () => {
+  return { update: showTask, cleanup: () => {
     closed = true;
+    document.removeEventListener("click", onLink);
+    task.destroy();
+    picker.close();
     if (refresh === mine) refresh = null;
     window.removeEventListener("pointerup", released);
     window.removeEventListener("pointercancel", released);
@@ -214,5 +242,5 @@ export async function kaiView(root) {
     stopPersona();
     stopFollows();
     detach?.();
-  };
+  } };
 }

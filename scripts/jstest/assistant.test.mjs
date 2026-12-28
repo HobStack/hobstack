@@ -63,3 +63,7 @@ test("pageContext: Kai's own page", () => {
   assert.equal(c.section, "kai");
   assert.equal(c.projectId, 0);
 });
+test("pageContext: a task open over Kai's page", () => {
+  const c = pageContext("#/kai/p/3/tasks/12", { project: { name: "Fernly" }, task: { ref: "T-7" } });
+  assert.deepEqual([c.section, c.projectId, c.projectName, c.taskRef], ["kai", 3, "Fernly", "T-7"]);
+});

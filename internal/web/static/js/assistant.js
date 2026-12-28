@@ -72,7 +72,7 @@ export function assistantAvailable() { return s.available; }
 // currentPage: what the assistant is told about the page (assistant.Page), from the address and the open things on it
 function currentPage() {
   const hash = location.hash || "#/";
-  const pid = Number(/^#\/p\/(\d+)/.exec(hash)?.[1]) || 0;
+  const pid = Number(/^#\/(?:kai\/)?p\/(\d+)/.exec(hash)?.[1]) || 0;
   const project = pid ? (cachedProjects() || []).find((p) => p.id === pid) || null : null;
   const text = (sel) => document.querySelector(sel)?.textContent?.trim() || "";
   const taskRef = text(".modal-overlay .modal-head-main .task-id");

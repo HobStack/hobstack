@@ -1,7 +1,7 @@
 // Tests for the work column of Kai's page. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { followTone, workSections, visibleRows, taskState, remoteNeeds, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
+import { taskOverKai, kaiTaskOf, followTone, workSections, visibleRows, taskState, remoteNeeds, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
 
 const task = (id, group, extra) => ({ id, projectId: 1, ref: "T-" + id, title: "Task " + id, status: group, group, stage: "", agentName: "Nico", ...extra });
 const work = (tasks) => ({ projects: [{ id: 1, name: "Fernly", avatar: "" }, { id: 2, name: "Tansy", avatar: "" }], tasks });
@@ -101,4 +101,17 @@ test("a follow's tone", () => {
   assert.equal(followTone("waiting for Start team"), "wait");
   assert.equal(followTone("blocked"), "bad");
   assert.equal(followTone("queued"), "off");
+});
+
+test("a task link opens over Kai's page", () => {
+  assert.equal(taskOverKai("#/p/3/tasks/12"), "#/kai/p/3/tasks/12");
+  assert.equal(taskOverKai("#/p/3/tasks/12/"), "#/kai/p/3/tasks/12");
+  for (const other of ["#/p/3", "#/p/3/tasks", "#/p/3/tasks/recurring/5", "#/p/3/files", "#/m/ab/p/3/tasks/12", "https://x.y/#/p/3/tasks/12", "", null]) {
+    assert.equal(taskOverKai(other), "", String(other));
+  }
+});
+test("the task in the page's address", () => {
+  assert.deepEqual(kaiTaskOf("#/kai/p/3/tasks/12"), { projectId: 3, taskId: 12 });
+  assert.equal(kaiTaskOf("#/kai"), null);
+  assert.equal(kaiTaskOf("#/p/3/tasks/12"), null);
 });

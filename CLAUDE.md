@@ -1061,7 +1061,9 @@ Always Proposed besides the first ones: new Library items, folder add / remove /
 UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
 Done (Kai as the general assistant, spec in docs/superpowers/specs/2026-12-27-hobstack-kai-general-assistant-design.md, four plans dated 2026-12-27 / 28):
 (1) Page: #/kai (kai.js, kai-logic.js tested; first in the main menu): the panel's own chat moved there (assistant.js attachChat) and the work of every
-project on the right (GET /api/work + the bell's data). (2) Persona: app.json assistant name / persona / avatar (Settings -> Assistant -> Persona; persona.js;
+project on the right (GET /api/work + the bell's data). A task's link on the page (or in its window) opens the window over the page: #/kai/p/<pid>/tasks/<id>
+(kai-task.js: reads the project and its stream; task-actions.js = the window's actions, shared with workspace.js). The project filter is agent-picker.js with
+what = "project" (picker-logic.js matchChoices, tested). (2) Persona: app.json assistant name / persona / avatar (Settings -> Assistant -> Persona; persona.js;
 promptFor puts it before the rules, a new prompt hash = a fresh session). It never changes what Kai may do. (3) Work tools (assistant/changes_work.go):
 create_project / delete_project (always Proposed), message_agent, answer_question, comment_task, decide_task, move_task, stop_task, resume_task, delete_task,
 get_task, get_agent_chat; op.Before = the state the card was proposed on, checked again at Apply; `then` on every change tool: after the user's Apply a run

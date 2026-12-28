@@ -8,8 +8,8 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 - **Kai**, the first entry of the main menu (`#/kai`), is a page only for the assistant: the same conversation in the
   center (a text you started in the panel is still there) and, on the right, the work of every project on this computer:
   **Needs you**, **In progress** (your own columns and blocked tasks too), **Review**, **Queued** and **Done** (the last
-  7 days). A row opens the task or the project; a click on a section's name folds it; the list on top (All projects)
-  keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
+  7 days). A click on a task opens its window right there, over the page (Cmd / Ctrl+click opens it in the project); other rows open the project; a click on a section's name folds it; the list on top (All projects,
+  with a search field) keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
   floating button is hidden on this page.
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
   goes to the assistant with Enter (the first row reads ✦ Ask Kai: "<your text>"). One or two words still search
