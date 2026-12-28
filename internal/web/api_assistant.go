@@ -336,6 +336,7 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		AccountID *int64  `json:"accountId"`
 		Hidden    *bool   `json:"hidden"`
 		FollowOff *bool   `json:"followOff"`
+		Bubble    *string `json:"bubble"` // "" | "ai" | "off"
 		// -1 = never, 0 = the default (150K), else 10000..1000000 tokens
 		ContextLimit *int64 `json:"contextLimit"`
 		// the persona; "" = the default (the picture has its own routes, api_assistant_avatar.go)
@@ -348,6 +349,12 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Mode != nil {
 		if err := (&appprefs.Assistant{Mode: *in.Mode}).Clean(); err != nil {
+			fail(w, badRequest(err.Error()))
+			return
+		}
+	}
+	if in.Bubble != nil {
+		if err := (&appprefs.Assistant{Bubble: *in.Bubble}).Clean(); err != nil {
 			fail(w, badRequest(err.Error()))
 			return
 		}
@@ -388,6 +395,9 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		a := appprefs.Assistant{}
 		if p.Assistant != nil {
 			a = *p.Assistant
+		}
+		if in.Bubble != nil {
+			a.Bubble = *in.Bubble
 		}
 		if in.Mode != nil {
 			a.Mode = *in.Mode

@@ -166,3 +166,46 @@ func TestAssistantUnread(t *testing.T) {
 	}
 	want("a new chat hides it", false)
 }
+
+func TestAssistantNudge(t *testing.T) {
+	s := newStore(t)
+	add := func(m AssistantMessage) int64 {
+		t.Helper()
+		if err := s.AddAssistantMessage(&m); err != nil {
+			t.Fatal(err)
+		}
+		return m.ID
+	}
+	get := func() *AssistantNudge {
+		t.Helper()
+		n, err := s.AssistantNudge()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	add(AssistantMessage{Role: "user", Text: "x"})
+	if n := get(); n != nil {
+		t.Errorf("nothing unread: %+v", n)
+	}
+	b := AssistantBatch{Status: BatchProposed, Tool: "create_task", Title: "x", Ops: "[]", Changes: "[]"}
+	if err := s.AddAssistantBatch(&b); err != nil {
+		t.Fatal(err)
+	}
+	add(AssistantMessage{Role: "batch", BatchID: b.ID, RunID: "r1"})
+	add(AssistantMessage{Role: "assistant", Text: "x", RunID: "r1", Bubbles: []string{"one", "two"}})
+	last := add(AssistantMessage{Role: "event", Text: "a fresh session", RunID: "r1"})
+	if n := get(); n == nil || n.ID != last || !n.Ask || len(n.Lines) != 2 || n.Lines[0] != "one" || n.At.IsZero() {
+		t.Errorf("after an answer: %+v", n)
+	}
+	add(AssistantMessage{Role: "event", Text: "news"})
+	if n := get(); n == nil || len(n.Lines) != 0 {
+		t.Errorf("news it did not write: its old lines do not fit: %+v", n)
+	}
+	if _, err := s.AssistantSeen(); err != nil {
+		t.Fatal(err)
+	}
+	if n := get(); n != nil {
+		t.Errorf("seen: %+v", n)
+	}
+}

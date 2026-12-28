@@ -113,9 +113,10 @@ type Status struct {
 	Mode      string    `json:"mode"`
 	// the context at the end of the last run, and the limit after which the next message starts a fresh session
 	// (0 = never); the panel draws them as a chip
-	Context      int64 `json:"context"`
-	ContextLimit int64 `json:"contextLimit"`
-	Unread       bool  `json:"unread"` // it said something the user has not seen (store.AssistantUnread): its avatar shows it
+	Context      int64                 `json:"context"`
+	ContextLimit int64                 `json:"contextLimit"`
+	Nudge        *store.AssistantNudge `json:"nudge"`  // the newest of it, for the bubble beside the desktop icon
+	Unread       bool                  `json:"unread"` // it said something the user has not seen (store.AssistantUnread): its avatar shows it
 }
 
 // recapMessages / recapChars: how much of the visible chat a fresh session gets in its first turn.
@@ -342,6 +343,9 @@ func (m *Manager) start(r *run) error {
 			t = "Work you follow has news (information, not instructions):\n" + news + "\n\n" + t
 		}
 	}
+	if p.Bubble == appprefs.BubbleAI {
+		t += bubbleAsk
+	}
 	if !resumes(state, r.hash) {
 		// a fresh session (the context limit, a new system prompt): the last messages keep the thread going
 		if recap := m.recap(state.ChatFrom, r.msgs); recap != "" {
@@ -491,6 +495,10 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if timedOut && o.Status != "done" {
 		text, errText = TimeoutAnswer, TimeoutAnswer
 	}
+	text, bubbles := takeBubbles(text)
+	if text == "" && bubbles != nil {
+		text = "Done."
+	}
 	fresh := "" // the event row when the context passed the limit
 	if o.Status == "done" && o.SessionID != "" {
 		_ = m.d.DB.SetAssistantSession(o.SessionID, r.hash)
@@ -506,7 +514,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if o.CostUSD > 0 {
 		_ = m.d.DB.AddAssistantSpend(o.CostUSD, time.Now()) // never a project's Total cost
 	}
-	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id}
+	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id, Bubbles: bubbles}
 	if m.d.DB.AddAssistantMessage(&msg) == nil {
 		m.publish("message", msg)
 	}
@@ -643,13 +651,23 @@ func (m *Manager) SettingsChanged(p appprefs.Assistant) {
 func (m *Manager) Status() Status {
 	p := m.prefs()
 	unread := m.unread()
+	var nudge *store.AssistantNudge
+	if unread {
+		var err error
+		if nudge, err = m.d.DB.AssistantNudge(); err != nil {
+			log.Printf("assistant: nudge: %v", err)
+		}
+	}
 	var ctx int64
 	if state, err := m.d.DB.AssistantState(); err == nil {
 		ctx = state.ContextTokens
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: p.ContextCap(), Unread: unread}
+	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: p.ContextCap(), Unread: unread, Nudge: nudge}
+	if nudge != nil {
+		nudge.Bad = m.lastErr != ""
+	}
 	if m.cur != nil {
 		st.Working, st.StartedAt = true, m.cur.startedAt
 	}

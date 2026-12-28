@@ -1,0 +1,44 @@
+// Tests for the desktop icon's speech bubble (bubble-logic.js). Run: node --test scripts/jstest/*.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PHRASES, STAGES, MAX_LINE, stageAt, nextIn, phrasesFor, lineFor } from "../../internal/web/static/js/bubble-logic.js";
+
+const noon = new Date(2026, 11, 28, 12), night = new Date(2026, 11, 28, 23), saturday = new Date(2026, 11, 26, 12);
+
+test("the phrases: all different, all short enough for the bubble", () => {
+  const all = Object.values(PHRASES).flat();
+  assert.equal(new Set(all).size, all.length);
+  assert.equal(all.length, 83);
+  for (const p of all) assert.ok(p && p.length <= MAX_LINE, p);
+});
+
+test("three moments: at once, after 10 minutes, after an hour", () => {
+  assert.deepEqual([0, STAGES[1] - 1, STAGES[1], STAGES[2], 9e9].map(stageAt), [0, 0, 1, 2, 2]);
+  assert.equal(nextIn(1000), STAGES[1] - 1000);
+  assert.equal(nextIn(STAGES[2]), 0);
+});
+
+test("the phrases fit the moment", () => {
+  assert.equal(phrasesFor({}, 0, noon), PHRASES.fresh);
+  assert.equal(phrasesFor({}, 1, noon), PHRASES.wait);
+  assert.equal(phrasesFor({}, 2, noon), PHRASES.long);
+  assert.equal(phrasesFor({ ask: true }, 1, noon), PHRASES.ask);
+  assert.equal(phrasesFor({ bad: true }, 0, noon), PHRASES.bad);
+  assert.ok(phrasesFor({}, 1, night).includes("Still up? Me too"));
+  assert.ok(!phrasesFor({}, 1, night).includes("It's the weekend. I'll be brief"));
+  assert.ok(phrasesFor({}, 1, saturday).includes("It's the weekend. I'll be brief"));
+});
+
+test("its own lines first when the user wants them, the ready-made ones when it has none", () => {
+  const nudge = { lines: ["Labels: squashed", "Hello?"] };
+  assert.equal(lineFor(nudge, 0, { own: true, now: noon }), "Labels: squashed");
+  assert.equal(lineFor(nudge, 1, { own: true, now: noon }), "Hello?");
+  assert.ok(PHRASES.long.includes(lineFor(nudge, 2, { own: true, now: noon })));
+  assert.ok(PHRASES.fresh.includes(lineFor(nudge, 0, { now: noon })));
+});
+
+test("it does not repeat itself while it has something else to say", () => {
+  const recent = PHRASES.fresh.slice(1);
+  assert.equal(lineFor({}, 0, { now: noon, recent }), PHRASES.fresh[0]);
+  assert.ok(lineFor({}, 0, { now: noon, recent: PHRASES.fresh }));
+});

@@ -32,6 +32,43 @@ extern void goFloatMoved(double x, double y);
 - (BOOL)canBecomeMainWindow { return NO; }
 @end
 
+// hsBubble: a few words beside the button for HS_BUBBLE_SECONDS. A click on it is a click on the button.
+#define HS_BUBBLE_SECONDS 6.0
+#define HS_BUBBLE_WIDTH 230.0 // the text's; longer text goes on more lines
+#define HS_BUBBLE_TAIL 8.0
+static HSFloatPanel *hsBubble;
+static int hsBubbleTurn; // which one is on screen: an older one's timer does not close a newer one
+static void hsBubbleHide(void);
+static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
+
+@interface HSBubbleView : NSView
+@property (strong) NSAttributedString *text;
+@property BOOL left;      // the bubble is at the button's left: the tail is on its right edge
+@property CGFloat tailY;
+@end
+@implementation HSBubbleView
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (void)resetCursorRects { [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]]; }
+- (void)mouseUp:(NSEvent *)e { hsBubbleHide(); goFloatClick(1); }
+- (void)drawRect:(NSRect)r {
+	NSRect b = NSInsetRect(self.bounds, 1, 1);
+	b.size.width -= HS_BUBBLE_TAIL;
+	if (!self.left) b.origin.x += HS_BUBBLE_TAIL;
+	CGFloat edge = self.left ? NSMaxX(b) : NSMinX(b), tip = self.left ? edge + HS_BUBBLE_TAIL : edge - HS_BUBBLE_TAIL;
+	CGFloat in = self.left ? edge - 2 : edge + 2;
+	NSBezierPath *shape = [NSBezierPath bezierPathWithRoundedRect:b xRadius:14 yRadius:14];
+	NSBezierPath *tail = [NSBezierPath bezierPath];
+	[tail moveToPoint:NSMakePoint(in, self.tailY + 6)];
+	[tail lineToPoint:NSMakePoint(tip, self.tailY)];
+	[tail lineToPoint:NSMakePoint(in, self.tailY - 6)];
+	[tail closePath];
+	[[NSColor colorWithSRGBRed:0.13 green:0.15 blue:0.18 alpha:1] setFill];
+	[shape fill];
+	[tail fill];
+	[self.text drawWithRect:NSInsetRect(b, 14, 9) options:NSStringDrawingUsesLineFragmentOrigin];
+}
+@end
+
 @interface HSFloatView : NSView <WKNavigationDelegate, WKScriptMessageHandler>
 @property (strong) NSImage *image;
 @property (strong) NSURL *page;
@@ -41,6 +78,7 @@ extern void goFloatMoved(double x, double y);
 @property NSPoint cursor;       // where the page last heard the cursor is
 @property NSTimeInterval moved; // when it last moved
 @property (nonatomic) BOOL live; // the page draws the assistant
+- (void)tell:(NSString *)js;
 @end
 
 // the user content controller keeps its handler: through this one it does not keep the view
@@ -82,6 +120,12 @@ extern void goFloatMoved(double x, double y);
 	self.needsDisplay = YES;
 }
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+	if ([m.body isKindOfClass:[NSDictionary class]]) {
+		NSString *line = ((NSDictionary *)m.body)[@"bubble"];
+		if (![line isKindOfClass:[NSString class]] || line.length == 0) hsBubbleHide();
+		else if (!hsBubbleShow(line)) [self tell:@"hsFloatButton.missed()"];
+		return;
+	}
 	if ([m.body isEqual:@"news"] || [m.body isEqual:@"read"]) self.news = [m.body isEqual:@"news"];
 	else self.live = [m.body isEqual:@"ready"];
 }
@@ -144,10 +188,12 @@ extern void goFloatMoved(double x, double y);
 	CGFloat dx = p.x - startMouse.x, dy = p.y - startMouse.y;
 	if (!dragging && hypot(dx, dy) < HS_FLOAT_CLICK) return;
 	dragging = YES;
+	hsBubbleHide();
 	[self.window setFrameOrigin:NSMakePoint(startOrigin.x + dx, startOrigin.y + dy)];
 }
 - (void)mouseUp:(NSEvent *)e {
 	if (!dragging) {
+		hsBubbleHide();
 		[self tell:@"hsFloatButton.press()"];
 		goFloatClick(self.live && self.news);
 		return;
@@ -160,6 +206,56 @@ extern void goFloatMoved(double x, double y);
 
 static HSFloatPanel *hsFloat;
 static BOOL hsFloatWanted; // the switch in Settings > App; the panel is on screen only when HobStack is not active
+
+static void hsBubbleHide(void) {
+	hsBubbleTurn++;
+	NSPanel *old = hsBubble;
+	hsBubble = nil;
+	if (old == nil) return;
+	[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.18; old.animator.alphaValue = 0; }
+		completionHandler:^{ [old orderOut:nil]; }];
+}
+
+static BOOL hsBubbleShow(NSString *line) {
+	if (hsFloat == nil || !hsFloat.visible) return NO;
+	hsBubbleHide();
+	NSFont *font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightSemibold];
+	if (@available(macOS 10.15, *)) {
+		NSFontDescriptor *round = [font.fontDescriptor fontDescriptorWithDesign:NSFontDescriptorSystemDesignRounded];
+		if (round != nil) font = [NSFont fontWithDescriptor:round size:13.5] ?: font;
+	}
+	HSBubbleView *v = [HSBubbleView new];
+	v.text = [[NSAttributedString alloc] initWithString:line attributes:@{ NSFontAttributeName: font,
+		NSForegroundColorAttributeName: [NSColor colorWithWhite:0.95 alpha:1] }];
+	NSSize t = [v.text boundingRectWithSize:NSMakeSize(HS_BUBBLE_WIDTH, 200) options:NSStringDrawingUsesLineFragmentOrigin].size;
+	CGFloat w = ceil(t.width) + 32 + HS_BUBBLE_TAIL, h = ceil(t.height) + 20;
+	// beside the button, on the side with more room, inside its screen
+	NSRect f = hsFloat.frame, s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
+	v.left = NSMidX(f) > NSMidX(s);
+	CGFloat x = v.left ? NSMinX(f) - w + 8 : NSMaxX(f) - 8;
+	CGFloat y = MIN(MAX(NSMidY(f) - h / 2 + 6, NSMinY(s) + 4), NSMaxY(s) - h - 4);
+	v.tailY = MIN(MAX(NSMidY(f) - y, 14), h - 14);
+	hsBubble = [[HSFloatPanel alloc] initWithContentRect:NSMakeRect(x, y, w, h)
+		styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+	hsBubble.level = NSStatusWindowLevel;
+	hsBubble.collectionBehavior = hsFloat.collectionBehavior;
+	hsBubble.opaque = NO;
+	hsBubble.backgroundColor = [NSColor clearColor];
+	hsBubble.hasShadow = YES;
+	hsBubble.hidesOnDeactivate = NO;
+	hsBubble.releasedWhenClosed = NO;
+	hsBubble.becomesKeyOnlyIfNeeded = YES;
+	hsBubble.contentView = v;
+	hsBubble.alphaValue = 0;
+	[hsBubble orderFrontRegardless];
+	NSPanel *mine = hsBubble;
+	[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.18; mine.animator.alphaValue = 1; } completionHandler:nil];
+	int turn = hsBubbleTurn;
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(HS_BUBBLE_SECONDS * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+		if (turn == hsBubbleTurn) hsBubbleHide();
+	});
+	return YES;
+}
 
 // hsFloatFollow: the mouse moves over the other apps, while the button is on (mouse events need no permission)
 static id hsFloatMonitor;
@@ -181,10 +277,13 @@ static void hsFloatWatchActive(void) {
 	watching = YES;
 	NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
 	[nc addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+		hsBubbleHide();
 		[hsFloat orderOut:nil];
 	}];
 	[nc addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-		if (hsFloatWanted) [hsFloat orderFrontRegardless];
+		if (!hsFloatWanted) return;
+		[hsFloat orderFrontRegardless];
+		[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.back()"];
 	}];
 }
 
@@ -259,6 +358,7 @@ static void hsFloatHide(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		hsFloatWanted = NO;
 		hsFloatFollow(NO);
+		hsBubbleHide();
 		[hsFloat orderOut:nil];
 		hsFloat = nil; // its page goes too
 	});

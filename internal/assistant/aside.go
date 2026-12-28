@@ -53,8 +53,11 @@ func (m *Manager) heard(r *run, line []byte) {
 		if b.Type != "tool_use" || r.said == "" {
 			continue
 		}
-		text := r.said
+		text, _ := takeBubbles(r.said)
 		r.said = ""
+		if text == "" {
+			continue
+		}
 		m.mu.Lock()
 		show := m.cur == r && !r.finishing && !r.woken && r.asides < maxAsides
 		if show {

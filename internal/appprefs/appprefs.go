@@ -103,8 +103,15 @@ type Assistant struct {
 	// the persona: how the user shaped it. Text for the UI and the prompt only, it never changes what it may do
 	Name    string `json:"name,omitempty"`    // "" = DefaultAssistantName
 	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words
+	Bubble  string `json:"bubble,omitempty"`  // the bubble beside its desktop icon: "" = ready-made phrases, "ai" = it writes them, "off"
 	Avatar  string `json:"avatar,omitempty"`  // "" = the star, "image:<16 hex>.png" or "bot:<shape>:<body>:<eyes>" (web/api_assistant_avatar.go)
 }
+
+// Bubble: what the bubble beside the desktop icon says ("" = ready-made phrases).
+const (
+	BubbleAI  = "ai" // the assistant writes them with its answer
+	BubbleOff = "off"
+)
 
 // DefaultAssistantName: its name until the user gives another.
 const DefaultAssistantName = "Kai"
@@ -142,6 +149,11 @@ func (a *Assistant) Clean() error {
 	case "", AssistantAsk, AssistantMixed, AssistantDirect:
 	default:
 		return errors.New("mode must be ask, mixed or direct")
+	}
+	switch a.Bubble {
+	case "", BubbleAI, BubbleOff:
+	default:
+		return errors.New("bubble must be empty (ready-made phrases), ai or off")
 	}
 	if a.ContextLimit != 0 && a.ContextLimit != -1 && (a.ContextLimit < 10_000 || a.ContextLimit > 1_000_000) {
 		return errors.New("contextLimit must be -1 (never), 0 (the default) or 10000 to 1000000 tokens")

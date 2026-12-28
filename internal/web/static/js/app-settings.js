@@ -178,15 +178,16 @@ export function notificationSettings() {
 // assistantSettings: Settings → Assistant (HobStack's own assistant; app.json assistant, PUT /api/assistant/settings)
 export function assistantSettings() {
   const box = el("section", { class: "section set-section" });
-  let d = null, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+  let d = null, app = {}, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
   let persona = null; // the Persona group: built once, so a text not saved yet survives the redraws below
 
   async function load() {
     try {
-      [d, info, accounts] = await Promise.all([
+      [d, info, accounts, app] = await Promise.all([
         api("/api/assistant"),
         api("/api/info").catch(() => ({ models: [], efforts: [] })),
         api("/api/accounts").catch(() => []),
+        api("/api/app").catch(() => ({})),
       ]);
     } catch (err) { failed = err.message; }
     if (d) persona = personaSettings(d.prefs || {}, (prefs) => { d.prefs = prefs; setPersona(prefs); draw(); });
@@ -233,6 +234,11 @@ export function assistantSettings() {
         ? el("option", { value: String(p.accountId) }, "(deleted account)") : null);
     account.value = String(p.accountId || 0);
 
+    const bubble = el("select", { class: "select-small", "aria-label": "Bubble next to the desktop icon", disabled: busy,
+      onchange: (e) => put({ bubble: e.target.value }) },
+      [["", "Ready-made phrases"], ["ai", `Written by ${personaName()}`], ["off", "Off"]].map(([v, label]) => el("option", { value: v }, label)));
+    bubble.value = p.bubble || "";
+
     // the context limit: -1 = never, 0 = the default (150K); a value set by hand elsewhere still shows
     const limits = [[50000, "50K tokens"], [100000, "100K tokens"], [0, "150K tokens (default)"], [200000, "200K tokens"], [-1, "Never"]];
     const cur = Number(p.contextLimit) || 0;
@@ -266,6 +272,7 @@ export function assistantSettings() {
       el("div", { class: "set-group" },
         settingRow("Show the floating button", `The "Ask ${personaName()}" button at the bottom right of every page. Off: its page and ⌘K still open it.`,
           toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
+        app.floatingSupported && settingRow("Bubble next to the desktop icon", `While you have something unread, ${personaName()} says a few funny words beside its icon on the desktop: when it arrives, after 10 minutes and after an hour. Written by ${personaName()}: about what it just did, in your language, with a few extra words in each answer. It shows over every app, also when you share your screen.${app.floating ? "" : " Needs the Floating button on the desktop (Settings → General)."}`, bubble),
         settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
           el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),
             el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time"))),

@@ -87,6 +87,8 @@ deleting a project, and starting a team you did not ask to start; keys and token
 - On its page (`#/kai`) the button with its picture and name, in the middle above the messages, opens a menu: New chat, the mode, the
   context, and Name, picture, personality….
 - **New chat** starts a fresh conversation; earlier messages stay saved.
+- Settings → Assistant → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
+  beside its icon, when it arrives, after 10 minutes and after an hour: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
   shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first;
   the Examples only fill the field), then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere

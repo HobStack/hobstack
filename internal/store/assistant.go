@@ -18,6 +18,7 @@ type AssistantMessage struct {
 	BatchID   int64           `json:"batchId,omitempty"` // role "batch": the change card it shows
 	CreatedAt time.Time       `json:"createdAt"`
 	Files     []AssistantFile `json:"files,omitempty"` // what the user attached; user rows only
+	Bubbles   []string        `json:"-"`               // its lines for the desktop bubble, saved with an answer; read by AssistantNudge
 }
 
 // AssistantFile: a file attached to a message to the assistant, kept as Stored in its files folder.
@@ -60,7 +61,14 @@ type AssistantState struct {
 
 // AddAssistantMessage saves a message and sets its ID and CreatedAt.
 func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
-	ts, files := now(), ""
+	ts, files, bubbles := now(), "", ""
+	if len(m.Bubbles) > 0 {
+		raw, err := json.Marshal(m.Bubbles)
+		if err != nil {
+			return err
+		}
+		bubbles = string(raw)
+	}
 	if len(m.Files) > 0 {
 		raw, err := json.Marshal(m.Files)
 		if err != nil {
@@ -68,8 +76,8 @@ func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 		}
 		files = string(raw)
 	}
-	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files)
+	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files, bubbles) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files, bubbles)
 	if err != nil {
 		return err
 	}
@@ -142,6 +150,40 @@ func (s *Store) AssistantUnread() (bool, error) {
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM assistant_messages m, assistant_state st
 		WHERE st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside'))`).Scan(&unread)
 	return unread, err
+}
+
+// AssistantNudge: the newest thing the user has not seen in the assistant's chat, for the bubble beside its desktop icon.
+type AssistantNudge struct {
+	ID    int64     `json:"id"`
+	At    time.Time `json:"at"`
+	Ask   bool      `json:"ask"`             // an unseen change waits for the user's Apply
+	Bad   bool      `json:"bad"`             // its last run failed (set by the assistant's Status)
+	Lines []string  `json:"lines,omitempty"` // what it wrote for the bubble in the same run
+}
+
+// AssistantNudge returns nil when nothing is unread.
+func (s *Store) AssistantNudge() (*AssistantNudge, error) {
+	var n AssistantNudge
+	var at, lines string
+	err := s.db.QueryRow(`WITH unread AS (SELECT m.* FROM assistant_messages m, assistant_state st
+			WHERE st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside'))
+		SELECT u.id, u.created_at,
+			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ?),
+			COALESCE((SELECT x.bubbles FROM unread x WHERE x.role = 'assistant' AND x.run_id = u.run_id AND u.run_id != '' ORDER BY x.id DESC LIMIT 1), '')
+		FROM unread u ORDER BY u.id DESC LIMIT 1`, BatchProposed).Scan(&n.ID, &at, &n.Ask, &lines)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	n.At = parseTime(at)
+	if lines != "" {
+		if err := json.Unmarshal([]byte(lines), &n.Lines); err != nil {
+			return nil, err
+		}
+	}
+	return &n, nil
 }
 
 // AssistantSeen: the user has the chat before their eyes; changed = something in it was unread.
