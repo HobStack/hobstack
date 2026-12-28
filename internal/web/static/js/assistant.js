@@ -205,7 +205,7 @@ const followers = new Set();
 let follows = [];
 export function onFollows(f) { followers.add(f); f(follows); return () => followers.delete(f); }
 const GIVES_WORK = ["create_task", "message_agent", "start_team", "resume_task", "answer_question"]; // its changes that set a team to work
-function setFollows(list) { follows = list || []; openForWork(follows.map((f) => ({ projectId: f.projectId, agentId: f.agentId, follow: f.id }))); for (const f of followers) f(follows); }
+function setFollows(list) { follows = list || []; openForWork(follows.map((f) => ({ projectId: f.projectId, agentId: f.agentId, follow: f.id, machineId: f.machineId }))); for (const f of followers) f(follows); }
 
 // openAssistant: open the panel; with a text, send it as a message (⌘K's ask row)
 export async function openAssistant(text) {

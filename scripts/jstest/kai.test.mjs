@@ -145,3 +145,12 @@ test("the line above the field: what waits on the user, each thing once", () => 
   assert.equal(waitBarView(one, []).title, "2 things wait for you");
   assert.deepEqual(waitBarView(one, ["t7"]).rows.map((r) => r.key), ["1/q:6"]);
 });
+
+test("work followed on another machine: its own row, with the page there; not in one project's list", () => {
+  const follows = [{ id: 4, kind: "message", projectId: 1, agentId: 2, title: "test it", state: "waiting for an answer", machineId: "ab", machine: "Desktop", project: "HobStack" },
+    { id: 5, kind: "message", projectId: 1, taskId: 8, agentId: 2, title: "test it", state: "not connected", machineId: "ab", machine: "Desktop", project: "HobStack" }];
+  const rows = by(workSections(work([]), needs([]), 0, follows), "following").rows;
+  assert.deepEqual(rows.map((r) => [r.project.name, r.machine, r.href, r.agentId]), [["HobStack", "Desktop", "#/m/ab/p/1/chat/2", 0], ["HobStack", "Desktop", "#/m/ab/p/1/tasks/8", 0]]);
+  assert.equal(by(workSections(work([]), needs([]), 1, follows), "following"), undefined);
+  assert.equal(followTone("not connected"), "wait");
+});

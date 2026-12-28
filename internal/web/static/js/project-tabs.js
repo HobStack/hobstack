@@ -172,7 +172,8 @@ export function openForWork(works) {
   save(WORK_SEEN, [...seen, ...fresh.map((w) => w.follow).filter(Boolean)].slice(-300));
   if (!tabsEnabled()) return;
   const ids = readTabs();
-  const tabs = fresh.map(({ projectId, agentId }) => {
+  const tabs = fresh.map(({ projectId, agentId, machineId }) => {
+    if (machineId) return remoteTabId(machineId, projectId);
     const p = assistantLayout() ? (cachedProjects() || []).find((x) => x.id === projectId) : null;
     const asked = leadsOf(p).find((a) => a.id === agentId); // written to a lead: that one's tab, else any open one of the project
     const open = !asked && ids.find((id) => parseLeadTab(id)?.pid === projectId);

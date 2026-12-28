@@ -237,6 +237,10 @@ func (s *Store) DeleteProject(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM mcp_oauth WHERE scope = ? AND scope_id = ?`, ScopeProject, id); err != nil {
 		return err
 	}
+	// nor have the assistant's follows: a machine's project may have the same id
+	if _, err := tx.Exec(`DELETE FROM assistant_follows WHERE project_id = ? AND machine_id = ''`, id); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

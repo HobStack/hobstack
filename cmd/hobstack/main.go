@@ -44,8 +44,8 @@ import (
 	"hobstack/internal/notify"
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
-	"hobstack/internal/remote"
 	"hobstack/internal/remind"
+	"hobstack/internal/remote"
 	"hobstack/internal/runner"
 	"hobstack/internal/selfupdate"
 	"hobstack/internal/setup"
@@ -393,8 +393,10 @@ func start(args []string) error {
 	// the assistant: the outermost MCP backend (its tokens are resolved first). Its deps that need the web server
 	// (api_get, the log) go through webSrv, which is built right after; the cost is never added to a project.
 	var webSrv *web.Server
+	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	am := assistant.New(assistant.Deps{
-		Starter: mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
+		Machines: machines,
+		Starter:  mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
 		Prefs: func() appprefs.Assistant { // read at every run, so Settings changes apply at the next one
 			if a := appprefs.Load(paths.Root).Assistant; a != nil {
 				return *a
@@ -430,8 +432,9 @@ func start(args []string) error {
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
 	webSrv.SetSetup(sm)
 	webSrv.SetAssistant(am)
-	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	webSrv.SetMachines(machines)
+	showMachines := machines.OnChange
+	machines.OnChange = func() { showMachines(); go am.MachinesChanged() } // work it follows there
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
 	webSrv.SetAvatarDraw(avm)

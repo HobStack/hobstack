@@ -299,3 +299,25 @@ func TestBusyLocalPortMovesTheTunnel(t *testing.T) {
 		t.Fatalf("the new port is saved: %d, want %d", got.LocalPort, s.LocalPort)
 	}
 }
+
+func TestListenTellsTheProjects(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/events" {
+			fmt.Fprint(w, `{"name":"HobStack"}`)
+			return
+		}
+		fmt.Fprint(w, ": connected\n\ndata: {\"type\":\"ping\"}\n\ndata: {\"data\":{\"projectId\":4},\"type\":\"projects\"}\n\ndata: {\"data\":{\"projectId\":5},\"type\":\"notices\"}\n\n")
+	}))
+	defer srv.Close()
+	m := fakeManager(t, "forward")
+	st, _ := m.Add(Input{Name: "P", Target: "p", RemotePort: port(t, srv.URL)})
+	waitState(t, m, st.ID, StateConnected)
+	opened := 0
+	var got []int64
+	if err := m.Listen(t.Context(), st.ID, func() { opened++ }, func(id int64) { got = append(got, id) }); err != nil {
+		t.Fatal(err)
+	}
+	if opened != 1 || len(got) != 1 || got[0] != 4 {
+		t.Fatal(opened, got)
+	}
+}

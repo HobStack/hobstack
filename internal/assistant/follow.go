@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hobstack/internal/notify"
+	"hobstack/internal/remote"
 	"hobstack/internal/store"
 )
 
@@ -83,11 +84,12 @@ func (m *Manager) CheckFollows() {
 	}
 	done := map[int64]bool{}
 	for _, f := range follows {
-		if !done[f.ProjectID] {
+		if f.MachineID == "" && !done[f.ProjectID] {
 			done[f.ProjectID] = true
 			m.lookAt(f.ProjectID)
 		}
 	}
+	go m.MachinesChanged()
 	m.publishFollows()
 	m.wake() // after every look: the news saved before the restart may no longer be true
 }
@@ -179,6 +181,18 @@ func (m *Manager) sourceOf(projectID int64) (source, error) {
 
 // factsOf reads how things stand for the follow; the tasks its messages led to, and the ones that continue its tasks, join it.
 func (m *Manager) factsOf(f store.Follow, src source) (facts, error) {
+	if f.Kind == store.FollowProject {
+		return m.factsFor(f, src, store.FollowItems{})
+	}
+	items, err := m.d.DB.FollowItems(f.ID)
+	if err != nil {
+		return facts{}, err
+	}
+	return m.factsFor(f, src, items)
+}
+
+// factsFor: factsOf with the follow's items given. A follow with no id (MessageWork) is not saved.
+func (m *Manager) factsFor(f store.Follow, src source, items store.FollowItems) (facts, error) {
 	now := facts{Since: f.CreatedAt, Project: src.p.Name, Paused: src.p.Paused, PauseReason: src.p.PauseReason, Busy: src.snap.Busy, TaskWork: src.snap.TaskWork,
 		Done: src.snap.Done}
 	for _, n := range src.snap.Needs {
@@ -187,15 +201,15 @@ func (m *Manager) factsOf(f store.Follow, src source) (facts, error) {
 	if f.Kind == store.FollowProject {
 		return now, nil
 	}
-	items, err := m.d.DB.FollowItems(f.ID)
-	if err != nil {
-		return now, err
-	}
+	var err error
 	join := func(id int64) error {
 		if slices.Contains(items.Tasks, id) {
 			return nil
 		}
 		items.Tasks = append(items.Tasks, id)
+		if f.ID == 0 {
+			return nil
+		}
 		return m.d.DB.AddFollowItem(f.ID, store.FollowTask, id)
 	}
 	for _, id := range items.Messages {
@@ -599,17 +613,27 @@ func (m *Manager) showNews(events []store.FollowEvent) {
 		if err != nil {
 			continue
 		}
-		key := fmt.Sprintf("%d/%s", f.ProjectID, e.Key)
+		key := f.MachineID + fmt.Sprintf("%d/%s", f.ProjectID, e.Key)
 		if !e.Shown && !told[key] {
-			name := ""
-			if p, err := m.d.DB.GetProject(f.ProjectID); err == nil {
-				name = p.Name + ": "
+			name, _, ok := m.followedProject(f)
+			if ok {
+				name += ": "
 			}
 			m.eventRow(name+e.Text, "")
 		}
 		told[key] = true
 		_ = m.d.DB.MarkFollowEventShown(e.ID)
 	}
+}
+
+// followedProject: the name of the follow's project, and whether its team is stopped
+func (m *Manager) followedProject(f store.Follow) (name string, paused, ok bool) {
+	if f.MachineID != "" {
+		far := farOf(f)
+		return far.Project + " (" + far.Machine + ")", far.Paused, true
+	}
+	p, err := m.d.DB.GetProject(f.ProjectID)
+	return p.Name, p.Paused, err == nil
 }
 
 // newsText: the news as the run's turn lists them, per follow; "" = none. The same news of two follows is told once.
@@ -624,13 +648,13 @@ func (m *Manager) newsText(events []store.FollowEvent) string {
 		if err != nil {
 			continue
 		}
-		p, err := m.d.DB.GetProject(f.ProjectID)
-		if err != nil {
+		project, paused, ok := m.followedProject(f)
+		if !ok {
 			continue
 		}
 		var lines []string
 		for _, x := range events[i:] {
-			key := fmt.Sprintf("%d/%s", f.ProjectID, x.Key)
+			key := f.MachineID + fmt.Sprintf("%d/%s", f.ProjectID, x.Key)
 			if x.FollowID == f.ID && !told[key] {
 				told[key] = true
 				lines = append(lines, "  - "+x.Text)
@@ -642,15 +666,22 @@ func (m *Manager) newsText(events []store.FollowEvent) string {
 		what := f.About
 		if f.Kind == store.FollowMessage {
 			who := "an agent"
-			if a, err := m.d.DB.GetAgent(f.AgentID); err == nil {
+			if f.MachineID != "" {
+				who = farOf(f).Agent
+			} else if a, err := m.d.DB.GetAgent(f.AgentID); err == nil {
 				who = a.Name
 			}
 			what = fmt.Sprintf("your message to %s: %q", who, redactText(f.About))
 		}
-		fmt.Fprintf(&b, "\n- Follow %d, project %s (id %d), %s", f.ID, p.Name, p.ID, what)
+		fmt.Fprintf(&b, "\n- Follow %d, project %s (id %d), %s", f.ID, project, f.ProjectID, what)
+		if f.MachineID != "" {
+			far := farOf(f)
+			fmt.Fprintf(&b, " [on the other machine %s: read more with api_get and machine %q, e.g. /api/agents/%d/messages?limit=10; the user opens it at %s]",
+				far.Machine, far.Machine, f.AgentID, farRoute(f.MachineID, f.ProjectID, far.TaskID))
+		}
 		if f.Status == store.FollowEnded {
 			b.WriteString(" [ended with this]")
-		} else if p.Paused {
+		} else if paused {
 			b.WriteString(" [the team is stopped: the work waits for Start team]")
 		}
 		if f.Exchanges > 0 {
@@ -669,8 +700,8 @@ func (m *Manager) projectsOf(events []store.FollowEvent) string {
 		if err != nil {
 			continue
 		}
-		if p, err := m.d.DB.GetProject(f.ProjectID); err == nil && !slices.Contains(names, p.Name) {
-			names = append(names, p.Name)
+		if name, _, ok := m.followedProject(f); ok && !slices.Contains(names, name) {
+			names = append(names, name)
 		}
 	}
 	return strings.Join(names, ", ")
@@ -706,7 +737,7 @@ func (m *Manager) aloneOn(follows []int64, ops []op) int64 {
 	task, agent := o.TaskID, int64(0)
 	switch o.Kind {
 	case opComment, opDecide:
-	case opMessage:
+	case opMessage, opFar:
 		agent = o.AgentID
 	case opAnswer:
 		q, err := m.d.DB.GetQuestion(o.ItemID)
@@ -721,11 +752,14 @@ func (m *Manager) aloneOn(follows []int64, ops []op) int64 {
 	}
 	for _, id := range follows {
 		f, err := m.d.DB.GetFollow(id)
-		if err != nil || f.ProjectID != o.ProjectID {
+		if err != nil || f.ProjectID != o.ProjectID || f.MachineID != o.Machine {
 			continue
 		}
 		if f.Kind == store.FollowProject || agent != 0 && f.AgentID == agent {
 			return id
+		}
+		if f.MachineID != "" {
+			continue
 		}
 		items, err := m.d.DB.FollowItems(id)
 		if err != nil {
@@ -755,7 +789,7 @@ func (m *Manager) limitWoken(runID string, p *planned) {
 	}
 	p.asked = false // nobody wrote to it
 	id := m.aloneOn(follows, p.ops)
-	if o := &p.ops[0]; o.Kind == opMessage && id != 0 {
+	if o := &p.ops[0]; (o.Kind == opMessage || o.Kind == opFar) && id != 0 {
 		if f, err := m.d.DB.GetFollow(id); err == nil && f.Kind != store.FollowProject {
 			o.Into = id // the answer comes back into the follow it was about
 		} else {
@@ -778,6 +812,9 @@ func (m *Manager) limitWoken(runID string, p *planned) {
 // applyFollowed applies the operation, then follows what it made, or takes its own effect as seen. No look at the follows
 // happens in between, so the assistant never gets its own doing as news.
 func (m *Manager) applyFollowed(o *op, keys map[string]string) error {
+	if o.Kind == opFar {
+		return m.applyFar(o)
+	}
 	if o.Kind != opTask && (!isWork(o.Kind) || o.Kind == opProjAdd || o.Kind == opProjDel) {
 		return m.applyOp(o, keys)
 	}
@@ -816,6 +853,10 @@ type FollowView struct {
 	AgentID   int64  `json:"agentId,omitempty"`
 	Title     string `json:"title"`
 	State     string `json:"state"`
+	// on another machine: its id, and the names (the pages know only this computer's projects)
+	MachineID string `json:"machineId,omitempty"`
+	Machine   string `json:"machine,omitempty"`
+	Project   string `json:"project,omitempty"`
 }
 
 // heldState: a followed task that nobody starts before the user approves it
@@ -830,6 +871,20 @@ func (m *Manager) Follows() []FollowView {
 	}
 	slices.Reverse(open)
 	for _, f := range open {
+		if f.MachineID != "" {
+			far := farOf(f)
+			v := FollowView{ID: f.ID, Kind: f.Kind, ProjectID: f.ProjectID, TaskID: far.TaskID, AgentID: f.AgentID, Title: f.About, State: far.State,
+				MachineID: f.MachineID, Machine: far.Machine, Project: far.Project}
+			if m.prefs().FollowOff {
+				v.State = "paused"
+			} else if m.d.Machines == nil {
+				v.State = "not connected"
+			} else if st, err := m.d.Machines.Get(f.MachineID); err != nil || st.State != remote.StateConnected {
+				v.State = "not connected"
+			}
+			out = append(out, v)
+			continue
+		}
 		p, err := m.d.DB.GetProject(f.ProjectID)
 		if err != nil {
 			continue

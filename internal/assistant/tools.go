@@ -96,6 +96,9 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 	case "get_project":
 		return b.m.project(args["project"])
 	case "api_get":
+		if machine := argString(args, "machine"); machine != "" {
+			return b.m.farGet(machine, argString(args, "path"))
+		}
 		return b.m.apiGet(argString(args, "path"))
 	case "read_help":
 		return readHelpWithRoutes(argString(args, "topic"))
@@ -225,7 +228,7 @@ func (m *Manager) overview() (string, error) {
 			return "", err
 		}
 	}
-	return asJSON(map[string]any{"reminders": reminders, "version": config.Version, "projects": out, "claudeAccounts": accs, "library": library, "follows": m.Follows()})
+	return asJSON(map[string]any{"reminders": reminders, "version": config.Version, "projects": out, "claudeAccounts": accs, "library": library, "follows": m.Follows(), "otherMachines": m.machinesView()})
 }
 
 // ---- get_project ----
@@ -476,13 +479,24 @@ func refusedRoute(segs []string) string {
 }
 
 func (m *Manager) apiGet(path string) (string, error) {
-	if err := checkAPIPath(path); err != nil {
-		return "", err
-	}
 	if m.d.APIGet == nil {
 		return "", errors.New("the API is not available")
 	}
-	status, body := m.d.APIGet(path)
+	return m.readAPI(path, func(path string) (int, []byte, error) {
+		status, body := m.d.APIGet(path)
+		return status, body, nil
+	})
+}
+
+// readAPI: an allowed path read through get, redacted and cut
+func (m *Manager) readAPI(path string, get func(path string) (int, []byte, error)) (string, error) {
+	if err := checkAPIPath(path); err != nil {
+		return "", err
+	}
+	status, body, err := get(path)
+	if err != nil {
+		return "", err
+	}
 	route, _, _ := strings.Cut(path, "?")
 	if route == "/api/accounts" || strings.HasPrefix(route, "/api/accounts/") {
 		body = dropSecretFields(body)

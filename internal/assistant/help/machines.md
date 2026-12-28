@@ -29,6 +29,16 @@ connected are named in a line under it, with why (click = Settings → Machines)
 - ⌘K finds the other machines' projects when you type (after this computer's, with the "⇄ <machine>" label); Enter opens
   them as a tab here. The empty field keeps this computer's recent projects.
 
+## Giving work to a lead there through the assistant
+Ask the assistant (`#/kai`), for example "ask the lead of HobStack on Home Desktop to test this branch and tell me when it is ready". It
+writes to that project's root lead and follows the work: the answer, the tasks it leads to, a question or a decision that waits for you, the
+end. The work shows under **Following** on its page, with "⇄ <machine>"; a click opens it there. If that computer goes away, the row says
+"not connected" and the news come once it is connected again.
+- The machine must be connected, and the HobStack there needs this version or a newer one; with an older one the message still goes, but
+  the assistant says that it will not hear back.
+- The code does not travel with the message: push the branch first, so the agents there can get it.
+- Decisions on tasks there, approvals and Start team are made on that machine's page.
+
 ## Setting up both computers (no terminal needed)
 1. On the other computer, in its own Settings → Machines, the box **Let other computers connect to this one** shows
    whether SSH is on. **Turn on SSH** turns it on: macOS asks for an administrator password (if macOS refuses, System

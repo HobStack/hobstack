@@ -42,6 +42,7 @@ const (
 type op struct {
 	Kind      string         `json:"kind"`
 	ProjectID int64          `json:"projectId"`
+	Machine   string         `json:"machine,omitempty"` // far_message: the project and the agent are on this machine
 	AgentID   int64          `json:"agentId,omitempty"`
 	ItemID    int64          `json:"itemId,omitempty"` // a Library item, or the question of an answer
 	TaskID    int64          `json:"taskId,omitempty"`
@@ -201,6 +202,9 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 func (m *Manager) plan(tool string, args map[string]any) (planned, error) {
 	if tool == "create_project" {
 		return m.planCreateProject(args)
+	}
+	if tool == "message_agent" && argString(args, "machine") != "" {
+		return m.planFar(args)
 	}
 	p, err := m.findProject(args["project"])
 	if err != nil {
@@ -659,7 +663,7 @@ func (m *Manager) ApplyFrom(id int64, keys map[string]string, page Page) (BatchV
 
 // projectGone: the batch was about a project deleted since (its id may already belong to another one)
 func projectGone(b store.AssistantBatch, ops []op) bool {
-	return b.ProjectID == 0 && len(ops) > 0 && (ops[0].ProjectID != 0 || ops[0].Kind == opProjAdd && ops[0].CreatedID != 0)
+	return b.ProjectID == 0 && len(ops) > 0 && ops[0].Machine == "" && (ops[0].ProjectID != 0 || ops[0].Kind == opProjAdd && ops[0].CreatedID != 0)
 }
 
 // applyBatch applies a Proposed batch, op by op, stopping at the first failure (the card says what failed).

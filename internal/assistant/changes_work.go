@@ -36,7 +36,7 @@ const (
 )
 
 // noUndoOps: what cannot be taken back
-var noUndoOps = []string{opMessage, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel}
+var noUndoOps = []string{opMessage, opFar, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel}
 
 func noUndo(ops []op) bool {
 	return slices.ContainsFunc(ops, func(o op) bool { return slices.Contains(noUndoOps, o.Kind) })

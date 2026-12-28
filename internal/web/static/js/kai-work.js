@@ -127,7 +127,7 @@ export function workColumn({ projectId = 0 } = {}) {
       el("a", { class: "kai-row", href: r.agentId ? agentChat(r.project.id, r.agentId) : r.href, "data-focus": r.key,
         onclick: () => { if (r.agentId) openChatNext(r.project.id, r.agentId); } },
         el("span", { class: "kai-title" }, r.text),
-        el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name),
+        el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name), r.machine ? el("span", { class: "badge-remote" }, "⇄ " + r.machine) : null,
           el("span", { class: `kai-status ${followTone(r.state)}` }, r.state))),
       el("button", { type: "button", class: "kai-unfollow", "data-focus": "x-" + r.key, title: "Stop following", "aria-label": `Stop following ${r.text}`, onclick: async () => {
         try { await api(`/api/assistant/follows/${r.id}`, { method: "DELETE" }); } catch (err) { if (err.status !== 404) { toast(err.message); return; } }

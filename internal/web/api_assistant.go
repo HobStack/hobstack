@@ -44,6 +44,7 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assistant/new-chat", s.assistantNewChat)
 	mux.HandleFunc("PUT /api/assistant/settings", s.putAssistantSettings)
 	mux.HandleFunc("DELETE /api/assistant/follows/{id}", s.stopFollow)
+	mux.HandleFunc("GET /api/agents/{id}/work", s.messageWork)
 	mux.HandleFunc("PUT /api/assistant/avatar", s.setAssistantAvatar) // api_assistant_avatar.go
 	mux.HandleFunc("DELETE /api/assistant/avatar", s.deleteAssistantAvatar)
 	mux.HandleFunc("GET /api/assistant/avatar/{file}", s.getAssistantAvatar)
@@ -67,6 +68,34 @@ func (s *Server) stopFollow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// messageWork: GET /api/agents/{id}/work?messages=1,2: how the messages to the agent stand, and the tasks they led to. The
+// HobStack of another computer asks, for its assistant (assistant/far.go).
+func (s *Server) messageWork(w http.ResponseWriter, r *http.Request) {
+	if !s.assistantReady(w) {
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var ids []int64
+	for _, v := range strings.FieldsFunc(r.URL.Query().Get("messages"), func(c rune) bool { return c == ',' }) {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || len(ids) == 500 {
+			fail(w, badRequest("messages must be at most 500 message ids"))
+			return
+		}
+		ids = append(ids, n)
+	}
+	out, err := s.assistant.MessageWork(id, ids)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // assistantBatch: Apply / Drop / Undo on a change card -> the card's new view. 409 when it was already decided;

@@ -22,6 +22,8 @@ const (
 type Follow struct {
 	ID        int64
 	ProjectID int64
+	MachineID string // the machine the project is on (project and agent ids are then its own); "" = this computer
+	Remote    string // JSON of such a follow, owned by the assistant package
 	Kind      string
 	AgentID   int64  // a message: who got it
 	About     string // what was asked: the task's title or the message, cut
@@ -45,13 +47,13 @@ type FollowEvent struct {
 // FollowItems: the tasks and the messages a follow covers.
 type FollowItems struct{ Tasks, Messages []int64 }
 
-const followCols = `id, project_id, kind, agent_id, about, status, seen, exchanges, created_at, ended_at`
+const followCols = `id, project_id, machine_id, remote, kind, agent_id, about, status, seen, exchanges, created_at, ended_at`
 
 func scanFollow(sc scanner) (Follow, error) {
 	var f Follow
 	var created string
 	var ended sql.NullString
-	err := sc.Scan(&f.ID, &f.ProjectID, &f.Kind, &f.AgentID, &f.About, &f.Status, &f.Seen, &f.Exchanges, &created, &ended)
+	err := sc.Scan(&f.ID, &f.ProjectID, &f.MachineID, &f.Remote, &f.Kind, &f.AgentID, &f.About, &f.Status, &f.Seen, &f.Exchanges, &created, &ended)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
 	} else if err != nil {
@@ -68,8 +70,8 @@ func scanFollow(sc scanner) (Follow, error) {
 // AddFollow saves an open follow and sets its ID, Status and CreatedAt.
 func (s *Store) AddFollow(f *Follow) error {
 	ts := now()
-	res, err := s.db.Exec(`INSERT INTO assistant_follows (project_id, kind, agent_id, about, seen, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		f.ProjectID, f.Kind, f.AgentID, f.About, f.Seen, ts)
+	res, err := s.db.Exec(`INSERT INTO assistant_follows (project_id, machine_id, remote, kind, agent_id, about, seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		f.ProjectID, f.MachineID, f.Remote, f.Kind, f.AgentID, f.About, f.Seen, ts)
 	if err != nil {
 		return err
 	}
@@ -84,9 +86,9 @@ func (s *Store) GetFollow(id int64) (Follow, error) {
 	return scanFollow(s.db.QueryRow(`SELECT `+followCols+` FROM assistant_follows WHERE id = ?`, id))
 }
 
-// OpenFollows: the open follows of a project (0 = of every project), oldest first.
+// OpenFollows: the open follows of a project of this computer (0 = all of them, other machines' too), oldest first.
 func (s *Store) OpenFollows(projectID int64) ([]Follow, error) {
-	rows, err := s.db.Query(`SELECT `+followCols+` FROM assistant_follows WHERE status = 'open' AND (?1 = 0 OR project_id = ?1) ORDER BY id`, projectID)
+	rows, err := s.db.Query(`SELECT `+followCols+` FROM assistant_follows WHERE status = 'open' AND (?1 = 0 OR project_id = ?1 AND machine_id = '') ORDER BY id`, projectID)
 	if err != nil {
 		return nil, err
 	}
@@ -115,7 +117,7 @@ func (s *Store) SaveFollow(f Follow, news []FollowEvent, at time.Time, gone ...s
 	if f.Status == FollowEnded {
 		ended = ts
 	}
-	if err := mustAffect(tx.Exec(`UPDATE assistant_follows SET seen = ?, status = ?, ended_at = ? WHERE id = ?`, f.Seen, f.Status, ended, f.ID)); err != nil {
+	if err := mustAffect(tx.Exec(`UPDATE assistant_follows SET seen = ?, remote = ?, status = ?, ended_at = ? WHERE id = ?`, f.Seen, f.Remote, f.Status, ended, f.ID)); err != nil {
 		return err
 	}
 	for _, key := range gone {

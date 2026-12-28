@@ -8,6 +8,7 @@
 package assistant
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -84,6 +85,7 @@ type Deps struct {
 	Viewing  func() bool                                    // the user has its chat before their eyes (web.ViewingKai)
 	Now      func() time.Time                               // nil = the clock (as After: the tests have their own)
 	After    func(d time.Duration, f func())
+	Machines Machines // the other computers (far.go); nil = none
 }
 
 // Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),
@@ -160,11 +162,12 @@ type Manager struct {
 	follows string         // the list last published (JSON)
 
 	changeMu sync.Mutex // one Apply / Drop / Undo at a time
+	far      far        // work given on other machines (far.go)
 	followMu sync.Mutex // one look at the follows, or a change to them, at a time; taken after changeMu, never under mu
 }
 
 func New(d Deps) *Manager {
-	return &Manager{d: d, tokens: map[string]*run{}, looks: map[int64]bool{}}
+	return &Manager{d: d, tokens: map[string]*run{}, looks: map[int64]bool{}, far: far{streams: map[string]context.CancelFunc{}}}
 }
 
 func randomHex(n int) string {

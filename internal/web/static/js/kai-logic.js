@@ -39,7 +39,9 @@ export function workSections(work, needs, projectId, follows = []) {
     const mine = rows[key].filter((r) => r.task && onUser(r.task)), rest = rows[key].filter((r) => !r.task || !onUser(r.task));
     return { key, label, folded, rows: [...mine, ...rest], yours: key === "needs" ? rows[key].length : mine.length };
   });
-  const mine = follows.filter((f) => wanted(f.projectId)).map((f) => ({
+  const mine = follows.filter((f) => (f.machineId ? !projectId : wanted(f.projectId))).map((f) => (f.machineId ? {
+    key: "f" + f.id, id: f.id, text: f.title, state: f.state, project: { id: f.projectId, name: f.project, avatar: "" }, machine: f.machine,
+    href: `#/m/${f.machineId}/p/${f.projectId}` + (f.taskId ? `/tasks/${f.taskId}` : `/chat/${f.agentId}`), agentId: 0 } : {
     key: "f" + f.id, id: f.id, text: f.title, state: f.state, project: projects.get(f.projectId) || { id: f.projectId, name: "", avatar: "" },
     href: `#/p/${f.projectId}` + (f.taskId ? `/tasks/${f.taskId}` : ""), agentId: f.taskId ? 0 : f.agentId || 0 }));
   if (mine.length) out.splice(1, 0, { key: "following", label: "Following", folded: false, rows: mine });
@@ -85,7 +87,7 @@ export function kaiTaskOf(hash) {
 // followTone: the color of a follow's state
 export function followTone(state) {
   if (state === "blocked") return "bad";
-  if (/^(in review|waiting for Start team|waits for your OK|paused)$/.test(state)) return "wait";
+  if (/^(in review|waiting for Start team|waits for your OK|paused|not connected)$/.test(state)) return "wait";
   if (state === "queued") return "off";
   return "work";
 }

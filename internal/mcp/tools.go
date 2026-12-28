@@ -299,7 +299,8 @@ var assistantTools = []Tool{
 	{
 		Name:        "api_get",
 		Description: "Reads HobStack's own API (GET only) and returns the JSON, shortened if long. Use it for details the other tools do not give.",
-		InputSchema: schema([]string{"path"}, map[string]any{"path": str("The API path, e.g. /api/projects/3/memory")}),
+		InputSchema: schema([]string{"path"}, map[string]any{"path": str("The API path, e.g. /api/projects/3/memory"),
+			"machine": str("Read it from the HobStack on this other machine (its name, from get_overview); empty = this computer")}),
 	},
 	{
 		Name:        "read_help",
@@ -607,9 +608,10 @@ var assistantTools = []Tool{
 	},
 	{
 		Name:        "message_agent",
-		Description: "Writes a message in a root lead's chat for the user (marked via Kai). It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
+		Description: "Writes a message in a root lead's chat for the user (marked via Kai); with machine, to a lead on another computer connected in Settings → Machines. It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
 		InputSchema: schema([]string{"project", "text"}, map[string]any{
 			"project": str("The project's name or numeric id"),
+			"machine": str("The other machine's name, from get_overview, when the project is there; empty = this computer"),
 			"agent":   str("The root lead's name, when the project has several; empty = the root lead"),
 			"text":    str("The whole message, self-contained"),
 			"follow":  map[string]any{"type": "boolean", "description": "Follow the answer and the work it leads to: you are started again with the news (default true)"},
