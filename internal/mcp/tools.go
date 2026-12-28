@@ -228,6 +228,29 @@ var proposeAgentTool = Tool{
 	}),
 }
 
+// drawAvatarsTool: only for the avatar window's run (Caller.AvatarDrawID, internal/avatardraw)
+var drawAvatarsTool = Tool{
+	Name:        "draw_avatars",
+	Description: "Submits the drawn avatars. Call it once, with all the variants. If you get an error, fix what it says and send all of them again.",
+	InputSchema: schema([]string{"variants"}, map[string]any{
+		"variants": map[string]any{"type": "array", "minItems": 1, "maxItems": 4, "items": schema([]string{"name", "body_color", "eyes_color", "parts", "eyes"}, map[string]any{
+			"name":       str("What it is, 1-3 words, e.g. Sleepy owl"),
+			"body_color": str("#rrggbb"),
+			"eyes_color": str("#rrggbb"),
+			"parts": map[string]any{"type": "array", "minItems": 1, "maxItems": 14, "items": schema([]string{"role", "d"}, map[string]any{
+				"role":  map[string]any{"type": "string", "enum": []string{"body", "detail"}},
+				"d":     str("The path's data in the 100 x 100 space"),
+				"color": str("#rrggbb; only for a detail"),
+			})},
+			"eyes": map[string]any{"type": "array", "minItems": 1, "maxItems": 2, "items": schema([]string{"cx", "cy", "rx", "ry"}, map[string]any{
+				"cx": number, "cy": number, "rx": number, "ry": number,
+			})},
+		})},
+	}),
+}
+
+var number = map[string]any{"type": "number"}
+
 // the project map's tools: only for the cartographer run (Caller.MapRunID)
 var mapTools = []Tool{
 	{
@@ -1184,6 +1207,9 @@ func toolsFor(c Caller) []Tool {
 	}
 	if c.BrainstormCardID != 0 {
 		return []Tool{brainstormToolFor(c.BrainstormKind)}
+	}
+	if c.AvatarDrawID != "" {
+		return []Tool{drawAvatarsTool}
 	}
 	if c.DraftID != "" {
 		return []Tool{proposeAgentTool}

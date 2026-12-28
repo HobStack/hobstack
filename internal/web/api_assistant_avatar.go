@@ -61,7 +61,7 @@ func (s *Server) setAssistantAvatar(w http.ResponseWriter, r *http.Request) {
 		}
 		err := decode(r, &in)
 		if err == nil {
-			err = checkBotAvatar(in.Avatar)
+			err = s.checkBotAvatar(in.Avatar)
 		}
 		if err != nil {
 			fail(w, err)

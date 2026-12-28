@@ -15,6 +15,8 @@ test("a value reads back; anything else is no avatar", () => {
   const bot = { shape: "fox", body: "#ffb340", eyes: "#14171c" };
   assert.equal(botValue(bot), "bot:fox:#ffb340:#14171c");
   assert.deepEqual(parseBot(botValue(bot)), bot);
+  assert.equal(parseBot("bot:my-0123456789ab:#ffb340:#14171c").shape, "my-0123456789ab");
+  assert.equal(parseBot("bot:my-01:#ffb340:#14171c"), null);
   for (const v of ["", null, 7, "fox", "bot:nope:#ffb340:#14171c", "bot:fox:red:#14171c", "bot:fox:#ffb340", "bot:fox:#ffb340:#14171c;x", "image:0123456789abcdef.png"]) {
     assert.equal(parseBot(v), null, String(v));
   }

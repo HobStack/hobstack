@@ -26,6 +26,7 @@ import (
 	"hobstack/internal/appprefs"
 	"hobstack/internal/assistant"
 	"hobstack/internal/autostart"
+	"hobstack/internal/avatardraw"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/claudecli"
 	"hobstack/internal/codenotes"
@@ -377,6 +378,8 @@ func start(args []string) error {
 	sm := setup.New(mgr, url, filepath.Join(paths.Root, "setup"))
 	// "Let AI draft this agent": its tokens are resolved before the wizard's and the team's
 	dm := draft.New(mgr, url, filepath.Join(paths.Root, "setup"))
+	// "Describe it" in the avatar window: its tokens are resolved first
+	avm := avatardraw.New(mgr, func(id string) { hub.PublishApp("avatar_drawing", map[string]string{"id": id}) }, url, filepath.Join(paths.Root, "setup"))
 	// the project map's cartographer: its tokens are resolved first
 	cm := cartograph.New(mgr, st, func(pid int64) { hub.Publish(pid, "map", nil) }, url, filepath.Join(paths.Root, "setup"))
 	// the code notes init run ("Map the code into memory"): its tokens are resolved first
@@ -416,7 +419,7 @@ func start(args []string) error {
 			})
 		},
 	})
-	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm))))))),
+	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(avm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm)))))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
 	webSrv.SetSetup(sm)
 	webSrv.SetAssistant(am)
@@ -424,6 +427,7 @@ func start(args []string) error {
 	webSrv.SetMachines(machines)
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
+	webSrv.SetAvatarDraw(avm)
 	webSrv.SetMap(cm)
 	webSrv.SetHooks(hookMgr)
 	webSrv.SetCodeNotes(nm)

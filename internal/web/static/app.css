@@ -3398,4 +3398,33 @@ html[data-remote-view] .tb-row2 { display: none; }
 .bot-swatch[aria-pressed="true"], .bot-other.on { box-shadow: 0 0 0 2px var(--col), 0 0 0 4px var(--amber); }
 .bot-other { background: conic-gradient(#f07a6e, #ffb340, #b5d86a, #5fd0a8, #7cc4f2, #c79bf2, #f07a6e); }
 .bot-other input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.bot-grid[hidden], .bot-slides[hidden], .bot-row .btn[hidden] { display: none; }
+.bot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.bot-say { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.bot-say.bad { color: var(--red); }
+/* what is what (shape-editor.js) */
+.bot-brushes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.bot-brush { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--soft); font: 600 13px var(--sans); cursor: pointer; }
+.bot-brush i { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line-2); }
+.bot-brush.body i { background: var(--bot-body); }
+.bot-brush.eyes i { background: var(--bot-eyes); }
+.bot-brush.detail i { background: conic-gradient(#f07a6e, #ffb340, #5fd0a8, #7cc4f2, #f07a6e); }
+.bot-brush[aria-pressed="true"] { border-color: var(--amber); background: var(--amber-bg); color: var(--text); }
+.bot-stage { display: block; width: 100%; height: 230px; border-radius: 12px; background: repeating-conic-gradient(var(--card) 0 25%, var(--col) 0 50%) 0 0 / 18px 18px; }
+.bot-part { cursor: pointer; outline: none; pointer-events: visiblePainted; }
+.bot-part:hover, .bot-part:focus-visible { filter: brightness(1.15) drop-shadow(0 0 2px var(--amber)); }
+.bot-part.out { opacity: .15; }
+.bot-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.bot-check input { width: auto; margin: 0; accent-color: var(--amber); }
+.bot-slides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.bot-slide { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.bot-slide input { width: 100%; padding: 0; accent-color: var(--amber); }
+/* describe it (shape-draw.js) */
+.bot-variants { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 10px; }
+.bot-variant { display: grid; justify-items: center; gap: 8px; padding: 14px 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--soft); font: 13px var(--sans); cursor: pointer; overflow-wrap: anywhere; }
+.bot-variant:hover, .bot-variant:focus-visible { border-color: var(--amber); color: var(--text); outline: none; }
+.bot-mark.bot-mark.bot-try { width: 84px; height: 84px; background: none; overflow: visible; }
+.bot-main.drawing .bot-variants::before { content: ""; grid-column: 1 / -1; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--amber), transparent) 0 0 / 40% 100% no-repeat; animation: bot-drawing 1.4s linear infinite; }
+@keyframes bot-drawing { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+@media (prefers-reduced-motion: reduce) { .bot-main.drawing .bot-variants::before { animation: none; } }
 @media (max-width: 560px) { .hs-dialog.bot-picker { grid-template-columns: minmax(0, 1fr); } .bot-big { width: 88px; height: 88px; } }

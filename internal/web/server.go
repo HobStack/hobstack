@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"hobstack/internal/assistant"
+	"hobstack/internal/avatardraw"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/clipfiles"
 	"hobstack/internal/codefiles"
@@ -73,6 +74,7 @@ type Server struct {
 	viewing     viewers               // the pages that are looking at a project (notifications do not come then)
 	opener      Opener                // nil = the "Open" buttons are not available
 	wizard      *wizard.Manager       // nil = the "New project with AI" wizard is not available
+	avatarDraw  *avatardraw.Manager   // nil = Claude cannot draw avatars
 	drafts      *draft.Manager        // nil = "Let AI draft this agent" is not available
 	maps        *cartograph.Manager   // nil = the project map cannot be drawn
 	codeNotes   *codenotes.Manager    // nil = the code notes cannot be mapped
@@ -263,6 +265,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/agents/{id}", s.deleteAgent)
 	mux.HandleFunc("PUT /api/agents/{id}/position", s.setAgentPosition)
 	mux.HandleFunc("PUT /api/agents/{id}/avatar", s.setAgentAvatar)
+	mux.HandleFunc("GET /api/avatar-shapes", s.listAvatarShapes)
+	mux.HandleFunc("POST /api/avatar-shapes", s.addAvatarShape)
+	mux.HandleFunc("DELETE /api/avatar-shapes/{id}", s.deleteAvatarShape)
+	mux.HandleFunc("POST /api/avatar-drawings", s.startAvatarDraw)
+	mux.HandleFunc("GET /api/avatar-drawings/{id}", s.getAvatarDraw)
+	mux.HandleFunc("POST /api/avatar-drawings/{id}/stop", s.stopAvatarDraw)
 	mux.HandleFunc("GET /api/agents/{id}/messages", s.listMessages)
 	mux.HandleFunc("POST /api/agents/{id}/messages", s.postMessage)
 	mux.HandleFunc("POST /api/agents/{id}/new-chat", s.newChat)

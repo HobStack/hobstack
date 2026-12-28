@@ -9,10 +9,13 @@ export const SHAPES = ["antenna", "terminal", "triangle", "hexagon", "diamond", 
 export const BODY_COLORS = ["#ffb340", "#f2967c", "#f07a6e", "#f0a3c4", "#c79bf2", "#8c9eff", "#7cc4f2", "#5fd0a8", "#b5d86a", "#f4f1ea", "#9aa4b2", "#3a414d"];
 export const EYE_COLORS = ["#14171c", "#ffffff", "#ffb340", "#f07a6e", "#8c9eff", "#5fd0a8"];
 
+// isOwn: a shape the user added (avatar-shapes.js), by its id
+export const isOwn = (shape) => /^my-[0-9a-f]{12}$/.test(shape);
+
 // parseBot -> {shape, body, eyes}, or null when the value is not one of ours (nothing else reaches a style)
 export function parseBot(value) {
-  const m = typeof value === "string" ? /^bot:([a-z-]+):(#[0-9a-f]{6}):(#[0-9a-f]{6})$/.exec(value) : null;
-  return m && SHAPES.includes(m[1]) ? { shape: m[1], body: m[2], eyes: m[3] } : null;
+  const m = typeof value === "string" ? /^bot:([a-z0-9-]+):(#[0-9a-f]{6}):(#[0-9a-f]{6})$/.exec(value) : null;
+  return m && (SHAPES.includes(m[1]) || isOwn(m[1])) ? { shape: m[1], body: m[2], eyes: m[3] } : null;
 }
 export const botValue = (b) => `bot:${b.shape}:${b.body}:${b.eyes}`;
 

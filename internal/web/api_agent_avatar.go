@@ -1,33 +1,31 @@
 package web
 
 import (
-	"bytes"
 	"net/http"
-	"regexp"
-	"sync"
+	"slices"
+
+	"hobstack/internal/avatars"
 )
 
 // api_agent_avatar.go: an agent's avatar: one of the drawn shapes with the user's colors for the body and the eyes. The value is
 // "bot:<shape>:<body>:<eyes>", the colors as #rrggbb; the assistant's picture can be one too (api_assistant_avatar.go). The
 // shapes are the symbols of static/agent-shapes.svg, built from assets/agents-icons by scripts/agent-icons.mjs.
 
-var botAvatarRe = regexp.MustCompile(`^bot:([a-z-]{1,30}):#[0-9a-f]{6}:#[0-9a-f]{6}$`)
-
-var botSprite = sync.OnceValue(func() []byte {
-	b, _ := staticFS.ReadFile("static/agent-shapes.svg")
-	return b
-})
-
-// checkBotAvatar: nil for "" (none) and for a known shape with two colors
-func checkBotAvatar(v string) error {
+// checkBotAvatar: nil for "" (none) and for a known shape, built-in or the user's own (api_avatar_shapes.go), with two colors
+func (s *Server) checkBotAvatar(v string) error {
 	if v == "" {
 		return nil
 	}
-	m := botAvatarRe.FindStringSubmatch(v)
-	if m == nil || !bytes.Contains(botSprite(), []byte(`id="bot-`+m[1]+`"`)) {
-		return badRequest("unknown avatar")
+	shape := avatars.ShapeOf(v)
+	if slices.Contains(avatars.Builtin, shape) {
+		return nil
 	}
-	return nil
+	if avatars.IsOwn(shape) {
+		if ok, err := s.st.HasAvatarShape(shape); ok || err != nil {
+			return err
+		}
+	}
+	return badRequest("unknown avatar")
 }
 
 func (s *Server) setAgentAvatar(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +41,7 @@ func (s *Server) setAgentAvatar(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err := checkBotAvatar(in.Avatar); err != nil {
+	if err := s.checkBotAvatar(in.Avatar); err != nil {
 		fail(w, err)
 		return
 	}

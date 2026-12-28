@@ -26,6 +26,7 @@ type Caller struct {
 	HasParent        bool   // has a boss, so it reports with report_done
 	IsReviewer       bool   // checks someone's work
 	SetupID          string // != "" = the wizard's analyst; sees only propose_setup
+	AvatarDrawID     string // != "" = Claude draws an avatar (internal/avatardraw); sees only draw_avatars
 	DraftID          string // != "" = the AI draft of a new agent; sees only propose_agent
 	MapRunID         string // != "" = the cartographer drawing the project map; sees only save_diagram / delete_diagram
 	NotesRunID       string // != "" = the code-notes init run; sees only remember / recall / search_memory / forget
@@ -287,6 +288,7 @@ type Backend interface {
 	ProposeSetup(c Caller, args json.RawMessage) (string, error)
 	ProposeAgent(c Caller, args json.RawMessage) (string, error)
 	SaveDiagram(c Caller, args json.RawMessage) (string, error)
+	DrawAvatars(c Caller, args json.RawMessage) (string, error)
 	DeleteDiagram(c Caller, key string) (string, error)
 	BrainstormAnswer(c Caller, in BrainstormAnswerInput) (string, error)
 	BrainstormReact(c Caller, in BrainstormReactInput) (string, error)
@@ -657,6 +659,9 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	case "propose_agent":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.ProposeAgent(c, raw)
+	case "draw_avatars":
+		raw, _ := json.Marshal(p.Arguments)
+		text, err = s.backend.DrawAvatars(c, raw)
 	case "save_diagram":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.SaveDiagram(c, raw)

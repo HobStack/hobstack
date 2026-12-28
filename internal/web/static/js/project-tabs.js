@@ -10,7 +10,7 @@ import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, pl
 import { agentPicker } from "./agent-picker.js";
 import { readRecent } from "./project-switcher.js";
 import { refreshTip } from "./rail-tip.js";
-import { parseBot } from "./bot-logic.js";
+import { parseBot, isOwn } from "./bot-logic.js";
 import { botMark } from "./bot.js";
 import { liveMark, setBotState } from "./bot-live.js";
 import { leadState } from "./bot-motion.js";
@@ -225,7 +225,7 @@ function draw(strip, projects) {
 const botId = (p, a) => `${p.remote ? p.remote.machineId + ":" : ""}a${a.id}`;
 function leadMark(p, lead, live = false) {
   const bot = parseBot(lead?.avatar);
-  if (!bot) return projectMark(p, "ptab-ini");
+  if (!bot || (p.remote && isOwn(bot.shape))) return projectMark(p, "ptab-ini"); // another machine's own shapes are not here
   return live ? liveMark(bot, "ptab-ini", { place: "tab", id: botId(p, lead) }) : botMark(bot, "ptab-ini");
 }
 

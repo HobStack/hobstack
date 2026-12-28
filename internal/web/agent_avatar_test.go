@@ -1,7 +1,12 @@
 package web
 
 import (
+	"net/http"
+	"regexp"
+	"slices"
+
 	"encoding/json"
+	"hobstack/internal/avatars"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,5 +95,57 @@ func TestProjectsSayWhatAgentsDo(t *testing.T) {
 	}
 	if got := doing(); got != "chat" {
 		t.Fatalf("answering in chat: %q", got)
+	}
+}
+
+// The user's own shapes: saved checked, worn by an agent, not deleted while worn.
+func TestOwnAvatarShapes(t *testing.T) {
+	e := setup(t)
+	p := e.createProject(t, t.TempDir())
+	root := e.root(t, p.ID)
+	if avatars.ShapeOf(root.Avatar) == "" {
+		t.Fatalf("the new lead has no avatar: %q", root.Avatar)
+	}
+	shape := map[string]any{"name": "Blob", "parts": []map[string]any{{"role": "body", "d": "M1 1h9v9z", "fill": "#ffffff"}}, "eyeAt": [][]float64{{5, 5}}}
+	code, raw := e.do(t, "POST", "/api/avatar-shapes", shape)
+	var got avatars.Shape
+	json.Unmarshal(raw, &got)
+	if code != http.StatusCreated || !avatars.IsOwn(got.ID) {
+		t.Fatalf("add = %d %s", code, raw)
+	}
+	shape["parts"] = []map[string]any{{"role": "body", "d": "M1 1\"><script>", "fill": "#ffffff"}}
+	if code, _ := e.do(t, "POST", "/api/avatar-shapes", shape); code != http.StatusBadRequest {
+		t.Fatalf("a script = %d", code)
+	}
+	path := "/api/agents/" + itoa(root.ID) + "/avatar"
+	if code, raw := e.do(t, "PUT", path, map[string]any{"avatar": "bot:" + got.ID + ":#ffb340:#14171c"}); code != http.StatusOK {
+		t.Fatalf("wear = %d %s", code, raw)
+	}
+	if code, _ := e.do(t, "PUT", path, map[string]any{"avatar": "bot:my-000000000000:#ffb340:#14171c"}); code != http.StatusBadRequest {
+		t.Fatalf("an unknown one = %d", code)
+	}
+	if code, raw := e.do(t, "DELETE", "/api/avatar-shapes/"+got.ID, nil); code != http.StatusConflict {
+		t.Fatalf("delete while worn = %d %s", code, raw)
+	}
+	e.do(t, "PUT", path, map[string]any{"avatar": ""})
+	if code, _ := e.do(t, "DELETE", "/api/avatar-shapes/"+got.ID, nil); code != http.StatusNoContent {
+		t.Fatalf("delete = %d", code)
+	}
+	if code, _ := e.do(t, "POST", "/api/avatar-drawings", map[string]any{"ask": "an owl"}); code != http.StatusNotImplemented {
+		t.Fatalf("draw without claude = %d", code)
+	}
+}
+
+func TestBuiltinShapesAreInTheSprite(t *testing.T) {
+	b, err := staticFS.ReadFile("static/agent-shapes.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range regexp.MustCompile(`<symbol id="bot-([a-z-]+)"`).FindAllSubmatch(b, -1) {
+		ids = append(ids, string(m[1]))
+	}
+	if !slices.Equal(ids, avatars.Builtin) {
+		t.Fatalf("%v", ids)
 	}
 }

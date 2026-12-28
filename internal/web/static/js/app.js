@@ -14,6 +14,8 @@ import { galleryView } from "./gallery.js";
 import { touchRecent } from "./project-switcher.js";
 import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
+import { loadShapes } from "./bot.js";
+import { drawingEnded } from "./shape-draw.js";
 import { openTab, refreshTabs, agentDoing, lastLeads } from "./project-tabs.js";
 import { assistantLayout, layoutKnown } from "./work-layout.js";
 import { leadAddress, homeHash } from "./lead-logic.js";
@@ -256,12 +258,14 @@ function firstRouteDone() {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
       if (ev.type === "projects") { refreshNeedsBell(); refreshWork(); retryKaiChat(); } // something in a project changed: the bell's count may too
+      if (ev.type === "avatar_shapes") loadShapes(true); // an own avatar shape was added or deleted
+      if (ev.type === "avatar_drawing") drawingEnded(ev.data?.id);
       if (ev.type === "doing") agentDoing(ev.data); // an agent started or stopped working: its avatar
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
       if (ev.type === "machines") { machinesEvent(ev.data); refreshNeedsBell(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); refreshWork(); retryKaiChat(); assistantResync(); loadMachines(); },
+    onResync: () => { loadAppearance(); loadShapes(true); drawingEnded(); modsResync(); refreshNeedsBell(); refreshWork(); retryKaiChat(); assistantResync(); loadMachines(); },
   });
   startMods();
   mountAssistant(); // the ✦ button and its panel (nothing when the assistant is not available)

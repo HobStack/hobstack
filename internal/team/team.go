@@ -495,6 +495,11 @@ func (t *Team) ProposeAgent(mcp.Caller, json.RawMessage) (string, error) {
 	return "", errors.New("propose_agent is only for agent drafts")
 }
 
+// DrawAvatars: only the avatar window's run has the tool (see internal/avatardraw).
+func (t *Team) DrawAvatars(mcp.Caller, json.RawMessage) (string, error) {
+	return "", errors.New("draw_avatars is only for the avatar window")
+}
+
 // SaveDiagram / DeleteDiagram: only the project map's cartographer has them (see internal/cartograph).
 func (t *Team) SaveDiagram(mcp.Caller, json.RawMessage) (string, error) {
 	return "", errors.New("save_diagram is only for the project map")

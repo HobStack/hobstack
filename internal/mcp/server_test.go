@@ -118,6 +118,7 @@ func (f *fakeBackend) ProposeAgent(c Caller, args json.RawMessage) (string, erro
 	return "ok", f.err
 }
 
+func (*fakeBackend) DrawAvatars(Caller, json.RawMessage) (string, error) { return "", nil }
 func (f *fakeBackend) SaveDiagram(c Caller, args json.RawMessage) (string, error) {
 	f.calls = append(f.calls, "save_diagram|"+c.MapRunID+"|"+string(args))
 	return "Saved.", f.err

@@ -75,7 +75,11 @@ func (s *Store) CreateProject(p *Project) (Agent, error) {
 	if err := insertAgent(tx, &lead); err != nil {
 		return Agent{}, err
 	}
-	return lead, tx.Commit()
+	team := []Agent{lead}
+	if err := leadAvatars(tx, team); err != nil {
+		return Agent{}, err
+	}
+	return team[0], tx.Commit()
 }
 
 // NewMember is an agent of a new project's team. Parent and Reviewer are
@@ -105,6 +109,9 @@ func (s *Store) CreateProjectWithTeam(p *Project, team []NewMember) ([]Agent, er
 		return nil, err
 	}
 	if err := s.addDefaultHooks(tx, p.ID); err != nil {
+		return nil, err
+	}
+	if err := leadAvatars(tx, agents); err != nil {
 		return nil, err
 	}
 	return agents, tx.Commit()

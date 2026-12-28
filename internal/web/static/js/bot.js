@@ -6,10 +6,56 @@ let sprite = null;
 export function needSprite() {
   sprite ||= fetch("/agent-shapes.svg").then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); }).then((text) => {
     const node = document.importNode(new DOMParser().parseFromString(text, "image/svg+xml").documentElement, true);
-    node.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden");
-    node.setAttribute("aria-hidden", "true");
-    document.body.append(node);
+    document.body.append(hide(node));
   }).catch(() => { sprite = null; }); // the next mark asks again
+  loadShapes();
+}
+function hide(node) {
+  node.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden");
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
+// ---- the user's own shapes (GET /api/avatar-shapes): the same four symbols, made here from their checked parts ----
+let own = [], loading = null, ownSprite = null, canDraw = false;
+const watchers = new Set();
+export const ownShapes = () => own;
+export const claudeDraws = () => canDraw;
+export function onShapes(fn) { watchers.add(fn); return () => watchers.delete(fn); }
+
+// loadShapes: once, or again when they changed (the app stream's "avatar_shapes")
+export function loadShapes(again = false) {
+  if (again) loading = null;
+  loading ||= fetch("/api/avatar-shapes").then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((d) => {
+    own = d.shapes || [];
+    canDraw = !!d.canDraw;
+    own.forEach(putShape);
+    watchers.forEach((fn) => fn());
+  }).catch(() => { loading = null; });
+  return loading;
+}
+
+// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy- and shut- eyes
+export function putShape(shape) {
+  if (!ownSprite) { ownSprite = hide(svg("svg", {})); document.body.append(ownSprite); }
+  const path = (p) => {
+    const paint = (v) => (!v ? "none" : p.role === "body" ? "currentColor" : p.role === "eyes" ? "var(--bot-eyes)" : v);
+    return svg("path", { d: p.d, transform: p.m?.length === 6 ? `matrix(${p.m.join(" ")})` : null, "fill-rule": p.even ? "evenodd" : null,
+      style: `fill:${paint(p.fill)};stroke:${paint(p.stroke)};stroke-width:${Number(p.width) || 0}` });
+  };
+  const at = shape.eyeAt || [];
+  const half = Math.min(5.5, ...at.slice(1).map((e, i) => Math.max(2, Math.abs(e[0] - at[i][0]) / 2 - 1.5)));
+  const line = (draw) => svg("path", { style: "fill:none;stroke:var(--bot-eyes)", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round", d: at.map(draw).join("") || "M0 0" });
+  const kinds = {
+    bot: shape.parts.filter((p) => p.role !== "eyes").map(path), eyes: shape.parts.filter((p) => p.role === "eyes").map(path),
+    happy: at.length ? [line(([x, y]) => `M${x - half} ${y + 3}q${half} -9 ${2 * half} 0`)] : [],
+    shut: at.length ? [line(([x, y]) => `M${x - half} ${y}h${2 * half}`)] : [],
+  };
+  for (const [kind, nodes] of Object.entries(kinds)) {
+    const id = `${kind}-${shape.id}`, symbol = svg("symbol", { id, viewBox: "0 0 100 100" }, nodes);
+    const old = [...ownSprite.children].find((n) => n.id === id);
+    if (old) old.replaceWith(symbol); else ownSprite.append(symbol);
+  }
 }
 
 export const botColors = (bot) => `--bot-body:${bot.body};--bot-eyes:${bot.eyes}`;

@@ -1098,6 +1098,16 @@ static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes;
 equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent
 object is at hand (places with only a name, like Memory or Library "Made by", keep the letter). avatar-picker.js pickAvatar / pickAgentAvatar =
 the window, opened from the chat's head, the agent's settings and Settings → Assistant → Persona. A lead's tab shows its avatar, else the project's mark.
+Done (own avatar shapes): (1) the root leads of a new project get an avatar in the creation transaction (store/avatar_shapes.go leadAvatars from CreateProject /
+CreateProjectWithTeam; avatars.ForLead: a shape and a color the other agents have the least); existing agents are left alone. (2) The user's own shapes: table avatar_shapes
+(migration 074; id my-<12 hex of the content's sha256>, max 100), package internal/avatars (Builtin, Shape, Clean = the only validator: path characters, 6 numbers, #rrggbb, limits;
+raw SVG never reaches the server), an avatar names one as "bot:my-...:<body>:<eyes>". Upload SVG… (or a drop on the window): svg-import.js reads the file in a DOMParser document
+(shapes, use, transforms, simple <style> rules, a mask's black shapes = eyes; pictures, text, effects are named as left out), shape-logic.js (pure, tested) guesses what each part is
+(body / eyes / detail / out), fits it in 100 x 100 and finds the eyes; shape-editor.js marks the parts by click or draws plain eyes (height, apart, size). bot.js putShape makes the four
+symbols (bot- / eyes- / happy- / shut-) of an own shape with setAttribute only; loadShapes again on the app event "avatar_shapes". API GET / POST /api/avatar-shapes, DELETE /{id} (409 while
+an agent or Kai wears it). On a remote machine's tab an own shape falls back to the project's mark. (3) Describe it… / Change it…: internal/avatardraw (modeled on draft: sonnet, every
+built-in tool denied, one tool draw_avatars, Caller.AvatarDrawID, 4 min, one at a time, in memory, Kai's Claude account, cost not in Total cost); POST /api/avatar-drawings {ask, from?},
+GET /{id}, POST /{id}/stop, app event "avatar_drawing"; shape-draw.js shows the variants, the chosen one goes through the same editor.
 Done (no bar above a chat): the chat pages (Kai's and a lead's) have no head bar: .chat-who, a small button centered over the messages (picture + name), whose menu holds the rest
 (Kai: state, mode, context, New chat, persona; a lead: role, status, context, New chat, Change avatar, the team's list, Manage team). The board's side panel keeps its head (renderConsoleHead /
 renderStrip draw both, by inChat()). In the sidebar only the active tab's avatar follows the cursor, and the Ask Kai button's does not (bot-live.js watches).
