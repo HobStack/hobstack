@@ -54,6 +54,10 @@ type Prefs struct {
 	Theme      string      `json:"theme,omitempty"`
 	Appearance *Appearance `json:"appearance,omitempty"`
 
+	// WorkLayout: how the user works, chosen on the first start: WorkAssistant (tabs with the assistant and the projects' leads)
+	// or WorkBoard; "" = not chosen yet, shown as the board
+	WorkLayout string `json:"workLayout,omitempty"`
+
 	// mods (Settings > Mods): the global "Load mods" switch; nil = on
 	ModsOff *bool `json:"modsOff,omitempty"`
 
@@ -159,6 +163,11 @@ func (a *Assistant) Clean() error {
 	}
 	return nil
 }
+
+const (
+	WorkAssistant = "assistant"
+	WorkBoard     = "board"
+)
 
 // Appearance: the user's layout choices; an empty value = what the theme says.
 type Appearance struct {

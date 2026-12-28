@@ -274,15 +274,16 @@ func (s *Server) themeFile(w http.ResponseWriter, r *http.Request) {
 
 // appearanceView: GET /api/appearance.
 type appearanceView struct {
-	Theme     string              `json:"theme"`
-	Overrides appprefs.Appearance `json:"overrides"`
-	Active    *themeView          `json:"active"`
+	Theme      string              `json:"theme"`
+	Overrides  appprefs.Appearance `json:"overrides"`
+	Active     *themeView          `json:"active"`
+	WorkLayout string              `json:"workLayout"` // appprefs.WorkAssistant | WorkBoard | "" = not chosen yet
 }
 
 // appearanceState reads the saved appearance; a theme slug that no longer exists counts as Default ("").
 func (s *Server) appearanceState(root string) appearanceView {
 	p := appprefs.Load(root)
-	v := appearanceView{}
+	v := appearanceView{WorkLayout: p.WorkLayout}
 	if p.Appearance != nil {
 		v.Overrides = *p.Appearance
 	}
@@ -326,18 +327,23 @@ func checkAppearance(a appprefs.Appearance) error {
 	return nil
 }
 
-// putAppearance: PUT /api/appearance {theme?, overrides?}; what is missing stays as saved.
+// putAppearance: PUT /api/appearance {theme?, overrides?, workLayout?}; what is missing stays as saved.
 func (s *Server) putAppearance(w http.ResponseWriter, r *http.Request) {
 	root := s.appearanceRoot(w)
 	if root == "" {
 		return
 	}
 	var in struct {
-		Theme     *string              `json:"theme"`
-		Overrides *appprefs.Appearance `json:"overrides"`
+		Theme      *string              `json:"theme"`
+		Overrides  *appprefs.Appearance `json:"overrides"`
+		WorkLayout *string              `json:"workLayout"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
+		return
+	}
+	if v := in.WorkLayout; v != nil && *v != appprefs.WorkAssistant && *v != appprefs.WorkBoard {
+		fail(w, badRequest("workLayout must be one of: "+appprefs.WorkAssistant+", "+appprefs.WorkBoard))
 		return
 	}
 	if in.Theme != nil && *in.Theme != "" {
@@ -358,6 +364,9 @@ func (s *Server) putAppearance(w http.ResponseWriter, r *http.Request) {
 	err := appprefs.Update(root, func(p *appprefs.Prefs) {
 		if in.Theme != nil {
 			p.Theme = *in.Theme
+		}
+		if in.WorkLayout != nil {
+			p.WorkLayout = *in.WorkLayout
 		}
 		if in.Overrides != nil {
 			if in.Overrides.Empty() {

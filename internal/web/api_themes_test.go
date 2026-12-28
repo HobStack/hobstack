@@ -391,3 +391,37 @@ func TestDeleteThemePrefsError(t *testing.T) {
 		t.Fatalf("delete: %d %s", code, raw)
 	}
 }
+
+// The way of working (the assistant or the board) is saved beside the theme and announced the same way.
+func TestWorkLayout(t *testing.T) {
+	e := themeEnv(t)
+	if a := getAppearance(t, e); a["workLayout"] != "" {
+		t.Fatalf("not chosen yet: %v", a)
+	}
+	if code, raw := e.do(t, "PUT", "/api/appearance", map[string]any{"workLayout": "chat"}); code != http.StatusBadRequest {
+		t.Fatalf("%d %s", code, raw)
+	}
+	ch, cancel := e.srv.hub.Subscribe(1)
+	defer cancel()
+	for _, v := range []string{"assistant", "board"} {
+		if code, raw := e.do(t, "PUT", "/api/appearance", map[string]any{"workLayout": v}); code != http.StatusOK {
+			t.Fatalf("%d %s", code, raw)
+		}
+		if a := getAppearance(t, e); a["workLayout"] != v {
+			t.Fatalf("%v", a)
+		}
+	}
+	select {
+	case msg := <-ch:
+		if !strings.Contains(string(msg), `"appearance"`) {
+			t.Fatalf("got %s", msg)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no appearance event")
+	}
+	// the theme and the zones' reset do not touch it
+	e.do(t, "PUT", "/api/appearance", map[string]any{"theme": "", "overrides": map[string]any{}})
+	if a := getAppearance(t, e); a["workLayout"] != "board" {
+		t.Fatalf("lost: %v", a)
+	}
+}
