@@ -58,7 +58,7 @@ export async function kaiView(root, hash) {
 
   // ---- the work ----
   let shownProject = 0; // the project the column shows; 0 = all of them
-  const picker = agentPicker({ what: "project", field: "Project", mark: (p) => (p.id ? projectMark(p, "kai-mark") : null),
+  const picker = agentPicker({ what: "project", field: "Project", fit: true, mark: (p) => (p.id ? projectMark(p, "kai-mark") : null),
     onPick: (p) => { savePrefs({ project: p.id }); draw(); } });
   const filter = el("div", { class: "kai-filter" }, picker.el);
   const list = el("div", { class: "kai-sections" });

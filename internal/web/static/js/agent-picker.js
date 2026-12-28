@@ -4,11 +4,11 @@ import { matchChoices } from "./picker-logic.js";
 // agentPicker: the assignee in the task modal's column, as a button; on click a
 // searchable list opens (type part of the name or role, arrows pick,
 // Enter confirms, Esc closes). Kai's page uses it for the project (what, field, mark).
-// - what: what is searched ("agent"); field: what the button sets; mark(choice, size): its picture, or null.
+// - what: what is searched ("agent"); field: what the button sets; mark(choice, size): its picture, or null; fit: the list is as wide as the button.
 // - onPick(agent): the user picked an agent other than the current one.
 // - onClose(): the list closed (the modal redraws the column, postponed while it was open).
 // Returns { el, update({ label, agent, choices, currentId }), isOpen(), close() }.
-export function agentPicker({ onPick, onClose, what = "agent", field = "Assignee", mark = (a, size) => avatar(a.name, kindOf(a), size) }) {
+export function agentPicker({ onPick, onClose, what = "agent", field = "Assignee", fit = false, mark = (a, size) => avatar(a.name, kindOf(a), size) }) {
   let choices = [];       // the agents that can take the task
   let currentId = 0;      // the current assignee (ticked in the list)
   let shown = [];         // the agents left after the filter
@@ -62,8 +62,9 @@ export function agentPicker({ onPick, onClose, what = "agent", field = "Assignee
   // we put it under the button, as far left as fits in the window
   function place() {
     const r = button.getBoundingClientRect();
+    if (fit) panel.style.width = `${r.width}px`;
     const w = panel.offsetWidth;
-    panel.style.left = `${Math.max(8, Math.min(r.left - 4, innerWidth - w - 12))}px`;
+    panel.style.left = `${Math.max(8, Math.min(fit ? r.left : r.left - 4, innerWidth - w - 12))}px`;
     const below = r.bottom + 6;
     panel.style.top = below + panel.offsetHeight > innerHeight - 8 ? `${Math.max(8, r.top - 6 - panel.offsetHeight)}px` : `${below}px`;
   }
