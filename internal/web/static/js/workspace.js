@@ -4,6 +4,7 @@ import { resetText, switchChoices, usageLine } from "./usage-logic.js";
 import { openButtons } from "./open-file.js";
 import { openImage, closeImage } from "./image-viewer.js";
 import { pathLinker } from "./paths.js";
+import { LINK, linkTarget } from "./md-link-logic.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
@@ -2276,7 +2277,7 @@ export async function workspaceView(root, projectId, route) {
 
   // plainQuote: the excerpt without the common markdown marks (headings, bold, code fences, list bullets), on few lines
   function plainQuote(text) {
-    return String(text || "").replace(/```[\s\S]*?(```|$)/g, " [code] ").replace(/^#{1,6}\s+/gm, "").replace(/[*_`]+/g, "")
+    return String(text || "").replace(new RegExp(LINK.source, "g"), (all, name, to) => (linkTarget(name, to) ? name : all)).replace(/```[\s\S]*?(```|$)/g, " [code] ").replace(/^#{1,6}\s+/gm, "").replace(/[*_`]+/g, "")
       .replace(/^\s*[-+]\s+/gm, "• ").replace(/\n{2,}/g, "\n").trim();
   }
 

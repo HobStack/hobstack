@@ -88,7 +88,8 @@ export function pathLinker(projectId, agentId, onCode) {
     const finder = info.dir ? "Open this folder" : revealLabel();
     const mod = isMac ? "\u2318-click" : "Ctrl+click";
     // a file outside the code viewer (the project's or a task's files): a click opens it with its app, the modifier shows it
-    span.title = code ? `Open in the code viewer (${mod}: ${finder})` : info.open ? `Open (${mod}: ${finder})` : finder;
+    const where = span.textContent === span.dataset.path ? "" : `${span.dataset.path}\n`; // a named link: its path first
+    span.title = where + (code ? `Open in the code viewer (${mod}: ${finder})` : info.open ? `Open (${mod}: ${finder})` : finder);
     const go = async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -106,16 +107,16 @@ export function pathLinker(projectId, agentId, onCode) {
     timer = null;
     const spans = pending;
     pending = [];
-    const ask = [...new Set(spans.map((s) => s.dataset.path).filter((p) => !known.has(p)))];
-    if (ask.length) {
+    const unknown = [...new Set(spans.map((s) => s.dataset.path).filter((p) => !known.has(p)))];
+    if (unknown.length) {
       try {
-        const res = await api(`/api/projects/${projectId}/paths`, { method: "POST", body: { paths: ask, agent: agentId() } });
-        for (const p of ask) known.set(p, res.found?.[p] || null);
+        const res = await api(`/api/projects/${projectId}/paths`, { method: "POST", body: { paths: unknown, agent: agentId() } });
+        for (const p of unknown) known.set(p, res.found?.[p] || null);
       } catch { return; } // no links; the text stays
     }
     for (const s of spans) {
       const info = known.get(s.dataset.path);
-      if (info && s.isConnected) activate(s, info);
+      if (info && s.isConnected && !s.classList.contains("path-link")) activate(s, info);
     }
   }
 
@@ -123,7 +124,13 @@ export function pathLinker(projectId, agentId, onCode) {
   // answers "pass" gives its text back, and it is looked at again without them.
   function link(node, skipMods = false) {
     if (!skipMods) markModLinks(node, { projectId, agentId: agentId() }, (text) => { if (text.parentElement) link(text.parentElement, true); });
-    const spans = markPaths(node);
+    ask([...named(node), ...markPaths(node)]);
+  }
+
+  // named: the links written as [name](path) (md.js linkNode), not asked about yet
+  const named = (node) => [...node.querySelectorAll("[data-path]:not(.path-link)")];
+
+  function ask(spans) {
     if (!spans.length) return;
     pending.push(...spans);
     if (!timer) timer = setTimeout(flush, 30);
@@ -131,6 +138,7 @@ export function pathLinker(projectId, agentId, onCode) {
 
   return {
     link: (node) => link(node),
+    linkNamed: (node) => ask(named(node)), // only the [name](path) ones
     reset() { known.clear(); },
   };
 }

@@ -17,6 +17,7 @@ import { hasSummary, modifiedFor } from "./task-summary-logic.js";
 import { hooksView } from "./task-hooks.js";
 import { heldNotice } from "./hooks-logic.js";
 import { confirmDialog } from "./dialog.js";
+import { pathLinker } from "./paths.js";
 
 // Labels for task states (the pill in the modal header).
 const STATUS = {
@@ -52,6 +53,8 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   let chgCount = null;    // the changesCount for which the /changes data was loaded (null = not loaded)
   let chgSeq = 0;         // like seq, for the /changes request
   const commands = commandsView();
+  // files named as links in reports and in the conversation: a click shows them in Finder / opens them
+  const paths = pathLinker(projectId, () => data?.assigneeId || 0);
   let cmdCount = 0;       // commands run on the task (the Commands tab appears only with them)
   let modKey = null;      // the key (changes + sub-tasks) for which /modified was loaded (null = not loaded)
   let modSeq = 0;         // like seq, for the /modified request
@@ -399,6 +402,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   // collapsible: long markdown text, cut to a few lines with "Show more" (state via get/set)
   function collapsible(text, withStats, get, set) {
     const box = el("div", { class: "modal-text" }, renderMarkdown(text, withStats));
+    paths.linkNamed(box);
     if (text.length < 520) return box;
     const btn = el("button", { type: "button", class: "more-btn" });
     const paint = () => {
@@ -765,6 +769,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     // the whole text is always drawn, a long one only hidden past a few lines (CSS): a code block's Copy, or a selection,
     // then takes all of it, also before Show more
     text.replaceChildren(renderMarkdown(it.text, stats));
+    paths.linkNamed(text);
     const paint = () => {
       const open = expanded.has(key);
       text.classList.toggle("collapsed", long && !open);

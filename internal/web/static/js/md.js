@@ -3,10 +3,11 @@ import { highlightInto, languageFor } from "./highlight.js";
 import { mentionRegex, splitMentions, projectMentions } from "./agent-mention-logic.js";
 import { cachedProjects } from "./project-cache.js";
 import { isDiffBlock } from "./md-block-logic.js";
+import { LINK, linkTarget } from "./md-link-logic.js";
 
 // Minimal Markdown for the texts written by agents (reports, messages).
 // It knows: paragraphs, lists (- * 1.), headings (#), ``` blocks and diff lines (+/-),
-// and inline: `code` and **bold**. Everything is built with el(), so the text
+// and inline: `code`, **bold** and [name](address), of which only the name shows. Everything is built with el(), so the text
 // stays text: an agent cannot inject HTML.
 //
 // stats (optional): Map path -> { added, removed, kind } from the Changes tab;
@@ -81,14 +82,26 @@ function plain(text, stats) {
   return out;
 }
 
-// inline: `code` and **bold**; the rest stays text
+// linkNode: [name](address): a web page opens in the browser; a file is a path-cand, which paths.js makes clickable where the
+// project is known. The address is in the tooltip.
+function linkNode(name, to, stats) {
+  const kids = inline(name, stats);
+  return to.url ? el("a", { href: to.url, target: "_blank", rel: "noopener", title: to.url }, kids)
+    : el("span", { class: "path-cand", "data-path": to.path, title: to.path }, kids);
+}
+
+// inline: `code`, **bold** and links; the rest stays text
 function inline(text, stats) {
   const out = [];
-  const re = /`([^`]+)`|\*\*([^*]+)\*\*/g;
+  const re = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|" + LINK.source, "g");
   let last = 0, m;
   while ((m = re.exec(text))) {
+    const to = m[3] != null ? linkTarget(m[3], m[4]) : null;
+    if (m[3] != null && !to) { re.lastIndex = m.index + 1; continue; } // not a link: it stays in the text
     if (m.index > last) out.push(...plain(text.slice(last, m.index), stats));
-    if (m[1] != null) {
+    if (to) {
+      out.push(linkNode(m[3], to, stats));
+    } else if (m[1] != null) {
       const s = fileStat(m[1], stats);
       out.push(s ? fileLabel(m[1], s) : el("code", {}, m[1]));
     } else {

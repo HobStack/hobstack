@@ -1124,6 +1124,8 @@ Done (files for Kai, message fields): the assistant's chat has the clip, paste a
 page as JSON, files; 50 MB / 200 MB), saved in <data>/assistant/files, assistant_messages.files (migration 075, JSON), GET /api/assistant/files/{stored} and POST .../open|reveal only for a
 file a message has. Its run gets their paths in the turn and prompt.ReadRule on that folder instead of the deny on Read, only while the conversation has files (verified with claude 2.1.358: any other path
 is refused); it cannot pass a file on to a task. grow-field.js growField: every chat's field grows with no scroll up to 6 rows, then scrolls.
+Done (named links): [name](address) in agents' texts shows only the name (md-link-logic.js LINK / linkTarget, tested; md.js linkNode): http(s) / mailto = <a target=_blank>, file:// and paths = a .path-cand that
+paths.js makes clickable (chat: link; the task window: linkNamed, only these); app routes and anything else stay as written.
 Done (only leads take messages): the user talks to the root leads only. POST /api/agents/{id}/messages answers 400 for an agent with a lead (Kai's message_agent, mods' sendMessage too). workspace.js canTalk /
 leadOf: the dropdown lists the root leads (none shown when there is one), Ask in the code explorer and in the Docker panel goes to a lead; an agent opened with Watch live, a link or its settings has
 "Activity" instead of Chat: the thread to read, with "Write to <lead>" (.chat-watch) instead of the field, no Reply, no New chat. Answers to its questions and comments on its tasks work as before.
