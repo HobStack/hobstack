@@ -98,6 +98,7 @@
   html[data-nav="rail"] .tb-row1 { grid-template-columns: minmax(0, 1fr); grid-template-rows: 61px auto auto minmax(96px, 1fr) auto auto; justify-items: center; }
   html[data-nav="rail"] .tb-row1 > .needs-bell { grid-row: 3; margin-top: 6px; width: 50px; height: 42px; }
   html[data-nav="rail"] .tb-row1 > .needs-bell svg { width: 22px; height: 22px; }
+  html[data-nav="rail"] .tb-row1 > .machines-button { width: 50px; height: 42px; font-size: 19px; margin-top: 6px; }
   html[data-nav="rail"] .tb-row1 > .logo { grid-row: 1; width: 40px; height: 40px; font-size: 20px; }
   html[data-nav="rail"] .tb-plus { grid-row: 2; margin-top: 12px; width: 50px; height: 42px; font-size: 25px; }
   html[data-nav="rail"] .ptabs { grid-row: 4; justify-self: stretch; align-items: center; padding-top: 10px; }

@@ -2,6 +2,7 @@
 // (GET /api/needs, the same lists as each board's Needs you) and opens a panel grouped by project, where the requests that
 // one click settles are approved in place. A toast says when something new arrives in a project that is not on screen.
 // The rows and the toast come from needs-bell-logic.js (tested). Stable theme hooks: .needs-bell, .needs-bell-count, .needs-bell-panel.
+import { panelPlace, inSidebar } from "./popover-logic.js";
 import { api } from "./api.js";
 import { el, svg, toast, setTopbarBell } from "./ui.js";
 import { projectMark } from "./project-mark.js";
@@ -148,13 +149,9 @@ function place() {
   const r = button.getBoundingClientRect();
   const w = Math.min(420, window.innerWidth - 16);
   panel.style.width = `${w}px`;
-  if (r.left < 300 && r.top > 0 && document.documentElement.dataset.nav && document.documentElement.dataset.nav !== "top" && window.innerWidth > 1100) {
-    panel.style.left = `${Math.round(r.right + 12)}px`;
-    panel.style.top = `${Math.round(Math.max(8, Math.min(r.top, window.innerHeight - panel.offsetHeight - 8)))}px`;
-  } else {
-    panel.style.left = `${Math.round(Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)))}px`;
-    panel.style.top = `${Math.round(r.bottom + 6)}px`;
-  }
+  const at = panelPlace(r, { width: w, height: panel.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, inSidebar());
+  panel.style.left = `${at.left}px`;
+  panel.style.top = `${at.top}px`;
 }
 
 function open() {

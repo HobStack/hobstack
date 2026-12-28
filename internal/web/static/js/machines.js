@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, toast, setTopbarMachines } from "./ui.js";
+import { panelPlace, inSidebar } from "./popover-logic.js";
 import { confirmDialog } from "./dialog.js";
 import { settingRow, toggle, sectionHead } from "./app-settings.js";
 import { stateText, dotClass, actions, checkInput, sshTargets, hereText } from "./machines-logic.js";
@@ -253,14 +254,15 @@ function drawMenu() {
           : m.state === "noapp" ? el("button", { type: "button", class: "btn small", onclick: () => act(m, "start") }, "Start")
             : null)),
     el("a", { class: "machines-manage", href: "#/settings/machines", onclick: close }, "Manage machines"));
+  const at = panelPlace(button.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight }, inSidebar());
+  menu.style.left = `${at.left}px`;
+  menu.style.top = `${at.top}px`;
 }
 
 function open() {
   menu = el("div", { class: "machines-menu", role: "dialog", "aria-label": "Other machines" });
   document.body.append(menu);
-  const r = button.getBoundingClientRect();
-  menu.style.top = `${r.bottom + 6}px`;
-  menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   button.setAttribute("aria-expanded", "true");
   drawMenu();
   setTimeout(() => document.addEventListener("click", outside, true));
