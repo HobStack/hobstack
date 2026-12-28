@@ -5,7 +5,7 @@
 // a verdict, which the participants sign. The pure part is in brainstorm-logic.js; "Read all" in brainstorm-read.js;
 // the verdict view in brainstorm-verdict.js.
 import { api, upload } from "./api.js";
-import { el, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
+import { el, agentAvatar, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
 import { userText } from "./md.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
@@ -43,7 +43,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   const agentsNow = () => (typeof agents === "function" ? agents() : agents) || [];
   const agentBy = (id) => agentsNow().find((a) => a.id === id);
   const nameOf = (id) => agentBy(id)?.name || st.data?.cards.find((c) => c.agentId === id)?.agentName || "an agent";
-  const face = (name, id, size) => avatar(name, kindOf(agentBy(id)), size);
+  const face = (name, id, size) => (agentBy(id) ? agentAvatar(agentBy(id), size) : avatar(name, "worker", size));
   const tone = (id, name) => toneOf(name || nameOf(id), kindOf(agentBy(id)))[0];
   const topicHref = (id) => `#/p/${projectId}/brainstorm/${id}`;
   const archived = () => !!st.data?.topic.archived;

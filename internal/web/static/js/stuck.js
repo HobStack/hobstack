@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, avatar, kindOf, toast } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 
 // stuckAge: how long the task has been stuck, short: "X min" (under 120 min), "X h" (under 48 h), otherwise "X d".
 export function stuckAge(since) {
@@ -31,7 +31,7 @@ export function stuckBox(s, { agent, projectId, onDone, onOpen }) {
   } }, "Nudge again");
   const href = `#/p/${projectId}/team/${s.agentId}`;
   return el("div", { class: "question stuck" },
-    el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+    el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
       el("strong", {}, `${s.ref} · ${s.title}`)),
     el("p", { class: "question-text" }, why,
       el("span", { class: "stuck-age", "data-since": s.since }, stuckAge(s.since))),

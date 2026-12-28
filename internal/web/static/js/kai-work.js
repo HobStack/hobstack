@@ -2,7 +2,7 @@
 // shows it for every project, with a list to pick one (kai.js); a lead's page only for its project (workspace.js). The sections
 // and the rows come from kai-logic.js (tested). Stable theme hook: .kai-work.
 import { api } from "./api.js";
-import { el, avatar, toast } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { personaName } from "./persona.js";
 import { watchNeeds, openNeedsBell } from "./needs-bell.js";
@@ -63,7 +63,7 @@ export function workColumn({ projectId = 0 } = {}) {
       el("span", { class: "kai-meta" }, projectId ? null : [mark, el("span", { class: "kai-project" }, r.project.name)],
         el("span", { class: `kai-status ${st.tone}` }, st.text),
         el("span", { class: "kai-ref" }, r.task.ref),
-        r.task.agentName ? el("span", { class: "kai-agent", title: r.task.agentName }, avatar(r.task.agentName, "", 20)) : null));
+        r.task.agentName ? el("span", { class: "kai-agent", title: r.task.agentName }, agentAvatar({ name: r.task.agentName, avatar: r.task.agentAvatar }, 20)) : null));
   }
 
   function sectionNode(x, prefs) {

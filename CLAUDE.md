@@ -1091,6 +1091,13 @@ event's oldURL; null = the projects' list is read first). The page is the projec
 own head, Team dropdown and chat into .lead-page and back; works in the board layout too, by address; no side panel there; drafts kept per
 agent in memory; chatAsks = the agent's chat questions and access requests above the field), with kai-work.js workColumn({projectId}) on the right,
 shared with Kai's page. Links with no task from the bell and the work column go to the board (#/p/N/tasks, where Needs you is).
+Done (agent avatars): agents.avatar (migration 073; "" = the letter) = "bot:<shape>:<body #rrggbb>:<eyes #rrggbb>", set only by PUT
+/api/agents/{id}/avatar {avatar} (api_agent_avatar.go; SSE "agent"; UpdateAgent never touches it); the assistant's avatar can be one too (PUT
+/api/assistant/avatar as JSON, else the multipart picture). The shapes: assets/agents-icons/NN-name.svg -> `node scripts/agent-icons.mjs` -> the sprite
+static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes; the server checks shapes against it) + SHAPES in bot-logic.js (tested
+equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent
+object is at hand (places with only a name, like Memory or Library "Made by", keep the letter). avatar-picker.js pickAvatar / pickAgentAvatar =
+the window, opened from the chat's head, the agent's settings and Settings → Assistant → Persona. A lead's tab shows its avatar, else the project's mark.
 Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
 Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent
 sessions and outside the project form); the ⚙ at a node's bottom right (canvas.js node-cog, = onEdit, also a double click) opens

@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, avatar, kindOf, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { el, agentAvatar, avatar, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
 import { randomAgentName } from "./agent-names.js";
 
 // The "New agent" page (#/p/<id>/agents/new): the name, the role, what it takes on and the model on the
@@ -181,7 +181,7 @@ export async function newAgentView(root, projectId, parentHint) {
     const rev = agents.find((a) => String(a.id) === reviewer.value);
     const detached = parent.value === "none";
     const siblings = agents.filter((a) => boss ? a.parentId === boss.id : !a.parentId && !a.detached);
-    const line = (a, cls, ...extra) => el("div", { class: "na-line " + cls }, avatar(a.name, kindOf(a), 18), el("strong", {}, a.name), extra);
+    const line = (a, cls, ...extra) => el("div", { class: "na-line " + cls }, agentAvatar(a, 18), el("strong", {}, a.name), extra);
     const me = el("div", { class: "na-line na-me" + (boss || !detached ? " child" : "") }, avatar(n, "worker", 18), el("strong", {}, n),
       el("span", { class: "na-new" }, "new"),
       rev ? el("span", { class: "na-rev" }, `← ${rev.name} reviews`) : null);

@@ -5,6 +5,8 @@ import { el, toast } from "./ui.js";
 import { squareBlob } from "./avatar-field.js";
 import { confirmDialog } from "./dialog.js";
 import { parsePersona, changedFields, followSaved, DEFAULT_NAME } from "./persona-logic.js";
+import { botMark } from "./bot.js";
+import { pickAvatar } from "./avatar-picker.js";
 import { onPersona } from "./persona.js";
 
 const MAX_TEXT = 4000, MAX_NAME = 40;
@@ -37,8 +39,8 @@ export function personaSettings(prefs, onSaved) {
   const changes = () => changedFields(saved, name.value, text.value);
 
   function draw() {
-    const { avatar } = parsePersona(saved);
-    face.replaceChildren(avatar ? el("span", { class: "avatar-mark-ini persona-image" }, el("img", { src: avatar, alt: "The assistant's picture" }))
+    const { avatar, bot } = parsePersona(saved);
+    face.replaceChildren(bot ? botMark(bot, "avatar-mark-ini") : avatar ? el("span", { class: "avatar-mark-ini persona-image" }, el("img", { src: avatar, alt: "The assistant's picture" }))
       : el("span", { class: "avatar-mark-ini persona-star", "aria-hidden": "true" }, "✦"));
     const n = chars(clean(text.value));
     count.textContent = `${n} / ${MAX_TEXT}`;
@@ -47,7 +49,7 @@ export function personaSettings(prefs, onSaved) {
     nameCount.textContent = `${m} / ${MAX_NAME}`;
     nameCount.classList.toggle("over", m > MAX_NAME);
     name.readOnly = text.readOnly = busy; // what is typed during a save would be lost
-    removeBtn.hidden = !avatar;
+    removeBtn.hidden = !avatar && !bot;
     for (const b of root.querySelectorAll("button")) b.disabled = busy;
     saveBtn.disabled = busy || !Object.keys(changes()).length || n > MAX_TEXT || m > MAX_NAME;
     resetBtn.hidden = !saved.name && !saved.persona && !saved.avatar;
@@ -84,6 +86,13 @@ export function personaSettings(prefs, onSaved) {
     })) { name.value = ""; text.value = ""; draw(); }
   }
 
+  // choose: one of the drawn avatars, with its colors
+  function choose() {
+    pickAvatar({ name: parsePersona(saved).name, value: saved.avatar, clear: "Use the star", onSave: async (avatar) => {
+      if (!(await run(() => api("/api/assistant/avatar", { method: "PUT", body: { avatar } })))) throw new Error("The avatar was not saved.");
+    } });
+  }
+
   file.addEventListener("change", async () => {
     const f = file.files[0];
     file.value = "";
@@ -111,6 +120,7 @@ export function personaSettings(prefs, onSaved) {
     el("div", { class: "set-group persona-form" },
       el("div", { class: "field" }, el("span", { class: "label" }, "Picture"),
         el("div", { class: "avatar-row" }, face,
+          el("button", { type: "button", class: "btn small", onclick: choose }, "Choose an avatar\u2026"),
           el("button", { type: "button", class: "btn small", onclick: () => file.click() }, "Upload image…"), removeBtn, file),
         el("span", { class: "hint" }, "Saved right away.")),
       el("div", { class: "field" }, el("label", { class: "label", for: "persona-name" }, "Name"), name,

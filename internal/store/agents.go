@@ -21,6 +21,7 @@ type Agent struct {
 	Name         string    `json:"name"`
 	Role         string    `json:"role"`
 	Model        string    `json:"model"`
+	Avatar       string    `json:"avatar"` // "" = the initial; changed only by SetAgentAvatar
 	Effort       string    `json:"effort"` // --effort for its runs (models.Efforts); "" = Claude Code's default
 	Background   string    `json:"background"`
 	Instructions string    `json:"instructions"`
@@ -44,14 +45,14 @@ type Agent struct {
 	HandoverDue      bool     `json:"-"`                 // at the next chat run the handover is done and the session is reset
 }
 
-const agentCols = `id, project_id, name, role, model, background, instructions, done_def, tools, session_id, prompt_hash, created_at, parent_id, reviewer_id, responsibilities, pos_x, pos_y, detached, folder_id, created_by, deleted, context_tokens, context_window, handover_due, effort`
+const agentCols = `id, project_id, name, role, model, background, instructions, done_def, tools, session_id, prompt_hash, created_at, parent_id, reviewer_id, responsibilities, pos_x, pos_y, detached, folder_id, created_by, deleted, context_tokens, context_window, handover_due, effort, avatar`
 
 func scanAgent(sc scanner) (Agent, error) {
 	var a Agent
 	var tools, created string
 	err := sc.Scan(&a.ID, &a.ProjectID, &a.Name, &a.Role, &a.Model, &a.Background,
 		&a.Instructions, &a.DoneDef, &tools, &a.SessionID, &a.PromptHash, &created,
-		&a.ParentID, &a.ReviewerID, &a.Responsibilities, &a.PosX, &a.PosY, &a.Detached, &a.FolderID, &a.CreatedBy, &a.Deleted, &a.ContextTokens, &a.ContextWindow, &a.HandoverDue, &a.Effort)
+		&a.ParentID, &a.ReviewerID, &a.Responsibilities, &a.PosX, &a.PosY, &a.Detached, &a.FolderID, &a.CreatedBy, &a.Deleted, &a.ContextTokens, &a.ContextWindow, &a.HandoverDue, &a.Effort, &a.Avatar)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Agent{}, ErrNotFound
 	}
@@ -244,6 +245,11 @@ func (s *Store) UpdateAgent(a Agent) error {
 // SetAgentPosition stores the agent's position on the canvas.
 func (s *Store) SetAgentPosition(id int64, x, y float64) error {
 	return mustAffect(s.db.Exec(`UPDATE agents SET pos_x = ?, pos_y = ? WHERE id = ?`, x, y, id))
+}
+
+// SetAgentAvatar stores the agent's avatar ("" = its initial); the caller checks the value.
+func (s *Store) SetAgentAvatar(id int64, avatar string) error {
+	return mustAffect(s.db.Exec(`UPDATE agents SET avatar = ? WHERE id = ?`, avatar, id))
 }
 
 // OpenTasksError: the agent has unfinished tasks; the message names them.

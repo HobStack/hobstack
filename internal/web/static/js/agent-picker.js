@@ -1,4 +1,4 @@
-import { el, avatar, kindOf } from "./ui.js";
+import { el, agentAvatar } from "./ui.js";
 import { matchChoices } from "./picker-logic.js";
 
 // agentPicker: the assignee in the task modal's column, as a button; on click a
@@ -9,7 +9,7 @@ import { matchChoices } from "./picker-logic.js";
 // - onPick(agent): the user picked an agent other than the current one.
 // - onClose(): the list closed (the modal redraws the column, postponed while it was open).
 // Returns { el, update({ label, agent, choices, currentId }), isOpen(), close() }.
-export function agentPicker({ onPick, onClose, what = "agent", plural = what + "s", field = "Assignee", fit = false, button: own = null, foot = null, mark = (a, size) => avatar(a.name, kindOf(a), size) }) {
+export function agentPicker({ onPick, onClose, what = "agent", plural = what + "s", field = "Assignee", fit = false, button: own = null, foot = null, mark = (a, size) => agentAvatar(a, size) }) {
   let choices = [];       // the agents that can take the task
   let currentId = 0;      // the current assignee (ticked in the list)
   let shown = [];         // the agents left after the filter

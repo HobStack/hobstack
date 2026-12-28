@@ -262,6 +262,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/agents/{id}", s.updateAgent)
 	mux.HandleFunc("DELETE /api/agents/{id}", s.deleteAgent)
 	mux.HandleFunc("PUT /api/agents/{id}/position", s.setAgentPosition)
+	mux.HandleFunc("PUT /api/agents/{id}/avatar", s.setAgentAvatar)
 	mux.HandleFunc("GET /api/agents/{id}/messages", s.listMessages)
 	mux.HandleFunc("POST /api/agents/{id}/messages", s.postMessage)
 	mux.HandleFunc("POST /api/agents/{id}/new-chat", s.newChat)

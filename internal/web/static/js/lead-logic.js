@@ -55,7 +55,7 @@ export function plusChoices(projects, recent = []) {
   const place = (p) => { const i = recent.indexOf(p.id); return i < 0 ? recent.length : i; };
   return [...(projects || [])].sort((a, b) => place(a) - place(b)).flatMap((p) => {
     const leads = leadsOf(p);
-    return leads.length ? leads.map((a) => ({ id: leadTabId(p.id, a.id), name: a.name, role: p.name, project: p }))
+    return leads.length ? leads.map((a) => ({ id: leadTabId(p.id, a.id), name: a.name, role: p.name, project: p, avatar: a.avatar }))
       : [{ id: p.id, name: p.name, role: "no lead", project: p }];
   });
 }

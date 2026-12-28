@@ -2,6 +2,7 @@
 // names it reads them here, and onPersona tells when they change (assistant.js calls setPersona with the server's prefs).
 // The last ones are kept in localStorage, so the first menu of a page load already has the right name.
 import { el } from "./ui.js";
+import { botMark } from "./bot.js";
 import { parsePersona, samePersona } from "./persona-logic.js";
 
 const STORE_KEY = "hobstack-persona"; // {name, avatar} as in the prefs
@@ -16,11 +17,12 @@ let text = ""; // the personality: nobody draws it but its form, which follows t
 const listeners = new Set();
 
 export const personaName = () => get().name;
-export const personaAvatar = () => get().avatar;
+export const personaAvatar = () => !!(get().avatar || get().bot); // it has a picture of its own
 
 // personaMark: the picture, otherwise the star; cls sizes it
 export function personaMark(cls) {
-  const url = get().avatar;
+  const { avatar: url, bot } = get();
+  if (bot) return botMark(bot, cls);
   return url ? el("span", { class: `${cls} persona-image`, "aria-hidden": "true" }, el("img", { src: url, alt: "", draggable: "false" }))
     : el("span", { class: cls, "aria-hidden": "true" }, "✦");
 }

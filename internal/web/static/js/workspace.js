@@ -7,8 +7,9 @@ import { pathLinker } from "./paths.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
-import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
+import { el, agentAvatar, svg, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
+import { pickAgentAvatar } from "./avatar-picker.js";
 import { liveRenderer } from "./live.js";
 import { stagesEditor } from "./stages.js";
 import { moveStage } from "./stage-order.js";
@@ -558,7 +559,7 @@ export async function workspaceView(root, projectId, route) {
     const task = q.taskId ? p.tasks.find((t) => t.id === q.taskId) : null;
     return questionBox(q, {
       agentName: agent ? agent.name : "Agent",
-      avatar: agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      avatar: agent ? agentAvatar(agent, 20) : null,
       taskRef: task ? ref(task) : null,
       onDone: reload,
     });
@@ -652,7 +653,9 @@ export async function workspaceView(root, projectId, route) {
     for (const key of [...askNodes.keys()]) if (!keys.has(key)) askNodes.delete(key);
     const nodes = open.filter(([, x]) => x.agentId === state.selected).map(([key, x, draw]) => {
       if (!askNodes.has(key)) askNodes.set(key, draw(x));
-      return askNodes.get(key);
+      const node = askNodes.get(key); // kept with what is typed in it; only the agent's avatar may have changed
+      node.querySelector(".avatar")?.replaceWith(agentAvatar(state.project.agents.find((a) => a.id === x.agentId), 20));
+      return node;
     });
     if (nodes.length === chatAsks.children.length && nodes.every((n, i) => n === chatAsks.children[i])) return;
     for (const n of [...chatAsks.children]) if (!nodes.includes(n)) n.remove();
@@ -848,7 +851,7 @@ export async function workspaceView(root, projectId, route) {
     const wasOpen = !!strip.querySelector("details[open]");
     const pick = el("details", { class: "menu agent-pick" },
       el("summary", { class: "agent-pick-btn", title: "Choose who you talk to", "aria-label": "Choose the agent" },
-        a && !inChat() ? avatar(a.name, kindOf(a), 22) : null,
+        a && !inChat() ? agentAvatar(a, 22) : null,
         el("span", { class: "agent-pick-name" }, inChat() ? "Team" : a ? a.name : "Choose an agent"),
         ...(a && !inChat() ? marks(a) : []),
         el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾")),
@@ -858,7 +861,7 @@ export async function workspaceView(root, projectId, route) {
           type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
           "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
           onclick: () => { pick.open = false; select(x.id); },
-        }, avatar(x.name, kindOf(x), 22),
+        }, agentAvatar(x, 22),
           el("span", { class: "grow agent-pick-row" }, el("span", {}, x.name), x.role ? el("span", { class: "agent-pick-role" }, x.role) : null),
           ...marks(x))),
         el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")));
@@ -997,7 +1000,7 @@ export async function workspaceView(root, projectId, route) {
     const rootId = firstRootId();
     const agents = [...list].sort((a, b) => (b.id === rootId) - (a.id === rootId));
     const paused = !!state.project.paused;
-    const key = JSON.stringify([paused, agents.map((a) => [a.id, a.name, a.role, kindOf(a), working(a)])]);
+    const key = JSON.stringify([paused, agents.map((a) => [a.id, a.name, a.role, a.avatar, kindOf(a), working(a)])]);
     if (key === teamKey) return;
     teamKey = key;
     const root = agents.find((a) => a.id === rootId);
@@ -1007,7 +1010,7 @@ export async function workspaceView(root, projectId, route) {
       chip = el("button", {
         type: "button", class: `team-root s-${label}`, title: `${root.name} (${label}): chat`,
         "aria-label": `Chat with ${root.name}`, onclick: () => openAgent(root.id, "chat"),
-      }, avatar(root.name, kindOf(root), 26), el("span", { class: "team-state" }, label),
+      }, agentAvatar(root, 26), el("span", { class: "team-state" }, label),
         // a chat bubble + "Chat": a click on the chip opens the chat with the root lead
         el("span", { class: "team-chat" },
           svg("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true" },
@@ -1072,7 +1075,7 @@ export async function workspaceView(root, projectId, route) {
         [null, ...p.agents].map((a) => el("button", {
           type: "button", class: "filter-item" + ((a?.id ?? null) === state.agentFilter ? " on" : ""),
           onclick: () => { state.agentFilter = a ? a.id : null; renderBoard(); },
-        }, a ? [avatar(a.name, kindOf(a), 20), a.name] : "Everyone"))));
+        }, a ? [agentAvatar(a, 20), a.name] : "Everyone"))));
     folderChips.replaceChildren(filter); // only Filter (the agent): All tasks / Mine / the folders were removed
     const usage = usageLine(p.usage);
     pausedNote.hidden = !p.paused && usage?.kind !== "moved";
@@ -1271,7 +1274,7 @@ export async function workspaceView(root, projectId, route) {
         el("span", { class: "col-title" }, title, stage?.kind === "check" && el("span", { class: "tag col-kind" }, "check")),
         el("span", { class: "col-count" }, items.length)),
       stage && el("div", { class: "col-agents" },
-        agents.length ? agents.map((a) => avatar(a.name, kindOf(a), 18)) : el("span", { class: "badge-blocked" }, "no agents")),
+        agents.length ? agents.map((a) => agentAvatar(a, 18)) : el("span", { class: "badge-blocked" }, "no agents")),
       el("div", { class: "col-cards" },
         visible.map((g) => groupCard(g, byId)),
         hidden > 0 ? el("button", {
@@ -1945,7 +1948,7 @@ export async function workspaceView(root, projectId, route) {
         el("span", { class: "grow" }),
         waiting || !who
           ? el("span", { class: "avatar empty", style: "--size:24px", title: "Unassigned" })
-          : el("span", { title: who.name, class: "task-avatar" }, avatar(who.name, kindOf(who), 24))));
+          : el("span", { title: who.name, class: "task-avatar" }, agentAvatar(who, 24))));
   }
 
   // syncModal: opens / closes the modal by the taskId from the address
@@ -2027,7 +2030,7 @@ export async function workspaceView(root, projectId, route) {
     const status = (a.status || "Idle").toLowerCase();
     const cur = a.currentTask;
     consoleHead.replaceChildren(
-      avatar(a.name, kindOf(a), 40),
+      el("button", { type: "button", class: "avatar-edit", title: "Change the avatar", "aria-label": `Change the avatar of ${a.name}`, onclick: () => pickAgentAvatar(a, () => reload()) }, agentAvatar(a, 40)),
       el("div", { class: "console-who" },
         el("div", { class: "member-name" }, a.name),
         el("div", { class: "member-sub" }, [inChat() ? state.project.name : "", a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",

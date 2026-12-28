@@ -29,6 +29,7 @@ type workTask struct {
 	Group     string    `json:"group"` // the section: queued, in_progress, review, done
 	Stage     string    `json:"stage"` // the project's own column; "" = none
 	AgentName string    `json:"agentName"`
+	Avatar    string    `json:"agentAvatar,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
@@ -80,9 +81,9 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		agentName, stageName := map[int64]string{}, map[int64]string{}
+		agentName, avatar, stageName := map[int64]string{}, map[int64]string{}, map[int64]string{}
 		for _, a := range agents {
-			agentName[a.ID] = a.Name
+			agentName[a.ID], avatar[a.ID] = a.Name, a.Avatar
 		}
 		for _, st := range stages {
 			stageName[st.ID] = st.Name
@@ -93,7 +94,7 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			row := workTask{ID: t.ID, ProjectID: p.ID, Ref: t.Ref(), Title: t.Title, Status: t.Status, Group: group,
-				AgentName: agentName[t.AssigneeID], UpdatedAt: t.UpdatedAt}
+				AgentName: agentName[t.AssigneeID], Avatar: avatar[t.AssigneeID], UpdatedAt: t.UpdatedAt}
 			if t.StageID != nil {
 				row.Stage = stageName[*t.StageID]
 			}

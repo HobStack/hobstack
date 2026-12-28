@@ -1,6 +1,8 @@
 import { tabStrip, leadPlus } from "./project-tabs.js";
 import { omnibox, focusOmnibox } from "./omnibox.js";
 import { menuSection } from "./menu-logic.js";
+import { parseBot } from "./bot-logic.js";
+import { botMark } from "./bot.js";
 import { personaName, personaAvatar, personaMark } from "./persona.js";
 import { modPages, modSidebar } from "./mods.js";
 import { EMBEDDED } from "./embed.js";
@@ -105,6 +107,12 @@ export function avatar(name, kind, size = 32) {
     style: `--size:${size}px;--tone:${bg};--ink:${ink}`,
     "aria-hidden": "true",
   }, (name || "?").charAt(0).toUpperCase());
+}
+
+// agentAvatar: an agent's own avatar (a shape with its colors, avatar-picker.js), else its letter
+export function agentAvatar(a, size = 32) {
+  const bot = parseBot(a?.avatar);
+  return bot ? botMark(bot, "avatar", `--size:${size}px`) : avatar(a?.name, kindOf(a), size);
 }
 
 // topbarExtra: an element put in every top bar, before the buttons on the right (the update badge, update.js)

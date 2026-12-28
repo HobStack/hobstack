@@ -9,6 +9,8 @@ import { assistantLayout, onWorkLayout } from "./work-layout.js";
 import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
 import { readRecent } from "./project-switcher.js";
+import { parseBot } from "./bot-logic.js";
+import { botMark } from "./bot.js";
 import { personaName, personaMark } from "./persona.js";
 
 // project-tabs.js: tabs with the projects, on the top bar's first row (ui.topbar), as in a browser. An open project
@@ -201,7 +203,7 @@ function draw(strip, projects) {
       title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
       onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
     },
-    projectMark(p, "ptab-ini"),
+    leadMark(p, lead?.avatar),
     p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
     lead ? el("span", { class: "ptab-who" }, el("span", { class: "ptab-name" }, lead.name), el("span", { class: "ptab-sub" }, p.name))
       : el("span", { class: "ptab-name" }, p.name),
@@ -212,6 +214,9 @@ function draw(strip, projects) {
       onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
   }));
 }
+
+// leadMark: a lead's own avatar, else its project's mark
+const leadMark = (p, avatar) => { const bot = parseBot(avatar); return bot ? botMark(bot, "ptab-ini") : projectMark(p, "ptab-ini"); };
 
 // kaiTab: the assistant's own tab, always the first, never closed
 function kaiTab() {
@@ -227,7 +232,7 @@ export function leadPlus() {
   const tip = "Talk to a project's lead";
   const button = el("button", { type: "button", class: "tb-plus", title: tip, "aria-label": tip, "aria-haspopup": "listbox", "aria-expanded": "false" }, "+");
   const picker = agentPicker({ what: "lead or project", plural: "leads and projects", button, foot: el("a", { class: "picker-foot", href: "#/setup" }, "+ New project"),
-    mark: (c) => projectMark(c.project, "ptab-ini"),
+    mark: (c) => leadMark(c.project, c.avatar),
     onPick: (c) => { location.hash = parseLeadTab(c.id) ? hrefOf(c.id) : `#/p/${c.id}/tasks`; } });
   picker.el.classList.add("lead-plus");
   picker.update({ choices: plusChoices(cachedProjects() || [], readRecent()), currentId: null });

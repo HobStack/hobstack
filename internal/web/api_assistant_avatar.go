@@ -48,12 +48,28 @@ func (s *Server) assistantAvatarReady(w http.ResponseWriter) bool {
 	return true
 }
 
+// setAssistantAvatar: an uploaded picture (multipart), or one of the drawn shapes as JSON {avatar} (api_agent_avatar.go)
 func (s *Server) setAssistantAvatar(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantAvatarReady(w) {
 		return
 	}
 	s.assistantAvatarMu.Lock() // two quick uploads must not delete each other's file
 	defer s.assistantAvatarMu.Unlock()
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var in struct {
+			Avatar string `json:"avatar"`
+		}
+		err := decode(r, &in)
+		if err == nil {
+			err = checkBotAvatar(in.Avatar)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		s.saveAssistantAvatar(w, in.Avatar)
+		return
+	}
 	value, err := storeAvatarImage(w, r, s.assistantAvatarDir())
 	if err != nil {
 		fail(w, err)

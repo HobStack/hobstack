@@ -148,6 +148,13 @@ a.crumb:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .pill-setup-running { animation: none; } }
 .avatar { --size: 32px; --tone: var(--blue); --ink: #111a3d; width: var(--size); height: var(--size); flex-shrink: 0; border-radius: 50%;
   display: inline-grid; place-items: center; font-weight: 700; font-size: calc(var(--size) * .42); background: var(--tone); color: var(--ink); line-height: 1; }
+/* an agent's own avatar (bot.js): the shape in its two colors, on a tile tinted with the body's color */
+.bot-mark.bot-mark { display: inline-grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--bot-body) 20%, var(--card)); color: var(--bot-body); }
+.bot-mark svg { width: 80%; height: 80%; display: block; }
+.bot-shape { color: var(--bot-body); }
+.avatar-edit { flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.avatar-edit:hover .avatar, .avatar-edit:focus-visible .avatar { box-shadow: 0 0 0 2px var(--amber); }
+.avatar-edit:focus-visible { outline: none; }
 .avatar.more { background: #3a414d; color: var(--soft); font-size: 11px; font-weight: 600; }
 .avatar.empty { background: transparent; border: 1.5px dashed var(--dim); }
 .avatars { display: flex; align-items: center; gap: 10px; }
@@ -2983,9 +2990,9 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .persona-image { overflow: hidden; }
 .persona-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .hsa-mark-box { flex: none; display: flex; }
-.hsa-mark.persona-image { width: 24px; height: 24px; border-radius: 50%; }
-.hsa-star.persona-image { flex: none; width: 26px; height: 26px; border-radius: 50%; }
-.omni-ask-mark.persona-image { width: 18px; height: 18px; border-radius: 50%; }
+.hsa-mark.persona-image, .hsa-mark.bot-mark { width: 24px; height: 24px; border-radius: 50%; }
+.hsa-star.persona-image, .hsa-star.bot-mark { flex: none; width: 26px; height: 26px; border-radius: 50%; }
+.omni-ask-mark.persona-image, .omni-ask-mark.bot-mark { width: 18px; height: 18px; border-radius: 50%; }
 .side-persona { width: 16px; height: 16px; border-radius: 50%; }
 .hsa-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hs-assistant-panel .hsa-tools { flex: 1 0 auto; } /* a long name gives way, the mode stays readable */
@@ -3354,3 +3361,22 @@ html[data-remote-view] .tb-row2 { display: none; }
 @media (max-width: 700px) { html[data-work="assistant"] .team-root { display: none; } }
 /* the recent projects on the side (the app's window): the conversation pages leave them room too */
 @media (min-width: 761px) { body.has-rail .kai-page { padding-left: 64px; } }
+
+/* the window where an avatar is chosen (avatar-picker.js) */
+.hs-dialog.bot-picker { max-width: 660px; max-height: calc(100vh - 48px); overflow-y: auto; grid-template-columns: 132px minmax(0, 1fr); gap: 20px 24px; }
+.bot-side { display: grid; justify-items: center; align-content: start; gap: 12px; text-align: center; overflow-wrap: anywhere; min-width: 0; }
+.bot-big { width: 128px; height: 128px; border-radius: 28px; }
+.bot-main { display: grid; gap: 14px; min-width: 0; }
+.bot-main .field { margin: 0; }
+.bot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; }
+.bot-shape-btn { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: 10px; background: none; cursor: pointer; }
+.bot-shape-btn .bot-mark.bot-cell { width: 100%; height: 100%; border-radius: 7px; background: none; }
+.bot-shape-btn:hover { background: var(--card); }
+.bot-shape-btn[aria-checked="true"] { border-color: var(--amber); background: var(--card); }
+.bot-shape-btn:focus-visible, .bot-swatch:focus-visible, .bot-other:focus-within { outline: 2px solid var(--amber); outline-offset: 2px; }
+.bot-swatches { display: flex; flex-wrap: wrap; gap: 7px; }
+.bot-swatch { position: relative; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; cursor: pointer; }
+.bot-swatch[aria-pressed="true"], .bot-other.on { box-shadow: 0 0 0 2px var(--col), 0 0 0 4px var(--amber); }
+.bot-other { background: conic-gradient(#f07a6e, #ffb340, #b5d86a, #5fd0a8, #7cc4f2, #c79bf2, #f07a6e); }
+.bot-other input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+@media (max-width: 560px) { .hs-dialog.bot-picker { grid-template-columns: minmax(0, 1fr); } .bot-big { width: 88px; height: 88px; } }

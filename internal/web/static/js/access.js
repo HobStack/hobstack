@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, avatar, kindOf, toast } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 import { stuckAge } from "./stuck.js";
 import { signInButton } from "./mcp-signin.js";
 
@@ -27,7 +27,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
     // a remote MCP server from Library that needs a sign-in: Connect starts this project's sign-in in the
     // browser; the card closes by itself after it (SSE "mcp_auth"). itemId 0 = the server is no longer in Library.
     return el("div", { class: "question access mcp-auth" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("strong", {}, `${r.server} needs you to sign in`),
         el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
       el("p", { class: "question-text" },
@@ -41,7 +41,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
     // need_command: the agent says its task cannot go on without a command on Block. The task waits on this card.
     const where = r.ref || "this task";
     return el("div", { class: "question access cmd-blocked" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("span", { class: "label" }, "BLOCKED COMMAND"),
         el("strong", {}, `${name} can't go on without "${r.prefix}"`),
         el("span", {}, r.ref ? ` · ${r.ref}` : "")),
@@ -59,7 +59,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
     // by taskId, not by ref: a task missing from the project's list still gets the grant on the task
     const where = r.taskId ? `on ${r.ref || "this task"}` : "in this chat";
     return el("div", { class: "question access cmd-ask" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("span", { class: "label" }, r.kind === "ask" ? "COMMAND · ASK" : "COMMAND"),
         el("strong", {}, `${name} wants to run`),
         el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
@@ -80,7 +80,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
       : el("a", { class: "btn small primary", href: `#/library/skill/add?project=${projectId}&q=${encodeURIComponent(r.skill)}` },
         `Add "${r.skill}" to this project`);
     return el("div", { class: "question access" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("strong", {}, `${name} wanted the skill "${r.skill}"`),
         el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
       el("p", { class: "question-text" },
@@ -91,7 +91,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
         act("Dismiss", "btn small", `/api/access/${r.id}/dismiss`)));
   }
   return el("div", { class: "question access" },
-    el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+    el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
       el("strong", {}, `${name} was denied ${r.tool}`),
       el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
     el("p", { class: "question-text" },

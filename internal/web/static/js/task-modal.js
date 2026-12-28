@@ -1,5 +1,5 @@
 import { api, upload } from "./api.js";
-import { el, avatar, clock, kindOf, toast, contextChip } from "./ui.js";
+import { el, agentAvatar, avatar, clock, kindOf, toast, contextChip } from "./ui.js";
 import { commandsView } from "./changes.js";
 import { openFileView, shellTag, commitTag } from "./file-view.js";
 import { flowView } from "./flow.js";
@@ -304,7 +304,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       const asker = openQ ? project.agents.find((a) => a.id === openQ.agentId) : null;
       questionSlot.replaceChildren(...(openQ ? [questionBox(openQ, {
         agentName: asker ? asker.name : "Agent",
-        avatar: asker ? avatar(asker.name, kindOf(asker), 20) : null,
+        avatar: asker ? agentAvatar(asker, 20) : null,
         onDone: () => load(),
       })] : []));
     }
@@ -415,7 +415,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   function renderSide(t, agent, who, waiting, stuck, queuedInStage) {
     if (picker.isOpen()) { sideLater = () => renderSide(t, agent, who, waiting, stuck, queuedInStage); return; }
     const byId = new Map(project.agents.map((a) => [a.id, a]));
-    const person = (name, a) => el("span", { class: "side-value" }, avatar(name, a ? kindOf(a) : "user", 26), name);
+    const person = (name, a) => el("span", { class: "side-value" }, a ? agentAvatar(a, 26) : avatar(name, "user", 26), name);
     const reviewer = agent?.reviewerId ? byId.get(agent.reviewerId) : null;
     const creator = t.byUser ? null : byId.get(t.creatorId);
     const parent = t.parentTaskId ? (project.tasks || []).find((x) => x.id === t.parentTaskId) : null;
@@ -783,7 +783,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     const showTo = it.type === "event" && it.to;
     return el("div", { class: `conv-msg${from === "You" ? " me" : ""}` },
       el("div", { class: "conv-head" },
-        avatar(from, a ? kindOf(a) : "user", 20),
+        a ? agentAvatar(a, 20) : avatar(from, "user", 20),
         el("span", { class: "conv-from" }, from),
         showTo ? el("span", { class: "conv-arrow", "aria-hidden": "true" }, "→") : null,
         showTo ? el("span", { class: "conv-from" }, it.to) : null,

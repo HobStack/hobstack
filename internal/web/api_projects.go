@@ -187,6 +187,7 @@ type memberBrief struct {
 	Name   string `json:"name"`
 	IsLead bool   `json:"isLead"`
 	IsRoot bool   `json:"isRoot"`
+	Avatar string `json:"avatar,omitempty"`
 }
 
 type projectCard struct {
@@ -222,11 +223,11 @@ type projectCard struct {
 	// FillIns: points left for the user, still open (count in "N need you")
 	FillIns int `json:"fillIns"`
 	// AccountName / AccountError: the project's Claude account (empty = Default) and its last error ("Needs you")
-	AccountName  string         `json:"accountName"`
-	AccountError string         `json:"accountError"`
+	AccountName  string `json:"accountName"`
+	AccountError string `json:"accountError"`
 	// Usage: a usage limit on the project's account, or the way back to its own account (account_limit.go)
-	Usage *usageView `json:"usage,omitempty"`
-	fills        []store.FillIn // the full list, we read it once (getProject reuses it)
+	Usage *usageView     `json:"usage,omitempty"`
+	fills []store.FillIn // the full list, we read it once (getProject reuses it)
 }
 
 type agentView struct {
@@ -254,12 +255,12 @@ type taskView struct {
 
 type projectDetail struct {
 	projectCard
-	Agents []agentView   `json:"agents"`
-	Tasks  []taskView    `json:"tasks"`
+	Agents []agentView `json:"agents"`
+	Tasks  []taskView  `json:"tasks"`
 	// ClaudeHooks: the project's Claude Code hook commands running now (longer than half a second); the SSE event
 	// hook_live carries the same list as it changes
 	ClaudeHooks []team.LiveHook `json:"claudeHooks"`
-	Stages []store.Stage `json:"stages"` // the custom columns (stages); empty = the default board
+	Stages      []store.Stage   `json:"stages"` // the custom columns (stages); empty = the default board
 	// UserDecides: the tasks in "To lead" that the user decides (buttons in the board)
 	UserDecides []int64 `json:"userDecides"`
 	// UserCanDecide: the tasks the user can decide from the board
@@ -359,7 +360,7 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 	}
 	for _, a := range agents {
 		r := store.RolesOf(a, agents)
-		c.Team = append(c.Team, memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot})
+		c.Team = append(c.Team, memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot, Avatar: a.Avatar})
 	}
 	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())
 	if err != nil {

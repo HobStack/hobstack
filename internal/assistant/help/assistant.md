@@ -83,8 +83,8 @@ deleting a project, and starting a team you did not ask to start; keys and token
 
 ## More
 - **New chat** starts a fresh conversation; earlier messages stay saved.
-- Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Upload image… / Remove, saved right
-  away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first;
+- Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
+  shapes with your colors for the body and the eyes, Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first;
   the Examples only fill the field), then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere
   at once; the personality applies from the next message, in a fresh session with a short recap. It never changes what the
   assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Kai.

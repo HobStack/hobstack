@@ -1,7 +1,7 @@
 import { workOffer } from "./work-choice.js";
 import { api } from "./api.js";
 import { overlapNote } from "./folder-overlap.js";
-import { el, avatar, field, toast, kindOf, clock, topbar } from "./ui.js";
+import { el, agentAvatar, field, toast, clock, topbar } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { avatarField } from "./avatar-field.js";
 import { projectCommands } from "./commands.js";
@@ -270,9 +270,9 @@ function statusLine(p) {
 function teamStack(p) {
   const shown = p.team.slice(0, 3);
   return p.team.length > 4
-    ? el("span", { class: "avatars" }, el("span", { class: "stack" }, shown.map((m) => avatar(m.name, kindOf(m), 28)),
+    ? el("span", { class: "avatars" }, el("span", { class: "stack" }, shown.map((m) => agentAvatar(m, 28)),
       el("span", { class: "avatar more", style: "--size:28px" }, `+${p.team.length - shown.length}`)))
-    : el("span", { class: "stack" }, p.team.map((m) => avatar(m.name, kindOf(m), 28)));
+    : el("span", { class: "stack" }, p.team.map((m) => agentAvatar(m, 28)));
 }
 
 // leadOf: the root lead (talks to the user), else the first agent
@@ -333,7 +333,7 @@ function projectRow(p, peak, onCategory) {
         nameLink(p, null, p.name, projectBadges(p, asks)),
         categoryLabel(p, onCategory)),
       statusLine(p))),
-    el("td", { class: "hide-xs" }, lead ? el("span", { class: "p-lead" }, avatar(lead.name, kindOf(lead), 30), lead.name) : el("span", { class: "hint" }, "—")),
+    el("td", { class: "hide-xs" }, lead ? el("span", { class: "p-lead" }, agentAvatar(lead, 30), lead.name) : el("span", { class: "hint" }, "—")),
     el("td", { class: "hide-sm" }, teamStack(p)),
     el("td", {}, progressBar(p)),
     el("td", { class: "hide-md" }, activityBars(p, peak)),
@@ -355,7 +355,7 @@ function projectCard(p, peak, onCategory) {
       starButton(p)),
     statusLine(p),
     el("div", { class: "pc-team" },
-      lead ? el("span", { class: "p-lead" }, avatar(lead.name, kindOf(lead), 26), lead.name) : el("span", { class: "hint" }, "No lead"),
+      lead ? el("span", { class: "p-lead" }, agentAvatar(lead, 26), lead.name) : el("span", { class: "hint" }, "No lead"),
       p.team.length > 1 ? teamStack(p) : null),
     progressBar(p),
     el("div", { class: "pc-foot" }, activityBars(p, peak), costBlock(p)));

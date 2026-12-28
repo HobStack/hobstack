@@ -1,0 +1,49 @@
+// Tests for the agents' avatars (bot-logic.js). Run: node --test scripts/jstest/*.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { SHAPES, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape } from "../../internal/web/static/js/bot-logic.js";
+import { parsePersona, samePersona } from "../../internal/web/static/js/persona-logic.js";
+
+test("the shapes offered are the ones in the sprite", () => {
+  const sprite = readFileSync(new URL("../../internal/web/static/agent-shapes.svg", import.meta.url), "utf8");
+  assert.deepEqual([...sprite.matchAll(/<symbol id="bot-([a-z-]+)"/g)].map((m) => m[1]), SHAPES);
+});
+
+test("a value reads back; anything else is no avatar", () => {
+  const bot = { shape: "fox", body: "#ffb340", eyes: "#14171c" };
+  assert.equal(botValue(bot), "bot:fox:#ffb340:#14171c");
+  assert.deepEqual(parseBot(botValue(bot)), bot);
+  for (const v of ["", null, 7, "fox", "bot:nope:#ffb340:#14171c", "bot:fox:red:#14171c", "bot:fox:#ffb340", "bot:fox:#ffb340:#14171c;x", "image:0123456789abcdef.png"]) {
+    assert.equal(parseBot(v), null, String(v));
+  }
+});
+
+test("every offered color is a valid one", () => {
+  for (const c of [...BODY_COLORS, ...EYE_COLORS]) assert.match(c, /^#[0-9a-f]{6}$/);
+});
+
+test("the eyes proposed for a body can be seen on it", () => {
+  assert.equal(eyesFor("#ffffff"), "#14171c");
+  assert.equal(eyesFor("#ffb340"), "#14171c");
+  assert.equal(eyesFor("#101010"), "#ffffff");
+  assert.equal(eyesFor("#1f3a8a"), "#ffffff");
+});
+
+test("the arrows walk the grid of shapes and stop at its ends", () => {
+  assert.equal(nextShape(0, "ArrowRight", 9, 36), 1);
+  assert.equal(nextShape(0, "ArrowLeft", 9, 36), 0);
+  assert.equal(nextShape(3, "ArrowDown", 9, 36), 12);
+  assert.equal(nextShape(30, "ArrowDown", 9, 36), 30);
+  assert.equal(nextShape(12, "ArrowUp", 9, 36), 3);
+  assert.equal(nextShape(5, "x", 9, 36), -1);
+});
+
+test("the assistant can have one too", () => {
+  const p = parsePersona({ avatar: "bot:owl:#8c9eff:#ffffff" });
+  assert.equal(p.avatar, "");
+  assert.deepEqual(p.bot, { shape: "owl", body: "#8c9eff", eyes: "#ffffff" });
+  assert.ok(!samePersona(p, parsePersona({})));
+  assert.ok(!samePersona(p, parsePersona({ avatar: "bot:owl:#8c9eff:#000000" })));
+  assert.ok(samePersona(p, parsePersona({ avatar: "bot:owl:#8c9eff:#ffffff" })));
+});

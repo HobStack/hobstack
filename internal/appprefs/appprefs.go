@@ -103,7 +103,7 @@ type Assistant struct {
 	// the persona: how the user shaped it. Text for the UI and the prompt only, it never changes what it may do
 	Name    string `json:"name,omitempty"`    // "" = DefaultAssistantName
 	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words
-	Avatar  string `json:"avatar,omitempty"`  // "" = the star, else "image:<16 hex>.png" (web/api_assistant_avatar.go)
+	Avatar  string `json:"avatar,omitempty"`  // "" = the star, "image:<16 hex>.png" or "bot:<shape>:<body>:<eyes>" (web/api_assistant_avatar.go)
 }
 
 // DefaultAssistantName: its name until the user gives another.
