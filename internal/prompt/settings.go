@@ -202,6 +202,9 @@ func pathRule(dir string) string {
 	return "/" + strings.TrimSuffix(filepath.ToSlash(p), "/") + "/**"
 }
 
+// ReadRule: the permission to read everything under dir
+func ReadRule(dir string) string { return "Read(" + pathRule(dir) + ")" }
+
 // MCPConfig returns the JSON for --mcp-config: the "team" server (our own app)
 // plus the Library servers installed in the project (extra may be nil).
 // A Library server cannot take the name "team".

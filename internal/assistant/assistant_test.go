@@ -12,6 +12,7 @@ import (
 
 	"hobstack/internal/appprefs"
 	"hobstack/internal/mcp"
+	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -774,5 +775,36 @@ func TestAPIGetHidesQuotedSecrets(t *testing.T) {
 	out, err := e.m.apiGet("/api/projects/1")
 	if err != nil || strings.Contains(out, "abcd1234") || !strings.Contains(out, "9007199254740993") {
 		t.Fatalf("%v %s", err, out)
+	}
+}
+
+// Attached files: their paths are in the turn, and only then Read is allowed, only for their folder.
+func TestSendFiles(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.m.Send("", Page{Route: "#/"}, store.AssistantFile{Name: "shot.png", Stored: "ab12-shot.png", Mime: "image/png", Size: 3}); err != nil {
+		t.Fatal(err)
+	}
+	s := e.f.specs[0]
+	path := filepath.Join(e.m.FilesDir(), "ab12-shot.png")
+	if !strings.Contains(s.Prompt, "(see attachments)") || !strings.Contains(s.Prompt, path+" (shot.png)") {
+		t.Fatalf("turn: %s", s.Prompt)
+	}
+	var set struct {
+		Permissions struct{ Allow, Deny []string } `json:"permissions"`
+	}
+	json.Unmarshal([]byte(s.Args[slices.Index(s.Args, "--settings")+1]), &set)
+	rule := prompt.ReadRule(e.m.FilesDir())
+	if !slices.Contains(set.Permissions.Allow, rule) || slices.Contains(set.Permissions.Allow, "Read") || slices.Contains(set.Permissions.Deny, "Read") || !slices.Contains(set.Permissions.Deny, "Bash") {
+		t.Fatalf("%+v", set)
+	}
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok"})
+	if err := e.m.NewChat(); err != nil {
+		t.Fatal(err)
+	}
+	e.m.Send("hi", Page{})
+	s = e.f.specs[1]
+	json.Unmarshal([]byte(s.Args[slices.Index(s.Args, "--settings")+1]), &set)
+	if !slices.Contains(set.Permissions.Deny, "Read") {
+		t.Fatal("a new chat without files can still read")
 	}
 }

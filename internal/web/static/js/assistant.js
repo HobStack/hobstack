@@ -1,5 +1,8 @@
 import { setKaiOpen, viewingChanged } from "./viewing.js";
-import { api } from "./api.js";
+import { api, upload } from "./api.js";
+import { onPasteFiles, dropZone, fileThumb, releaseThumb } from "./paste.js";
+import { growField } from "./grow-field.js";
+import { openImage } from "./image-viewer.js";
 import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
@@ -40,6 +43,8 @@ const s = {
   available: false, // GET /api/assistant answered: the button, the panel and ⌘K's ask row exist
   status: { working: false, error: "", mode: "" },
   prefs: {},
+  files: [],         // attached to the next message
+  sending: false,
   messages: [],      // the visible conversation, oldest first
   batches: new Map(), // change cards by id (the "batch" rows), as the server last sent them
   keyDrafts: new Map(), // batch id -> {key name: typed value}, only in this page, for the MCP keys on a card
@@ -229,6 +234,9 @@ setKaiOpen(isOpen); // no system notification about its report while the user re
 function build() {
   const input = el("textarea", { class: "hsa-input", rows: 1, maxlength: 8000 });
   const sendBtn = el("button", { type: "button", class: "btn small primary hsa-send", onclick: () => submit() }, "Send");
+  const picker = el("input", { type: "file", multiple: true, hidden: true, onchange: () => { addFiles(picker.files); picker.value = ""; } });
+  const clip = el("button", { type: "button", class: "clip", "aria-label": "Attach files", title: "Attach files", onclick: () => picker.click() }, "\u{1F4CE}");
+  const chips = el("div", { class: "chips" });
   const stopBtn = el("button", { type: "button", class: "btn small hsa-stop", onclick: stop }, "Stop");
   const list = el("div", { class: "hsa-list", role: "log", "aria-live": "polite" });
   // its bubble while it writes: the last row of the list, always the same node, so the dots go on across redraws
@@ -245,7 +253,9 @@ function build() {
       el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
       el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/settings/assistant"; } }, "Settings")));
   const tools = el("div", { class: "hsa-tools" }, chip, ctx);
-  const body = el("div", { class: "hsa-body" }, list, working, modeCard, el("div", { class: "hsa-compose" }, input, stopBtn, sendBtn));
+  const body = el("div", { class: "hsa-body" }, list, working, modeCard, el("div", { class: "hsa-compose" }, chips, clip, picker, input, stopBtn, sendBtn));
+  onPasteFiles(input, addFiles);
+  dropZone(body, addFiles);
   const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
   const minBtn = el("button", { type: "button", class: "hsa-icon-btn", "aria-label": "Minimize", title: "Minimize",
     onclick: () => setOpen(false) }, "–");
@@ -261,7 +271,6 @@ function build() {
   const dot = el("span", { class: "hsa-unread", hidden: true, "aria-hidden": "true" });
   const button = el("button", { type: "button", class: "hs-assistant-button", onclick: () => setOpen(true) });
 
-  input.addEventListener("input", grow);
   // keys stay in the panel: Enter / Esc must not reach a task modal or the board underneath
   panel.addEventListener("keydown", (e) => {
     e.stopPropagation();
@@ -272,7 +281,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
   document.body.append(button, panel);
   drawPersona();
   onPersona(() => { drawPersona(); render(); });
@@ -294,10 +303,26 @@ function drawPersona() {
   button.replaceChildren(personaMark("hsa-star", "ask"), el("span", { class: "hsa-btn-label", "aria-hidden": "true" }, `Ask ${name}`), dot);
 }
 
-function grow() {
-  const i = s.ui.input;
-  i.style.height = "auto";
-  i.style.height = Math.min(i.scrollHeight, 180) + "px";
+function grow() { s.ui.grow(); }
+
+// ---------- the files of the next message ----------
+function addFiles(list) {
+  s.files.push(...list);
+  drawFiles();
+  s.ui.input.focus();
+}
+function drawFiles() {
+  s.ui.chips.replaceChildren(...s.files.map((f) => el("span", { class: "chip" }, fileThumb(f), f.name,
+    el("button", { type: "button", "aria-label": `Remove ${f.name}`, onclick: () => { releaseThumb(f); s.files = s.files.filter((x) => x !== f); drawFiles(); } }, "\u00d7"))));
+}
+// filesNode: what a sent message carries: pictures (a click opens them in the viewer), the rest as links
+function filesNode(files) {
+  const base = (f) => `/api/assistant/files/${encodeURIComponent(f.stored)}`;
+  const pictures = files.filter((f) => f.mime.startsWith("image/"));
+  return el("div", { class: "attachments" }, files.map((f) => (pictures.includes(f)
+    ? el("a", { href: base(f), title: f.name, onclick: (e) => { e.preventDefault(); openImage(pictures.map((p) => ({ src: base(p), name: p.name, base: base(p) })), pictures.indexOf(f)); } },
+      el("img", { src: base(f), alt: f.name }))
+    : el("a", { class: "file-link", href: base(f), target: "_blank", rel: "noopener" }, f.name))));
 }
 
 function setOpen(on, { focus = true } = {}) {
@@ -435,7 +460,7 @@ function emptyNode() {
 function messageNode(m) {
   if (m.role === "batch") return batchNode(s.batches.get(m.batchId), m);
   if (m.role === "user") {
-    return el("div", { class: "hsa-msg hsa-user" }, el("div", { class: "hsa-bubble" }, userText(m.text || "")));
+    return el("div", { class: "hsa-msg hsa-user" }, el("div", { class: "hsa-bubble" }, userText(m.text || "")), m.files?.length ? filesNode(m.files) : null);
   }
   if (m.role === "event") {
     const span = el("span", {}, m.text || "");
@@ -567,17 +592,31 @@ async function chooseMode(mode) {
 }
 
 async function submit() {
-  const text = s.ui.input.value.trim();
-  if (!text) return;
-  if (await send(text)) {
-    s.ui.input.value = "";
-    grow();
-  }
+  const text = s.ui.input.value.trim(), files = s.files;
+  if ((!text && !files.length) || s.sending) return;
+  s.sending = true; // an upload takes a while: a second Enter does not send it twice
+  s.ui.sendBtn.disabled = true;
+  try {
+    if (await send(text, files)) {
+      if (s.ui.input.value.trim() === text) s.ui.input.value = ""; // what was typed meanwhile stays
+      files.forEach(releaseThumb);
+      s.files = s.files.filter((f) => !files.includes(f));
+      drawFiles();
+      grow();
+    }
+  } finally { s.sending = false; s.ui.sendBtn.disabled = false; }
 }
 
-async function send(text) {
+async function send(text, files = []) {
   try {
-    const d = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage() } });
+    let d;
+    if (files.length) {
+      const form = new FormData();
+      form.append("text", text);
+      form.append("page", JSON.stringify(currentPage()));
+      for (const f of files) form.append("files", f, f.name);
+      d = await upload("/api/assistant/messages", form);
+    } else d = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage() } });
     const msg = d?.message;
     if (msg?.id && !s.ids.has(msg.id)) {
       s.ids.add(msg.id);

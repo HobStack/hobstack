@@ -1,17 +1,18 @@
 // bot-live.js: the avatars that live (bot-motion.js): the sidebar's tabs, a chat's head, the assistant. One loop moves them all;
-// it slows down when only their breath is left and stops when none is on screen or the window is hidden. The tabs are drawn
+// it stops as soon as none of them moves, and when the window is hidden. The tabs are drawn
 // again every few seconds: the motion is kept by place and owner, so a new drawing goes on from where the old one was.
 import { el, svg } from "./ui.js";
 import { needSprite, botColors } from "./bot.js";
 import { faint, rgbOf } from "./bot-logic.js";
 import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace } from "./bot-motion.js";
 
-const GAZE_MS = 6000, KEEP_MS = 20000;
+const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motions = new Map(); // "place id" -> {id, m, seen}
 const states = new Map();  // id -> {state, last}
 const marks = new Set();   // {key, node, move, look, lid, faces, face, born}
 const mouse = { x: 0, y: 0, at: -Infinity };
+let over = false; // the cursor is on the place of one of them
 let frame = 0, timer = 0, seeds = 0;
 
 // liveMark: as botMark, alive. place = where it is drawn; id = whose it is ("a<agent id>", "kai"), which setBotState moves.
@@ -69,10 +70,6 @@ function paint(k, p) {
 }
 
 const host = (node) => node.closest("a, button, summary") || node;
-// watches: does this one follow the cursor? In the sidebar only the open conversation, and not the assistant's floating
-// button: one pair of eyes on the user, the others live their own life
-const watches = (node) => !node.closest(".ptab:not(.active), .hs-assistant-button");
-
 function tick() {
   frame = 0;
   const now = performance.now();
@@ -86,19 +83,20 @@ function tick() {
     else if (now - own.seen > KEEP_MS) motions.delete(key);
   }
   if (!marks.size || document.hidden || still.matches) return; // liveMark, the window or the setting wakes it
-  const gaze = now - mouse.at < GAZE_MS;
   // every place is read before anything is written, so the page is laid out once
   const seen = [...live].map(([key, list]) => {
-    const node = list.at(-1).node, r = node.getBoundingClientRect();
-    return { m: motions.get(key).m, list, r, follow: watches(node), over: gaze && r.width > 0 && host(node).matches(":hover") };
+    const node = list.at(-1).node, r = node.getBoundingClientRect(), place = host(node);
+    const hover = mouse.at > 0 && r.width > 0 && place.matches(":hover");
+    return { m: motions.get(key).m, list, r, hover, reach: hover ? Math.min(120, Math.max(place.offsetWidth, place.offsetHeight, 48) / 2) : 0 };
   });
-  let rest = now - mouse.at > 700 ? 60 : 0;
-  for (const { m, list, r, over, follow } of seen) {
+  let rest = Infinity;
+  for (const { m, list, r, hover, reach } of seen) {
     if (!r.width) { m.at = now; continue; } // not shown
-    const pose = stepMotion(m, now, gaze && follow ? aimAt(r.left + r.width / 2, r.top + r.height / 2, mouse.x, mouse.y) : null, over);
+    const pose = stepMotion(m, now, hover ? aimAt(r.left + r.width / 2, r.top + r.height / 2, mouse.x, mouse.y, reach) : null, hover);
     for (const k of list) paint(k, pose);
     rest = Math.min(rest, pace(m, now));
   }
+  if (rest === Infinity) return; // still: the cursor, a click or a new state wakes it
   if (rest) timer = setTimeout(() => { timer = 0; next(); }, rest - 8); else next(); // a frame is up to 16 ms away
 }
 
@@ -109,8 +107,12 @@ function wake() {
   next();
 }
 
-document.addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = performance.now(); if (marks.size) wake(); }, { passive: true });
-document.documentElement.addEventListener("pointerleave", () => { mouse.at = -Infinity; });
+document.addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.at = performance.now();
+  const was = over;
+  over = [...marks].some((k) => k.node.isConnected && host(k.node).contains(e.target));
+  if (over || was) wake();
+}, { passive: true });
+document.documentElement.addEventListener("pointerleave", () => { mouse.at = -Infinity; if (over) { over = false; wake(); } });
 document.addEventListener("pointerdown", (e) => {
   for (const k of marks) if (k.node.isConnected && host(k.node).contains(e.target)) { const own = motions.get(k.key); if (own) clickMotion(own.m, performance.now()); }
   if (marks.size) wake();

@@ -2,8 +2,12 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +18,7 @@ import (
 	"hobstack/internal/appprefs"
 	"hobstack/internal/assistant"
 	"hobstack/internal/runner"
+	"hobstack/internal/store"
 )
 
 type asstStarter struct {
@@ -294,5 +299,49 @@ func TestAssistantAvatar(t *testing.T) {
 	}
 	if a := appprefs.Load(root).Assistant; a.Avatar != "" || get(second) != 404 {
 		t.Fatalf("after delete: %+v", a)
+	}
+}
+
+// Files attached to a message to the assistant: saved, shown, served; another name is not.
+func TestAssistantFiles(t *testing.T) {
+	e, _ := asstEnv(t)
+	send := func(page string) (int, []byte) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		mw.WriteField("text", "")
+		mw.WriteField("page", page)
+		p, _ := mw.CreateFormFile("files", "../a b.txt")
+		p.Write([]byte("hello"))
+		mw.Close()
+		req, _ := http.NewRequest("POST", e.ts.URL+"/api/assistant/messages", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("X-HobStack", "1")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, raw
+	}
+	if code, _ := send("nonsense"); code != 400 {
+		t.Fatalf("a bad page = %d", code)
+	}
+	code, raw := send(`{"route":"#/"}`)
+	var got struct{ Message store.AssistantMessage }
+	json.Unmarshal(raw, &got)
+	if code != 200 || len(got.Message.Files) != 1 || got.Message.Files[0].Name != "a b.txt" || got.Message.Files[0].Size != 5 {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if _, raw = e.do(t, "GET", "/api/assistant", nil); !strings.Contains(string(raw), got.Message.Files[0].Stored) {
+		t.Fatalf("not in the conversation: %s", raw)
+	}
+	if code, raw := e.do(t, "GET", "/api/assistant/files/"+url.PathEscape(got.Message.Files[0].Stored), nil); code != 200 || string(raw) != "hello" {
+		t.Fatalf("%d %s", code, raw)
+	}
+	for _, bad := range []string{"other.txt", "..%2F..%2Fapp.json"} {
+		if code, _ := e.do(t, "GET", "/api/assistant/files/"+bad, nil); code == 200 {
+			t.Fatalf("%s = %d", bad, code)
+		}
 	}
 }

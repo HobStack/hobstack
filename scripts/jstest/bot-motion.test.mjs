@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, isCalm, pace, leadState, assistantState } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -12,9 +12,9 @@ function run(m, a, b, { aim = null, hover = false } = {}) {
 const span = (poses, k) => Math.max(...poses.map((p) => p[k])) - Math.min(...poses.map((p) => p[k]));
 const max = (poses, k) => Math.max(...poses.map((p) => Math.abs(p[k])));
 
-test("the eyes follow the cursor, the body goes the same way about 30% as far, later", () => {
+test("under the cursor the eyes follow it, the body goes the same way about 30% as far, later", () => {
   const m = newMotion(1, 0);
-  const p = run(m, 0, 2500, { aim: { x: 1, y: 0 } });
+  const p = run(m, 0, 2500, { aim: { x: 1, y: 0 }, hover: true });
   const end = p.at(-1);
   assert.ok(end.ex > 5, `eyes ${end.ex}`);
   assert.ok(end.x / end.ex > 0.2 && end.x / end.ex < 0.4, `body ${end.x} of ${end.ex}`);
@@ -23,17 +23,21 @@ test("the eyes follow the cursor, the body goes the same way about 30% as far, l
   assert.ok(half("x") > half("ex"), "the body starts later");
 });
 
-test("idle: it floats a little and blinks every 3 to 6 seconds, each bot at its own moments", () => {
-  const blinks = (seed) => {
-    const p = run(newMotion(seed, 0), 0, 60000);
-    assert.ok(span(p, "y") > 1 && span(p, "y") < 7);
-    return p.filter((q, i) => i && q.lid < 0.5 && p[i - 1].lid >= 0.5).map((q) => q.t);
-  };
-  const a = blinks(1), b = blinks(2);
-  assert.ok(a.length >= 9 && a.length <= 28, String(a.length));
-  const gaps = a.slice(1).map((t, i) => t - a[i]);
-  assert.ok(gaps.every((g) => g < 6400) && gaps.every((g) => g > 2900 || g < 400), String(gaps));
-  assert.notDeepEqual(a.slice(0, 3), b.slice(0, 3));
+test("idle stands perfectly still: no float, no blink, no looking around", () => {
+  for (const state of ["idle", "paused"]) {
+    const m = newMotion(1, 0); setMotion(m, state, 0);
+    const p = run(m, 0, 30000);
+    for (const k of ["x", "y", "rot", "sx", "sy", "ex", "ey", "lid"]) assert.equal(span(p, k), 0, `${state} ${k}`);
+  }
+});
+
+test("under the cursor it blinks every 3 to 6 seconds, and stops when the cursor leaves", () => {
+  const m = newMotion(1, 0);
+  const p = run(m, 0, 30000, { hover: true, aim: { x: 0, y: 0 } });
+  const n = p.filter((q, i) => i && q.lid < 0.5 && p[i - 1].lid >= 0.5).length;
+  assert.ok(n >= 4 && n <= 14, String(n));
+  run(m, 30000, 31000);
+  assert.ok(run(m, 31000, 60000).every((q) => q.lid === 1));
 });
 
 test("thinking looks up and aside, working reads left and right with a bob", () => {
@@ -47,11 +51,12 @@ test("thinking looks up and aside, working reads left and right with a bob", () 
   assert.ok(span(w, "y") > 1.5);
 });
 
-test("needs you hops at once, again later, and keeps its head tilted", () => {
+test("needs you hops once, then only keeps its head tilted", () => {
   const m = newMotion(1, 0); setMotion(m, "needs", 1000);
-  const p = run(m, 1000, 12000);
+  const p = run(m, 1000, 30000);
   assert.ok(p.filter((q) => q.t < 1700).some((q) => q.y < -8));
-  assert.ok(p.filter((q) => q.t > 3000).some((q) => q.y < -8));
+  const later = p.filter((q) => q.t > 4000);
+  assert.ok(span(later, "y") === 0 && span(later, "rot") < 0.01);
   assert.ok(Math.abs(p.at(-1).rot) > 4);
 });
 
@@ -66,11 +71,17 @@ test("done: happy eyes for a moment after the work, then idle; not after a stop,
   assert.ok(max(failed.filter((q) => q.t < 1500), "x") > 3 && max(failed.filter((q) => q.t > 2500), "x") < 1);
 });
 
-test("paused sleeps: eyes shut, no following, slower breath", () => {
+test("paused: eyes shut; the cursor on it wakes it for as long as it stays", () => {
   const m = newMotion(1, 0); setMotion(m, "paused", 0);
-  const p = run(m, 1000, 6000, { aim: { x: 1, y: 1 } });
-  assert.ok(p.every((q) => q.face === "shut"));
-  assert.ok(max(p.slice(120), "x") < 0.5);
+  assert.ok(run(m, 0, 1000).every((q) => q.face === "shut"));
+  const awake = run(m, 1000, 3000, { hover: true, aim: { x: 1, y: 0 } });
+  assert.ok(awake.every((q) => q.face === "eyes") && awake.at(-1).ex > 5);
+  assert.equal(run(m, 3000, 3100).at(-1).face, "shut");
+});
+
+test("a working one looks at the cursor too while it is on it", () => {
+  const m = newMotion(1, 0); setMotion(m, "working", 0);
+  assert.ok(run(m, 0, 3000, { hover: true, aim: { x: -1, y: 0 } }).slice(60).every((q) => q.ex < -4));
 });
 
 test("a click squashes, springs back and blinks; hover grows a little", () => {
@@ -91,28 +102,19 @@ test("a long pause between frames does not throw it away", () => {
 test("aimAt: the direction, weaker when the cursor is over it", () => {
   assert.deepEqual(aimAt(0, 0, 1000, 0), { x: 1, y: 0 });
   assert.ok(aimAt(0, 0, 20, 0).x < 0.3);
+  assert.equal(aimAt(0, 0, 30, 0, 30).x, 1); // at the edge of a small tab
   assert.deepEqual(aimAt(5, 5, 5, 5), { x: 0, y: 0 });
 });
 
-test("isCalm: only the breath is left, so fewer frames are enough", () => {
-  const m = newMotion(1, 0); run(m, 0, 2000);
-  assert.equal(isCalm(m, 2000), true);
-  clickMotion(m, 2000); assert.equal(isCalm(m, 2010), false);
-  const w = newMotion(1, 0); setMotion(w, "working", 0); assert.equal(isCalm(w, 9000), false);
-  // needs you: calm between two hops, never during one
-  const n = newMotion(1, 0); setMotion(n, "needs", 0);
-  let calm = 0, hops = 0;
-  for (let t = 0; t < 20000; t += 1000 / 60) {
-    const p = stepMotion(n, t, null, false);
-    if (isCalm(n, t)) { calm++; assert.ok(p.y > -4, `calm while hopping at ${t}`); } else if (p.y < -8) hops++;
-  }
-  assert.ok(calm > 600 && hops > 20, `${calm} ${hops}`);
-});
-
-test("pace: full speed only for what moves fast", () => {
-  const m = newMotion(1, 0); run(m, 0, 2000); assert.equal(pace(m, 2000), 60);
-  clickMotion(m, 2000); assert.equal(pace(m, 2010), 0);
+test("pace: no frames at all when it stands still, full speed only for what moves fast", () => {
+  const m = newMotion(1, 0); run(m, 0, 100); assert.equal(pace(m, 100), Infinity);
+  run(m, 100, 2000, { hover: true, aim: { x: 1, y: 1 } }); assert.ok(pace(m, 2000) < 50, "the cursor is on it");
+  run(m, 2000, 2050); assert.equal(pace(m, 2050), 0, "goes back");
+  const p = run(m, 2050, 6000).at(-1); assert.equal(pace(m, 6000), Infinity);
+  assert.ok(Math.abs(p.ex) + Math.abs(p.x) + Math.abs(p.rot) < 0.1, "back in its place");
+  clickMotion(m, 6000); assert.equal(pace(m, 6010), 0);
   const w = newMotion(1, 0); setMotion(w, "working", 0); assert.equal(pace(w, 100), 0); assert.equal(pace(w, 5000), 28);
+  const n = newMotion(1, 0); setMotion(n, "needs", 0); assert.equal(pace(n, 300), 0); run(n, 0, 6000); assert.equal(pace(n, 6000), Infinity);
 });
 
 test("what a lead and the assistant are doing", () => {
@@ -120,7 +122,12 @@ test("what a lead and the assistant are doing", () => {
   assert.equal(leadState(p, {}, 0), "idle");
   assert.equal(leadState(p, { doing: "task" }, 0), "working");
   assert.equal(leadState(p, { doing: "chat" }, 0), "thinking");
-  assert.equal(leadState(p, { doing: "task" }, 2), "needs");
+  assert.equal(leadState(p, { doing: "task" }, 2), "working", "work shows before what waits on the user");
+  // the lead gave the task to its team: it works too; the others show only their own run
+  const team = { status: "Running", team: [{ isRoot: true }, { doing: "task" }, {}] };
+  assert.equal(leadState(team, team.team[0], 1), "working");
+  assert.equal(leadState(team, team.team[2], 0), "idle");
+  assert.equal(leadState(p, { isRoot: true }, 1), "needs");
   assert.equal(leadState({ status: "Paused" }, {}, 0), "paused");
   assert.equal(leadState({ status: "Paused" }, { doing: "chat" }, 0), "thinking");
   assert.equal(leadState({ status: "Paused" }, {}, 1), "needs");

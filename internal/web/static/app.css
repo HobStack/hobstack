@@ -496,7 +496,7 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .composer { border-top: 1px solid var(--line); padding: 14px 20px 16px; display: grid; position: relative; gap: 8px; }
 .composer form { display: flex; gap: 8px; align-items: flex-end; background: var(--col); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px; }
 .composer form:focus-within { border-color: var(--amber); }
-.composer textarea { min-height: 40px; height: 40px; max-height: min(45vh, 360px); border: 0; background: transparent; padding: 10px 8px; box-shadow: none !important; resize: none; }
+.composer textarea { min-height: 40px; height: 40px; border: 0; background: transparent; padding: 10px 8px; box-shadow: none !important; resize: none; }
 .composer .btn { height: 36px; }
 /* the clip and Send in the middle of the text row (the last row when the field grows): 40px field, 36px buttons */
 .composer form > .btn, .composer form > .clip { margin-bottom: 2px; }
@@ -2991,8 +2991,11 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .hsa-mode strong { color: var(--text); font-size: 13px; }
 .hsa-mode:hover, .hsa-mode:focus-visible { border-color: var(--amber-line); background: var(--amber-bg); }
 
-.hsa-compose { display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--line); background: var(--deep); flex: none; }
-.hsa-input { flex: 1; min-width: 0; resize: none; min-height: 38px; max-height: 180px; padding: 8px 12px; }
+.hsa-compose .chips { flex: 1 0 100%; }
+.hsa-compose .clip { height: 38px; margin-right: -4px; }
+.hsa-user .attachments { margin-top: 6px; justify-content: flex-end; max-width: none; }
+.hsa-compose { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--line); background: var(--deep); flex: none; }
+.hsa-input { flex: 1; min-width: 0; resize: none; min-height: 38px; padding: 8px 12px; }
 .hsa-compose .btn { height: 38px; }
 
 /* the chat's own parts, moved between the panel and Kai's page (assistant.js attachChat) */

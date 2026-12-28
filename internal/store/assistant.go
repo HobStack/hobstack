@@ -1,16 +1,49 @@
 package store
 
-import "time"
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"time"
+)
 
 // AssistantMessage is one row of the global assistant's chat.
 type AssistantMessage struct {
-	ID        int64     `json:"id"`
-	Role      string    `json:"role"` // "user" | "assistant" | "event"
-	Text      string    `json:"text"`
-	Page      string    `json:"page"`              // JSON of the page the user was on; user rows only
-	RunID     string    `json:"runId"`             // the run that wrote it, if any
-	BatchID   int64     `json:"batchId,omitempty"` // role "batch": the change card it shows
-	CreatedAt time.Time `json:"createdAt"`
+	ID        int64           `json:"id"`
+	Role      string          `json:"role"` // "user" | "assistant" | "event"
+	Text      string          `json:"text"`
+	Page      string          `json:"page"`              // JSON of the page the user was on; user rows only
+	RunID     string          `json:"runId"`             // the run that wrote it, if any
+	BatchID   int64           `json:"batchId,omitempty"` // role "batch": the change card it shows
+	CreatedAt time.Time       `json:"createdAt"`
+	Files     []AssistantFile `json:"files,omitempty"` // what the user attached; user rows only
+}
+
+// AssistantFile: a file attached to a message to the assistant, kept as Stored in its files folder.
+type AssistantFile struct {
+	Name   string `json:"name"`
+	Stored string `json:"stored"`
+	Mime   string `json:"mime"`
+	Size   int64  `json:"size"`
+}
+
+// AssistantFile returns an attached file by its stored name, only when a message has it (ErrNotFound otherwise).
+func (s *Store) AssistantFile(stored string) (AssistantFile, error) {
+	var f AssistantFile
+	err := s.db.QueryRow(`SELECT j.value ->> 'name', j.value ->> 'stored', j.value ->> 'mime', j.value ->> 'size'
+		FROM assistant_messages m, json_each(m.files) j WHERE m.files <> '' AND j.value ->> 'stored' = ?`, stored).
+		Scan(&f.Name, &f.Stored, &f.Mime, &f.Size)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return f, err
+}
+
+// AssistantHasFiles: a message of the conversation (id >= fromID) has files.
+func (s *Store) AssistantHasFiles(fromID int64) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM assistant_messages WHERE id >= ? AND files <> ''`, fromID).Scan(&n)
+	return n > 0, err
 }
 
 // AssistantState is the assistant's single state row.
@@ -26,9 +59,16 @@ type AssistantState struct {
 
 // AddAssistantMessage saves a message and sets its ID and CreatedAt.
 func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
-	ts := now()
-	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts)
+	ts, files := now(), ""
+	if len(m.Files) > 0 {
+		raw, err := json.Marshal(m.Files)
+		if err != nil {
+			return err
+		}
+		files = string(raw)
+	}
+	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files)
 	if err != nil {
 		return err
 	}
@@ -41,7 +81,7 @@ func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 
 // AssistantMessages returns the newest `limit` messages with id >= fromID, oldest first.
 func (s *Store) AssistantMessages(fromID int64, limit int) ([]AssistantMessage, error) {
-	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at FROM
+	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at, files FROM
 		(SELECT * FROM assistant_messages WHERE id >= ? ORDER BY id DESC LIMIT ?) ORDER BY id`, fromID, limit)
 	if err != nil {
 		return nil, err
@@ -50,9 +90,14 @@ func (s *Store) AssistantMessages(fromID int64, limit int) ([]AssistantMessage, 
 	var out []AssistantMessage
 	for rows.Next() {
 		var m AssistantMessage
-		var created string
-		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created); err != nil {
+		var created, files string
+		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created, &files); err != nil {
 			return nil, err
+		}
+		if files != "" {
+			if err := json.Unmarshal([]byte(files), &m.Files); err != nil {
+				return nil, err
+			}
 		}
 		m.CreatedAt = parseTime(created)
 		out = append(out, m)

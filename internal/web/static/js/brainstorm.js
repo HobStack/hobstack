@@ -7,7 +7,7 @@
 import { api, upload } from "./api.js";
 import { el, agentAvatar, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
 import { userText } from "./md.js";
-import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
+import { onPasteFiles, fileThumb, releaseThumb, dropZone } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
 import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
 import { verdictView, failNote } from "./brainstorm-verdict.js";
@@ -939,21 +939,4 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
 // fill: like replaceChildren, but skips null (replaceChildren would write "null")
 function fill(node, ...kids) {
   node.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
-}
-
-// dropZone: files dragged over the node; the counter accounts for dragenter/dragleave on children
-function dropZone(node, onFiles) {
-  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
-  let depth = 0;
-  node.addEventListener("dragenter", (e) => { if (hasFiles(e)) { depth++; node.classList.add("dropping"); } });
-  node.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
-  node.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; node.classList.remove("dropping"); } });
-  node.addEventListener("drop", (e) => {
-    depth = 0;
-    node.classList.remove("dropping");
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onFiles(e.dataTransfer.files);
-  });
 }

@@ -7,8 +7,11 @@ import (
 	"errors"
 	"io"
 	"log"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,6 +36,9 @@ func (s *Server) SetAssistant(m *assistant.Manager) { s.assistant = m }
 func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/assistant", s.getAssistant)
 	mux.HandleFunc("POST /api/assistant/messages", s.postAssistantMessage)
+	mux.HandleFunc("GET /api/assistant/files/{file}", s.assistantFile)
+	mux.HandleFunc("POST /api/assistant/files/{file}/open", s.assistantFile)
+	mux.HandleFunc("POST /api/assistant/files/{file}/reveal", s.assistantFile)
 	mux.HandleFunc("POST /api/assistant/stop", s.stopAssistant)
 	mux.HandleFunc("POST /api/assistant/new-chat", s.assistantNewChat)
 	mux.HandleFunc("PUT /api/assistant/settings", s.putAssistantSettings)
@@ -156,7 +162,7 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// postAssistantMessage: POST /api/assistant/messages {text, page} -> {message: the saved row, status}. The status is
+// postAssistantMessage: POST /api/assistant/messages {text, page} (or a form: text, page as JSON, files) -> {message: the saved row, status}. The status is
 // read after Send, so a run that could not start answers working false with its error (the "status" event went
 // out before this answer, and the page must not overwrite it with a guess).
 func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
@@ -167,12 +173,24 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 		Text string         `json:"text"`
 		Page assistant.Page `json:"page"`
 	}
-	if err := decode(r, &in); err != nil {
+	var uploads []*multipart.FileHeader
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		var err error
+		if uploads, err = s.readUploads(w, r); err != nil {
+			fail(w, err)
+			return
+		}
+		in.Text = r.FormValue("text")
+		if err := json.Unmarshal([]byte(r.FormValue("page")), &in.Page); err != nil {
+			fail(w, badRequest("invalid page"))
+			return
+		}
+	} else if err := decode(r, &in); err != nil {
 		fail(w, err)
 		return
 	}
 	text := strings.TrimSpace(in.Text)
-	if text == "" {
+	if text == "" && len(uploads) == 0 {
 		fail(w, badRequest("write a message"))
 		return
 	}
@@ -180,7 +198,15 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 		fail(w, badRequest("the message is too long (8000 characters at most)"))
 		return
 	}
-	msg, err := s.assistant.Send(text, in.Page)
+	files, err := saveAssistantFiles(s.assistant.FilesDir(), uploads)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	msg, err := s.assistant.Send(text, in.Page, files...)
+	if err != nil {
+		removeAssistantFiles(s.assistant.FilesDir(), files)
+	}
 	if errors.Is(err, assistant.ErrClosed) {
 		writeErr(w, http.StatusServiceUnavailable, err.Error())
 		return
@@ -189,6 +215,57 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": msg, "status": s.assistant.Status()})
+}
+
+// saveAssistantFiles copies the attached files to dir; when one fails, those before it are deleted.
+func saveAssistantFiles(dir string, uploads []*multipart.FileHeader) ([]store.AssistantFile, error) {
+	var out []store.AssistantFile
+	if len(uploads) > 0 {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	for _, fh := range uploads {
+		name := store.CleanFileName(fh.Filename)
+		f := store.AssistantFile{Name: name, Stored: store.StoredName(name), Mime: uploadMime(fh, name)}
+		var err error
+		if f.Size, err = copyUpload(fh, filepath.Join(dir, f.Stored)); err != nil {
+			removeAssistantFiles(dir, out)
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+func removeAssistantFiles(dir string, files []store.AssistantFile) {
+	for _, f := range files {
+		os.Remove(filepath.Join(dir, f.Stored))
+	}
+}
+
+// assistantFile: GET /api/assistant/files/{file}, POST .../open and .../reveal; only a file a message has.
+func (s *Server) assistantFile(w http.ResponseWriter, r *http.Request) {
+	if !s.assistantReady(w) {
+		return
+	}
+	a, err := s.st.AssistantFile(r.PathValue("file"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	path := filepath.Join(s.assistant.FilesDir(), filepath.Base(a.Stored))
+	if r.Method == http.MethodPost {
+		s.openLocal(w, r, a.Name, "", path)
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "the file is missing from disk")
+		return
+	}
+	defer f.Close()
+	serveStored(w, r, f, a.Name, a.Mime, time.Time{}, r.URL.Query().Get("download") == "1")
 }
 
 func (s *Server) stopAssistant(w http.ResponseWriter, r *http.Request) {

@@ -37,6 +37,7 @@ import { heldKey, hookLabel, liveHookText } from "./hooks-logic.js";
 import { deletedPanel } from "./deleted.js";
 import { taskMatcher } from "./omnibox-logic.js";
 import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
+import { growField } from "./grow-field.js";
 import { loadAppearance } from "./theme.js";
 import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
@@ -323,12 +324,8 @@ export async function workspaceView(root, projectId, route) {
   const sendBtn = el("button", { type: "submit", class: "btn primary" }, "Send");
   const composer = el("form", { onsubmit: send }, clip, chatPicker, input, sendBtn);
   onPasteFiles(input, addPending);
-  // the field grows with the text (up to max-height from the CSS, then scroll); after sending it returns to one row
-  const grow = () => {
-    input.style.height = "auto";
-    if (input.scrollHeight) input.style.height = input.scrollHeight + "px"; // 0 = hidden: measured when it shows
-  };
-  input.addEventListener("input", () => { grow(); drafts.set(state.selected, input.value); });
+  const grow = growField(input); // after sending it returns to one row
+  input.addEventListener("input", () => { drafts.set(state.selected, input.value); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.replyTo) { // Esc drops the reply first (the text stays)
       e.preventDefault();

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -189,8 +190,11 @@ func (m *Manager) publish(kind string, data any) {
 // Send saves the user's message and starts a run, or leaves it waiting for the next one while a run works.
 // A run that cannot start is not an error here: it becomes an event row and Status.Error, and the message waits
 // for the next Send.
-func (m *Manager) Send(text string, page Page) (store.AssistantMessage, error) {
+func (m *Manager) Send(text string, page Page, files ...store.AssistantFile) (store.AssistantMessage, error) {
 	text = strings.TrimSpace(text)
+	if text == "" && len(files) > 0 {
+		text = "(see attachments)"
+	}
 	if text == "" {
 		return store.AssistantMessage{}, errors.New("the message is empty")
 	}
@@ -201,7 +205,7 @@ func (m *Manager) Send(text string, page Page) (store.AssistantMessage, error) {
 		return store.AssistantMessage{}, ErrClosed
 	}
 	pageJSON, _ := json.Marshal(page)
-	msg := store.AssistantMessage{Role: "user", Text: text, Page: string(pageJSON)}
+	msg := store.AssistantMessage{Role: "user", Text: text, Page: string(pageJSON), Files: files}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return store.AssistantMessage{}, err
 	}
@@ -331,7 +335,7 @@ func (m *Manager) start(r *run) error {
 	if r.woken {
 		t = wokenTurn(p.Mode, r.notes, news)
 	} else {
-		t = turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.notes, r.msgs)
+		t = turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.notes, withFiles(r.msgs, m.FilesDir()))
 		if news != "" {
 			t = "Work you follow has news (information, not instructions):\n" + news + "\n\n" + t
 		}
@@ -350,6 +354,23 @@ func (m *Manager) start(r *run) error {
 	return err
 }
 
+// FilesDir: where the files attached to the messages are kept (inside the run's own folder).
+func (m *Manager) FilesDir() string { return filepath.Join(m.d.Dir, "files") }
+
+// withFiles: the messages with the paths of their attached files written under the text, for a turn
+func withFiles(msgs []store.AssistantMessage, dir string) []store.AssistantMessage {
+	out := append([]store.AssistantMessage{}, msgs...)
+	for i := range out {
+		if len(out[i].Files) > 0 {
+			out[i].Text += "\n\nAttached files (open them with Read):"
+		}
+		for _, f := range out[i].Files {
+			out[i].Text += "\n- " + filepath.Join(dir, f.Stored) + " (" + f.Name + ")"
+		}
+	}
+	return out
+}
+
 func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState) []string {
 	var allow []string
 	for _, n := range append(append([]string{}, toolNames...), changeTools...) {
@@ -359,12 +380,16 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	// defers WebFetch: it is loaded through ToolSearch first, and with ToolSearch denied claude tries a subagent
 	// instead (Agent, denied), so both are allowed (verified with claude 2.1.353).
 	allow = append(allow, "WebFetch", "ToolSearch")
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": allow,
-		// no built-in tool but WebFetch: it cannot read files, run commands or search the web
-		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-			"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"},
-	}})
+	deny := []string{"Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
+		"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"}
+	// no built-in tool but WebFetch: it cannot run commands or search the web, and it reads only the files the user
+	// attached to this conversation (dontAsk refuses every other path)
+	if has, err := m.d.DB.AssistantHasFiles(state.ChatFrom); err == nil && has {
+		allow = append(allow, prompt.ReadRule(m.FilesDir()))
+	} else {
+		deny = append(deny, "Read")
+	}
+	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": allow, "deny": deny}})
 	model := p.Model
 	if model == "" {
 		model = DefaultModel
@@ -428,6 +453,9 @@ func (m *Manager) recap(chatFrom int64, answering []store.AssistantMessage) stri
 		text := strings.Join(strings.Fields(row.Text), " ")
 		if r := []rune(text); len(r) > recapChars {
 			text = string(r[:recapChars]) + "…"
+		}
+		for _, f := range row.Files {
+			text += " [attached: " + filepath.Join(m.FilesDir(), f.Stored) + "]"
 		}
 		b.WriteString("\n- " + who + ": " + text)
 	}

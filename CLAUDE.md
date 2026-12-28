@@ -1110,14 +1110,20 @@ built-in tool denied, one tool draw_avatars, Caller.AvatarDrawID, 4 min, one at 
 GET /{id}, POST /{id}/stop, app event "avatar_drawing"; shape-draw.js shows the variants, the chosen one goes through the same editor.
 Done (no bar above a chat): the chat pages (Kai's and a lead's) have no head bar: .chat-who, a small button centered over the messages (picture + name), whose menu holds the rest
 (Kai: state, mode, context, New chat, persona; a lead: role, status, context, New chat, Change avatar, the team's list, Manage team). The board's side panel keeps its head (renderConsoleHead /
-renderStrip draw both, by inChat()). In the sidebar only the active tab's avatar follows the cursor, and the Ask Kai button's does not (bot-live.js watches).
-Done (live avatars): bot-live.js liveMark(bot, cls, {place, id, style}) draws an avatar that moves, bot-motion.js (pure, tested) says how: idle (floats, eyes
-follow the cursor, the body 30% of it on a slower spring, random blinks), thinking (a chat run), working (a run on a task), needs (hops, head tilted), paused (shut eyes), the moments done (^ ^)
+renderStrip draw both, by inChat()).
+Done (live avatars): bot-live.js liveMark(bot, cls, {place, id, style}) draws an avatar that moves, bot-motion.js (pure, tested) says how. It stands still
+unless something happens: idle (nothing moves), under the cursor (hover on its tab / button: the eyes follow it, the body 30% of it on a slower spring, blinks; also wakes a paused one),
+thinking (a chat run), working (a run on a task), needs (one hop, then the head stays tilted), paused (shut eyes), the moments done (^ ^)
 and error (a shake), hover, click. Used on the tabs, the root lead's chip, the button over a chat, Kai's page / panel / button and the avatar window (agentAvatar(a, size, place), personaMark(cls,
 place)); lists and messages keep the still botMark. setBotState(id "a<agent id>" | "kai", state, last run) moves every drawing of one owner; the motion is kept by place + owner, so a redraw goes on.
-One loop for all: pace: ~15 frames a second when only the breath is left, ~30 while reading / thinking, none with the window hidden or prefers-reduced-motion (still, the paused face stays). The state: team.Doing (memberBrief
-doing / lastRun in GET /api/projects) and the app event "doing" at a run's start / end (team.emitDoing); leadState: what waits on the user first, on root leads only.
+One loop for all: pace: no frames at all when nothing moves, ~30 a second while reading / thinking, none with the window hidden or prefers-reduced-motion (still, the paused face stays). The state: team.Doing (memberBrief
+doing / lastRun in GET /api/projects) and the app event "doing" at a run's start / end (team.emitDoing); leadState: its own run first, a root lead
+also works while anyone of its project's team runs, then what waits on the user (root leads only), then paused.
 A body too close to the page color gets a line around (bot-logic faint, .bot-edge). The sprite has per shape bot- / eyes- / happy- / shut-<name> (scripts/agent-icons.mjs places the two drawn faces on the eyes). Sizes: rail 50 px in a 62 x 60 tab, side 42 px, top 28 px.
+Done (files for Kai, message fields): the assistant's chat has the clip, paste and drop too (assistant.js addFiles; paste.js dropZone): POST /api/assistant/messages also as a form (text,
+page as JSON, files; 50 MB / 200 MB), saved in <data>/assistant/files, assistant_messages.files (migration 075, JSON), GET /api/assistant/files/{stored} and POST .../open|reveal only for a
+file a message has. Its run gets their paths in the turn and prompt.ReadRule on that folder instead of the deny on Read, only while the conversation has files (verified with claude 2.1.358: any other path
+is refused); it cannot pass a file on to a task. grow-field.js growField: every chat's field grows with no scroll up to 6 rows, then scrolls.
 Done (chat at its end, rail names): chat-end.js keepAtEnd (a ResizeObserver on the list and its messages; afterScroll tested) keeps the agents' chat and
 Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. rail-tip.js:
 with nav rail, hovering (or keyboard focus on) an icon with data-tip / data-tip-sub / data-tip-more shows name, project, state in a box on body.
