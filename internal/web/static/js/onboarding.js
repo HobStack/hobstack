@@ -68,7 +68,7 @@ function seen() {
 // Removes the card of the previous page (a project's sections change without a new box).
 export function placeTip(box, hash) {
   if (!box) return;
-  for (const old of box.querySelectorAll(".page-tip")) old.remove();
+  for (const old of box.querySelectorAll(".page-tip:not(.work-offer)")) old.remove();
   if (!introDone() || document.querySelector(".intro-overlay")) return;
   const key = pageKey(hash);
   const list = seen();

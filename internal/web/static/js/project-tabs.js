@@ -6,7 +6,7 @@ import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
 import { pruneTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
-import { leadsOf, leadFor, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
+import { leadFor, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
 import { readRecent } from "./project-switcher.js";
 import { personaName, personaMark } from "./persona.js";
@@ -118,7 +118,9 @@ export function openTab(id, hash) {
   if (assistantLayout() && Number.isInteger(id)) {
     const agentId = Number(/^#\/p\/\d+\/chat\/(\d+)/.exec(hash)?.[1]);
     const p = (cachedProjects() || []).find((x) => x.id === id);
-    if (agentId && (!p || leadsOf(p).some((a) => a.id === agentId))) save(LAST_LEAD, { ...lastLeads(), [id]: agentId });
+    // an agent the list does not have yet may be a new lead: kept, and leadFor ignores it while it is not one
+    const known = p?.team?.find((a) => a.id === agentId);
+    if (agentId && (!known || known.isRoot)) save(LAST_LEAD, { ...lastLeads(), [id]: agentId });
     id = currentProject() ?? id;
   }
   let ids = readTabs();
@@ -247,6 +249,14 @@ export function tabStrip() {
   return strip;
 }
 
+// openNewLead: a fresh list may bring a lead that is already on screen (just added): its tab opens now
+function openNewLead() {
+  const cur = assistantLayout() && tabsEnabled() ? parseLeadTab(currentProject()) : null;
+  if (!cur || readTabs().includes(leadTabId(cur.pid, cur.agentId))) return false;
+  openTab(cur.pid, location.hash); // draws them all
+  return true;
+}
+
 // refreshTabs: redraws the tabs; the projects list from memory, then from the server if it is old
 export function refreshTabs(force) {
   for (const s of strips) if (!s.isConnected) strips.delete(s);
@@ -259,7 +269,7 @@ export function refreshTabs(force) {
   const cached = cachedProjects();
   if (cached) paint(cached);
   if (!assistantLayout() && (tabsEnabled() ? !readTabs().length : currentProject() == null)) return;
-  if (force || !cached || projectsStale()) loadProjects().then(paint).catch(() => { /* they stay as they were */ });
+  if (force || !cached || projectsStale()) loadProjects().then((list) => { if (!openNewLead()) paint(list); }).catch(() => { /* they stay as they were */ });
   // another machine's tabs: its projects' list (names, state, need you) through the tunnels
   if (readTabs().some(parseTabId) && (force || remoteProjectsStale())) {
     loadRemoteProjects().then(() => paint(cachedProjects() || [])).catch(() => {});
