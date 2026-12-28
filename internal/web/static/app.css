@@ -3073,6 +3073,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-chat .hsa-modes { padding-left: max(28px, calc((100% - 860px) / 2)); padding-right: max(28px, calc((100% - 860px) / 2)); }
 .kai-chat .hsa-compose { padding: 16px max(28px, calc((100% - 860px) / 2)); background: none; }
 .kai-off { margin: auto; padding: 24px; max-width: 420px; text-align: center; color: var(--soft); }
+.kai-pop { display: none; } /* only beside the strip */
 .kai-work { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: var(--border-w) solid var(--line); background: var(--col); }
 .kai-work-head { padding: 14px 18px 6px; flex: none; display: flex; align-items: center; gap: 8px; }
 .kai-work-name { font: 650 14px var(--sans); }
@@ -3085,7 +3086,11 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 /* minimized: only the strip */
 @media (min-width: 1001px) {
   .kai-page:has(> .kai-work.min) { grid-template-columns: minmax(0, 1fr) 60px; }
-  .kai-work.min > :not(.kai-strip) { display: none; }
+  .kai-work.min > :not(.kai-strip, .kai-pop) { display: none; }
+  .kai-work.min > .kai-pop:not([hidden]) { display: block; position: fixed; z-index: 15; width: 360px; max-height: min(560px, calc(100vh - var(--topbar-h) - 24px)); overflow-y: auto; box-sizing: border-box; padding: 14px;
+    background: var(--col); border: var(--border-w) solid var(--line-2); border-radius: var(--radius); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
+  .kai-pop-head { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 12px; font: 650 14px var(--sans); }
+  .kai-strip-btn[aria-expanded="true"] { background: var(--card); color: var(--text); }
   .kai-work.min > .kai-strip { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; overflow-y: auto; scrollbar-width: none; }
   .kai-strip-btn { position: relative; width: 44px; height: 44px; }
   .kai-strip-btn svg { width: 21px; height: 21px; }

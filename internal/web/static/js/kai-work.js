@@ -8,6 +8,7 @@ import { personaName } from "./persona.js";
 import { watchNeeds } from "./needs.js";
 import { openChatNext, agentChat } from "./workspace.js";
 import { agentPicker } from "./agent-picker.js";
+import { leftPlace } from "./popover-logic.js";
 import { followTone, workSections, visibleRows, taskState, remoteNeeds } from "./kai-logic.js";
 
 const STORE_KEY = "hobstack-kai"; // {project, folded: {section: bool}, min: only the strip of icons shows}
@@ -50,14 +51,56 @@ export function workColumn({ projectId = 0 } = {}) {
   const closeBtn = el("button", { type: "button", class: "kai-min", title: "Minimize", "aria-label": "Minimize the work", onclick: () => minimize(true) }, icon("close"));
   const side = el("aside", { class: "kai-work" + (projectId ? " one" : ""), "aria-label": projectId ? "Work in this project" : "Work in every project" },
     el("div", { class: "kai-work-head" }, projectId ? el("span", { class: "kai-work-name" }, "Work") : filter, closeBtn), list, strip);
+  // the strip's popup: one section's rows, at its left. It is in the column, so what holds for the rows holds in it too
+  const pop = el("div", { class: "kai-pop", role: "dialog", hidden: true, onclick: (e) => { if (e.target.closest("a")) openPop(""); } });
+  side.append(pop);
+  let popKey = ""; // the section it shows; "" = closed
 
-  // minimize: the column becomes a strip of icons with counts, on every page that has it; an icon opens it at its section
-  function minimize(min, section = "") {
-    savePrefs({ min, ...(section ? { folded: { ...readPrefs().folded, [section]: false } } : {}) });
+  // minimize: the column becomes a strip of icons with counts, on every page that has it; an icon opens its section's popup
+  function minimize(min) {
+    openPop("");
+    savePrefs({ min });
     draw();
-    const to = min ? strip.firstElementChild : section ? list.querySelector(`.kai-${section} .kai-section-head`) : closeBtn;
-    to?.focus({ preventScroll: true });
-    if (section) to?.scrollIntoView({ block: "start" });
+    (min ? strip.firstElementChild : closeBtn).focus({ preventScroll: true });
+  }
+
+  function openPop(key) {
+    if (key === popKey) return;
+    popKey = key;
+    pop.scrollTop = 0;
+    draw();
+    if (key) pop.querySelector("a, button")?.focus({ preventScroll: true });
+  }
+  const popOutside = (e) => { if (popKey && !pop.contains(e.target) && !strip.contains(e.target)) openPop(""); };
+  const popEsc = (e) => {
+    if (e.key !== "Escape" || !popKey) return;
+    const from = popKey;
+    openPop("");
+    strip.querySelector(`.kai-strip-${from}`)?.focus({ preventScroll: true });
+  };
+  const popPlace = () => {
+    const b = popKey && strip.querySelector(`.kai-strip-${popKey}`);
+    if (!b) return;
+    const at = leftPlace(b.getBoundingClientRect(), pop.offsetHeight, { width: window.innerWidth, height: window.innerHeight }, side.getBoundingClientRect().top + 8);
+    pop.style.right = `${at.right}px`;
+    pop.style.top = `${at.top}px`;
+  };
+  document.addEventListener("pointerdown", popOutside, true);
+  document.addEventListener("keydown", popEsc);
+  window.addEventListener("resize", popPlace);
+
+  function drawPop(sections) {
+    const x = sections.find((s) => s.key === popKey);
+    if (!x) popKey = "";
+    pop.hidden = !x;
+    if (!x) { pop.replaceChildren(); return; }
+    const focus = pop.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = pop.scrollTop;
+    pop.setAttribute("aria-label", x.label);
+    pop.className = `kai-pop kai-${x.key}` + (x.rows.length ? " has-rows" : "");
+    pop.replaceChildren(el("h2", { class: "kai-pop-head" }, el("span", {}, x.label), el("span", { class: "kai-count" }, x.key === "needs" && !needs ? "" : String(x.rows.length))), rowsNode(x));
+    popPlace();
+    pop.scrollTop = top;
+    if (focus) [...pop.querySelectorAll("a, button")].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
   }
 
   function drawStrip(sections) {
@@ -67,7 +110,7 @@ export function workColumn({ projectId = 0 } = {}) {
       ...sections.map((x) => {
         const n = x.rows.length, label = n ? `${x.label}: ${n}` : x.label;
         return el("button", { type: "button", class: `kai-strip-btn kai-strip-${x.key}` + (n ? " has-rows" : ""), "data-focus": x.key, title: label, "aria-label": label,
-          onclick: () => minimize(false, x.key) }, icon(x.key), n ? el("span", { class: "kai-strip-n" }, n > 99 ? "99+" : String(n)) : null);
+          "aria-haspopup": "dialog", "aria-expanded": String(popKey === x.key), onclick: () => openPop(popKey === x.key ? "" : x.key) }, icon(x.key), n ? el("span", { class: "kai-strip-n" }, n > 99 ? "99+" : String(n)) : null);
       }));
     if (focus) [...strip.children].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
   }
@@ -104,25 +147,30 @@ export function workColumn({ projectId = 0 } = {}) {
 
   function sectionNode(x, prefs) {
     const folded = prefs.folded?.[x.key] ?? x.folded;
-    const unread = x.key === "needs" && !needs; // not read yet: do not say that nothing waits
-    const { rows, more } = visibleRows(x, showAll.has(x.key));
+    const unread = x.key === "needs" && !needs;
     const toggle = el("button", { type: "button", class: "kai-section-head", "data-focus": "head-" + x.key, "aria-expanded": String(!folded), onclick: () => {
       savePrefs({ folded: { ...readPrefs().folded, [x.key]: !folded } });
       draw();
     } }, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
+    return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") }, el("h2", {}, toggle), folded ? null : rowsNode(x));
+  }
+
+  // rowsNode: a section's rows, in the column or in the popup
+  function rowsNode(x) {
+    const unread = x.key === "needs" && !needs; // not read yet: do not say that nothing waits
+    const { rows, more } = visibleRows(x, showAll.has(x.key));
     const far = x.key === "needs" && !shownProject ? remoteNeeds(needs) : [];
-    return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") }, el("h2", {}, toggle),
-      folded ? null : el("div", { class: "kai-rows" },
+    return el("div", { class: "kai-rows" },
         rows.length ? rows.map(rowNode) : el("p", { class: "kai-none" }, unread ? "Loading…" : x.key === "needs" ? "Nothing needs you." : "None."),
         more ? el("button", { type: "button", class: "btn small ghost", "data-focus": "all-" + x.key, onclick: () => { showAll.add(x.key); draw(x.rows[rows.length].key); } }, `Show all (${x.rows.length})`) : null,
         far.map((r) => el("a", { class: "kai-row kai-need", href: r.href, "data-focus": "far-" + r.href },
           el("span", { class: "kai-title" }, `${r.n} ${r.n === 1 ? "thing needs" : "things need"} you`),
-          el("span", { class: "kai-meta" }, el("span", { class: "kai-project" }, r.name), el("span", { class: "badge-remote" }, "⇄ " + r.machine))))));
+          el("span", { class: "kai-meta" }, el("span", { class: "kai-project" }, r.name), el("span", { class: "badge-remote" }, "⇄ " + r.machine)))));
   }
 
   // a click needs the same row under the pointer from press to release: a redraw meanwhile waits for the release
   let pressed = false, waiting = false, drawn = "";
-  list.addEventListener("pointerdown", () => { pressed = true; });
+  for (const n of [list, pop]) n.addEventListener("pointerdown", () => { pressed = true; });
   const released = () => setTimeout(() => { pressed = false; if (waiting) draw(); }, 0); // after the click itself
   window.addEventListener("pointerup", released);
   window.addEventListener("pointercancel", released);
@@ -134,7 +182,7 @@ export function workColumn({ projectId = 0 } = {}) {
     if (pressed && !focusKey) { waiting = true; return; }
     waiting = false;
     const prefs = readPrefs();
-    const now = JSON.stringify([failed, work, needs, follows, prefs, [...showAll]]);
+    const now = JSON.stringify([failed, work, needs, follows, prefs, popKey, [...showAll]]);
     if (now === drawn) return;
     drawn = now;
     const projects = work?.projects || [];
@@ -148,6 +196,7 @@ export function workColumn({ projectId = 0 } = {}) {
     side.classList.toggle("min", !!prefs.min);
     const sections = work && projects.length ? workSections(work, needs, pid, follows) : [];
     drawStrip(sections);
+    drawPop(prefs.min ? sections : []);
     const parts = [];
     if (failed) {
       parts.push(el("div", { class: "kai-failed", role: "alert" }, el("p", {}, `The work could not be loaded: ${failed}`),
@@ -191,6 +240,9 @@ export function workColumn({ projectId = 0 } = {}) {
       open.delete(load);
       stopNeeds();
       picker.close();
+      document.removeEventListener("pointerdown", popOutside, true);
+      document.removeEventListener("keydown", popEsc);
+      window.removeEventListener("resize", popPlace);
       window.removeEventListener("pointerup", released);
       window.removeEventListener("pointercancel", released);
     },

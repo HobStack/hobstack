@@ -9,6 +9,11 @@ export function panelPlace(button, panel, win, beside) {
     : { left: fit(button.right - panel.width, panel.width, win.width), top: Math.round(button.bottom + 6) };
 }
 
+// leftPlace: a panel at the left of a strip on the right edge, its top at the button's, moved up until it fits
+export function leftPlace(button, height, win, minTop = 8) {
+  return { right: Math.round(win.width - button.left + 12), top: Math.round(Math.max(minTop, Math.min(button.top, win.height - height - 12))) };
+}
+
 // inSidebar: the bar is a column on the left now (under 1100 px it goes back to the top, layouts.css)
 export function inSidebar() {
   const nav = document.documentElement.dataset.nav;
