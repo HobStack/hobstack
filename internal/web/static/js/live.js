@@ -1,4 +1,44 @@
 import { el } from "./ui.js";
+import { lastAction, lastSaid } from "./live-logic.js";
+
+const HOLD_MS = 1200; // a sentence stays at least this long: quick steps do not flicker
+let stepsOpen = false; // "Details" stays as the user left it, from one run to the next
+
+// liveNow: a run told in words: label (in the box's head) says what the agent does now and changes with it (live-logic.js), what
+// the agent itself wrote last is under it. "Details", before `before` in the head, shows the raw steps. -> render(event)
+export function liveNow(box, label, before = null) {
+  const said = el("div", { class: "live-text live-said", hidden: true });
+  const steps = el("div", { class: "live-steps", hidden: !stepsOpen });
+  const more = el("button", { type: "button", class: "live-more", "aria-expanded": String(stepsOpen), title: "The steps, as the agent makes them", onclick: () => {
+    stepsOpen = !stepsOpen;
+    steps.hidden = !stepsOpen;
+    more.setAttribute("aria-expanded", String(stepsOpen));
+  } }, "Details");
+  label.classList.add("live-now");
+  label.parentNode.insertBefore(more, before);
+  box.append(said, steps);
+  const renderStep = liveRenderer(steps);
+  let shownAt = -Infinity, next = "", timer = 0;
+  const show = () => {
+    timer = 0;
+    if (!next || label.textContent === next) return;
+    label.textContent = next;
+    label.classList.remove("fresh");
+    void label.offsetWidth; // the fade starts again
+    label.classList.add("fresh");
+    shownAt = performance.now();
+  };
+  return (ev) => {
+    renderStep(ev);
+    if (ev.type !== "assistant") return;
+    const words = lastSaid(ev.message?.content), action = lastAction(ev.message?.content);
+    if (words) { said.textContent = words; said.hidden = false; }
+    if (action) {
+      next = action;
+      if (!timer) timer = setTimeout(show, Math.max(0, shownAt + HOLD_MS - performance.now()));
+    }
+  };
+}
 
 // liveRenderer returns a function that adds the stream-json events of a run
 // to the box: the agent's text and the tool calls, collapsed to one line each.

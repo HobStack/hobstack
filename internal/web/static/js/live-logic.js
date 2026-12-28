@@ -1,0 +1,82 @@
+// live-logic.js: what an agent does now, in words a person reads: one short sentence per tool call, never the tool's name or
+// the command. "" = nothing worth saying (the sentence on screen stays). No DOM; tested in scripts/jstest/live.test.mjs.
+
+const TEAM = {
+  report_done: "Writing the report", create_task: "Handing out a task", start_task: "Starting a task", take_task: "Taking on a task",
+  accept_task: "Accepting the work", send_back: "Asking for changes", list_tasks: "Looking at the tasks", get_task: "Looking at a task",
+  review_approve: "Approving the work", review_reject: "Asking for changes", ask_user: "Writing a question for you",
+  comment_task: "Writing a comment", attach_files: "Attaching files", delete_files: "Deleting its own files",
+  tick_left_for_user: "Updating what is left for you", need_command: "Asking for a command it needs",
+  remember: "Saving it to the project's memory", recall: "Checking the project's memory", search_memory: "Checking the project's memory",
+  forget: "Tidying the project's memory", add_agent: "Adding an agent", remove_agent: "Removing an agent",
+  list_linked_projects: "Looking at the linked projects", ask_project: "Asking another project", reply_to_project: "Answering another project",
+  request_project_work: "Asking another project for work", install_mcp: "Asking for a new MCP server", propose_mod: "Proposing a mod",
+  propose_library_item: "Proposing something for the Library", propose_setup: "Putting the proposal together", propose_agent: "Putting the proposal together",
+  save_diagram: "Drawing a diagram", brainstorm_answer: "Writing its answer", brainstorm_react: "Writing its reaction",
+  brainstorm_signoff: "Signing the verdict", brainstorm_verdict: "Writing the verdict",
+};
+
+// COMMANDS: what a command with no description is about, by its first words; the first that fits
+const COMMANDS = [
+  [/\b(phpunit|pest|jest|vitest|pytest|playwright|cypress)\b|\b(go|cargo|npm|pnpm|yarn|bun|composer|artisan|make|mvn|dotnet|deno|node)\b[^|;&]*\btest\b/, "Running the tests"],
+  [/\b(npm|pnpm|yarn|bun|composer|pip3?|gem|cargo|brew|apt|apt-get)\s+(install|i|ci|add|require|update)\b|\bgo\s+(get|mod)\b/, "Installing packages"],
+  [/\b(eslint|prettier|pint|phpstan|gofmt|tsc|ruff|lint)\b|\bgo\s+vet\b/, "Checking the code"],
+  [/\b(go|npm|pnpm|yarn|bun|cargo|make|vite|docker)\b[^|;&]*\bbuild\b/, "Building the project"],
+  [/^git\s+commit\b/, "Committing the changes"], [/^git\s+push\b/, "Pushing the changes"],
+  [/^git\s+(status|diff|show)\b/, "Looking at the changes"], [/^git\s+(log|blame)\b/, "Looking through the history"], [/^git\b/, "Working with git"],
+  [/^(docker|docker-compose|podman)\b/, "Working with Docker"], [/\bmigrate\b/, "Updating the database"], [/^(mysql|psql|sqlite3|redis-cli)\b/, "Looking in the database"],
+  [/^(cat|head|tail|less|sed\s+-n|wc|jq)\b/, "Reading files"], [/^(ls|tree|pwd|du|stat|file)\b/, "Looking through the folders"],
+  [/^(grep|rg|ag|find|fd|ack)\b/, "Searching the project"], [/^(curl|wget|http)\b/, "Checking an address"],
+  [/^(rm|mv|cp|mkdir|touch)\b/, "Tidying files"],
+];
+
+const base = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "";
+const clip = (text, n) => ([...text].length > n ? [...text].slice(0, n).join("").trimEnd() + "…" : text);
+
+export function actionText(name, input = {}) {
+  const i = input || {}, file = base(i.file_path || i.notebook_path);
+  switch (name) {
+    case "Read": return file ? `${/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(file) ? "Looking at" : "Reading"} ${file}` : "Reading a file";
+    case "Edit": case "MultiEdit": case "NotebookEdit": return file ? `Changing ${file}` : "Changing a file";
+    case "Write": return file ? `Writing ${file}` : "Writing a file";
+    case "Grep": case "Glob": case "LS": return "Searching the project";
+    case "WebSearch": return "Searching the web";
+    case "WebFetch": return webText(i.url);
+    case "Skill": return "Loading a skill";
+    case "Bash": return commandText(i);
+    case "ToolSearch": case "BashOutput": case "KillShell": return "";
+  }
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(name || "");
+  if (!mcp) return "Working on it";
+  if (mcp[1] !== "team") return `Using ${words(mcp[1])}`;
+  return TEAM[mcp[2]] || (/hook/.test(mcp[2]) ? "Looking at the project's hooks" : /recurring/.test(mcp[2]) ? "Looking at the recurring tasks" : "Working on it");
+}
+
+// a server's name: "hobstack-library" -> "hobstack library"
+const words = (name) => clip(name.replace(/^plugin_/, "").replace(/[_-]+/g, " ").trim(), 40);
+
+function webText(url) {
+  try { return `Reading ${new URL(url).hostname.replace(/^www\./, "")}`; } catch { return "Reading a web page"; }
+}
+
+// commandText: what Claude itself says the command is for, else a guess by its kind
+function commandText({ command, description }) {
+  const said = String(description || "").replace(/\s+/g, " ").replace(/\.$/, "").trim();
+  if (said) return clip(said[0].toUpperCase() + said.slice(1), 110);
+  let c = String(command || "").trim();
+  for (let was = ""; was !== c;) { // what comes before the command itself: cd somewhere, NAME=value
+    was = c;
+    c = c.replace(/^cd\s+("[^"]*"|'[^']*'|\S+)\s*(&&|;|\n)\s*/, "").replace(/^[A-Za-z_]\w*=("[^"]*"|'[^']*'|[^\s;"']*)\s*(&&|;|\n)?\s*/, "");
+  }
+  return COMMANDS.find(([re]) => re.test(c.split("\n")[0]))?.[1] || "Running a command";
+}
+
+// lastAction: the sentence for a message's tool calls, "" = none
+export function lastAction(content) {
+  return (content || []).filter((b) => b.type === "tool_use").map((b) => actionText(b.name, b.input)).filter(Boolean).pop() || "";
+}
+
+// lastSaid: what the agent wrote in it, "" = nothing
+export function lastSaid(content) {
+  return (content || []).filter((b) => b.type === "text" && b.text.trim()).map((b) => b.text.trim()).pop() || "";
+}

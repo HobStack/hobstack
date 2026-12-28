@@ -448,6 +448,8 @@ Tasks that wait for an answer / an approval / sub-tasks stay In progress, as wit
 Done (tasks that wait for the user's OK): tasks.held (migration 078), always together with stopped, so every rule for a stopped task holds for it: New task has "Wait for my OK", POST tasks
 takes hold, the assistant's create_task too. Nobody hears of it (no note to the agent) until Approve = POST /api/tasks/{id}/resume (team.ResumeTaskVia, "You approved it"); assigning it or moving it
 between columns keeps it held; take_task on it is refused unless the user's message names it (namesTask). The assistant approves with resume_task, at once only when the user asked (never direct otherwise in Mixed).
+Done (live work in words): a run's live block (chat, the wizard's analysis and its chat) is one sentence that changes with what the agent does (live-logic.js actionText, tested: a Bash call's own description, else its kind; ToolSearch says nothing;
+a new MCP tool gets its sentence in TEAM), at least 1.2 s each, with the agent's last words under it; the raw steps are behind Details (live.js liveNow).
 Done (macOS Developer ID signing + notarization, only in GitHub Actions; guide in docs/macos-signing.md): scripts/build-mac.sh
 without MACOS_SIGN_IDENTITY stays ad-hoc (nothing is configured locally); with it, it signs the binaries in the tar.gz, the .app and the
 .dmg (hardened runtime, timestamp) and notarization is mandatory (MACOS_NOTARY_APPLE_ID / _TEAM_ID / _PASSWORD, otherwise an

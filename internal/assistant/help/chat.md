@@ -22,8 +22,8 @@ To steer one agent's work, comment on its task.
 - `/` as the first character lists the skills turned on in the project; choosing one makes the agent load it.
 - The chat opens with its last 20 messages; scroll up and the older ones come by themselves.
 - **New chat** starts a fresh Claude session; earlier messages stay saved and come back with "Earlier messages".
-- While the agent works, the "is working" block shows its live output and a **Stop** button (stops only this agent;
-  the team keeps working).
+- While the agent works, a block at the end of the chat says in words what it does now ("Reading Checkout.php", "Running the tests") and what it
+  wrote last; **Details** shows the raw steps, **Stop** stops only this agent (the team keeps working).
 - The CONTEXT chip shows how many tokens the agent's session carries; past the project's limit the agent saves its
   lessons to memory and starts a new session (project Settings → Team → Agent sessions).
 

@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
-import { liveRenderer } from "./live.js";
+import { liveNow } from "./live.js";
 
 // hobstackChat: the chat panel with HobStack at step 3 of the wizard.
 // The user asks for changes; HobStack (the analyst, resumed with --resume) updates
@@ -93,9 +93,10 @@ export function hobstackChat({ session, appName, folderMode, collect, onChanged,
     const stopBtn = el("button", { type: "button", class: "btn small", onclick: () => {
       api(`/api/setup/${id}/stop`, { method: "POST" }).catch((err) => toast(err.message));
     } }, "Stop");
+    const label = el("span", {}, `${name} is working`);
     live = el("div", { class: "live fc-live" },
-      el("div", { class: "live-head" }, `${name} is working...`, " ", stopBtn));
-    const render = liveRenderer(live);
+      el("div", { class: "live-head" }, label, stopBtn));
+    const render = liveNow(live, label, stopBtn);
     draw();
     stream = new EventSource(`/api/runs/${runId}/events`);
     stream.onmessage = (msg) => {

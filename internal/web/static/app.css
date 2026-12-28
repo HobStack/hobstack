@@ -497,6 +497,17 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .live-head .live-stop { margin-left: auto; font-weight: 500; }
 .live-head::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); animation: pulse 1.4s ease-in-out infinite; }
 .live-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* what the agent does now, in words (live.js liveNow); its own last words under it; the raw steps behind Details */
+.live-now { min-width: 0; overflow-wrap: anywhere; }
+.live-now.fresh { animation: live-now .35s ease; }
+@keyframes live-now { from { opacity: 0; transform: translateY(4px); } }
+.live-said { color: var(--soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.live-said[hidden], .live-steps[hidden] { display: none; }
+.live-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.live-more { margin-left: auto; flex: none; background: none; border: 0; padding: 4px 6px; border-radius: 6px; color: var(--muted); font: 12.5px var(--sans); cursor: pointer; }
+.live-more:hover, .live-more[aria-expanded="true"] { color: var(--text); }
+.live-more + .btn { margin-left: 0; flex: none; }
+@media (prefers-reduced-motion: reduce) { .live-now.fresh { animation: none; } }
 :is(.thread, .wizard, .hobstack-chat) .live details { background: var(--bg); border-radius: 7px; padding: 5px 9px; }
 :is(.thread, .wizard, .hobstack-chat) .live summary { cursor: pointer; font-family: var(--mono); font-size: 11.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.thread, .wizard, .hobstack-chat) .live pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; max-height: 240px; overflow: auto; font-family: var(--mono); }

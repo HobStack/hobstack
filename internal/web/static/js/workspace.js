@@ -13,7 +13,7 @@ import { agentEditor, editableKey } from "./agent.js";
 import { keepAtEnd } from "./chat-end.js";
 import { PAGE, chatPager, watchTop } from "./chat-pages.js";
 import { pickAgentAvatar } from "./avatar-picker.js";
-import { liveRenderer } from "./live.js";
+import { liveNow } from "./live.js";
 import { stagesEditor } from "./stages.js";
 import { moveStage } from "./stage-order.js";
 import { recurringPanel } from "./recurring.js";
@@ -2508,7 +2508,7 @@ export async function workspaceView(root, projectId, route) {
         " (the answer goes on the task)");
       return;
     }
-    const render = liveRenderer(box);
+    const render = liveNow(box, label, stopBtn);
     const es = new EventSource(`/api/runs/${runId}/events`);
     state.liveStream = es;
     es.onmessage = (msg) => {
@@ -2520,9 +2520,6 @@ export async function workspaceView(root, projectId, route) {
         return;
       }
       render(ev);
-      // the block's head shows the last tool used ("Forge is working · Edit CLAUDE.md")
-      const tool = ev.type === "assistant" ? (ev.message?.content || []).filter((b) => b.type === "tool_use").pop() : null;
-      if (tool) label.textContent = `${a.name} is working \u00b7 ${toolLabel(tool)}`;
       scrollDown();
     };
     es.onerror = () => {
@@ -2714,20 +2711,6 @@ export async function workspaceView(root, projectId, route) {
   if (state.tab === "hooks") enterHooks(); // or directly on #/p/3/hooks
   if (state.tab === "mod") modTab.show(route.mod); // or directly on a mod's tab
   return { cleanup, update };
-}
-
-// toolLabel: "editing CLAUDE.md", "running npm test", "reading app.js" (the live block's head)
-function toolLabel(block) {
-  const i = block.input || {};
-  const file = (i.file_path || "").split("/").pop();
-  switch (block.name) {
-    case "Edit": case "MultiEdit": case "Write": return `editing ${file}`;
-    case "Read": return `reading ${file}`;
-    case "Bash": return `running ${String(i.command || "").split("\n")[0].slice(0, 60)}`;
-    case "Grep": case "Glob": return `searching ${i.pattern || ""}`.trim();
-    case "WebSearch": case "WebFetch": return "on the web";
-    default: return block.name.replace(/^mcp__team__/, "").replaceAll("_", " ");
-  }
 }
 
 // homePath: the user's home folder as "~" (/Users/ana/x, /home/ana/x, C:\Users\ana\x -> ~/x), to keep the paths short

@@ -1,7 +1,7 @@
 import { api } from "./api.js";
 import { overlapNote } from "./folder-overlap.js";
 import { el, field, toast, TOOLS, topbar, effortSelect } from "./ui.js";
-import { liveRenderer } from "./live.js";
+import { liveNow } from "./live.js";
 import { hobstackChat } from "./hobstack-chat.js";
 import { loadCategories, categoryInput } from "./category.js";
 import { linkChoices } from "./setup-links-logic.js";
@@ -173,13 +173,14 @@ export async function setupView(root, id, target = null) {
 
   // ---------- step 2 ----------
   function stepAnalyze() {
-    const box = el("div", { class: "live wizard-live" }, el("div", { class: "live-head" }, "The AI is reading the project..."));
+    const label = el("span", {}, "The AI is reading the project");
+    const box = el("div", { class: "live wizard-live" }, el("div", { class: "live-head" }, label));
     const stopBtn = el("button", { type: "button", class: "btn", onclick: () => api(`/api/setup/${session.id}/stop`, { method: "POST" }).catch((e) => toast(e.message)) }, "Stop");
     body.replaceChildren(el("section", { class: "section wizard-step" },
       el("h2", {}, "2. Analysis"),
       el("p", { class: "hint" }, "You can leave this page: the analysis keeps running and shows up in Projects when it is done."),
       box, el("div", { class: "actions" }, stopBtn)));
-    const render = liveRenderer(box);
+    const render = liveNow(box, label);
     stream = new EventSource(`/api/runs/${session.runId}/events`);
     stream.onmessage = (msg) => {
       let ev;
