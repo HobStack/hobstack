@@ -116,7 +116,8 @@ when it failed or HobStack stopped.
   events); `TestWakeAtMostOncePerMinute`; `TestWakeDailyLimit` (the 31st: one event row about the limit, the events as plain
   rows, no run); `TestUserMessageTakesTheEvents`; `TestFailedStartKeepsEventsAndDoesNotLoop`;
   `TestRestartNeitherLosesNorRepeats` (a new Manager on the same store); `TestFollowOffPauses`; `TestNewChatKeepsFollows`;
-  `TestSharedTaskReportedOnce`.
+  `TestSharedTaskReportedOnce`; `TestDecisionDuringReport` (the user accepts while the report on "waits for your review" is
+  written: one later event, "done", and the review is not listed again); `TestFollowOffThenOn` (one event, the current state).
 - [ ] Failing web test `TestNotifySnapshotFollowFields`.
 - [ ] Run `go test ./internal/assistant ./internal/web -run 'Watch|Wake|Follow|Events|Restart|SharedTask'`. Expected: FAIL.
 - [ ] Implement; expected PASS. Commit "Kai wakes for news of the work he follows".
