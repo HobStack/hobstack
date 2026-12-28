@@ -26,6 +26,7 @@ import (
 	"hobstack/internal/notify"
 	"hobstack/internal/prompt"
 	"hobstack/internal/redact"
+	"hobstack/internal/remind"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -142,7 +143,8 @@ type run struct {
 }
 
 type Manager struct {
-	d Deps
+	clock *remind.Clock // reminders (remind.go); nil = not available
+	d     Deps
 
 	mu      sync.Mutex
 	cur     *run                     // the run that works; nil = idle

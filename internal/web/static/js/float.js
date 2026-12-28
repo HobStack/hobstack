@@ -3,7 +3,7 @@
 // cursor is, anywhere on the screens (window.hsFloatButton): the avatar looks at it, and rests once it has not moved for REST_MS.
 import { api } from "./api.js";
 import { openStream } from "./sse.js";
-import { personaMark, setPersona, onPersona } from "./persona.js";
+import { personaMark, personaName, setPersona, onPersona } from "./persona.js";
 import { loadShapes } from "./bot.js";
 import { setBotState, feedCursor, spinned } from "./bot-live.js";
 import { assistantState, spinBy, MAD } from "./bot-motion.js";
@@ -35,10 +35,12 @@ let said = null, line = "", timer = 0, lastAt = -Infinity;
 const recent = [];
 function speak() {
   clearTimeout(timer);
-  if (notices.length && bubble !== "off") {
+  // a reminder of its own that came due is said as it is, like a lead's words
+  const say = status.unread && status.nudge?.say, news = say ? [...notices, { agentName: personaName(), text: say, own: true }] : notices;
+  if (news.length && bubble !== "off") {
     told = true;
     said = null;
-    const next = noticeLine(notices);
+    const next = noticeLine(news);
     if (next !== line) tell({ bubble: line = next });
     return;
   }

@@ -151,7 +151,6 @@ a.crumb:hover { color: var(--text); }
 /* an agent's own avatar (bot.js): the shape in its two colors, on a tile tinted with the body's color */
 .bot-mark.bot-mark { display: inline-grid; place-items: center; overflow: hidden; background: color-mix(in srgb, var(--bot-body) 20%, var(--card)); color: var(--bot-body); }
 .bot-mark svg { width: 80%; height: 80%; display: block; }
-.bot-mark:not(.bot-live) svg { transform: rotate(6deg); } /* LEAN in bot-motion.js */
 .bot-shape { color: var(--bot-body); }
 /* a live one (bot-live.js): no tile, the shape fills the place and may hop out of it */
 .bot-mark.bot-mark.bot-live { background: none; overflow: visible; box-shadow: none; }

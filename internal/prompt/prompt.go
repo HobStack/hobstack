@@ -80,7 +80,7 @@ const howShellSimple = `Keep each Bash command simple enough to check: do not pu
 
 // howNotify: only the root leads, who talk to the user.
 const howNotify = `When the user asks to be told about something ("let me know when it is ready", "ping me"), remember it and call ` +
-	`mcp__team__notify_user as soon as it happens, also when it fails, even if it takes several runs: a chat message alone is easy to miss.`
+	`mcp__team__notify_user as soon as it happens, also when it fails, even if it takes several runs: a chat message alone is easy to miss. For a message at a set time ("remind me at 17:00"), call it at once with in_seconds or at.`
 
 // howLong: a command in the background dies with the run or ends with nobody listening.
 const howLong = `For a command that may take more than about 5 minutes (a Docker build, a long test suite, an import), use ` +

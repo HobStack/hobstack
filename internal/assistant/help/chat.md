@@ -34,7 +34,7 @@ stays until you open its chat:
 - in HobStack, the lead gets the surprised face and an "!" on its tab (a tab opens by itself when it has none), a line under **Needs you** on Kai's page, and a
   message in the corner with **Show**;
 - without the desktop icon (or with its bubble off) and with HobStack not in front, a normal system notification.
-Nothing pops up while you are reading that chat.
+Nothing pops up while you are reading that chat. A lead also takes a time ("remind me at 17:00", "in 10 minutes"): its words come then, also in its chat.
 
 ## What chat can and cannot do
 - A chat run is read-only: the agent can look, check and answer, but changes are made on a task. When you ask for a

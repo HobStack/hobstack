@@ -1,7 +1,7 @@
 // bot-motion.js: how a live avatar moves (bot-live.js draws it). Pure: a motion is a plain object, stepMotion moves it to a
 // moment and gives the pose. Units: the shape is 100 wide. No DOM; tested in scripts/jstest/bot-motion.test.mjs.
 //
-// It stands still, the head leaning a little (LEAN), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
+// It stands still, the head leaning and the eyes aside, each its own way (rest, bot-logic.js restOf), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
@@ -9,7 +9,7 @@
 
 const EYES = { x: 7, y: 6 }; // how far the eyes go
 const BODY = 0.3;            // the body goes this much of it
-export const LEAN = 6;       // degrees, at rest; the still drawings lean as much (app.css .bot-mark)
+export const LEAN = 6;       // degrees, at rest, when it has no rest of its own
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
 const DIZZY = 3800, REFUSE = 420;
 export const MAD = 5000;                      // ms it stays mad
@@ -18,9 +18,9 @@ const BLEND = 380;                            // from one movement into the next
 const TAU = Math.PI * 2;
 
 // newMotion: seed = any number, so two bots never move together
-export function newMotion(seed, now) {
-  const m = { seed, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
-    eyes: [0, 0, 0, 0], body: [0, 0, 0, 0], tilt: [LEAN, 0], size: [1, 0], blinks: [], hover: false,
+export function newMotion(seed, now, rest = { tilt: LEAN, x: 0, y: 0 }) {
+  const m = { seed, rest, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
+    eyes: [rest.x, rest.y, 0, 0], body: [0, 0, 0, 0], tilt: [rest.tilt, 0], size: [1, 0], blinks: [], hover: false,
     clicks: [], mad: -Infinity, refuse: -Infinity, dizzy: -Infinity, touched: false, greet: -Infinity,
     doing: "", last: null, from: null, blend: -Infinity };
   m.phase = random(m) * TAU;
@@ -154,12 +154,13 @@ function poseAt(m, now, aim, hover, touched) {
   if (hover && aim) look = aim;
   else if (m.state === "thinking") look = { x: 0.6 + Math.sin(t * 0.9) * 0.25, y: -0.85 };
   else if (m.state === "working") look = { x: Math.sin(t * 4.2) * 0.95, y: 0.3 };
-  spring(m.eyes, 0, 2, look.x * EYES.x, 210, 24, dt);
-  spring(m.eyes, 1, 2, look.y * EYES.y, 210, 24, dt);
+  const { rest } = m, resting = !hover && !m.moment && (m.state === "idle" || m.state === "paused"), side = Math.sign(rest.tilt) || 1;
+  spring(m.eyes, 0, 2, resting ? rest.x : look.x * EYES.x, 210, 24, dt);
+  spring(m.eyes, 1, 2, resting ? rest.y : look.y * EYES.y, 210, 24, dt);
   const follow = m.state === "working" && !hover ? 0.1 : BODY; // reading moves the eyes, not the whole body
   spring(m.body, 0, 2, look.x * EYES.x * follow, 70, 9, dt);
   spring(m.body, 1, 2, look.y * EYES.y * follow, 70, 9, dt);
-  spring(m.tilt, 0, 1, (m.state === "needs" ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : m.state === "news" ? -LEAN - 2 : LEAN) + look.x * (hover ? 9 : 4), 90, 10, dt);
+  spring(m.tilt, 0, 1, (m.state === "needs" ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : m.state === "news" ? -rest.tilt - side * 2 : rest.tilt) + look.x * (hover ? 9 : 4), 90, 10, dt);
   spring(m.size, 0, 1, hover ? 1.05 : 1, 160, 14, dt);
 
   let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = m.size[0], sy = m.size[0];

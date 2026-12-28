@@ -22,7 +22,7 @@ import (
 
 // toolNames: the assistant's read and navigation tools; with changeTools, mcp's assistantTools (the run allows only these).
 var toolNames = []string{"get_overview", "get_project", "api_get", "read_help", "search_help", "read_app_log",
-	"open_page", "draft_bug_report", "get_task", "get_agent_chat", "follow_work", "stop_following"}
+	"open_page", "draft_bug_report", "get_task", "get_agent_chat", "follow_work", "stop_following", "remind_user", "cancel_reminder"}
 
 const (
 	apiMaxBytes    = 20 << 10 // api_get answers longer than this are cut
@@ -65,6 +65,10 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return "", errors.New("this run is no longer running")
 	}
 	switch name {
+	case "remind_user", "cancel_reminder":
+		if r.woken {
+			return "", errors.New("nobody wrote to you now; suggest the reminder in your report")
+		}
 	case "follow_work", "stop_following":
 		if r.woken { // what it may do by itself hangs on what it follows
 			return "", errors.New("nobody wrote to you now, so what you follow stays as it is; suggest it in your report")
@@ -83,6 +87,10 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 			return "", fmt.Errorf("no open follow with id %d (get_overview lists them)", id)
 		}
 		return "You no longer follow it.", nil
+	case "remind_user":
+		return b.m.remindUser(args)
+	case "cancel_reminder":
+		return b.m.cancelReminder(args)
 	case "get_overview":
 		return b.m.overview()
 	case "get_project":
@@ -211,7 +219,13 @@ func (m *Manager) overview() (string, error) {
 			library[it.Kind]++
 		}
 	}
-	return asJSON(map[string]any{"version": config.Version, "projects": out, "claudeAccounts": accs, "library": library, "follows": m.Follows()})
+	reminders := []store.Reminder{}
+	if m.clock != nil {
+		if reminders, err = m.clock.Waiting(0); err != nil {
+			return "", err
+		}
+	}
+	return asJSON(map[string]any{"reminders": reminders, "version": config.Version, "projects": out, "claudeAccounts": accs, "library": library, "follows": m.Follows()})
 }
 
 // ---- get_project ----

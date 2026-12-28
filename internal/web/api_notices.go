@@ -41,11 +41,18 @@ func (s *Server) viewingChat(agentID int64) bool {
 // noticeSent: a system notification only when nothing of ours would show it: a page in front has the toast and the
 // sidebar, the desktop icon has its bubble.
 func (s *Server) noticeSent(n store.Notice) {
+	s.popUp(n.AgentName+" · "+n.Project, n.Text, noticeRoute(n))
+}
+
+// ReminderTold: the assistant's reminder came due (the pages show it themselves).
+func (s *Server) ReminderTold(name, text string) { s.popUp(name, text, "#/kai") }
+
+func (s *Server) popUp(title, body, route string) {
 	if s.noticeSender == nil || s.looking(func(viewer) bool { return true }) || s.bubbleShown() {
 		return
 	}
-	log.Printf("notification: %s · %s: %s", n.AgentName, n.Project, n.Text)
-	go s.noticeSender(n.AgentName+" · "+n.Project, n.Text, noticeRoute(n))
+	log.Printf("notification: %s: %s", title, body)
+	go s.noticeSender(title, body, route)
 }
 
 // bubbleShown: the desktop icon is on and it may speak.

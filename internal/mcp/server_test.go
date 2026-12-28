@@ -89,6 +89,9 @@ func (f *fakeBackend) RunLongCommand(c Caller, command, label, then string) (str
 
 func (f *fakeBackend) StopLongCommand(c Caller) (string, error) { return "stopped", nil }
 
+func (f *fakeBackend) NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error) {
+	return fmt.Sprintf("later: %s %v %q %v", text, in, at, cancel), nil
+}
 func (f *fakeBackend) NotifyUser(c Caller, text string) (string, error) { return "told: " + text, nil }
 
 func (f *fakeBackend) NeedCommand(c Caller, command, why string) (string, error) {
@@ -324,6 +327,7 @@ func setup(t *testing.T) (*fakeBackend, *httptest.Server) {
 		"rootsolo":     {ProjectID: 1, AgentID: 11, CanAddAgents: true},
 		"linkedworker": {ProjectID: 1, AgentID: 20, HasParent: true, HasLinks: true},
 		"linkedlead":   {ProjectID: 1, AgentID: 21, IsLead: true, CanAddAgents: true, IsRoot: true, HasLinks: true},
+		"rootchat":     {ProjectID: 1, AgentID: 23, IsRoot: true, CanAddAgents: true},
 		"rootfromreq":  {ProjectID: 1, AgentID: 22, IsRoot: true, CanAddAgents: true, TaskID: 9, FromRequest: true},
 	}}
 	mux := http.NewServeMux()
@@ -1209,7 +1213,7 @@ func TestAssistantToolsOnly(t *testing.T) {
 	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
 		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
 		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill," +
-		"get_task,get_agent_chat,create_project,delete_project,follow_work,stop_following,message_agent,answer_question,comment_task,decide_task,move_task," +
+		"get_task,get_agent_chat,create_project,delete_project,follow_work,stop_following,remind_user,cancel_reminder,message_agent,answer_question,comment_task,decide_task,move_task," +
 		"stop_task,resume_task,delete_task"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)

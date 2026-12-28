@@ -1,6 +1,6 @@
 // bot.js: draws an avatar of bot-logic.js. The shapes are one sprite put in the page once, so a redraw never loads anything;
 // a mark drawn before the sprite arrives fills in by itself.
-import { wowPath, heyPath, madPath, dizzyPath } from "./bot-logic.js";
+import { wowPath, heyPath, madPath, dizzyPath, restOf } from "./bot-logic.js";
 import { el, svg } from "./ui.js";
 
 let sprite = null;
@@ -70,8 +70,10 @@ export const botColors = (bot) => `--bot-body:${bot.body};--bot-eyes:${bot.eyes}
 // botMark: the shape on a tile tinted with its color; cls is the place's own class, which sizes it (style: more of it)
 export function botMark(bot, cls, style = "") {
   needSprite();
+  const rest = restOf(bot);
   return el("span", { class: `${cls} bot-mark`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" },
-    svg("svg", { viewBox: "0 0 100 100" }, svg("use", { href: `#bot-${bot.shape}` }), svg("use", { href: `#eyes-${bot.shape}` })));
+    svg("svg", { viewBox: "0 0 100 100", style: `transform:rotate(${rest.tilt}deg)` }, svg("use", { href: `#bot-${bot.shape}` }),
+      svg("use", { href: `#eyes-${bot.shape}`, transform: `translate(${rest.x} ${rest.y})` })));
 }
 
 // botShape: only the shape, inside another drawing (the team canvas)

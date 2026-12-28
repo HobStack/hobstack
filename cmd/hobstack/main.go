@@ -45,6 +45,7 @@ import (
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
 	"hobstack/internal/remote"
+	"hobstack/internal/remind"
 	"hobstack/internal/runner"
 	"hobstack/internal/selfupdate"
 	"hobstack/internal/setup"
@@ -585,6 +586,23 @@ func start(args []string) error {
 	webSrv.SetNoticeSender(func(title, body, route string) {
 		sendNotification(title, body, func() { openUI(paths.Root, url+"/"+route) })
 	})
+	// messages at a set time (remind_user, notify_user with a time)
+	clock := remind.New(st, func(r store.Reminder) {
+		if r.AgentID != 0 {
+			tm.Remind(r)
+			return
+		}
+		am.Remind(r.Text)
+		name := appprefs.DefaultAssistantName
+		if a := appprefs.Load(paths.Root).Assistant; a != nil {
+			name = a.DisplayName()
+		}
+		webSrv.ReminderTold(name, r.Text)
+	})
+	defer clock.Close()
+	am.SetClock(clock)
+	tm.SetClock(clock)
+	go clock.Start()
 
 	log.Printf("%s %s running at %s", config.AppName, config.Version, url)
 	log.Printf("data: %s", paths.Root)

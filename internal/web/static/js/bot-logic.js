@@ -77,4 +77,15 @@ export function faint(a, b) {
   const [x, y] = [light(a), light(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) < 1.7;
 }
+// restOf: how an avatar stands when nothing happens, its own and always the same: the head leans to one side (tilt, degrees) and
+// the eyes look past you (x, y in the shape's 100 units), so a row of them does not look like copies
+export function restOf(bot) {
+  let h = 2166136261;
+  for (const c of `${bot.shape}:${bot.body}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const next = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+  next();
+  const one = (v) => Math.round(v * 10) / 10, side = () => (next() < 0.5 ? -1 : 1);
+  return { tilt: one(side() * (9 + next() * 10)), x: one(side() * (5 + next() * 3)), y: one(next() < 0.75 ? -4 - next() * 4 : 2 + next() * 2) };
+}
+
 export const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

@@ -225,6 +225,7 @@ export function assistantEvent(ev) {
     s.messages.push(d);
     if (d.role !== "user" && d.role !== "aside") s.status = { ...s.status, unread: !(isOpen() && document.hasFocus()) }; // the server says when it was read (viewing.js)
     render();
+    if (d.runId === "reminder") toast(d.text, "ok", isOpen() ? null : { label: "Show", onClick: () => { location.hash = "#/kai"; } }, 30_000); // asked for: also over its own chat
   } else if (ev.kind === "batch") {
     // a change card was made or decided (here or in another tab)
     const was = s.batches.get(d.id)?.status;

@@ -35,7 +35,7 @@ export const PHRASES = {
 
 // noticeLine: what the leads told the user: the news itself, or who has some
 export function noticeLine(notices) {
-  if (notices.length === 1) return `${notices[0].agentName}: ${notices[0].text}`;
+  if (notices.length === 1) return notices[0].own ? notices[0].text : `${notices[0].agentName}: ${notices[0].text}`; // own = the assistant's reminder
   const names = [...new Set(notices.map((n) => n.agentName))];
   return `${notices.length} messages: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`;
 }

@@ -590,6 +590,22 @@ var assistantTools = []Tool{
 		}),
 	},
 	{
+		Name: "remind_user",
+		Description: "Sends the user a short message at a set time (\"notify me in 10 seconds\", \"remind me at 17:00 to call Ana\"), or now " +
+			"without a time: it pops up on their screen and shows in this chat. It only carries the text: you are not started then, so it cannot check anything.",
+		InputSchema: schema([]string{"text"}, map[string]any{
+			"text":       str("What they are told, one short sentence in their language, at most 140 characters"),
+			"in_seconds": whenIn, "at": whenAt,
+		}),
+	},
+	{
+		Name:        "cancel_reminder",
+		Description: "Cancels a reminder that still waits for its time.",
+		InputSchema: schema([]string{"reminder"}, map[string]any{
+			"reminder": map[string]any{"type": "integer", "description": "The reminder's id, from remind_user or get_overview"},
+		}),
+	},
+	{
 		Name:        "message_agent",
 		Description: "Writes a message in a root lead's chat for the user (marked via Kai). It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
 		InputSchema: schema([]string{"project", "text"}, map[string]any{
@@ -660,7 +676,7 @@ var assistantTools = []Tool{
 
 // assistantReads: the assistant's tools that change nothing in HobStack
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
-	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following"}
+	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following", "remind_user", "cancel_reminder"}
 
 // every change tool takes "then" (what the assistant goes on with after the user's Apply) and "user_asked"
 func init() {
@@ -927,13 +943,23 @@ var deleteFilesTool = Tool{
 	}),
 }
 
+// whenIn / whenAt: the moment of a reminder (internal/remind)
+var (
+	whenIn = map[string]any{"type": "number", "description": "Optional: this many seconds from now, e.g. 10 or 3600"}
+	whenAt = str("Optional, instead of in_seconds: the user's local time, \"17:00\" (tomorrow when it has passed) or \"2026-12-31 17:00\"")
+)
+
 var notifyUserTool = Tool{
 	Name: "notify_user",
 	Description: "Gets the user's attention: a short message pops up on their screen and stays on you in the sidebar until they " +
 		"open your chat. Use it when the user asked to be told about something (\"let me know when the build is ready\", " +
-		"\"ping me\") and it has just happened, also when it failed. Not for ordinary answers. The details go in your chat message.",
-	InputSchema: schema([]string{"text"}, map[string]any{
-		"text": str("One short sentence with the news itself, in the user's language, at most 140 characters, e.g. \"The Docker image is ready, port 8084 answers\""),
+		"\"ping me\") and it has just happened, also when it failed. Not for ordinary answers. The details go in your chat message. For a message at a set time (\"notify me in 10 minutes\", \"remind me at 17:00\") give " +
+		"in_seconds or at: HobStack sends it then, also when you are not running.",
+	InputSchema: schema(nil, map[string]any{
+		"in_seconds":     whenIn,
+		"at":             whenAt,
+		"cancel_waiting": map[string]any{"type": "boolean", "description": "true = send nothing and cancel all your messages that wait for their time"},
+		"text":           str("One short sentence with the news itself, in the user's language, at most 140 characters, e.g. \"The Docker image is ready, port 8084 answers\""),
 	}),
 }
 

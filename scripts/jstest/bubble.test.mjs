@@ -12,6 +12,11 @@ test("the phrases: all different, all short enough for the bubble", () => {
   for (const p of all) assert.ok(p && p.length <= MAX_LINE, p);
 });
 
+test("a reminder of the assistant is said as it is", () => {
+  assert.equal(noticeLine([{ agentName: "Kai", text: "Call Ana", own: true }]), "Call Ana");
+  assert.equal(noticeLine([{ agentName: "Mara", text: "x" }, { agentName: "Kai", text: "Call Ana", own: true }]), "2 messages: Mara, Kai");
+});
+
 test("three moments: at once, after 10 minutes, after an hour", () => {
   assert.deepEqual([0, STAGES[1] - 1, STAGES[1], STAGES[2], 9e9].map(stageAt), [0, 0, 1, 2, 2]);
   assert.equal(nextIn(1000), STAGES[1] - 1000);

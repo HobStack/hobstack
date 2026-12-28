@@ -158,6 +158,7 @@ type AssistantNudge struct {
 	At    time.Time `json:"at"`
 	Ask   bool      `json:"ask"`             // an unseen change waits for the user's Apply
 	Bad   bool      `json:"bad"`             // its last run failed (set by the assistant's Status)
+	Say   string    `json:"say,omitempty"`   // a reminder that came due: the bubble says it as it is
 	Lines []string  `json:"lines,omitempty"` // what it wrote for the bubble in the same run
 }
 
@@ -169,8 +170,9 @@ func (s *Store) AssistantNudge() (*AssistantNudge, error) {
 			WHERE st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside'))
 		SELECT u.id, u.created_at,
 			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ?),
-			COALESCE((SELECT x.bubbles FROM unread x WHERE x.role = 'assistant' AND x.run_id = u.run_id AND u.run_id != '' ORDER BY x.id DESC LIMIT 1), '')
-		FROM unread u ORDER BY u.id DESC LIMIT 1`, BatchProposed).Scan(&n.ID, &at, &n.Ask, &lines)
+			COALESCE((SELECT x.bubbles FROM unread x WHERE x.role = 'assistant' AND x.run_id = u.run_id AND u.run_id != '' ORDER BY x.id DESC LIMIT 1), ''),
+			COALESCE((SELECT x.text FROM unread x WHERE x.run_id = ? ORDER BY x.id DESC LIMIT 1), '')
+		FROM unread u ORDER BY u.id DESC LIMIT 1`, BatchProposed, ReminderRun).Scan(&n.ID, &at, &n.Ask, &lines, &n.Say)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

@@ -280,6 +280,7 @@ type Backend interface {
 	DeleteFiles(c Caller, paths []string) (string, error)
 	NeedCommand(c Caller, command, why string) (string, error)
 	NotifyUser(c Caller, text string) (string, error)
+	NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error)
 	RunLongCommand(c Caller, command, label, then string) (string, error)
 	StopLongCommand(c Caller) (string, error)
 	AttachToChat(c Caller, paths []string, note string) (string, error)
@@ -549,7 +550,12 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	case "stop_long_command":
 		text, err = s.backend.StopLongCommand(c)
 	case "notify_user":
-		text, err = s.backend.NotifyUser(c, arg("text"))
+		cancel := p.Arguments["cancel_waiting"] == true
+		if in := p.Arguments["in_seconds"]; cancel || (in != nil && in != "") || arg("at") != "" {
+			text, err = s.backend.NotifyLater(c, arg("text"), in, arg("at"), cancel)
+		} else {
+			text, err = s.backend.NotifyUser(c, arg("text"))
+		}
 	case "delete_files":
 		text, err = s.backend.DeleteFiles(c, argList(p.Arguments, "paths"))
 	case "tick_left_for_user":

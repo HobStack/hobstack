@@ -3,8 +3,8 @@
 // again every few seconds: the motion is kept by place and owner, so a new drawing goes on from where the old one was.
 import { el, svg } from "./ui.js";
 import { needSprite, botColors } from "./bot.js";
-import { faint, rgbOf } from "./bot-logic.js";
-import { LEAN, newMotion, setMotion, clickMotion, dizzyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
+import { faint, rgbOf, restOf } from "./bot-logic.js";
+import { newMotion, setMotion, clickMotion, dizzyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -21,10 +21,12 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
   const now = performance.now(), key = `${place} ${id}`;
   let own = motions.get(key);
   if (!own) {
-    own = { id, m: newMotion(++seeds, now), seen: now };
+    own = { id, m: newMotion(++seeds, now, restOf(bot)), seen: now, shape: bot.shape };
     own.m.state = states.get(id)?.state || "idle"; // no "just started": it was already doing it
     motions.set(key, own);
   }
+  // another avatar stands another way; in the avatar window only another shape does, or it would sway while a color is chosen
+  if (place !== "picker" || own.shape !== bot.shape) { own.shape = bot.shape; own.m.rest = restOf(bot); }
   const use = (kind) => svg("g", { class: `bot-face bot-${kind}` }, svg("use", { href: `#${kind}-${bot.shape}` }));
   const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow"), hey: use("hey"), mad: use("mad"), dizzy: use("dizzy") };
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
@@ -52,7 +54,7 @@ export function setBotState(id, state, last = "") {
   if (still.matches) drawStill(); else wake();
 }
 
-const stillPose = (m) => ({ x: 0, y: 0, rot: LEAN, sx: 1, sy: 1, ex: 0, ey: 0, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : "eyes" });
+const stillPose = (m) => ({ x: 0, y: 0, rot: m.rest.tilt, sx: 1, sy: 1, ex: m.rest.x, ey: m.rest.y, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : "eyes" });
 function drawStill() { for (const k of marks) { const own = motions.get(k.key); if (own) paint(k, stillPose(own.m)); } }
 
 const n = (v) => Math.round(v * 50) / 50; // finer than a screen shows

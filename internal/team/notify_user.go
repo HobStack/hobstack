@@ -34,22 +34,30 @@ func (t *Team) NotifyUser(c mcp.Caller, text string) (string, error) {
 	if t.noticeViewing != nil && t.noticeViewing(c.AgentID) {
 		return "The user is reading this chat right now: your message here is enough.", nil
 	}
-	if err := t.st.SetNotice(c.AgentID, text); err != nil {
+	if err := t.sendNotice(c.ProjectID, c.AgentID, text); err != nil {
 		return "", err
 	}
-	t.noticesChanged(c.ProjectID)
+	return "The user sees it now, on their screen and on you in the sidebar, until they open this chat. Still write the details as your message here.", nil
+}
+
+// sendNotice saves the agent's notice and lets everyone show it.
+func (t *Team) sendNotice(projectID, agentID int64, text string) error {
+	if err := t.st.SetNotice(agentID, text); err != nil {
+		return err
+	}
+	t.noticesChanged(projectID)
 	if t.noticeSent != nil {
-		list, err := t.st.ListNotices(c.ProjectID)
+		list, err := t.st.ListNotices(projectID)
 		if err != nil {
 			log.Printf("notify_user: %v", err)
 		}
 		for _, n := range list {
-			if n.AgentID == c.AgentID {
+			if n.AgentID == agentID {
 				t.noticeSent(n)
 			}
 		}
 	}
-	return "The user sees it now, on their screen and on you in the sidebar, until they open this chat. Still write the details as your message here.", nil
+	return nil
 }
 
 // SeeNotice: the user has the agent's chat before their eyes.

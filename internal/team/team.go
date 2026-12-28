@@ -19,6 +19,7 @@ import (
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
+	"hobstack/internal/remind"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -74,6 +75,7 @@ type Team struct {
 	live *liveHooks
 
 	// notify_user (notify_user.go), set by web; nil in tests
+	clock         *remind.Clock // notices at a set time (remind.go); nil = not available
 	noticeViewing func(agentID int64) bool
 	noticeSent    func(store.Notice)
 	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).
