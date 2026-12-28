@@ -27,7 +27,7 @@ CREATE TABLE assistant_follow_items (
 );
 -- News about a follow, waiting for the assistant's next run. shown: it is already in the chat as a plain row.
 CREATE TABLE assistant_events (
-  id           INTEGER PRIMARY KEY,
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
   follow_id    INTEGER NOT NULL REFERENCES assistant_follows(id) ON DELETE CASCADE,
   key          TEXT NOT NULL,
   text         TEXT NOT NULL,

@@ -18,6 +18,7 @@ const Gather = 10 * time.Second
 type Item struct {
 	Key, Line string
 	TaskID    int64     // the task the item is about; 0 = none (the menu bar opens the project)
+	AgentID   int64     // the agent it comes from; 0 = none
 	At        time.Time // when it appeared; zero = unknown
 	Urgent    bool      // blocked / stuck / an account problem (a red dot in the menu bar)
 }
@@ -25,6 +26,7 @@ type Item struct {
 // Run is an agent working now (the menu bar's RUNNING section).
 type Run struct {
 	Agent      string
+	AgentID    int64
 	TaskID     int64
 	Ref, Title string
 	Kind       string // "task", "chat" or "brainstorm"
@@ -39,8 +41,9 @@ type Snapshot struct {
 	TaskWork  bool // a run on a task is active now
 	Done      int  // tasks Done now
 	Needs     []Item
-	Running   []Run // the active runs, oldest first
-	Enabled   bool  // the project's switch
+	Running   []Run   // the active runs, oldest first
+	Decides   []int64 // the tasks in Review that wait for the user's decision
+	Enabled   bool    // the project's switch
 }
 
 // Note is a notification to send.

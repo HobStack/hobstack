@@ -192,10 +192,14 @@ func (s *Store) MarkFollowEventShown(id int64) error {
 	return err
 }
 
-// CountExchange: the assistant did something about the follow by itself.
-func (s *Store) CountExchange(followID int64) error {
-	_, err := s.db.Exec(`UPDATE assistant_follows SET exchanges = exchanges + 1 WHERE id = ?`, followID)
-	return err
+// CountExchange: the assistant is about to do something about the follow by itself; false = it already did max things.
+func (s *Store) CountExchange(followID int64, max int) (bool, error) {
+	res, err := s.db.Exec(`UPDATE assistant_follows SET exchanges = exchanges + 1 WHERE id = ? AND exchanges < ?`, followID, max)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // ResetExchanges: the user said something.
@@ -270,14 +274,22 @@ func (s *Store) ThreadTasks(taskID int64) ([]int64, error) {
 	return s.ids(`SELECT id FROM tasks WHERE thread_id = ? AND id > ? ORDER BY id`, taskID, taskID)
 }
 
-// LastFailedRun: the newest failed run on the task; "" = none.
-func (s *Store) LastFailedRun(taskID int64) (string, error) {
-	var id string
-	err := s.db.QueryRow(`SELECT id FROM runs WHERE task_id = ? AND status = 'failed' ORDER BY rowid DESC LIMIT 1`, taskID).Scan(&id)
+// LastFailedRun: the newest failed run on the task and its error; "" = none.
+func (s *Store) LastFailedRun(taskID int64) (id, cause string, err error) {
+	err = s.db.QueryRow(`SELECT id, error FROM runs WHERE task_id = ? AND status = 'failed' ORDER BY rowid DESC LIMIT 1`, taskID).Scan(&id, &cause)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
-	return id, err
+	return id, cause, err
+}
+
+// StopFollow ends the follow and drops its news still waiting: the user no longer wants to hear about it.
+func (s *Store) StopFollow(id int64) error {
+	if err := mustAffect(s.db.Exec(`UPDATE assistant_follows SET status = 'ended', ended_at = ? WHERE id = ? AND status = 'open'`, now(), id)); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`DELETE FROM assistant_events WHERE follow_id = ? AND delivered_at IS NULL`, id)
+	return err
 }
 
 // OpenQuestionOfRun: the run asked the user something that still waits.
@@ -288,9 +300,9 @@ func (s *Store) OpenQuestionOfRun(runID string) (bool, error) {
 }
 
 // RunReply: what the run said in the agent's chat ("" = nothing).
-func (s *Store) RunReply(runID, agent string) (string, error) {
+func (s *Store) RunReply(runID string) (string, error) {
 	var text string
-	err := s.db.QueryRow(`SELECT text FROM messages WHERE run_id = ? AND kind = 'msg' AND author = ? ORDER BY id DESC LIMIT 1`, runID, agent).Scan(&text)
+	err := s.db.QueryRow(`SELECT text FROM messages WHERE run_id = ? AND kind = 'msg' AND author != 'user' ORDER BY id DESC LIMIT 1`, runID).Scan(&text)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

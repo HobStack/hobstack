@@ -362,7 +362,7 @@ func (m *Manager) planMessage(p store.Project, args map[string]any) (planned, er
 	if a.Detached {
 		return planned{}, fmt.Errorf("%s is detached from the team, so it gets no messages; link it back first", a.Name)
 	}
-	o := op{Kind: opMessage, ProjectID: p.ID, AgentID: a.ID, Body: map[string]any{"text": text}}
+	o := op{Kind: opMessage, ProjectID: p.ID, AgentID: a.ID, Body: map[string]any{"text": text}, Follow: args["follow"] != false}
 	if o.Before, err = m.state(o); err != nil {
 		return planned{}, err
 	}
@@ -630,7 +630,9 @@ func (m *Manager) applyWork(o *op) error {
 	}
 	switch o.Kind {
 	case opMessage:
-		return post(fmt.Sprintf("/api/agents/%d/messages", o.AgentID))
+		out, err := m.api("POST", fmt.Sprintf("/api/agents/%d/messages", o.AgentID), o.Body)
+		o.CreatedID = idOf(out)
+		return err
 	case opAnswer:
 		out, err := m.api("POST", fmt.Sprintf("/api/questions/%d/answer", o.ItemID), o.Body)
 		var v struct {
@@ -739,6 +741,7 @@ func (m *Manager) goOn(v BatchView, page Page) {
 	msg.Text = fmt.Sprintf("The user applied your card #%d (%s). Go on with what you said comes next: %s", v.ID, v.Title, v.Then)
 	m.mu.Lock()
 	m.pending = append(m.pending, msg)
+	m.held = false
 	m.mu.Unlock()
-	m.next()
+	m.next(false)
 }

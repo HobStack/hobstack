@@ -1200,7 +1200,7 @@ func TestAssistantToolsOnly(t *testing.T) {
 	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
 		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
 		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill," +
-		"get_task,get_agent_chat,create_project,delete_project,message_agent,answer_question,comment_task,decide_task,move_task," +
+		"get_task,get_agent_chat,create_project,delete_project,follow_work,stop_following,message_agent,answer_question,comment_task,decide_task,move_task," +
 		"stop_task,resume_task,delete_task"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)

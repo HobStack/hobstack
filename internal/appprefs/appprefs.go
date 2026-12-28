@@ -91,6 +91,7 @@ type Assistant struct {
 	Model     string `json:"model,omitempty"` // "" = sonnet
 	Effort    string `json:"effort,omitempty"`
 	AccountID int64  `json:"accountId,omitempty"` // 0 = Default
+	FollowOff bool   `json:"followOff,omitempty"` // true = it does not follow work (what it follows is kept, paused)
 	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
 	// past this many context tokens the next message starts a fresh Claude session; 0 = the default, -1 = never
 	ContextLimit int64 `json:"contextLimit,omitempty"`

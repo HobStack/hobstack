@@ -54,6 +54,9 @@ type op struct {
 	After     map[string]any `json:"after,omitempty"`  // the values saved (Undo checks nobody changed them since)
 	CreatedID int64          `json:"createdId,omitempty"`
 	Result    string         `json:"result,omitempty"` // what it made, told to the model ("T-14, task id 88")
+	// message / task: follow the work from the moment it is applied; Into = the follow a woken run wrote about
+	Follow bool  `json:"follow,omitempty"`
+	Into   int64 `json:"into,omitempty"`
 }
 
 // Change is one line of a card: "Goal: <from> → <to>". From is "" for something new.
@@ -139,6 +142,7 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	if len(p.changes) == 0 {
 		return "Nothing to change: the values are already the ones asked." + goOn, nil
 	}
+	m.limitWoken(runID, &p)
 	ops, _ := json.Marshal(p.ops)
 	changes, _ := json.Marshal(p.changes)
 	b := store.AssistantBatch{Status: store.BatchProposed, Tool: tool, ProjectID: p.project, Title: p.title,
@@ -178,6 +182,9 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	made := ""
 	if v.result != "" {
 		made = " (" + v.result + ")"
+	}
+	if k := p.ops[0].Kind; k == opMessage || k == opTask || k == opComment {
+		undo += m.stoppedNote(p.project)
 	}
 	return fmt.Sprintf("Done #%d: %s%s. %s%s", b.ID, p.title, made, undo, goOn), nil
 }
@@ -222,7 +229,11 @@ func (m *Manager) plan(tool string, args map[string]any) (planned, error) {
 		}
 		state := map[bool]string{true: "running", false: "stopped"}
 		verb := map[bool]string{true: "Start", false: "Stop"}
-		return planned{title: verb[run] + " the team of " + p.Name, project: p.ID, direct: true,
+		always := ""
+		if run && args["user_asked"] != true {
+			always = askStartTeam
+		}
+		return planned{always: always, title: verb[run] + " the team of " + p.Name, project: p.ID, direct: true,
 			ops:     []op{{Kind: opTeam, ProjectID: p.ID, On: &run}},
 			changes: []Change{{Label: "Team", From: state[!run], To: state[run]}}}, nil
 	}
@@ -617,7 +628,7 @@ func (m *Manager) planTask(p store.Project, args map[string]any) (planned, error
 		changes = append(changes, Change{Label: "Done when", To: strings.Join(items, " · ")})
 	}
 	return planned{title: "New task in " + p.Name + ": " + cut(title, 80), project: p.ID, direct: true,
-		ops: []op{{Kind: opTask, ProjectID: p.ID, Body: normalizeMap(body)}}, changes: changes}, nil
+		ops: []op{{Kind: opTask, ProjectID: p.ID, Body: normalizeMap(body), Follow: args["follow"] == true}}, changes: changes}, nil
 }
 
 // ---- Apply / Drop / Undo ----
@@ -627,6 +638,7 @@ func (m *Manager) planTask(p store.Project, args map[string]any) (planned, error
 // asks for needs a value, or nothing happens and the card stays Proposed. The values are passed to the install and
 // never saved with the batch.
 func (m *Manager) ApplyFrom(id int64, keys map[string]string, page Page) (BatchView, error) {
+	_ = m.d.DB.ResetExchanges() // the user's word
 	v, err := m.applyBatch(id, true, keys)
 	if err == nil && v.Status == store.BatchApplied && v.Then != "" {
 		m.goOn(v, page)
@@ -661,7 +673,7 @@ func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (Bat
 	for i := range ops {
 		err := errors.New("the project no longer exists")
 		if !projectGone(b, ops) {
-			err = m.applyOp(&ops[i], keys)
+			err = m.applyFollowed(&ops[i], keys)
 		}
 		if keep := (keepErr{}); i == 0 && errors.As(err, &keep) {
 			return BatchView{}, err

@@ -141,7 +141,7 @@ func TestFollowExchangesReset(t *testing.T) {
 	p, _ := newProject(t, s)
 	f := newFollow(t, s, p.ID)
 	for range 2 {
-		if err := s.CountExchange(f.ID); err != nil {
+		if ok, err := s.CountExchange(f.ID, 5); err != nil || !ok {
 			t.Fatal(err)
 		}
 	}

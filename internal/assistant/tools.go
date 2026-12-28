@@ -22,7 +22,7 @@ import (
 
 // toolNames: the assistant's read and navigation tools; with changeTools, mcp's assistantTools (the run allows only these).
 var toolNames = []string{"get_overview", "get_project", "api_get", "read_help", "search_help", "read_app_log",
-	"open_page", "draft_bug_report", "get_task", "get_agent_chat"}
+	"open_page", "draft_bug_report", "get_task", "get_agent_chat", "follow_work", "stop_following"}
 
 const (
 	apiMaxBytes    = 20 << 10 // api_get answers longer than this are cut
@@ -65,6 +65,20 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return "", errors.New("this run is no longer running")
 	}
 	switch name {
+	case "open_page", "draft_bug_report":
+		if r.woken {
+			return "", errors.New("nobody wrote to you now, so do not open anything on their screen; say in your report where to look")
+		}
+	}
+	switch name {
+	case "follow_work":
+		return b.m.followWork(args)
+	case "stop_following":
+		id := int64(toFloat(args["follow"]))
+		if err := b.m.StopFollowing(id); err != nil {
+			return "", fmt.Errorf("no open follow with id %d (get_overview lists them)", id)
+		}
+		return "You no longer follow it.", nil
 	case "get_overview":
 		return b.m.overview()
 	case "get_project":
@@ -193,7 +207,7 @@ func (m *Manager) overview() (string, error) {
 			library[it.Kind]++
 		}
 	}
-	return asJSON(map[string]any{"version": config.Version, "projects": out, "claudeAccounts": accs, "library": library})
+	return asJSON(map[string]any{"version": config.Version, "projects": out, "claudeAccounts": accs, "library": library, "follows": m.Follows()})
 }
 
 // ---- get_project ----

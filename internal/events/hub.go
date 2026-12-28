@@ -33,6 +33,7 @@ type Hub struct {
 	// pending holds the projects that already have a "projects" event scheduled.
 	pending       map[int64]bool
 	projectsDelay time.Duration // a field so tests can shorten it
+	onChange      func(projectID int64)
 }
 
 func NewHub() *Hub {
@@ -65,7 +66,20 @@ func (h *Hub) scheduleProjects(projectID int64) {
 		delete(h.pending, projectID)
 		h.mu.Unlock()
 		h.PublishApp("projects", map[string]int64{"projectId": projectID})
+		h.mu.Lock()
+		changed := h.onChange
+		h.mu.Unlock()
+		if changed != nil {
+			changed(projectID)
+		}
 	})
+}
+
+// OnProjectChange: f is called with each "projects" event (at most one per project per second), on its own goroutine.
+func (h *Hub) OnProjectChange(f func(projectID int64)) {
+	h.mu.Lock()
+	h.onChange = f
+	h.mu.Unlock()
 }
 
 // Publish sends {type, data} to the project's subscribers. It never blocks:

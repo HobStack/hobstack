@@ -382,12 +382,14 @@ var assistantTools = []Tool{
 			"description": str("What to do, self-contained"),
 			"assignee":    str("The agent's name; empty = the root lead decides"),
 			"done_when":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Up to 5 checks that say it is done"},
+			"follow":      map[string]any{"type": "boolean", "description": "Follow it: you are started again when it is done or needs the user (default false)"},
 		}),
 	},
 	{
 		Name:        "start_team",
 		Description: "Starts a project's team (agents pick up tasks).",
-		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id"),
+			"user_asked": map[string]any{"type": "boolean", "description": "true only when the user asked to start this team; otherwise it waits for their Apply"}}),
 	},
 	{
 		Name:        "stop_team",
@@ -549,12 +551,29 @@ var assistantTools = []Tool{
 		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
 	},
 	{
+		Name: "follow_work",
+		Description: "Follows a task, or a whole project: HobStack starts you again when it is done, waits for the user, is stuck or needs " +
+			"them, so you can report. message_agent already follows what it asks for. Changes nothing in the project.",
+		InputSchema: schema([]string{"project"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"task":    str("The task's number, e.g. T-12; empty = the whole project"),
+		}),
+	},
+	{
+		Name:        "stop_following",
+		Description: "Stops following something; its news no longer come.",
+		InputSchema: schema([]string{"follow"}, map[string]any{
+			"follow": map[string]any{"type": "integer", "description": "The follow's id, from get_overview or your turn"},
+		}),
+	},
+	{
 		Name:        "message_agent",
 		Description: "Writes a message in an agent's chat for the user (marked via Kai). The agent answers in its chat. Can't be undone.",
 		InputSchema: schema([]string{"project", "text"}, map[string]any{
 			"project": str("The project's name or numeric id"),
 			"agent":   str("The agent's name; empty = the root lead"),
 			"text":    str("The whole message, self-contained"),
+			"follow":  map[string]any{"type": "boolean", "description": "Follow the answer and the work it leads to: you are started again with the news (default true)"},
 		}),
 	},
 	{
@@ -618,7 +637,7 @@ var assistantTools = []Tool{
 
 // assistantReads: the assistant's tools that change nothing in HobStack
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
-	"read_app_log", "open_page", "draft_bug_report"}
+	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following"}
 
 // every change tool takes "then": what the assistant goes on with after the user's Apply
 func init() {
