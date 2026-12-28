@@ -30,6 +30,23 @@ export function heyPath(at) {
   return `M${(mid(0) - r).toFixed(1)} ${(mid(1) + 8).toFixed(1)}h${(2 * r).toFixed(1)}c0 ${k} ${(-0.45 * r).toFixed(1)} ${k} ${(-r).toFixed(1)} ${k}s${(-r).toFixed(1)} 0 ${(-r).toFixed(1)} -${k}z`;
 }
 
+// madPath: annoyed by too many clicks: slanted eyes, the corners of the mouth down. Lines, as dizzyPath's. half = an eye's half width
+export function madPath(at, half) {
+  const mid = (i) => at.reduce((s, e) => s + e[i], 0) / at.length;
+  const line = (a) => a.map((v) => v.toFixed(1)).join(" ");
+  return at.map(([x, y]) => { const d = x <= mid(0) ? 3.5 : -3.5; return `M${line([x - half, y - d])}L${line([x + half, y + d])}`; }).join("")
+    + `M${line([mid(0) - 5, mid(1) + 15])}q5 -6 10 0`;
+}
+
+// dizzyPath: spun around: spirals for eyes, a wavy mouth
+export function dizzyPath(at) {
+  const gap = at.length > 1 ? Math.min(...at.slice(1).map((e, i) => Math.abs(e[0] - at[i][0]))) : 24;
+  const r = Math.max(3.5, Math.min(8, gap / 2 - 1.5)), steps = 26, mid = (i) => at.reduce((s, e) => s + e[i], 0) / at.length;
+  const spiral = ([x, y]) => Array.from({ length: steps + 1 }, (_, i) => { const a = (i / steps) * Math.PI * 4.4, k = (i / steps) * r;
+    return `${i ? "L" : "M"}${(x + Math.cos(a) * k).toFixed(1)} ${(y + Math.sin(a) * k).toFixed(1)}`; }).join("");
+  return at.map(spiral).join("") + `M${(mid(0) - 7).toFixed(1)} ${(mid(1) + r + 8).toFixed(1)}q3.5 -5 7 0t7 0`;
+}
+
 // parseBot -> {shape, body, eyes}, or null when the value is not one of ours (nothing else reaches a style)
 export function parseBot(value) {
   const m = typeof value === "string" ? /^bot:([a-z0-9-]+):(#[0-9a-f]{6}):(#[0-9a-f]{6})$/.exec(value) : null;

@@ -4,7 +4,7 @@
 import { el, svg } from "./ui.js";
 import { needSprite, botColors } from "./bot.js";
 import { faint, rgbOf } from "./bot-logic.js";
-import { LEAN, newMotion, setMotion, clickMotion, stepMotion, aimAt, pace } from "./bot-motion.js";
+import { LEAN, newMotion, setMotion, clickMotion, dizzyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -25,10 +25,10 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
     own.m.state = states.get(id)?.state || "idle"; // no "just started": it was already doing it
     motions.set(key, own);
   }
-  const use = (kind) => svg("g", { class: `bot-${kind}` }, svg("use", { href: `#${kind}-${bot.shape}` }));
-  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow"), hey: use("hey") };
+  const use = (kind) => svg("g", { class: `bot-face bot-${kind}` }, svg("use", { href: `#${kind}-${bot.shape}` }));
+  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow"), hey: use("hey"), mad: use("mad"), dizzy: use("dizzy") };
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
-  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow, faces.hey);
+  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow, faces.hey, faces.mad, faces.dizzy);
   // with the surprised face: something waits on the user (top left: a tab's number may be on the right)
   const bang = svg("path", { class: "bot-bang", d: "M6 -8L16 -10L15 13L10 14zM12.5 19a4.6 4.6 0 1 0 .1 0z" });
   const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, bang);
@@ -67,12 +67,15 @@ function paint(k, p) {
   if (k.lid.style.transform !== lid) k.lid.style.transform = lid;
   if (k.face !== p.face) {
     k.face = p.face;
-    for (const [name, g] of Object.entries(k.faces)) g.style.display = name === p.face ? "" : "none";
-    k.bang.style.display = p.face === "wow" ? "" : "none";
+    for (const [name, g] of Object.entries(k.faces)) g.classList.toggle("off", name !== p.face); // app.css fades one into the other
+    k.node.classList.toggle("bot-mad", p.face === "mad");
+    k.bang.classList.toggle("off", p.face !== "wow");
   }
 }
 
 const host = (node) => node.closest("a, button, summary") || node;
+// pressedOn: the avatars whose place (a tab, a button) holds the target
+const pressedOn = (target) => [...new Set([...marks].filter((k) => k.node.isConnected && host(k.node).contains(target)).map((k) => motions.get(k.key)).filter(Boolean))];
 function tick() {
   frame = 0;
   const now = performance.now();
@@ -95,7 +98,9 @@ function tick() {
   let rest = Infinity;
   for (const { m, list, r, hover, reach } of seen) {
     if (!r.width) { m.at = now; continue; } // not shown
-    const pose = stepMotion(m, now, hover ? aimAt(r.left + r.width / 2, r.top + r.height / 2, mouse.x, mouse.y, reach) : null, hover);
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const touched = mouse.fed && Math.hypot(mouse.x - cx, mouse.y - cy) < r.width * 0.6; // the desktop icon: on it, not only near
+    const pose = stepMotion(m, now, hover ? aimAt(cx, cy, mouse.x, mouse.y, reach) : null, hover, touched);
     for (const k of list) paint(k, pose);
     rest = Math.min(rest, pace(m, now));
   }
@@ -108,6 +113,13 @@ export function feedCursor(at) {
   mouse.fed = !!at;
   if (at) { mouse.x = at.x; mouse.y = at.y; }
   mouse.at = at ? performance.now() : -Infinity;
+  wake();
+}
+
+// spinned: it was dragged around in circles (float.js)
+export function spinned(id) {
+  if (still.matches) return;
+  for (const own of motions.values()) if (own.id === id) dizzyMotion(own.m, performance.now());
   wake();
 }
 
@@ -125,8 +137,17 @@ document.addEventListener("pointermove", (e) => { mouse.x = e.clientX; mouse.y =
 }, { passive: true });
 document.documentElement.addEventListener("pointerleave", () => { mouse.at = -Infinity; if (over) { over = false; wake(); } });
 document.addEventListener("pointerdown", (e) => {
-  for (const k of marks) if (k.node.isConnected && host(k.node).contains(e.target)) { const own = motions.get(k.key); if (own) clickMotion(own.m, performance.now()); }
+  const now = performance.now();
+  for (const own of still.matches ? [] : pressedOn(e.target)) {
+    if (!clickMotion(own.m, now)) continue;
+    for (const o of motions.values()) if (o.id === own.id) o.m.mad = now; // it is mad wherever it is drawn
+    document.dispatchEvent(new CustomEvent("bot-mad", { detail: own.id }));
+  }
   if (marks.size) wake();
 }, { passive: true, capture: true });
+// a mad one takes no clicks until it calms down (bot-motion.js MAD); the keyboard still works
+document.addEventListener("click", (e) => {
+  if (e.detail && pressedOn(e.target).some((own) => isMad(own.m, performance.now()))) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 document.addEventListener("visibilitychange", wake);
 still.addEventListener("change", () => { if (still.matches) drawStill(); else wake(); });

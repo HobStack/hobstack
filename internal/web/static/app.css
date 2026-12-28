@@ -158,6 +158,13 @@ a.crumb:hover { color: var(--text); }
 .bot-live svg { width: 100%; height: 100%; overflow: visible; }
 .bot-edge svg { filter: drop-shadow(0 0 .7px var(--text)) drop-shadow(0 0 .7px var(--text)); }
 .bot-bang { fill: var(--amber); stroke: #14171c; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.bot-live { transition: color .4s; }
+/* one face into another: the old one narrows and fades, the new one opens */
+.bot-face, .bot-bang { transform-box: fill-box; transform-origin: center; transition: opacity .2s ease .06s, transform .26s ease .06s, visibility 0s; }
+:is(.bot-face, .bot-bang).off { opacity: 0; visibility: hidden; transform: scaleY(.15); transition: opacity .16s ease, transform .16s ease, visibility 0s .16s; }
+.bot-bang.off { transform: scale(.3); }
+@media (prefers-reduced-motion: reduce) { .bot-live, .bot-face, .bot-bang { transition: none !important; } }
+.bot-mark.bot-mark.bot-mad { color: color-mix(in srgb, var(--bot-body) 18%, #ee5a56); }
 .bot-lid { transform-box: fill-box; transform-origin: center; }
 .avatar-edit { flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .avatar-edit:hover .avatar, .avatar-edit:focus-visible .avatar { box-shadow: 0 0 0 2px var(--amber); }
@@ -2553,7 +2560,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .picker-foot { display: block; margin-top: 4px; padding: 9px 10px; border-top: 1px solid var(--line); color: var(--amber); font-size: 13.5px; text-decoration: none; }
 .picker-foot:hover { text-decoration: underline; }
 /* a lead who waits on the user keeps the "!" also while its team works (bot-live.js draws it otherwise) */
-.ptab.waits .bot-bang { display: block !important; }
+.ptab.waits .bot-bang { opacity: 1; visibility: visible; transform: none; }
 .ptab-needs { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--amber); color: var(--amber-ink);
   font: 700 11px/18px var(--sans); text-align: center; flex: none; }
 /* the x always keeps its place (only shown on hover / the active tab), so the tabs never move on hover */

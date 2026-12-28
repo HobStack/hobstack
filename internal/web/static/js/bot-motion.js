@@ -4,18 +4,25 @@
 // It stands still, the head leaning a little (LEAN), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
-// Moments over them: done (happy eyes), error (a shake), click.
+// Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
+// dizzy (dragged around in circles), touched (the desktop icon under the cursor itself: a hop and happy eyes).
 
 const EYES = { x: 7, y: 6 }; // how far the eyes go
 const BODY = 0.3;            // the body goes this much of it
 export const LEAN = 6;       // degrees, at rest; the still drawings lean as much (app.css .bot-mark)
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
+const DIZZY = 3800, REFUSE = 420;
+export const MAD = 5000;                      // ms it stays mad
+const MAD_CLICKS = 5, MAD_WITHIN = 2500;      // this many clicks in this time
+const BLEND = 380;                            // from one movement into the next
 const TAU = Math.PI * 2;
 
 // newMotion: seed = any number, so two bots never move together
 export function newMotion(seed, now) {
   const m = { seed, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
-    eyes: [0, 0, 0, 0], body: [0, 0, 0, 0], tilt: [LEAN, 0], size: [1, 0], blinks: [], hover: false };
+    eyes: [0, 0, 0, 0], body: [0, 0, 0, 0], tilt: [LEAN, 0], size: [1, 0], blinks: [], hover: false,
+    clicks: [], mad: -Infinity, refuse: -Infinity, dizzy: -Infinity, touched: false, greet: -Infinity,
+    doing: "", last: null, from: null, blend: -Infinity };
   m.phase = random(m) * TAU;
   return m;
 }
@@ -44,9 +51,37 @@ export function setMotion(m, state, now, last = "") {
   }
 }
 
+// isMad: it does not take clicks now
+export const isMad = (m, now) => now - m.mad < MAD;
+
+// clickMotion: true = this click was one too many
 export function clickMotion(m, now) {
+  if (isMad(m, now)) { m.refuse = now; return false; }
+  m.clicks = [...m.clicks.filter((at) => now - at < MAD_WITHIN), now];
+  if (m.clicks.length >= MAD_CLICKS) { m.clicks = []; m.mad = m.refuse = now; return true; }
   m.click = now;
   m.blinks = [now + 40];
+  return false;
+}
+
+export function dizzyMotion(m, now) { m.dizzy = now; }
+
+// spinBy: the way it is dragged. s = {} at the start of a drag; true once it went around twice within 3 s: the turns of its
+// path add up, one way minus the other. A sharp turn back (a shake) is no part of a circle.
+export function spinBy(s, x, y, now) {
+  if (s.x === undefined) { Object.assign(s, { x, y, turns: [] }); return false; }
+  const dx = x - s.x, dy = y - s.y;
+  if (Math.hypot(dx, dy) < 6) return false;
+  const way = Math.atan2(dy, dx);
+  if (s.way !== undefined) {
+    const turn = Math.atan2(Math.sin(way - s.way), Math.cos(way - s.way));
+    if (Math.abs(turn) < 2) s.turns.push([now, turn]);
+  }
+  s.turns = s.turns.filter(([at]) => now - at < 3000);
+  Object.assign(s, { x, y, way });
+  if (Math.abs(s.turns.reduce((a, [, t]) => a + t, 0)) < TAU * 2) return false;
+  s.turns = s.turns.slice(Math.floor(s.turns.length / 2)); // one more turn keeps it dizzy
+  return true;
 }
 
 // aimAt: where the cursor is from the bot, -1..1 on each axis; closer than reach the eyes move less
@@ -69,17 +104,36 @@ function spring(s, i, half, to, k, c, dt) {
 const since = (now, at, len) => { const u = (now - at) / len; return u >= 0 && u < 1 ? u : -1; };
 // hops: a state that starts with a hop; after its work it is the happy jump of "done" instead
 const hops = (m) => m.state === "needs" || (m.state === "news" && m.moment?.kind !== "done");
-// jelly: a squash that springs back, 0..1 in, around 0 out
-const jelly = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
+// jelly: a squash that springs back, 0..1 in, around 0 out; it goes in over the first moment
+const IN = 0.09;
+const jelly = (u) => (u < IN ? Math.sin((u / IN) * Math.PI / 2) : spring1((u - IN) / (1 - IN)));
+const spring1 = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
 
-// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow | hey}
-export function stepMotion(m, now, aim, hover) {
+// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow | hey | mad | dizzy}
+// touched: the cursor is on the bot itself (only the desktop icon says it)
+export function stepMotion(m, now, aim, hover, touched = false) {
+  const pose = poseAt(m, now, aim, hover, touched);
+  // nothing jumps: when what it does changes, the new movement starts from where the old one left it, and the difference melts away
+  const doing = [m.state, m.moment?.kind, m.click, m.refuse, isMad(m, now), since(now, m.dizzy, DIZZY) >= 0, m.greet].join();
+  if (m.last && doing !== m.doing) { m.blend = now; m.from = SMOOTH.map((k) => m.last[k] - pose[k]); }
+  m.doing = doing;
+  const u = since(now, m.blend, BLEND);
+  if (u >= 0) { const left = (1 - u) ** 2 * (1 + 2 * u); SMOOTH.forEach((k, i) => { pose[k] += m.from[i] * left; }); }
+  m.last = pose;
+  return pose;
+}
+const SMOOTH = ["x", "y", "rot", "sx", "sy", "ex", "ey"];
+
+function poseAt(m, now, aim, hover, touched) {
   const dt = Math.min(0.05, Math.max(0, (now - m.at) / 1000));
   m.at = now;
   const t = now / 1000 + m.phase, asleep = m.state === "paused" && !hover;
   if (hover && !m.hover) nextBlink(m, now);
   if (!hover && m.hover) m.blinks = m.blinks.filter((at) => at <= now);
   m.hover = hover;
+  if (touched && !m.touched) m.greet = now;
+  m.touched = touched;
+  const mad = isMad(m, now), dizzy = since(now, m.dizzy, DIZZY);
   if (m.moment && since(now, m.moment.at, m.moment.kind === "done" ? DONE : ERROR) < 0) m.moment = null;
   const done = m.moment?.kind === "done" ? since(now, m.moment.at, DONE) : -1;
   const error = m.moment?.kind === "error" ? since(now, m.moment.at, ERROR) : -1;
@@ -116,14 +170,33 @@ export function stepMotion(m, now, aim, hover) {
   const click = since(now, m.click, CLICK);
   if (click >= 0) { const j = jelly(click) * 0.24; sy *= 1 - j; sx *= 1 + j * 0.8; }
 
+  const greet = since(now, m.greet, HOP);
+  if (greet >= 0 && !mad && dizzy < 0) {
+    y -= Math.abs(Math.sin(greet * Math.PI * 2)) * 9 * (1 - greet);
+    const j = jelly(greet) * 0.1; sy *= 1 - j; sx *= 1 + j;
+  }
+  const refuse = since(now, m.refuse, REFUSE);
+  if (refuse >= 0) { x += Math.sin(refuse * TAU * 2.5) * 6 * (1 - refuse); rot += Math.sin(refuse * TAU * 2.5) * 5 * (1 - refuse); }
+  let ex = m.eyes[0], ey = m.eyes[1];
+  if (dizzy >= 0) { // it goes round by itself, less and less
+    const k = Math.min(1, (1 - dizzy) * 1.6), a = (now / 1000) * TAU * 1.15;
+    x += Math.cos(a) * 6 * k; y += Math.sin(a) * 2.5 * k; rot += Math.sin(a) * 17 * k;
+    ex = Math.cos(a * 1.4) * 4 * k; ey = Math.sin(a * 1.4) * 3 * k;
+  }
+
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
   if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (hover) nextBlink(m, now); else m.blinks = []; }
-  return { x, y, rot, sx, sy, ex: m.eyes[0], ey: m.eyes[1], lid, face: done >= 0 ? "happy" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : asleep ? "shut" : "eyes" };
+  return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 ? "happy" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : touched ? "happy" : asleep ? "shut" : "eyes" };
 }
 
 // pace: how long the next frame may wait, in ms; Infinity = nothing moves until something happens
 export function pace(m, now) {
+  if (now - m.blend < BLEND + 50 || now - m.dizzy < DIZZY + 50 || now - m.refuse < REFUSE + 50 || now - m.greet < HOP) return 0;
+  const calm = m.mad + MAD - now; // its face changes back then
+  return calm > 0 ? Math.min(calm + 10, paceOf(m, now)) : paceOf(m, now);
+}
+function paceOf(m, now) {
   if (m.moment || now - m.click < CLICK || (hops(m) && now - m.since < HOP + 100)) return 0;
   if ((m.state === "working" || m.state === "thinking") && !m.hover) return now - m.since > 600 ? 28 : 0;
   const speed = [m.eyes[2], m.eyes[3], m.body[2], m.body[3], m.tilt[1], m.size[1] * 20].reduce((a, v) => a + Math.abs(v), 0);

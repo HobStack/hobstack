@@ -1,9 +1,9 @@
 // agent-icons.mjs: builds the agents' avatar shapes from assets/agents-icons/NN-name.svg into one sprite,
 // internal/web/static/agent-shapes.svg. Per icon: <symbol id="bot-name"> the body in currentColor, "eyes-name" the eyes (cut out
-// of the body by a mask in the source) in --bot-eyes, and four faces drawn where the eyes are: "happy-name" (^ ^),
-// "shut-name" (- -), "wow-name" (surprised) and "hey-name" (happy eyes, open smile: it has news). Run after adding an icon: node scripts/agent-icons.mjs, and add its name to SHAPES in
+// of the body by a mask in the source) in --bot-eyes, and six faces drawn where the eyes are: "happy-name" (^ ^),
+// "shut-name" (- -), "wow-name" (surprised), "hey-name" (happy eyes, open smile: it has news), "mad-name" and "dizzy-name". Run after adding an icon: node scripts/agent-icons.mjs, and add its name to SHAPES in
 // internal/web/static/js/bot-logic.js (a test compares them).
-import { wowPath, heyPath } from "../internal/web/static/js/bot-logic.js";
+import { wowPath, heyPath, madPath, dizzyPath } from "../internal/web/static/js/bot-logic.js";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dir = new URL("../assets/agents-icons/", import.meta.url);
@@ -35,6 +35,7 @@ const centers = (text, file) => {
   }).sort((a, b) => a[0] - b[0]);
 };
 const face = (eyes, half, draw) => `<path fill="none" style="stroke:var(--bot-eyes)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" d="${eyes.map(([x, y]) => draw(x.toFixed(1), y.toFixed(1), half)).join("")}"/>`;
+const lines = (width, d) => `<path fill="none" style="stroke:var(--bot-eyes)" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`;
 const symbol = (id, inner) => `<symbol id="${id}" viewBox="0 0 100 100">${inner}</symbol>`;
 
 const symbols = readdirSync(dir).filter((f) => /^\d+-[a-z-]+\.svg$/.test(f)).sort().map((file) => {
@@ -48,7 +49,9 @@ const symbols = readdirSync(dir).filter((f) => /^\d+-[a-z-]+\.svg$/.test(f)).sor
     symbol(`happy-${name}`, face(at, half, (x, y, h) => `M${x - h} ${+y + 3}q${h} -9 ${2 * h} 0`)),
     symbol(`shut-${name}`, face(at, half, (x, y, h) => `M${x - h} ${y}h${2 * h}`)),
     symbol(`wow-${name}`, `<path style="fill:var(--bot-eyes)" d="${wowPath(at)}"/>`),
-    symbol(`hey-${name}`, face(at, half, (x, y, h) => `M${x - h} ${+y + 3}q${h} -9 ${2 * h} 0`) + `<path style="fill:var(--bot-eyes);stroke:var(--bot-eyes)" stroke-width="2.5" stroke-linejoin="round" d="${heyPath(at)}"/>`)].join("\n");
+    symbol(`hey-${name}`, face(at, half, (x, y, h) => `M${x - h} ${+y + 3}q${h} -9 ${2 * h} 0`) + `<path style="fill:var(--bot-eyes);stroke:var(--bot-eyes)" stroke-width="2.5" stroke-linejoin="round" d="${heyPath(at)}"/>`),
+    symbol(`mad-${name}`, lines(4.6, madPath(at, +half))),
+    symbol(`dizzy-${name}`, lines(2.6, dizzyPath(at)))].join("\n");
 });
 writeFileSync(new URL("../internal/web/static/agent-shapes.svg", import.meta.url),
   `<svg xmlns="http://www.w3.org/2000/svg">\n${symbols.join("\n")}\n</svg>\n`);

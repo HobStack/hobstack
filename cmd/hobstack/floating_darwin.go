@@ -74,6 +74,7 @@ static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
 @property (strong) NSURL *page;
 @property (strong) WKWebView *web;
 @property BOOL news;            // it said something unread: a click opens its chat
+@property BOOL mad;             // clicked too many times: it does not open HobStack for a few seconds
 @property BOOL following;       // look runs
 @property NSPoint cursor;       // where the page last heard the cursor is
 @property NSTimeInterval moved; // when it last moved
@@ -126,11 +127,13 @@ static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
 		else if (!hsBubbleShow(line)) [self tell:@"hsFloatButton.missed()"];
 		return;
 	}
+	if ([m.body isEqual:@"mad"] || [m.body isEqual:@"calm"]) { self.mad = [m.body isEqual:@"mad"]; return; }
 	if ([m.body isEqual:@"news"] || [m.body isEqual:@"read"]) self.news = [m.body isEqual:@"news"];
 	else self.live = [m.body isEqual:@"ready"];
 }
 - (void)retry {
 	self.live = NO;
+	self.mad = NO; // the page that would say it calmed down is gone
 	__weak HSFloatView *me = self;
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [me loadPage]; });
 }
@@ -190,15 +193,17 @@ static BOOL hsBubbleShow(NSString *line); // NO: the button is not on screen
 	dragging = YES;
 	hsBubbleHide();
 	[self.window setFrameOrigin:NSMakePoint(startOrigin.x + dx, startOrigin.y + dy)];
+	[self tell:[NSString stringWithFormat:@"hsFloatButton.drag(%.1f, %.1f)", p.x, -p.y]]; // in circles: it gets dizzy
 }
 - (void)mouseUp:(NSEvent *)e {
 	if (!dragging) {
 		hsBubbleHide();
 		[self tell:@"hsFloatButton.press()"];
-		goFloatClick(self.live && self.news);
+		if (!self.mad) goFloatClick(self.live && self.news);
 		return;
 	}
 	dragging = NO;
+	[self tell:@"hsFloatButton.drop()"];
 	NSPoint o = self.window.frame.origin;
 	goFloatMoved(o.x, o.y);
 }

@@ -5,8 +5,8 @@ import { api } from "./api.js";
 import { openStream } from "./sse.js";
 import { personaMark, setPersona, onPersona } from "./persona.js";
 import { loadShapes } from "./bot.js";
-import { setBotState, feedCursor } from "./bot-live.js";
-import { assistantState } from "./bot-motion.js";
+import { setBotState, feedCursor, spinned } from "./bot-live.js";
+import { assistantState, spinBy, MAD } from "./bot-motion.js";
 import { stageAt, nextIn, lineFor } from "./bubble-logic.js";
 
 const REST_MS = 5000;
@@ -85,6 +85,10 @@ openStream("/api/events", {
 });
 load();
 
+// clicked too many times: the native button does not open HobStack until it calms down
+document.addEventListener("bot-mad", () => { tell("mad"); setTimeout(() => tell("calm"), MAD); });
+
+let spin = {};
 window.hsFloatButton = {
   move: (x, y) => {
     feedCursor({ x, y });
@@ -93,5 +97,7 @@ window.hsFloatButton = {
   },
   missed: () => { clearTimeout(timer); lastAt = -Infinity; if (said) said.stage = -1; }, // the icon was not on screen
   back: () => speak(),
+  drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
+  drop: () => { spin = {}; },
   press: () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
 };

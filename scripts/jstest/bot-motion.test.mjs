@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, LEAN } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, LEAN, MAD, isMad, dizzyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -164,4 +164,61 @@ test("what a lead and the assistant are doing", () => {
   assert.equal(assistantState(null), "idle");
   assert.equal(assistantState({ unread: true }), "news");
   assert.equal(assistantState({ working: true, unread: true }), "thinking");
+});
+
+test("clicked five times quickly it gets mad: it shakes its head at more clicks, then calms down", () => {
+  const m = newMotion(1, 0);
+  for (let i = 0; i < 4; i++) assert.equal(clickMotion(m, i * 200), false);
+  assert.equal(clickMotion(m, 800), true);
+  assert.ok(isMad(m, 900));
+  assert.equal(run(m, 800, 2500).at(-1).face, "mad");
+  assert.ok(pace(m, 2500) < MAD, "it wakes to calm down");
+  assert.equal(clickMotion(m, 3000), false);
+  assert.ok(span(run(m, 3000, 3400), "x") > 4, "no, no");
+  assert.ok(!isMad(m, 800 + MAD));
+  assert.equal(run(m, 3400, 800 + MAD + 100).at(-1).face, "eyes");
+  const slow = newMotion(1, 0);
+  for (let i = 0; i < 12; i++) assert.equal(clickMotion(slow, i * 900), false, "slow clicks are fine");
+});
+
+test("dragged in circles: dizzy; along a line, shaken or in one wide curve: not", () => {
+  const drag = (at, ms = 2000) => { const s = {}; let n = 0; for (let i = 0; i <= 120; i++) { const [x, y] = at(i / 120); if (spinBy(s, x, y, (i / 120) * ms)) n++; } return n; };
+  const round = (turns) => (u) => [Math.cos(u * turns * 2 * Math.PI) * 80, Math.sin(u * turns * 2 * Math.PI) * 80];
+  assert.ok(drag(round(3)) > 0);
+  assert.ok(drag((u) => round(-3)(u)) > 0, "the other way too");
+  assert.equal(drag(round(1)), 0);
+  assert.equal(drag((u) => [u * 900, u * 300]), 0);
+  assert.equal(drag((u) => [Math.sin(u * 40) * 150, 0]), 0, "shaken");
+  assert.equal(drag(round(3), 20000), 0, "slowly");
+});
+
+test("dizzy: it sways and comes back to rest", () => {
+  const m = newMotion(1, 0); dizzyMotion(m, 0);
+  const p = run(m, 0, 3700);
+  assert.ok(p.every((q) => q.face === "dizzy") && span(p, "rot") > 25);
+  const end = run(m, 3700, 8000).at(-1);
+  assert.equal(end.face, "eyes"); assert.ok(Math.abs(end.rot - LEAN) < 0.1); assert.equal(pace(m, 8000), Infinity);
+});
+
+test("the desktop icon under the cursor: a hop and happy eyes, until the cursor leaves it", () => {
+  const m = newMotion(1, 0), out = [];
+  for (let t = 0; t < 1500; t += 16) out.push(stepMotion(m, t, { x: 0, y: 0 }, true, true));
+  assert.ok(Math.min(...out.map((p) => p.y)) < -4);
+  assert.equal(out.at(-1).face, "happy");
+  assert.equal(stepMotion(m, 1600, { x: 0.5, y: 0 }, true, false).face, "eyes");
+});
+
+test("whatever changes, nothing jumps: the pose goes on from where it was", () => {
+  const steps = [(m, t) => setMotion(m, "thinking", t), (m, t) => setMotion(m, "working", t), (m, t) => clickMotion(m, t), (m, t) => dizzyMotion(m, t),
+    (m, t) => setMotion(m, "idle", t, "failed"), (m, t) => setMotion(m, "needs", t), (m, t) => { for (let i = 0; i < 5; i++) clickMotion(m, t); },
+    (m, t) => setMotion(m, "working", t), (m, t) => setMotion(m, "news", t, "done"), (m, t) => dizzyMotion(m, t), (m, t) => setMotion(m, "paused", t)];
+  const m = newMotion(3, 0); let t = 0, was = stepMotion(m, 0, null, false);
+  for (const [i, step] of steps.entries()) {
+    t += 700 + i * 137; // in the middle of what it was doing
+    for (let at = m.at + 16; at < t; at += 16) was = stepMotion(m, at, null, false);
+    t = m.at + 1; step(m, t);
+    const now = stepMotion(m, t, null, false);
+    for (const [k, most] of Object.entries({ x: 0.6, y: 0.6, rot: 1, ex: 0.6, ey: 0.6, sx: 0.03, sy: 0.03 })) assert.ok(Math.abs(now[k] - was[k]) <= most, `step ${i}: ${k} ${was[k]} -> ${now[k]}`);
+    was = now;
+  }
 });

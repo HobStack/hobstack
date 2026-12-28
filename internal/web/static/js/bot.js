@@ -1,6 +1,6 @@
 // bot.js: draws an avatar of bot-logic.js. The shapes are one sprite put in the page once, so a redraw never loads anything;
 // a mark drawn before the sprite arrives fills in by itself.
-import { wowPath, heyPath } from "./bot-logic.js";
+import { wowPath, heyPath, madPath, dizzyPath } from "./bot-logic.js";
 import { el, svg } from "./ui.js";
 
 let sprite = null;
@@ -17,7 +17,7 @@ function hide(node) {
   return node;
 }
 
-// ---- the user's own shapes (GET /api/avatar-shapes): the same four symbols, made here from their checked parts ----
+// ---- the user's own shapes (GET /api/avatar-shapes): the same symbols, made here from their checked parts ----
 let own = [], loading = null, ownSprite = null, canDraw = false;
 const watchers = new Set();
 export const ownShapes = () => own;
@@ -36,7 +36,7 @@ export function loadShapes(again = false) {
   return loading;
 }
 
-// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy-, shut-, wow- (surprised) and hey- (it has news) faces
+// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy-, shut-, wow- (surprised), hey- (it has news), mad- and dizzy- faces
 export function putShape(shape) {
   if (!ownSprite) { ownSprite = hide(svg("svg", {})); document.body.append(ownSprite); }
   const path = (p) => {
@@ -46,7 +46,8 @@ export function putShape(shape) {
   };
   const at = shape.eyeAt || [];
   const half = Math.min(5.5, ...at.slice(1).map((e, i) => Math.max(2, Math.abs(e[0] - at[i][0]) / 2 - 1.5)));
-  const line = (draw) => svg("path", { style: "fill:none;stroke:var(--bot-eyes)", "stroke-width": 5, "stroke-linecap": "round", "stroke-linejoin": "round", d: at.map(draw).join("") || "M0 0" });
+  const lines = (width, d) => svg("path", { style: "fill:none;stroke:var(--bot-eyes)", "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round", d });
+  const line = (draw) => lines(5, at.map(draw).join("") || "M0 0");
   const kinds = {
     bot: shape.parts.filter((p) => p.role !== "eyes").map(path), eyes: shape.parts.filter((p) => p.role === "eyes").map(path),
     happy: at.length ? [line(([x, y]) => `M${x - half} ${y + 3}q${half} -9 ${2 * half} 0`)] : [],
@@ -54,6 +55,8 @@ export function putShape(shape) {
     hey: at.length ? [line(([x, y]) => `M${x - half} ${y + 3}q${half} -9 ${2 * half} 0`),
       svg("path", { style: "fill:var(--bot-eyes);stroke:var(--bot-eyes)", "stroke-width": 2.5, "stroke-linejoin": "round", d: heyPath(at) })] : [],
     wow: at.length ? [svg("path", { style: "fill:var(--bot-eyes)", d: wowPath(at) })] : [],
+    mad: at.length ? [lines(4.6, madPath(at, half))] : [],
+    dizzy: at.length ? [lines(2.6, dizzyPath(at))] : [],
   };
   for (const [kind, nodes] of Object.entries(kinds)) {
     const id = `${kind}-${shape.id}`, symbol = svg("symbol", { id, viewBox: "0 0 100 100" }, nodes);
