@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,10 +21,11 @@ import (
 const CloneTimeout = time.Hour
 
 var (
-	shortRepo = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[\w.-]+$`)                 // owner/repo = GitHub
-	webRepo   = regexp.MustCompile(`^(?:https?|ssh|git)://[^\s/]+/\S+$`)           // https://host/owner/repo
-	scpRepo   = regexp.MustCompile(`^[A-Za-z0-9_][\w.-]*@[A-Za-z0-9][\w.-]*:\S+$`) // git@host:owner/repo
-	urlUser   = regexp.MustCompile(`://[^/@\s]+@`)
+	shortRepo    = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[\w.-]+$`)                 // owner/repo = GitHub
+	webRepo      = regexp.MustCompile(`^(?:https?|ssh|git)://[^\s/]+/\S+$`)           // https://host/owner/repo
+	scpRepo      = regexp.MustCompile(`^[A-Za-z0-9_][\w.-]*@[A-Za-z0-9][\w.-]*:\S+$`) // git@host:owner/repo
+	plainCommand = regexp.MustCompile(`^[\w@:/.~+ -]*$`)
+	urlUser      = regexp.MustCompile(`://[^/@\s]+@`)
 )
 
 // RepoURL: the address git gets for what the user typed (owner/repo is GitHub's) and the name of its folder.
@@ -44,9 +47,9 @@ func RepoURL(typed string) (url, name string, err error) {
 	return url, name, nil
 }
 
-// Clone brings the repository at url into dst, which must be missing or empty. It works in a folder of its own next to dst,
+// Clone brings the repository at repo into dst, which must be missing or empty. It works in a folder of its own next to dst,
 // so what is at dst is never touched by a clone that fails or is cancelled. progress gets git's own lines ("Receiving objects: 45%").
-func Clone(ctx context.Context, url, dst string, progress func(string)) error {
+func Clone(ctx context.Context, repo, dst string, progress func(string)) error {
 	if entries, err := os.ReadDir(dst); err == nil && len(entries) > 0 {
 		return fmt.Errorf("%s already has files in it; choose another place", dst)
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -62,7 +65,7 @@ func Clone(ctx context.Context, url, dst string, progress func(string)) error {
 
 	ctx, cancel := context.WithTimeout(ctx, CloneTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "clone", "--progress", "--", url, part)
+	cmd := exec.CommandContext(ctx, "git", "clone", "--progress", "--", repo, part)
 	cmd.Dir = filepath.Dir(dst)
 	cmd.Env = gitEnv("GIT_ALLOW_PROTOCOL=https:http:ssh:git" + testProtocol)
 	bounded(cmd)
@@ -112,7 +115,11 @@ func Clone(ctx context.Context, url, dst string, progress func(string)) error {
 		return ctx.Err()
 	}
 	if err != nil {
-		return cloneError(said, err)
+		computer, _ := os.Hostname()
+		if computer = strings.TrimSuffix(computer, ".local"); computer == "" {
+			computer = "this computer"
+		}
+		return cloneError(computer, repo, said, err)
 	}
 	if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) { // an empty folder; Remove refuses any other
 		return fmt.Errorf("%s already has files in it; choose another place", dst)
@@ -136,9 +143,18 @@ func crLines(data []byte, atEOF bool) (int, []byte, error) {
 	return 0, nil, nil
 }
 
-// cloneError: why git refused, in words the user can act on, with git's own line. Never a password from the address.
-func cloneError(said []string, err error) error {
-	all := strings.Join(said, "\n")
+// CloneError: why git refused, in words the user can act on. No field ever holds a password from the address.
+type CloneError struct {
+	Msg     string
+	Command string // to run once in a terminal on that computer; "" = none helps
+	Git     string // git's own line
+}
+
+func (e *CloneError) Error() string { return e.Msg }
+
+// cloneError reads what git said. computer = this machine's name: the page may be open on another one.
+func cloneError(computer, repo string, said []string, err error) *CloneError {
+	all := strings.ToLower(strings.Join(said, "\n"))
 	line := ""
 	for _, l := range said {
 		if rest, ok := strings.CutPrefix(l, "fatal: "); ok && line == "" {
@@ -146,28 +162,52 @@ func cloneError(said []string, err error) error {
 		}
 	}
 	if line == "" {
-		if line = lastLine(all); line == "" {
+		if line = lastLine(strings.Join(said, "\n")); line == "" {
 			line = err.Error()
 		}
 	}
-	line = urlUser.ReplaceAllString(line, "://")
 	has := func(parts ...string) bool {
-		for _, p := range parts {
-			if strings.Contains(strings.ToLower(all), p) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(parts, func(p string) bool { return strings.Contains(all, p) })
 	}
+	user, host, port := repoHost(repo)
+	e := &CloneError{Git: urlUser.ReplaceAllString(line, "://")}
 	switch {
 	case has("could not resolve host", "unable to connect", "failed to connect", "could not connect", "couldn't connect", "connection refused", "timed out"):
-		return fmt.Errorf("the server cannot be reached: check the address and the internet connection (%s)", line)
+		e.Msg = fmt.Sprintf("%s can't reach %s. Check the address and the internet connection.", computer, host)
 	case has("host key verification failed"):
-		return fmt.Errorf("this computer has not connected to that server over SSH yet; connect once from a terminal, or use the https:// address (%s)", line)
-	case has("permission denied", "could not read username", "could not read password", "authentication failed", "terminal prompts disabled", "access denied"):
-		return fmt.Errorf("git on this computer has no access to this repository: check the address, or sign in to git first (%s)", line)
-	case has("not found", "does not exist", "could not read from remote"):
-		return fmt.Errorf("there is no repository at this address, or git on this computer has no access to it (%s)", line)
+		e.Msg = fmt.Sprintf("%s has never connected to %s over SSH. Run this once in a terminal on %s and answer yes, then try again. Or use the https:// address.", computer, host, computer)
+		if e.Command = "ssh -T "; port != "" {
+			e.Command += "-p " + port + " "
+		}
+		e.Command += user + "@" + host
+	case has("(publickey", "permission denied"):
+		e.Msg = fmt.Sprintf("%s has no SSH key that %s accepts for this repository. Add its key to your account there, or use the https:// address.", computer, host)
+	case has("could not read username", "could not read password", "authentication failed", "terminal prompts disabled", "interactivity has been disabled", "terminal prompts have been disabled"):
+		e.Msg = fmt.Sprintf("Git on %s is not signed in to %s, and this repository is private (or the address is wrong). Run this once in a terminal on %s, sign in when it asks, then try again.", computer, host, computer)
+		e.Command = "git ls-remote " + urlUser.ReplaceAllString(repo, "://")
+	case has("not found", "does not exist", "could not read from remote", "access denied"):
+		e.Msg = fmt.Sprintf("Git on %s can't see a repository at this address. Check the address; if it is private, the account git uses there needs access to it.", computer)
+	default:
+		e.Msg = "Git could not clone the repository."
 	}
-	return errors.New(line)
+	if !plainCommand.MatchString(e.Command) {
+		e.Command = "" // the address could do something else in a terminal
+	}
+	return e
+}
+
+// repoHost: the user, server and port of an address RepoURL let through (user "git" when it names none).
+func repoHost(repo string) (user, host, port string) {
+	user, host = "git", repo
+	if u, err := url.Parse(repo); err == nil && u.Host != "" {
+		if u.User != nil && u.User.Username() != "" {
+			user = u.User.Username()
+		}
+		return user, u.Hostname(), u.Port()
+	}
+	if name, rest, ok := strings.Cut(repo, "@"); ok {
+		user, host = name, rest
+	}
+	host, _, _ = strings.Cut(host, ":")
+	return user, host, ""
 }

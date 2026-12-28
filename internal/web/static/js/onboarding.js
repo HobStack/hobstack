@@ -10,7 +10,7 @@ const SEEN_KEY = "hobstack-tips-seen";   // JSON list of the page keys whose tip
 const TIPS = {
   projects: ["Your projects", "Each row is a project with its team. Set up a new one with AI: it reads your folder and proposes the team. The dot shows which projects are working; the amber number, what needs you."],
   new: ["New project", "Pick the folders and write a short brief. You can add agents after, or let AI propose the team from the folder instead."],
-  setup: ["Set up with AI", "Say where the project starts: a folder, a git repository or from scratch. An analyst reads the code (read-only) and proposes the project, its context and the team. Change anything before you create it; the HobStack panel changes the proposal on request."],
+  setup: ["Set up with AI", "Say where the project starts: a folder, a git repository or from scratch. An analyst reads the code (read-only) and proposes the project, its context and the team. Change anything before you create it; Kai, beside it, changes the proposal on request."],
   "project-edit": ["Settings", "The brief and the folders every agent sees, how the team works (autonomy, sessions), linked projects, command rules and what this project takes from the Library. Save sends all the form tabs."],
   "new-agent": ["New agent", "Describe the role and AI drafts the rest. The lead decides what goes to this agent; its tools decide what it may do (write files, run commands, install packages)."],
   tasks: ["The board", "Tasks move from Queued to Done by themselves. Needs you, on the left, is where agents wait for you. Drag a card to move it; click it for the whole story."],

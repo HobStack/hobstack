@@ -78,7 +78,7 @@ func TestClone(t *testing.T) {
 func TestCloneFailsClean(t *testing.T) {
 	src := cloneFrom(t)
 	home := t.TempDir()
-	if err := Clone(context.Background(), filepath.Join(src, "missing"), filepath.Join(home, "app"), func(string) {}); err == nil || !strings.Contains(err.Error(), "no repository") {
+	if err := Clone(context.Background(), filepath.Join(src, "missing"), filepath.Join(home, "app"), func(string) {}); err == nil || !strings.Contains(err.Error(), "a repository at this address") {
 		t.Errorf("missing repo: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,13 +91,30 @@ func TestCloneFailsClean(t *testing.T) {
 	}
 }
 
-func TestCloneErrorHidesPassword(t *testing.T) {
-	err := cloneError([]string{"Cloning into 'x'...", "fatal: Authentication failed for 'https://me:secret@github.com/o/r/'"}, errors.New("exit 128"))
-	if strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), "no access") {
-		t.Error(err)
-	}
-	err = cloneError([]string{"ssh: connect to host h port 22: Connection refused", "fatal: Could not read from remote repository."}, errors.New("exit 128"))
-	if !strings.Contains(err.Error(), "cannot be reached") {
-		t.Error(err)
+func TestCloneErrorSaysWhatToDo(t *testing.T) {
+	exit := errors.New("exit 128")
+	for _, c := range []struct {
+		name, url string
+		said      []string
+		msg, cmd  string
+	}{
+		{"the credential manager may not ask (Windows)", "https://github.com/o/r", []string{"Cloning into 'x'...", "fatal: Cannot prompt because user interactivity has been disabled.",
+			"fatal: could not read Username for 'https://github.com': terminal prompts disabled"}, "Git on PC is not signed in to github.com", "git ls-remote https://github.com/o/r"},
+		{"a password in the address", "https://me:secret@github.com/o/r", []string{"fatal: Authentication failed for 'https://me:secret@github.com/o/r/'"}, "not signed in to github.com", "git ls-remote https://github.com/o/r"},
+		{"an address that is not safe in a terminal", "https://github.com/o/$(id)/r", []string{"fatal: could not read Username"}, "not signed in to github.com", ""},
+		{"no ssh key", "git@github.com:o/r.git", []string{"git@github.com: Permission denied (publickey).", "fatal: Could not read from remote repository."}, "no SSH key that github.com accepts", ""},
+		{"a new ssh server", "git@host:o/r.git", []string{"Host key verification failed.", "fatal: Could not read from remote repository."}, "never connected to host over SSH", "ssh -T git@host"},
+		{"a new ssh server with a port", "ssh://git@host:2222/o/r", []string{"Host key verification failed."}, "never connected to host over SSH", "ssh -T -p 2222 git@host"},
+		{"no such repository", "https://github.com/o/r", []string{"remote: Repository not found.", "fatal: repository 'https://github.com/o/r/' not found"}, "can't see a repository at this address", ""},
+		{"no network", "git@h:o/r", []string{"ssh: connect to host h port 22: Connection refused", "fatal: Could not read from remote repository."}, "PC can't reach h", ""},
+		{"anything else", "https://h/o/r", []string{"fatal: the disk is full"}, "Git could not clone the repository", ""},
+	} {
+		e := cloneError("PC", c.url, c.said, exit)
+		if !strings.Contains(e.Msg, c.msg) || e.Command != c.cmd || e.Git == "" {
+			t.Errorf("%s: %+v", c.name, e)
+		}
+		if strings.Contains(e.Msg+e.Command+e.Git, "secret") {
+			t.Errorf("%s: shows the password: %+v", c.name, e)
+		}
 	}
 }

@@ -33,7 +33,7 @@ const (
 var ErrNotFound = errors.New("the setup session does not exist (maybe the server was restarted)")
 
 var (
-	ErrBusy     = errors.New("HobStack is still working; wait for the answer")
+	ErrBusy     = errors.New("still working on your last message; wait for the answer")
 	ErrNotReady = errors.New("the proposal is not ready yet")
 	// ErrNothingToUndo: the session's change history is empty
 	ErrNothingToUndo = errors.New("there is nothing to undo")
@@ -100,6 +100,9 @@ type Session struct {
 }
 
 type Manager struct {
+	// Persona: the assistant's name and personality, as the user set them; the chat about the proposal speaks as it. nil = Kai.
+	Persona func() (name, persona string)
+
 	starter  Starter
 	baseURL  string
 	tempRoot string
@@ -361,7 +364,7 @@ func (m *Manager) finishChat(s *Session, o runner.Outcome) {
 	case o.Status == "stopped":
 		s.Chat = append(s.Chat, ChatMessage{Role: "event", Text: "Stopped.", At: now})
 	case o.Status == "failed":
-		s.Chat = append(s.Chat, ChatMessage{Role: "event", Text: "HobStack failed: " + firstNonEmpty(o.Error, o.Result, "unknown error"), At: now})
+		s.Chat = append(s.Chat, ChatMessage{Role: "event", Text: "No answer: " + firstNonEmpty(o.Error, o.Result, "unknown error"), At: now})
 	default:
 		s.Chat = append(s.Chat, ChatMessage{Role: "hobstack", Text: firstNonEmpty(o.Result, "Done."), At: now})
 	}
@@ -407,7 +410,11 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 	for _, a := range current.Agents {
 		tools[strings.ToLower(a.Name)] = a.Tools
 	}
-	turn, err := chatTurn(current, message)
+	name, persona := "", ""
+	if m.Persona != nil {
+		name, persona = m.Persona()
+	}
+	turn, err := chatTurn(current, message, name, persona)
 	if err != nil {
 		return Session{}, err
 	}

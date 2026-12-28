@@ -33,7 +33,7 @@ func (s *Server) setupFolder(w http.ResponseWriter, r *http.Request) {
 const cloneBeat = 10 * time.Second
 
 // setupClone: POST /api/setup/clone {url, dir} brings a git repository to this computer, for New project. The answer is one
-// JSON object per line while git works: {progress}, then {path, empty} or {error}. Closing the request cancels the clone.
+// JSON object per line while git works: {progress}, then {path, empty} or {error, command, git} (command = what helps in a terminal). Closing the request cancels the clone.
 func (s *Server) setupClone(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		URL string `json:"url"`
@@ -101,7 +101,12 @@ func (s *Server) setupClone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		say(map[string]string{"error": err.Error()})
+		out := map[string]string{"error": err.Error()}
+		var ce *devstate.CloneError
+		if errors.As(err, &ce) {
+			out["command"], out["git"] = ce.Command, ce.Git
+		}
+		say(out)
 		return
 	}
 	say(map[string]any{"path": dir, "empty": wizard.EmptyDir(dir)})

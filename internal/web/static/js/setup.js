@@ -24,7 +24,7 @@ export async function setupView(root, id, target = null) {
   let session = null;   // {id, runId}
   let stream = null;    // the analysis EventSource
   let closed = false;
-  // step 3: the HobStack panel lives across rebuilds of the form
+  // step 3: the chat with Kai lives across rebuilds of the form
   let chat = null;           // hobstackChat instance (null outside step 3)
   let collectCurrent = null; // collectProposal() of the form shown now
   let reviewMain = null;     // main column of step 3 (locked while HobStack works)
@@ -315,7 +315,7 @@ export async function setupView(root, id, target = null) {
     const folderEls = folders.map((f) => el("div", { class: "folder-row" },
       el("div", { class: "row" }, field("Name", f.name), el("div", { class: "field" }, el("span", { class: "label" }, "Path"), el("code", {}, f.path || "new folder"))),
       field("Context for this folder", f.context)));
-    // two columns: the proposal (with the final buttons) and the HobStack panel
+    // two columns: the proposal (with the final buttons) and the chat with Kai
     const main = el("div", { class: "wizard-review wizard-main" },
       fm ? fm.sections : null,
       fm ? null : el("section", { class: "section" },
@@ -345,7 +345,7 @@ export async function setupView(root, id, target = null) {
     main.inert = formBusy;
     // the panel is created only once; on rebuild it is only moved into the new column
     if (!chat) {
-      chat = hobstackChat({ session, appName: info.name, folderMode: Boolean(target),
+      chat = hobstackChat({ session, folderMode: Boolean(target),
         collect: () => collectCurrent(), onChanged: rebuild, onBusy: setFormBusy });
     }
     side.append(chat.el);
@@ -467,7 +467,7 @@ export async function setupView(root, id, target = null) {
     if (reviewMain) reviewMain.inert = on;
   }
 
-  // dropChat closes the HobStack panel (leaving step 3 or a new session)
+  // dropChat closes the chat with Kai (leaving step 3 or a new session)
   function dropChat() {
     chat?.destroy();
     chat = null;

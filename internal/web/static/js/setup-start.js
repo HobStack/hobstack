@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { overlapNote } from "./folder-overlap.js";
 import { el, field, toast } from "./ui.js";
+import { copyText } from "./file-view.js";
 import { repoName, joinPath, cloneText, foldersState } from "./setup-start-logic.js";
 
 // setup-start.js: New project's first step: where the project starts (a folder here, a git repository, from scratch), then only
@@ -131,7 +132,14 @@ export function startStep(body, { info, accounts, form, modelSelect, begin }) {
     const home = info.workspaces || "~/HobStack";
     const suggested = () => (repoName(form.repo) ? joinPath(home, repoName(form.repo)) : "");
     let own = Boolean(form.repoDir) && form.repoDir !== suggested(); // the user chose the place
-    const bad = el("p", { class: "start-note bad", role: "alert", hidden: true });
+    const bad = el("div", { class: "start-error", role: "alert", hidden: true });
+    const refused = (err) => { // what to do comes first, git's own words last
+      const { command, git } = err.data || {};
+      bad.replaceChildren(...[el("p", {}, err.message),
+        command && el("div", { class: "start-command" }, el("code", {}, command), el("button", { type: "button", class: "btn small", onclick: () => copyText(command) }, "Copy")),
+        git && el("p", { class: "start-error-git" }, `Git said: ${git}`)].filter(Boolean));
+      bad.hidden = false;
+    };
     const isCloned = () => form.cloned && form.cloned.url === form.repo && form.cloned.dir === form.repoDir;
     const sync = () => {
       bad.hidden = true;
@@ -162,7 +170,7 @@ export function startStep(body, { info, accounts, form, modelSelect, begin }) {
           const res = await clone(asking);
           form.cloned = { ...asking, ...res };
         } catch (err) {
-          if (err.name !== "AbortError") { bad.textContent = err.message; bad.hidden = false; }
+          if (err.name !== "AbortError") refused(err);
           return false;
         } finally { url.disabled = dir.disabled = false; }
         sync();
@@ -189,7 +197,7 @@ export function startStep(body, { info, accounts, form, modelSelect, begin }) {
         rest = lines.pop();
         for (const line of lines.filter(Boolean)) {
           const m = JSON.parse(line);
-          if (m.error) throw new Error(m.error[0].toUpperCase() + m.error.slice(1));
+          if (m.error) throw Object.assign(new Error(m.error[0].toUpperCase() + m.error.slice(1)), { data: m });
           if (m.path) return m;
           if (m.progress) status.textContent = cloneText(m.progress);
         }

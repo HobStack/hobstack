@@ -152,7 +152,13 @@ func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, 
 }
 
 // SetSetup enables the "New project with AI" wizard.
-func (s *Server) SetSetup(m *wizard.Manager) { s.wizard = m }
+func (s *Server) SetSetup(m *wizard.Manager) {
+	s.wizard = m
+	m.Persona = func() (string, string) {
+		p := s.assistantPrefs()
+		return p.DisplayName(), p.Persona
+	}
+}
 
 // SetCatalog enables the local catalog of the MCP registry; ctx lives as long as the app (the syncs started from the UI).
 func (s *Server) SetCatalog(cat *mcpregistry.Catalog, ctx context.Context) {

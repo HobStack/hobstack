@@ -21,7 +21,8 @@ The **New project** button at the top right (`#/setup`) asks where the project s
 The model of the analysis and the Claude account are under **Options**. An AI analyst reads the folders (read-only) and proposes the
 project, its context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with
 Watch, Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,
-Effort, Reports to, Reviewed by, Folder, Tools); the HobStack panel on that page changes the proposal on request.
+Effort, Reports to, Reviewed by, Folder, Tools); the chat with Kai
+beside it changes the proposal on request (its own conversation, about this proposal only; Undo takes a change back).
 Under Category, **Linked projects** shows the chosen category's projects as toggles (click to link, ✓ = linked) and
 "Link another project…" for any other; the links are made when you click Create project.
 **Create project** opens the chat with the lead, who asks what to start with.
@@ -49,7 +50,8 @@ The project's **Settings** button (top right on the project page) opens `#/p/{pr
 
 ## Common problems
 - "The project needs a name." / "Choose the repository first.": fill in the name / pick a folder.
-- "git on this computer has no access to this repository": sign in to git in a terminal (or fix the address), then try again.
+- "Git on <computer> is not signed in to github.com": HobStack never asks for a git password. Run the command it shows (`git ls-remote <address>`) once in a terminal
+  on that computer and sign in when it asks; git remembers it, then try again. The same message comes for a wrong address: GitHub does not say which.
 - The analysis failed: Retry on its card, or check the Claude account (see Claude accounts and Troubleshooting).
 - "At most 6 folders.": a project holds at most 6 folders.
 - "This folder is already in the project X" (amber, under a folder path): another project uses that folder (or one
