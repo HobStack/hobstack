@@ -10,6 +10,11 @@ function clip(s, n) {
   return t.length <= n ? t : t.slice(0, n - 1).trimEnd() + "…";
 }
 
+// plain: a question's text without its markdown marks, for a line that is not drawn as markdown (the same as plainLine in notify_source.go)
+function plain(s) {
+  return String(s || "").replace(/^\s*(?:#{1,6}|>|[-*+])\s+/gm, " ").replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1").replace(/\*\*|`/g, "");
+}
+
 // accessText: the same line as notify_source.go
 function accessText(r) {
   const name = r.agentName || "An agent";
@@ -33,7 +38,7 @@ export function needRows(p) {
     const when = resetText(p.usage.until);
     add(`u:${p.id}`, `Claude usage limit on ${p.usage.accountName}${when ? ` · resets ${when}` : ""}`);
   }
-  for (const q of p.questions || []) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(q.text, 140)}`, q.taskId);
+  for (const q of p.questions || []) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(plain(q.text), 140)}`, q.taskId);
   for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`, f.taskId);
   for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, s.taskId);
   for (const r of p.access || []) add(`a:${r.id}`, accessText(r), r.taskId);

@@ -142,8 +142,19 @@ test("the line above the field: what waits on the user, each thing once", () => 
   assert.deepEqual(waitingRows(w, needs([p]), 0).map((r) => r.line), ["Mara asks: Stripe?", "Mara asks: Why?", "T-7 waits for your decision: Task 7", "T-8 waits for your OK: Task 8"]);
   const one = waitingRows(w, needs([p]), 1, new Set(["1/q:5"]));
   assert.deepEqual(one.map((r) => r.key), ["1/q:6", "t7"]);
-  assert.equal(waitBarView(one, []).title, "2 things wait for you");
+  assert.equal(waitBarView(one, []).title, "1 thing needs you · 1 task waits for your decision");
   assert.deepEqual(waitBarView(one, ["t7"]).rows.map((r) => r.key), ["1/q:6"]);
+});
+
+test("the line above the field counts as Needs you does: every question of a task", () => {
+  const q = (id) => ({ id, agentId: 3, text: "Q" + id, taskId: 1 });
+  const p = { id: 1, name: "Fernly", agents: [{ id: 3, name: "Mara" }], questions: [q(5), q(6), q(7)] };
+  const w = work([task(1, "in_progress"), task(2, "queued", { held: true }), task(3, "queued", { held: true })]);
+  const rows = waitingRows(w, needs([p]), 1);
+  assert.deepEqual(rows.map((r) => r.key), ["1/q:5", "1/q:6", "1/q:7", "t2", "t3"]);
+  assert.equal(rows.filter((r) => r.wait === "needs").length, by(workSections(w, needs([p]), 1), "needs").rows.length);
+  assert.equal(waitBarView(rows, []).title, "3 things need you · 2 tasks wait for your OK");
+  assert.equal(waitBarView(rows, ["t2", "t3"]).title, "3 things need you");
 });
 
 test("work followed on another machine: its own row, with the page there; not in one project's list", () => {

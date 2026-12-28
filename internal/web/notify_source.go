@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -196,7 +197,7 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		return snap, err
 	}
 	for _, q := range questions {
-		add(fmt.Sprintf("q:%d", q.ID), name(q.AgentID)+" asks: "+clip(q.Text, 100), detail{task: q.TaskID, agent: q.AgentID, at: q.CreatedAt})
+		add(fmt.Sprintf("q:%d", q.ID), name(q.AgentID)+" asks: "+clip(plainLine(q.Text), 100), detail{task: q.TaskID, agent: q.AgentID, at: q.CreatedAt})
 	}
 	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())
 	if err != nil {
@@ -317,6 +318,18 @@ func clip(s string, n int) string {
 	}
 	r := []rune(s)
 	return strings.TrimSpace(string(r[:n-1])) + "…"
+}
+
+var (
+	mdStart = regexp.MustCompile(`(?m)^\s*(?:#{1,6}|>|[-*+])\s+`)
+	mdLink  = regexp.MustCompile(`\[([^\]\n]+)\]\([^)\s]+\)`)
+	mdMarks = strings.NewReplacer("**", "", "`", "")
+)
+
+// plainLine: a text on one line without its markdown marks, for places that do not draw markdown (the same as plain in needs-logic.js).
+func plainLine(s string) string {
+	s = mdLink.ReplaceAllString(mdStart.ReplaceAllString(s, " "), "$1")
+	return strings.Join(strings.Fields(mdMarks.Replace(s)), " ")
 }
 
 // ProjectSnapshot: one project's state, for what the assistant follows there.

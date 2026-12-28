@@ -59,7 +59,7 @@ Chosen in the first start's setup ("How do you want to work?"), changed any time
 
 ## What waits for you, above the field
 On its page and in a lead's chat, a line above the message field says what waits for you: a task to decide, a question, an approval. One is a link;
-several ("3 things wait for you") open as a list. It goes when you have settled them; × hides it until something new waits.
+several ("3 things need you · 1 task waits for your OK") open as a list. It goes when you have settled them; × hides it until something new waits.
 
 ## Following work
 - What it asks an agent for with a message is followed by itself: the answer, the tasks it leads to, and their end. Ask it to

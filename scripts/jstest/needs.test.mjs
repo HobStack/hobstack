@@ -14,6 +14,7 @@ test("one line per item; the ones about a task open its window", () => {
   assert.deepEqual(line({ access: [{ id: 6, agentName: "Atlas", prefix: "docker", kind: "blocked", taskId: 9 }] }), ["a:6", "Atlas can't go on without docker (blocked)", "#/p/2/tasks/9"]);
   assert.deepEqual(line({ access: [{ id: 5, agentName: "Atlas", tool: "WebFetch" }] }), ["a:5", "Atlas was denied WebFetch", undefined]);
   assert.deepEqual(line({ questions: [{ id: 11, agentId: 1, text: "Which DB?" }] }), ["q:11", "Atlas asks: Which DB?", undefined]);
+  assert.equal(line({ questions: [{ id: 11, agentId: 1, text: "**Which `my_db`?**\n\n- **Fast:** 2 * 3 * 4\n## See [the docs](https://x.y)" }] })[1], "Atlas asks: Which my_db? Fast: 2 * 3 * 4 See the docs");
   assert.deepEqual(line({ questions: [{ id: 12, agentId: 1, text: "Which DB?", taskId: 9 }] }), ["q:12", "Atlas asks: Which DB?", "#/p/2/tasks/9"]);
   assert.deepEqual(line({ fillIns: [{ taskId: 4, number: 4, open: 1 }] }), ["f:4", "T-4 has steps for you", "#/p/2/tasks/4"]);
   assert.deepEqual(line({ hookRequests: [{ id: 5, agentId: 1, agentName: "Atlas", hookId: null, name: "Lint" }] }), ["hk:5", "Atlas wants a hook: Lint", undefined]);

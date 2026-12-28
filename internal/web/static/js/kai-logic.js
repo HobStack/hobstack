@@ -52,24 +52,29 @@ export function workSections(work, needs, projectId, follows = []) {
 export const onUser = (t) => !!(t.yours || t.held);
 
 // waitingRows: all that waits on the user, once each: what is in Needs you, then the tasks to decide and to approve.
-// skip = the keys of rows the page shows by itself. line = what the line above the field says.
+// Every question counts, also several on one task, so the number is the one in Needs you; a task already there is not repeated.
+// skip = the keys of rows the page shows by itself. line = what the line above the field says, wait = needs | decision | OK.
 export function waitingRows(work, needs, projectId, skip = new Set()) {
-  const seen = new Set(), out = [];
+  const inNeeds = new Set(), out = [];
   for (const x of workSections(work, needs, projectId)) {
     for (const r of x.rows) {
       if (x.key !== "needs" && !(r.task && onUser(r.task))) continue;
-      if (skip.has(r.key) || (/\/tasks\/\d+$/.test(r.href) && seen.has(r.href))) continue;
-      seen.add(r.href);
-      out.push({ key: r.key, project: r.project, href: r.href, line: r.task ? `${r.task.ref} waits for your ${r.task.yours ? "decision" : "OK"}: ${r.task.title}` : r.text });
+      if (skip.has(r.key) || (r.task && inNeeds.has(r.href))) continue;
+      if (!r.task) inNeeds.add(r.href);
+      const wait = !r.task ? "needs" : r.task.yours ? "decision" : "OK";
+      out.push({ key: r.key, project: r.project, href: r.href, wait, line: r.task ? `${r.task.ref} waits for your ${wait}: ${r.task.title}` : r.text });
     }
   }
   return out;
 }
 
-// waitBarView: the rows not put away (away = their keys) and the title over several
+// waitBarView: the rows not put away (away = their keys) and the title over several: how many in Needs you, how many tasks elsewhere
 export function waitBarView(rows, away) {
   const left = rows.filter((r) => !away.includes(r.key));
-  return { rows: left, title: `${left.length} things wait for you` };
+  const n = (wait) => left.filter((r) => r.wait === wait).length;
+  const tasks = (wait) => n(wait) && `${n(wait)} ${n(wait) === 1 ? "task waits" : "tasks wait"} for your ${wait}`;
+  const title = [n("needs") && `${n("needs")} ${n("needs") === 1 ? "thing needs" : "things need"} you`, tasks("decision"), tasks("OK")].filter(Boolean).join(" · ");
+  return { rows: left, title };
 }
 
 // taskOverKai: the address that opens a task's window over Kai's page, from the task's own address; "" = not a task's
