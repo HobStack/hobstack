@@ -155,6 +155,7 @@ a.crumb:hover { color: var(--text); }
 /* a live one (bot-live.js): no tile, the shape fills the place and may hop out of it */
 .bot-mark.bot-mark.bot-live { background: none; overflow: visible; box-shadow: none; }
 .bot-live svg { width: 100%; height: 100%; overflow: visible; }
+.bot-edge svg { filter: drop-shadow(0 0 .7px var(--text)) drop-shadow(0 0 .7px var(--text)); }
 .bot-lid { transform-box: fill-box; transform-origin: center; }
 .avatar-edit { flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .avatar-edit:hover .avatar, .avatar-edit:focus-visible .avatar { box-shadow: 0 0 0 2px var(--amber); }

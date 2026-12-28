@@ -29,3 +29,11 @@ export function nextShape(at, key, cols, count) {
   const to = at + step;
   return to < 0 || to >= count ? at : to;
 }
+
+// faint: a color too close to the background to be seen on it (WCAG contrast under 1.7). a, b = [r, g, b], 0..255
+export function faint(a, b) {
+  const light = (c) => { const [r, g, u] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * u; };
+  const [x, y] = [light(a), light(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) < 1.7;
+}
+export const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

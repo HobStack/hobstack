@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SHAPES, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape } from "../../internal/web/static/js/bot-logic.js";
+import { SHAPES, BODY_COLORS, EYE_COLORS, parseBot, botValue, eyesFor, nextShape, faint, rgbOf } from "../../internal/web/static/js/bot-logic.js";
 import { parsePersona, samePersona } from "../../internal/web/static/js/persona-logic.js";
 
 test("the shapes offered are the ones in the sprite", () => {
@@ -47,4 +47,12 @@ test("the assistant can have one too", () => {
   assert.ok(!samePersona(p, parsePersona({})));
   assert.ok(!samePersona(p, parsePersona({ avatar: "bot:owl:#8c9eff:#000000" })));
   assert.ok(samePersona(p, parsePersona({ avatar: "bot:owl:#8c9eff:#ffffff" })));
+});
+
+test("faint: a body the page would hide", () => {
+  const dark = rgbOf("#1b1f26"), light = rgbOf("#fff8f0");
+  assert.equal(faint(rgbOf("#000000"), dark), true);
+  assert.equal(faint(rgbOf("#ffb340"), dark), false);
+  assert.equal(faint(rgbOf("#ffffff"), light), true);
+  assert.equal(faint(rgbOf("#000000"), light), false);
 });

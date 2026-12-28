@@ -3,6 +3,7 @@
 // again every few seconds: the motion is kept by place and owner, so a new drawing goes on from where the old one was.
 import { el, svg } from "./ui.js";
 import { needSprite, botColors } from "./bot.js";
+import { faint, rgbOf } from "./bot-logic.js";
 import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace } from "./bot-motion.js";
 
 const GAZE_MS = 6000, KEEP_MS = 20000;
@@ -28,7 +29,10 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
   const look = svg("g", {}, lid, faces.happy, faces.shut);
   const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look);
-  const node = el("span", { class: `${cls} bot-mark bot-live`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move));
+  // no tile behind it: a body as dark (or as light) as the page gets a line around
+  const page = (getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  const edge = page.length === 3 && faint(rgbOf(bot.body), page) ? " bot-edge" : "";
+  const node = el("span", { class: `${cls} bot-mark bot-live${edge}`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move));
   const mark = { key, node, move, look, lid, faces, face: "", born: now };
   marks.add(mark);
   paint(mark, still.matches ? stillPose(own.m) : stepMotion(own.m, now, null, false));
