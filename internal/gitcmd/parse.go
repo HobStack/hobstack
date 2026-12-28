@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"hobstack/internal/winpath"
 )
 
 // Invocation is one git command found in a command line.
@@ -45,6 +47,7 @@ func Parse(command, cwd string) []Invocation {
 
 // join: p relative to dir (an absolute p stays as it is)
 func join(dir, p string) string {
+	p = winpath.Native(p) // cd /c/repo in Git Bash
 	if filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
 		return filepath.Clean(p)
 	}

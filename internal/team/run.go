@@ -18,6 +18,7 @@ import (
 	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
+	"hobstack/internal/winpath"
 )
 
 // runOpts: what kind of run startRunOpts starts.
@@ -942,13 +943,13 @@ func writeOutside(d runner.Denial, home string) bool {
 	if home == "" || !slices.Contains([]string{"Edit", "Write", "MultiEdit", "NotebookEdit"}, d.Tool) {
 		return false
 	}
-	path := strings.TrimSuffix(d.Detail, "...")
+	path := winpath.Native(strings.TrimSuffix(d.Detail, "..."))
 	if !filepath.IsAbs(path) {
-		return false
+		return strings.HasPrefix(path, "/") // on Windows: /tmp and the like
 	}
 	rel, err := filepath.Rel(filepath.Clean(home), filepath.Clean(path))
 	if err != nil {
-		return false
+		return true // another drive
 	}
 	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

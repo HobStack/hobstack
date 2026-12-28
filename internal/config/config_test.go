@@ -10,6 +10,7 @@ import (
 func TestDefaultPaths(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows
 
 	p, err := Default()
 	if err != nil {

@@ -83,10 +83,22 @@ func ListFiles(dir string) ([]FileInfo, error) {
 	}
 	out := make([]FileInfo, 0, len(files))
 	for _, f := range files {
-		script := scriptExt[strings.ToLower(path.Ext(f.rel))] || f.mode&0o111 != 0
+		script := scriptExt[strings.ToLower(path.Ext(f.rel))] || f.mode&0o111 != 0 || shebang(filepath.Join(dir, filepath.FromSlash(f.rel)))
 		out = append(out, FileInfo{Path: f.rel, Size: f.size, Script: script, Sensitive: sensitive(f.rel)})
 	}
 	return out, nil
+}
+
+// shebang: the file starts with "#!". Windows keeps no executable bit, so there it is the only mark of a script with no extension.
+func shebang(file string) bool {
+	f, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 2)
+	_, err = io.ReadFull(f, head)
+	return err == nil && string(head) == "#!"
 }
 
 // sensitive: files that usually have secrets (.env, keys, registry credentials); the UI warns,

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -280,7 +281,7 @@ func TestModSettingsSecretHidden(t *testing.T) {
 			t.Errorf("%s: %d %s", bad, code, raw)
 		}
 	}
-	if fi, err := os.Stat(filepath.Join(e.srv.mods.DataDir("hello"), "settings.json")); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(filepath.Join(e.srv.mods.DataDir("hello"), "settings.json")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("settings file: %v %v", fi, err)
 	}
 }

@@ -41,7 +41,11 @@ func TestRunInAgentFolder(t *testing.T) {
 	if argValue(spec.Args, "--add-dir") != client.Path {
 		t.Fatalf("--add-dir = %q, want %q", argValue(spec.Args, "--add-dir"), client.Path)
 	}
-	if s := argValue(spec.Args, "--settings"); !strings.Contains(s, "Write(/"+filepath.ToSlash(landing.Path)+"/**)") {
+	rule := "/" + filepath.ToSlash(landing.Path)
+	if v := filepath.VolumeName(landing.Path); v != "" { // Windows: //c/Users/...
+		rule = "//" + strings.ToLower(v[:1]) + filepath.ToSlash(landing.Path[len(v):])
+	}
+	if s := argValue(spec.Args, "--settings"); !strings.Contains(s, "Write("+rule+"/**)") {
 		t.Fatalf("writing should be restricted to Landing: %s", s)
 	}
 	if sys := argValue(spec.Args, "--append-system-prompt"); !strings.Contains(sys, "- Landing: "+landing.Path+" (your folder)") {

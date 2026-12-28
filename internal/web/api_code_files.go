@@ -181,7 +181,7 @@ func firstFolder(p store.Project) store.Folder {
 func showPath(abs string, home store.Folder) string {
 	if home.Path != "" {
 		if rel, err := filepath.Rel(home.Path, abs); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return rel
+			return filepath.ToSlash(rel) // as the rest of the list, on Windows too
 		}
 	}
 	return abs

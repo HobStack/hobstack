@@ -63,6 +63,7 @@ func TestFolderContextExpandsHome(t *testing.T) {
 	e := setup(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows
 	os.MkdirAll(filepath.Join(home, "code"), 0o755)
 	os.WriteFile(filepath.Join(home, "code", "CLAUDE.md"), []byte("go"), 0o644)
 	if _, fc := e.folderContext(t, "~/code"); !fc.Found || fc.Content != "go" {

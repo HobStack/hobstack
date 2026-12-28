@@ -9,6 +9,7 @@ import (
 	"net/textproto"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -374,6 +375,9 @@ func TestAppearancePutUnreadableTheme(t *testing.T) {
 
 // Deleting the active theme when app.json cannot be saved is a 500 that says so.
 func TestDeleteThemePrefsError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a folder cannot be made read-only with Chmod")
+	}
 	e := themeEnv(t)
 	if code, raw := uploadTheme(t, e, [][3]string{{"json", "mini.json", miniTheme}}); code != http.StatusOK {
 		t.Fatalf("import: %d %s", code, raw)

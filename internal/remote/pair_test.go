@@ -106,6 +106,9 @@ func TestPairInstallsTheKey(t *testing.T) {
 	if _, err := exec.LookPath("ssh-keygen"); err != nil {
 		t.Skip("no ssh-keygen")
 	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh") // the pretend computer is a Mac
+	}
 	m := fakeManager(t, "pair")
 	home := t.TempDir()
 	t.Setenv("REMOTE_FAKE_HOME", home)

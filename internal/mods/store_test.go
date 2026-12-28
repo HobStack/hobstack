@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -242,7 +243,7 @@ func TestSettingsMode0600(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := os.Stat(filepath.Join(s.DataDir("demo"), "settings.json"))
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v %v", st, err)
 	}
 	if v, _ := s.Settings("demo"); v["k"] != "w" {
@@ -252,7 +253,7 @@ func TestSettingsMode0600(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ = os.Stat(filepath.Join(s.DataDir("demo"), "data.json"))
-	if st.Mode().Perm() != 0o600 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("data mode %v", st.Mode())
 	}
 }
