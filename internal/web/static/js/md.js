@@ -3,7 +3,7 @@ import { highlightInto, languageFor } from "./highlight.js";
 import { mentionRegex, splitMentions, projectMentions } from "./agent-mention-logic.js";
 import { cachedProjects } from "./project-cache.js";
 import { isDiffBlock, tableAt } from "./md-block-logic.js";
-import { LINK, linkTarget } from "./md-link-logic.js";
+import { LINK, linkTarget, WEB, webAddress, splitWeb } from "./md-link-logic.js";
 
 // Minimal Markdown for the texts written by agents (reports, messages).
 // It knows: paragraphs, lists (- * 1.), headings (#), tables, ``` blocks and diff lines (+/-),
@@ -85,27 +85,36 @@ function plain(text, stats) {
 // linkNode: [name](address): a web page opens in the browser; a file is a path-cand, which paths.js makes clickable where the
 // project is known. The address is in the tooltip.
 function linkNode(name, to, stats) {
-  const kids = inline(name, stats);
+  const kids = inline(name, stats, false);
   return to.url ? el("a", { href: to.url, target: "_blank", rel: "noopener", title: to.url }, kids)
     : el("span", { class: "path-cand", "data-path": to.path, title: to.path }, kids);
 }
 
 // inline: `code`, **bold** and links; the rest stays text
-function inline(text, stats) {
+// webNode: an address written as it is; it opens in the browser
+const webNode = (url) => el("a", { href: url, target: "_blank", rel: "noopener" }, url);
+const userLine = (text) => splitWeb(text).flatMap((p) => typeof p === "string" ? richText(p) : [webNode(p.url)]);
+
+function inline(text, stats, links = true) {
   const out = [];
-  const re = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|" + LINK.source, "g");
+  const re = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|" + LINK.source + "|(" + WEB.source + ")", "gi");
   let last = 0, m;
   while ((m = re.exec(text))) {
     const to = m[3] != null ? linkTarget(m[3], m[4]) : null;
+    const web = m[5] && links ? webAddress(m[5]) : "";
+    if (m[5] && !web) continue; // also inside a link's name: no link in a link
     if (m[3] != null && !to) { re.lastIndex = m.index + 1; continue; } // not a link: it stays in the text
     if (m.index > last) out.push(...plain(text.slice(last, m.index), stats));
-    if (to) {
+    if (web) {
+      out.push(webNode(web));
+      re.lastIndex = m.index + web.length;
+    } else if (to) {
       out.push(linkNode(m[3], to, stats));
     } else if (m[1] != null) {
       const s = fileStat(m[1], stats);
       out.push(s ? fileLabel(m[1], s) : el("code", {}, m[1]));
     } else {
-      out.push(el("strong", {}, ...inline(m[2], stats)));
+      out.push(el("strong", {}, ...inline(m[2], stats, links)));
     }
     last = re.lastIndex;
   }
@@ -262,14 +271,14 @@ export function codeBlock(pre, raw) {
 // become colored code, so a pasted snippet reads well.
 export function userText(text) {
   const parts = text.split(/^\s*```[^\n]*$/m);
-  if (parts.length < 3) { const frag = document.createDocumentFragment(); frag.append(...richText(text)); return frag; }
+  if (parts.length < 3) { const frag = document.createDocumentFragment(); frag.append(...userLine(text)); return frag; }
   const frag = document.createDocumentFragment();
   const tags = [...text.matchAll(/^\s*```([^\n]*)$/gm)].map((m) => m[1].trim());
   parts.forEach((part, i) => {
     const inCode = i % 2 === 1 && i < parts.length - 1; // an unclosed ``` stays text
     if (!inCode) {
       const t = part.replace(/^\n|\n$/g, "");
-      if (t) frag.append(...richText(t));
+      if (t) frag.append(...userLine(t));
       return;
     }
     const tag = tags[i - 1] || "";

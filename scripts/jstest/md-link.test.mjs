@@ -1,7 +1,7 @@
 // Tests for the links in agents' texts (md-link-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LINK, linkTarget } from "../../internal/web/static/js/md-link-logic.js";
+import { LINK, linkTarget, splitWeb } from "../../internal/web/static/js/md-link-logic.js";
 
 const read = (text) => { const m = LINK.exec(text); return m && [m[1], linkTarget(m[1], m[2])]; };
 
@@ -26,4 +26,13 @@ test("anything else stays as written", () => {
   assert.equal(read("[Hooks](#/p/3/hooks)")[1], null);
   assert.equal(read("[x](javascript:alert(1))")[1], null);
   assert.equal(read("- [ ] a task"), null);
+});
+
+test("a bare web address is a link, without the sentence's punctuation", () => {
+  assert.deepEqual(splitWeb("Site: https://d2lang.com"), ["Site: ", { url: "https://d2lang.com" }]);
+  assert.deepEqual(splitWeb("See https://a.dev/x?q=1&b=2#top, then (http://b.dev/y)."), ["See ", { url: "https://a.dev/x?q=1&b=2#top" }, ", then (", { url: "http://b.dev/y" }, ")."]);
+  assert.deepEqual(splitWeb("https://en.wikipedia.org/wiki/Go_(game)!"), [{ url: "https://en.wikipedia.org/wiki/Go_(game)" }, "!"]);
+  assert.deepEqual(splitWeb("http://127.0.0.1:7777/#/p/1"), [{ url: "http://127.0.0.1:7777/#/p/1" }]);
+  assert.deepEqual(splitWeb("**https://a.dev**"), ["**", { url: "https://a.dev" }, "**"]);
+  assert.deepEqual(splitWeb("javascript:alert(1) https:// ftp://x.y no"), ["javascript:alert(1) https:// ftp://x.y no"]);
 });
