@@ -21,6 +21,8 @@ const maxNews = 600 // characters of one piece of news
 
 // facts: how things stand now, for one follow.
 type facts struct {
+	Since       time.Time     // the follow's start
+	Again       time.Duration // look again after this long: an answer is being saved; 0 = no need
 	Project     string
 	Paused      bool
 	PauseReason string // why HobStack paused the team; "" = the user did, or it runs
@@ -42,7 +44,8 @@ type msgFact struct {
 	Ended   bool
 	Status  string // the run's, once it ended
 	Reply   string
-	Asked   bool // the run asked the user something that still waits
+	Asked   bool          // the run asked the user something that still waits
+	Again   time.Duration // it just ended without an answer: look again after this long
 }
 
 type taskFact struct {
@@ -57,6 +60,13 @@ type taskFact struct {
 type needFact struct {
 	Key, Line       string
 	TaskID, AgentID int64
+	At              time.Time // when it appeared; zero = unknown
+}
+
+// old: it already waited for the user when the follow began (its agent or task joined the follow later).
+func (n needFact) old(since time.Time) bool {
+	kind, _, _ := strings.Cut(n.Key, ":")
+	return slices.Contains([]string{"q", "a", "r", "m", "hk", "mod"}, kind) && !n.At.IsZero() && n.At.Before(since)
 }
 
 // seen: what the last look saw, kept as JSON with the follow.
@@ -77,6 +87,7 @@ type news struct{ Key, Text string }
 type lookResult struct {
 	seen  seen
 	news  []news
+	gone  []string // keys of older news that are no longer true
 	ended bool
 	again time.Duration // look again after this long even if nothing changes; 0 = no need
 }
@@ -170,7 +181,7 @@ func compare(kind string, prev seen, now facts, at time.Time) lookResult {
 			continue
 		}
 		r.seen.Needs = append(r.seen.Needs, n.Key)
-		if !slices.Contains(prev.Needs, n.Key) {
+		if !slices.Contains(prev.Needs, n.Key) && !n.old(now.Since) {
 			tell("need:"+n.Key, n.Line)
 		}
 	}
@@ -180,6 +191,20 @@ func compare(kind string, prev seen, now facts, at time.Time) lookResult {
 		if now.PauseReason != "" && now.PauseReason != prev.Pause {
 			tell("pause", "The team of "+now.Project+" was stopped by HobStack: "+now.PauseReason)
 		}
+	}
+
+	for id := range prev.Tasks {
+		if r.seen.Tasks[id] == "" {
+			r.gone = append(r.gone, fmt.Sprintf("task:%d", id))
+		}
+	}
+	for _, key := range prev.Needs {
+		if !slices.Contains(r.seen.Needs, key) {
+			r.gone = append(r.gone, "need:"+key)
+		}
+	}
+	if prev.Pause != "" && r.seen.Pause == "" {
+		r.gone = append(r.gone, "pause")
 	}
 
 	switch kind {

@@ -1072,7 +1072,8 @@ seen state in one transaction; CheckFollows once at start and when settings chan
 of a followed project). A message's work is found by run ids (taken_run -> tasks.origin_run, the questions' tasks, thread_id). A woken run (run.woken,
 wokenTurn) is limited by the server, not the prompt (limitWoken / aloneOn): alone only message / answer / comment / decide on a follow it reports on, max 5
 per follow until the user writes or applies; the rest Proposed in every mode; open_page and draft_bug_report refused. At most 30 a day; then, or when a run
-does not start (Manager.held), the news are plain rows and stay undelivered. Its own effect is absorbed (applyFollowed holds followMu). start_team without
+does not start (Manager.held), the news are plain rows and stay undelivered. News no longer true are dropped (lookResult.gone), a quit during a woken run keeps them, and a woken
+run cannot call follow_work / stop_following (its mandate hangs on its follows). Its own effect is absorbed (applyFollowed holds followMu). start_team without
 user_asked is always Proposed. Settings: assistant.followOff, notifyKai; GET /api/assistant follows, DELETE /api/assistant/follows/{id}, app event "follows".
 Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
 Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent

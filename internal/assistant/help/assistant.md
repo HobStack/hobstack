@@ -62,6 +62,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 - Settings → Assistant → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Kai's
   reports** (`#/settings/notifications`) is the system notification when it reported while you were not looking at its chat.
 - When it cannot start (the daily limit, no Claude), the news show in the chat as plain rows, and it gets them with your next message.
+  News that stopped being true meanwhile (you answered, you sent the task back) are dropped.
 
 ## How freely it acts
 At first use a card above the input asks how it should work (the input works before you choose); change it later in

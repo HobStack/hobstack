@@ -54,9 +54,11 @@ type op struct {
 	After     map[string]any `json:"after,omitempty"`  // the values saved (Undo checks nobody changed them since)
 	CreatedID int64          `json:"createdId,omitempty"`
 	Result    string         `json:"result,omitempty"` // what it made, told to the model ("T-14, task id 88")
-	// message / task: follow the work from the moment it is applied; Into = the follow a woken run wrote about
+	// message / task: follow the work from the moment it is applied; Into = the follow a woken run wrote about; From = the
+	// followed project it reported on
 	Follow bool  `json:"follow,omitempty"`
 	Into   int64 `json:"into,omitempty"`
+	From   int64 `json:"from,omitempty"`
 }
 
 // Change is one line of a card: "Goal: <from> → <to>". From is "" for something new.
@@ -185,6 +187,9 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	}
 	if k := p.ops[0].Kind; k == opMessage || k == opTask || k == opComment {
 		undo += m.stoppedNote(p.project)
+	}
+	if p.ops[0].Follow {
+		undo += m.offNote()
 	}
 	return fmt.Sprintf("Done #%d: %s%s. %s%s", b.ID, p.title, made, undo, goOn), nil
 }

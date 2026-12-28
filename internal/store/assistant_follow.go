@@ -103,8 +103,8 @@ func (s *Store) OpenFollows(projectID int64) ([]Follow, error) {
 }
 
 // SaveFollow writes the state of the last look (Seen, Status) together with the news it found, so a restart neither loses
-// nor repeats them.
-func (s *Store) SaveFollow(f Follow, news []FollowEvent, at time.Time) error {
+// nor repeats them. gone: keys of news no longer true; the ones still waiting are dropped.
+func (s *Store) SaveFollow(f Follow, news []FollowEvent, at time.Time, gone ...string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -117,6 +117,11 @@ func (s *Store) SaveFollow(f Follow, news []FollowEvent, at time.Time) error {
 	}
 	if err := mustAffect(tx.Exec(`UPDATE assistant_follows SET seen = ?, status = ?, ended_at = ? WHERE id = ?`, f.Seen, f.Status, ended, f.ID)); err != nil {
 		return err
+	}
+	for _, key := range gone {
+		if _, err := tx.Exec(`DELETE FROM assistant_events WHERE follow_id = ? AND key = ? AND delivered_at IS NULL`, f.ID, key); err != nil {
+			return err
+		}
 	}
 	for _, e := range news {
 		// the row's id changes with its text: a run that already read the old one does not mark the new one as delivered
@@ -200,6 +205,12 @@ func (s *Store) CountExchange(followID int64, max int) (bool, error) {
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// InheritExchanges: work begun while reporting on the follow from counts together with it, so it brings no new allowance.
+func (s *Store) InheritExchanges(followID, from int64) error {
+	_, err := s.db.Exec(`UPDATE assistant_follows SET exchanges = MAX(exchanges, COALESCE((SELECT exchanges FROM assistant_follows WHERE id = ?), 0)) WHERE id = ?`, from, followID)
+	return err
 }
 
 // ResetExchanges: the user said something.

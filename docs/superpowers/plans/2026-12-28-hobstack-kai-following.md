@@ -175,9 +175,9 @@ when it failed or HobStack stopped.
 
 ### Task 6: Guide, notes and the whole check
 
-- [ ] `internal/assistant/help/assistant.md` (Following, the limits, both switches), `docs/themes.md` (new class names), and
+- [x] `internal/assistant/help/assistant.md` (Following, the limits, both switches), `docs/themes.md` (new class names), and
   `CLAUDE.md` for parts 1 to 4. `docs/features/assistant.md` waits for the user's commit on main.
-- [ ] `go vet ./...`, `go test ./...`, `go build -race`, darwin/arm64 and Windows builds, `node --check` on the changed JS.
-- [ ] Headless Chrome on the isolated copy with the simulated Claude: ask for work → the lead answers and makes a task → Kai
+- [x] `go vet ./...`, `go test ./...`, `go build -race`, darwin/arm64 and Windows builds, `node --check` on the changed JS.
+- [x] Headless Chrome on the isolated copy with the simulated Claude: ask for work → the lead answers and makes a task → Kai
   reports by himself → the task reaches Review → he reports again; × stops a follow; a stopped team; wide, 390 px, side and rail.
-- [ ] One fresh whole-part review, one fix pass, commit.
+- [x] One fresh whole-part review, one fix pass, commit.

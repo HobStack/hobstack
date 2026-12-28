@@ -21,7 +21,8 @@ const (
 	gatherNews   = 20 * time.Second // news wait this long, so several things that end together are one report
 	wakeEvery    = time.Minute      // at most one woken run in this time
 	wakesPerDay  = 30
-	maxExchanges = 5 // what a woken run may do about one follow since the user's last word
+	replyGrace   = 5 * time.Second // the answer is saved a moment after the run is marked as ended
+	maxExchanges = 5               // what a woken run may do about one follow since the user's last word
 )
 
 // now / after: the clock (the tests have their own)
@@ -48,12 +49,20 @@ func (m *Manager) isClosed() bool {
 
 // ProjectChanged: something changed in the project. Returns at once when nothing is followed there.
 func (m *Manager) ProjectChanged(projectID int64) {
+	if m.lookAt(projectID) {
+		m.publishFollows()
+		m.wake()
+	}
+}
+
+// lookAt: false = nothing is followed there (or following is off)
+func (m *Manager) lookAt(projectID int64) bool {
 	if m.isClosed() || m.prefs().FollowOff {
-		return
+		return false
 	}
 	follows, err := m.d.DB.OpenFollows(projectID)
 	if err != nil || len(follows) == 0 {
-		return
+		return false
 	}
 	m.followMu.Lock()
 	err = m.look(projectID)
@@ -61,8 +70,7 @@ func (m *Manager) ProjectChanged(projectID int64) {
 	if err != nil {
 		log.Printf("assistant: following project %d: %v", projectID, err)
 	}
-	m.publishFollows()
-	m.wake()
+	return true
 }
 
 // CheckFollows looks at everything followed: at start (what changed while HobStack was closed) and when following is
@@ -77,10 +85,11 @@ func (m *Manager) CheckFollows() {
 	for _, f := range follows {
 		if !done[f.ProjectID] {
 			done[f.ProjectID] = true
-			m.ProjectChanged(f.ProjectID)
+			m.lookAt(f.ProjectID)
 		}
 	}
-	m.wake() // the news saved before the restart
+	m.publishFollows()
+	m.wake() // after every look: the news saved before the restart may no longer be true
 }
 
 // look compares every open follow of the project with its last look and saves what is new. Called with followMu held.
@@ -105,27 +114,27 @@ func (m *Manager) look(projectID int64) error {
 		if r.ended {
 			f.Status = store.FollowEnded
 		}
-		if err := m.saveSeen(f, r.seen, r.news); err != nil {
+		if err := m.saveSeen(f, r.seen, r.news, r.gone...); err != nil {
 			return err
 		}
-		if r.again > 0 {
-			m.lookAgain(f.ID, projectID, r.again)
+		if again := max(r.again, now.Again); again > 0 {
+			m.lookAgain(f.ID, projectID, again)
 		}
 	}
 	return nil
 }
 
-func (m *Manager) saveSeen(f store.Follow, s seen, list []news) error {
+func (m *Manager) saveSeen(f store.Follow, s seen, list []news, gone ...string) error {
 	data, _ := json.Marshal(s)
 	f.Seen = string(data)
 	events := make([]store.FollowEvent, len(list))
 	for i, n := range list {
 		events[i] = store.FollowEvent{Key: n.Key, Text: redactText(n.Text)}
 	}
-	return m.d.DB.SaveFollow(f, events, m.now())
+	return m.d.DB.SaveFollow(f, events, m.now(), gone...)
 }
 
-// lookAgain: a followed project went quiet; one timer per follow says when it has stopped.
+// lookAgain: one timer per follow, for what no change will announce (a followed project went quiet, an answer on its way).
 func (m *Manager) lookAgain(followID, projectID int64, d time.Duration) {
 	m.mu.Lock()
 	set := m.looks[followID]
@@ -170,10 +179,10 @@ func (m *Manager) sourceOf(projectID int64) (source, error) {
 
 // factsOf reads how things stand for the follow; the tasks its messages led to, and the ones that continue its tasks, join it.
 func (m *Manager) factsOf(f store.Follow, src source) (facts, error) {
-	now := facts{Project: src.p.Name, Paused: src.p.Paused, PauseReason: src.p.PauseReason, Busy: src.snap.Busy, TaskWork: src.snap.TaskWork,
+	now := facts{Since: f.CreatedAt, Project: src.p.Name, Paused: src.p.Paused, PauseReason: src.p.PauseReason, Busy: src.snap.Busy, TaskWork: src.snap.TaskWork,
 		Done: src.snap.Done}
 	for _, n := range src.snap.Needs {
-		now.Needs = append(now.Needs, needFact{Key: n.Key, Line: n.Line, TaskID: n.TaskID, AgentID: n.AgentID})
+		now.Needs = append(now.Needs, needFact{Key: n.Key, Line: n.Line, TaskID: n.TaskID, AgentID: n.AgentID, At: n.At})
 	}
 	if f.Kind == store.FollowProject {
 		return now, nil
@@ -194,7 +203,7 @@ func (m *Manager) factsOf(f store.Follow, src source) (facts, error) {
 		if err != nil {
 			return now, err
 		}
-		now.Messages = append(now.Messages, msg)
+		now.Messages, now.Again = append(now.Messages, msg), max(now.Again, msg.Again)
 		if run.TaskID != 0 { // it was delivered inside a task that was already running
 			if err := join(run.TaskID); err != nil {
 				return now, err
@@ -224,10 +233,10 @@ func (m *Manager) factsOf(f store.Follow, src source) (facts, error) {
 			}
 		}
 	}
-	if now.Tasks, err = m.taskFacts(items.Tasks, src); err != nil {
+	if now.Tasks, err = m.taskFacts(items.Tasks, src, f.CreatedAt); err != nil {
 		return now, err
 	}
-	if f.AgentID != 0 {
+	if _, there := src.name[f.AgentID]; there {
 		waiting, err := m.d.DB.HasUndelivered(f.AgentID)
 		if err != nil {
 			return now, err
@@ -273,6 +282,12 @@ func (m *Manager) messageFact(id int64, src source) (msgFact, store.Run, error) 
 		if out.Reply, err = m.d.DB.RunReply(out.Run); err != nil {
 			return out, run, err
 		}
+		if out.Reply == "" && out.Status != store.RunInterrupted && run.EndedAt != nil {
+			if wait := replyGrace - m.now().Sub(*run.EndedAt); wait > 0 {
+				out.Ended, out.Again = false, min(wait, replyGrace)
+				return out, run, nil
+			}
+		}
 		if out.Asked, err = m.d.DB.OpenQuestionOfRun(out.Run); err != nil {
 			return out, run, err
 		}
@@ -280,8 +295,8 @@ func (m *Manager) messageFact(id int64, src source) (msgFact, store.Run, error) 
 	return out, run, nil
 }
 
-// taskFacts: the tasks with their sub-tasks. One that is part of another in the list is not followed itself.
-func (m *Manager) taskFacts(ids []int64, src source) ([]taskFact, error) {
+// taskFacts: the tasks with their sub-tasks; a run that failed before since (the start of the follow) does not count. One that is part of another in the list is not followed itself.
+func (m *Manager) taskFacts(ids []int64, src source, since time.Time) ([]taskFact, error) {
 	var out []taskFact
 	at := map[int64]int{}
 	for _, id := range ids {
@@ -301,6 +316,11 @@ func (m *Manager) taskFacts(ids []int64, src source) ([]taskFact, error) {
 			if f.FailedRun, f.FailedError, err = m.d.DB.LastFailedRun(t.ID); err != nil {
 				return nil, err
 			}
+			if f.FailedRun != "" {
+				if run, err := m.d.DB.GetRun(f.FailedRun); err == nil && run.EndedAt != nil && run.EndedAt.Before(since) {
+					f.FailedRun, f.FailedError = "", ""
+				}
+			}
 			at[t.ID] = len(out)
 			out = append(out, f)
 		}
@@ -311,8 +331,9 @@ func (m *Manager) taskFacts(ids []int64, src source) ([]taskFact, error) {
 // ---- starting and stopping a follow ----
 
 // followMessage: hear back about the message the assistant wrote (called with followMu held). It joins the follow already
-// open on that agent's chat, or the follow into, when the message was written while reporting on it.
-func (m *Manager) followMessage(projectID, agentID, messageID, into int64, text string) error {
+// open on that agent's chat, or the follow into, when the message was written while reporting on it. from: the followed
+// project a woken run reported on when it wrote; both count together against maxExchanges.
+func (m *Manager) followMessage(projectID, agentID, messageID, into, from int64, text string) error {
 	f := store.Follow{ProjectID: projectID, Kind: store.FollowMessage, AgentID: agentID, About: cut(strings.Join(strings.Fields(text), " "), 200)}
 	open, err := m.d.DB.OpenFollows(projectID)
 	if err != nil {
@@ -326,12 +347,16 @@ func (m *Manager) followMessage(projectID, agentID, messageID, into int64, text 
 		f = open[i]
 	}
 	if f.ID == 0 {
-		if err := m.addFollow(&f, 0); err != nil {
+		if err := m.addFollow(&f, store.FollowMessage, messageID); err != nil {
 			return err
 		}
-	}
-	if err := m.d.DB.AddFollowItem(f.ID, store.FollowMessage, messageID); err != nil {
+	} else if err := m.d.DB.AddFollowItem(f.ID, store.FollowMessage, messageID); err != nil {
 		return err
+	}
+	if from != 0 {
+		if err := m.d.DB.InheritExchanges(f.ID, from); err != nil {
+			return err
+		}
 	}
 	if f.Status == store.FollowEnded { // it ended with the answer this message replies to
 		f.Status = store.FollowOpen
@@ -340,8 +365,8 @@ func (m *Manager) followMessage(projectID, agentID, messageID, into int64, text 
 	return nil
 }
 
-// addFollow saves a new follow; how things stand now is not news. taskID: the task it is about (0 = none).
-func (m *Manager) addFollow(f *store.Follow, taskID int64) error {
+// addFollow saves a new follow; how things stand now is not news. kind, itemID: the task or message it is about (0 = none).
+func (m *Manager) addFollow(f *store.Follow, kind string, itemID int64) error {
 	src, err := m.sourceOf(f.ProjectID)
 	if err != nil {
 		return err
@@ -349,8 +374,8 @@ func (m *Manager) addFollow(f *store.Follow, taskID int64) error {
 	if err := m.d.DB.AddFollow(f); err != nil {
 		return err
 	}
-	if taskID != 0 {
-		if err := m.d.DB.AddFollowItem(f.ID, store.FollowTask, taskID); err != nil {
+	if itemID != 0 {
+		if err := m.d.DB.AddFollowItem(f.ID, kind, itemID); err != nil {
 			return err
 		}
 	}
@@ -358,7 +383,9 @@ func (m *Manager) addFollow(f *store.Follow, taskID int64) error {
 	if err != nil {
 		return err
 	}
-	return m.saveSeen(*f, baseline(f.Kind, now, m.now()), nil)
+	s := baseline(f.Kind, now, m.now())
+	s.Answered = nil // the message was just written: an answer that quick is still news
+	return m.saveSeen(*f, s, nil)
 }
 
 const alreadyFollowed = "You already follow it."
@@ -378,7 +405,7 @@ func (m *Manager) followTask(t store.Task) (bool, error) {
 			return false, nil
 		}
 	}
-	return true, m.addFollow(&store.Follow{ProjectID: t.ProjectID, Kind: store.FollowTask, About: t.Ref() + " " + t.Title}, t.ID)
+	return true, m.addFollow(&store.Follow{ProjectID: t.ProjectID, Kind: store.FollowTask, About: t.Ref() + " " + t.Title}, store.FollowTask, t.ID)
 }
 
 // followWork is the follow_work tool: a task, or the whole project when no task is given.
@@ -415,7 +442,7 @@ func (m *Manager) followWork(args map[string]any) (string, error) {
 	if slices.ContainsFunc(open, func(f store.Follow) bool { return f.Kind == store.FollowProject }) {
 		return alreadyFollowed, nil
 	}
-	if err := m.addFollow(&store.Follow{ProjectID: p.ID, Kind: store.FollowProject, About: "the whole project"}, 0); err != nil {
+	if err := m.addFollow(&store.Follow{ProjectID: p.ID, Kind: store.FollowProject, About: "the whole project"}, "", 0); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("You follow the whole project %s now: you are started again when its team stops working or something needs the user, until they stop it.", p.Name) + m.stoppedNote(p.ID), nil
@@ -427,6 +454,14 @@ func (m *Manager) stoppedNote(projectID int64) string {
 		return ""
 	}
 	return " The project's team is stopped: agents answer messages, but no task starts until Start team. Tell the user, and propose start_team."
+}
+
+// offNote: following is off, so it must not promise to come back.
+func (m *Manager) offNote() string {
+	if !m.prefs().FollowOff {
+		return ""
+	}
+	return " Following work is off in Settings → Assistant (" + SettingsRoute + "): you will not hear back by yourself. Tell the user."
 }
 
 // StopFollowing: the user's × or the stop_following tool.
@@ -464,12 +499,16 @@ func (m *Manager) absorb(projectID, taskID int64) {
 		if s.Tasks == nil {
 			s.Tasks = map[int64]string{}
 		}
+		var gone []string
 		for _, t := range now.Tasks {
 			if t.ID == taskID || slices.ContainsFunc(tree, func(x store.Task) bool { return x.ID == t.ID }) {
-				s.Tasks[t.ID] = newsState(t)
+				if state := newsState(t); s.Tasks[t.ID] != state {
+					s.Tasks[t.ID] = state
+					gone = append(gone, fmt.Sprintf("task:%d", t.ID))
+				}
 			}
 		}
-		if err := m.saveSeen(f, s, nil); err != nil {
+		if err := m.saveSeen(f, s, nil, gone...); err != nil {
 			log.Printf("assistant: follow %d: %v", f.ID, err)
 		}
 	}
@@ -492,7 +531,9 @@ func (m *Manager) wake() {
 		return
 	}
 	m.mu.Lock()
-	free, held := m.cur == nil && len(m.pending) == 0 && !m.closed, m.held
+	held := m.held
+	// held with messages waiting: they could not start a run either, so the news show at least
+	free := m.cur == nil && !m.closed && (len(m.pending) == 0 || held)
 	m.mu.Unlock()
 	if !free {
 		return // the run that works calls wake again when it ends; waiting messages take the news along
@@ -716,6 +757,8 @@ func (m *Manager) limitWoken(runID string, p *planned) {
 	if o := &p.ops[0]; o.Kind == opMessage && id != 0 {
 		if f, err := m.d.DB.GetFollow(id); err == nil && f.Kind != store.FollowProject {
 			o.Into = id // the answer comes back into the follow it was about
+		} else {
+			o.From = id
 		}
 	}
 	switch {
@@ -746,7 +789,7 @@ func (m *Manager) applyFollowed(o *op, keys map[string]string) error {
 	var err error
 	switch {
 	case o.Kind == opMessage && o.Follow && o.CreatedID != 0 && !m.prefs().FollowOff:
-		err = m.followMessage(o.ProjectID, o.AgentID, o.CreatedID, o.Into, argString(o.Body, "text"))
+		err = m.followMessage(o.ProjectID, o.AgentID, o.CreatedID, o.Into, o.From, argString(o.Body, "text"))
 	case o.Kind == opTask && o.Follow && !m.prefs().FollowOff:
 		var t store.Task
 		if t, err = m.d.DB.GetTask(o.CreatedID); err == nil {

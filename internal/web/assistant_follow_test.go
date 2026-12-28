@@ -35,6 +35,7 @@ type kaiEnv struct {
 	am      *assistant.Manager
 	st      *kaiStarter
 	mode    string
+	off     bool
 	at      time.Time
 	timers  []func()
 	reports []string
@@ -49,7 +50,7 @@ func followEnv(t *testing.T, mode string) *kaiEnv {
 	e.srv.SetApp("", t.TempDir(), t.TempDir(), "", func() {})
 	e.am = assistant.New(assistant.Deps{
 		Starter: e.st, DB: e.env.st, BaseURL: "http://127.0.0.1:1", Dir: filepath.Join(t.TempDir(), "assistant"),
-		Prefs:    func() appprefs.Assistant { return appprefs.Assistant{Mode: e.mode} },
+		Prefs:    func() appprefs.Assistant { return appprefs.Assistant{Mode: e.mode, FollowOff: e.off} },
 		APIDo:    e.srv.InternalDo,
 		Snapshot: e.srv.ProjectSnapshot,
 		Report:   func(title, body string) { e.reports = append(e.reports, title+"|"+body) },
@@ -402,4 +403,39 @@ func TestNotifySnapshotFollowFields(t *testing.T) {
 	if len(s.Decides) != 1 || s.Decides[0] != task.ID || len(s.Needs) != 1 || s.Needs[0].AgentID != e.lead.ID {
 		t.Fatalf("%+v", s)
 	}
+}
+
+// A woken run can't widen what it may do by itself: no new follows, and a chat it opens counts with the follow it came from.
+func TestWokenRunCannotWidenItsMandate(t *testing.T) {
+	e := followEnv(t, "direct")
+	e.must(t, e.userRun(t), "follow_work", map[string]any{}, "whole project")
+	project := e.follows(t)[0].ID
+	e.end("done")
+	if err := e.env.st.AddQuestion(&store.Question{ProjectID: e.p.ID, AgentID: e.lead.ID, Text: "Blue?"}); err != nil {
+		t.Fatal(err)
+	}
+	run := e.wake(t)
+	for tool, args := range map[string]map[string]any{"follow_work": {"project": e.p.Name}, "stop_following": {"follow": float64(project)}} {
+		if _, err := e.call(t, run, tool, args); err == nil || !strings.Contains(err.Error(), "nobody") {
+			t.Fatalf("%s: %v", tool, err)
+		}
+	}
+	for range 2 {
+		e.must(t, run, "message_agent", map[string]any{"text": "go on"}, "Done")
+	}
+	for _, f := range e.follows(t) {
+		got, _ := e.env.st.GetFollow(f.ID)
+		if got.Exchanges != 2 {
+			t.Fatalf("%s follow: %d exchanges", got.Kind, got.Exchanges)
+		}
+	}
+}
+
+// With Follow work off he must not promise to come back.
+func TestFollowOffIsSaid(t *testing.T) {
+	e := followEnv(t, "direct")
+	run := e.userRun(t)
+	e.off = true
+	e.must(t, run, "message_agent", map[string]any{"text": "hi"}, "Following work is off")
+	e.must(t, run, "create_task", map[string]any{"title": "a", "assignee": "Lead", "follow": true}, "Following work is off")
 }

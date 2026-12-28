@@ -490,7 +490,8 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 		}
 	}
 	failed := o.Status != "done" && o.Status != "stopped"
-	if !failed || timedOut { // a run that failed did not report: the news wait for the next one
+	quit := m.isClosed() && o.Status != "done" // HobStack stopped it, not the user
+	if (!failed || timedOut) && !quit {        // a run that failed did not report: the news wait for the next one
 		ids := make([]int64, len(r.events))
 		for i, e := range r.events {
 			ids[i] = e.ID
@@ -601,6 +602,7 @@ func (m *Manager) SettingsChanged(p appprefs.Assistant) {
 	m.publish("status", m.Status())
 	m.publishFollows()
 	m.CheckFollows()
+	m.next(false) // messages that could not start a run
 }
 
 func (m *Manager) Status() Status {

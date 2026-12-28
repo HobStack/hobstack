@@ -327,7 +327,7 @@ func TestSharedTaskReportedOnce(t *testing.T) {
 	e := newFollowEnv(t)
 	a := e.followed(t, "Search")
 	f := store.Follow{ProjectID: e.p.ID, Kind: store.FollowTask, About: "twin"}
-	if err := e.m.addFollow(&f, a.ID); err != nil {
+	if err := e.m.addFollow(&f, store.FollowTask, a.ID); err != nil {
 		t.Fatal(err)
 	}
 	e.set(t, a, store.StatusDone)
@@ -381,7 +381,7 @@ func TestMessageLeadsToTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.m.followMu.Lock()
-	err := e.m.followMessage(e.p.ID, e.lead.ID, msg.ID, 0, msg.Text)
+	err := e.m.followMessage(e.p.ID, e.lead.ID, msg.ID, 0, 0, msg.Text)
 	e.m.followMu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -419,5 +419,151 @@ func TestMessageLeadsToTask(t *testing.T) {
 	}
 	if len(e.m.Follows()) != 1 {
 		t.Fatal("the follow ended early")
+	}
+}
+
+// ---- review fixes ----
+
+// News that stopped being true before Kai got it is dropped, and starts nothing.
+func TestStaleNewsIsDropped(t *testing.T) {
+	e := newFollowEnv(t)
+	a := e.followed(t, "Search")
+	e.set(t, a, store.StatusReview)
+	e.snap.Needs = []notify.Item{{Key: "q:1", Line: "Mara asks: Blue?", TaskID: a.ID}}
+	e.m.ProjectChanged(e.p.ID)
+	if len(e.waiting(t)) != 2 {
+		t.Fatalf("%+v", e.waiting(t))
+	}
+	e.pass(5 * time.Second)
+	e.snap.Needs = nil // the user answered, and sent the task back
+	e.set(t, a, store.StatusQueued)
+	e.pass(time.Hour)
+	e.wantRuns(t, 0)
+	if len(e.waiting(t)) != 0 {
+		t.Fatalf("%+v", e.waiting(t))
+	}
+}
+
+// HobStack quits while Kai writes a report: the news wait for the next start.
+func TestShutdownKeepsNews(t *testing.T) {
+	e := newFollowEnv(t)
+	e.set(t, e.followed(t, "Search"), store.StatusDone)
+	e.pass(20 * time.Second)
+	e.m.Close()
+	e.f.finish(0, runner.Outcome{Status: store.RunStopped})
+	if len(e.waiting(t)) != 1 {
+		t.Fatal("the news was lost")
+	}
+}
+
+func (e *followEnv) message(t *testing.T, text string) store.Message {
+	t.Helper()
+	msg := store.Message{ProjectID: e.p.ID, AgentID: e.lead.ID, Author: "user", Kind: store.KindMsg, Text: text}
+	if err := e.st.AddMessage(&msg); err != nil {
+		t.Fatal(err)
+	}
+	e.m.followMu.Lock()
+	defer e.m.followMu.Unlock()
+	if err := e.m.followMessage(e.p.ID, e.lead.ID, msg.ID, 0, 0, text); err != nil {
+		t.Fatal(err)
+	}
+	return msg
+}
+
+// What was already so when Kai wrote is not news: the agent's open question, an old failure on the task that joins.
+func TestOldProblemsAreNotNews(t *testing.T) {
+	e := newFollowEnv(t)
+	old := e.at.Add(-24 * time.Hour)
+	task := e.task(t, "Old work")
+	if err := e.st.CreateRun(&store.Run{ID: "r0", AgentID: e.lead.ID, TaskID: task.ID, Status: store.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.FinishRun("r0", store.RunFailed, 0, "yesterday's error"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(5 * time.Millisecond)
+	e.snap.Needs = []notify.Item{{Key: "q:1", Line: "Mara asks: Blue?", AgentID: e.lead.ID, At: old}}
+	msg := e.message(t, "how is it going?")
+	if err := e.st.CreateRun(&store.Run{ID: "r1", AgentID: e.lead.ID, TaskID: task.ID, Status: store.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.MarkDelivered([]int64{msg.ID}, "r1"); err != nil { // delivered inside the task's run: the task joins
+		t.Fatal(err)
+	}
+	e.m.ProjectChanged(e.p.ID)
+	if list := e.waiting(t); len(list) != 0 {
+		t.Fatalf("%+v", list)
+	}
+}
+
+// A look between the end of the run and the save of its answer waits for the answer.
+func TestReplySavedAfterTheRunEnded(t *testing.T) {
+	e := newFollowEnv(t)
+	msg := e.message(t, "hello?")
+	if err := e.st.CreateRun(&store.Run{ID: "r1", AgentID: e.lead.ID, Status: store.RunRunning}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.MarkDelivered([]int64{msg.ID}, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.FinishRun("r1", store.RunDone, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	e.m.ProjectChanged(e.p.ID)
+	if len(e.waiting(t)) != 0 || len(e.m.Follows()) != 1 {
+		t.Fatalf("%+v", e.waiting(t))
+	}
+	if err := e.st.AddMessage(&store.Message{ProjectID: e.p.ID, AgentID: e.lead.ID, Author: "Mara", Kind: store.KindMsg, Text: "Here I am", RunID: "r1", Delivered: true}); err != nil {
+		t.Fatal(err)
+	}
+	e.pass(10 * time.Second) // no other change comes
+	if list := e.waiting(t); len(list) != 1 || !strings.Contains(list[0].Text, "Here I am") {
+		t.Fatalf("%+v", list)
+	}
+}
+
+// The user's message could not start a run: the news still show, and saving the settings tries again.
+func TestNewsShowWhileAMessageWaits(t *testing.T) {
+	e := newFollowEnv(t)
+	a := e.followed(t, "Search")
+	e.f.fail = runner.ErrNoClaude
+	if _, err := e.m.Send("hi", Page{}); err != nil {
+		t.Fatal(err)
+	}
+	e.set(t, a, store.StatusDone)
+	e.pass(time.Minute)
+	if e.rows(t, `"Search" is done`) != 1 {
+		t.Fatalf("%+v", e.messages(t))
+	}
+	e.f.fail = nil
+	e.m.SettingsChanged(e.prefs)
+	e.wantRuns(t, 1)
+	if p := e.prompt(); !strings.Contains(p, "hi") || !strings.Contains(p, "is done") {
+		t.Fatal(p)
+	}
+}
+
+func TestDeletedAgentEndsFollow(t *testing.T) {
+	e := newFollowEnv(t)
+	other := store.Agent{ProjectID: e.p.ID, Name: "Rook", Model: "sonnet"}
+	if err := e.st.CreateAgent(&other); err != nil {
+		t.Fatal(err)
+	}
+	done := store.Task{ProjectID: e.p.ID, Title: "x", AssigneeID: other.ID}
+	if err := e.st.CreateTask(&done); err != nil {
+		t.Fatal(err)
+	}
+	done.Status = store.StatusDone
+	if err := e.st.SaveTask(&done); err != nil {
+		t.Fatal(err)
+	}
+	e.lead = other
+	e.message(t, "hello?")
+	if err := e.st.DeleteAgent(other.ID); err != nil { // kept as deleted: it has a finished task
+		t.Fatal(err)
+	}
+	e.m.ProjectChanged(e.p.ID)
+	if len(e.m.Follows()) != 0 || len(e.waiting(t)) != 1 {
+		t.Fatalf("%+v %+v", e.m.Follows(), e.waiting(t))
 	}
 }

@@ -65,6 +65,10 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return "", errors.New("this run is no longer running")
 	}
 	switch name {
+	case "follow_work", "stop_following":
+		if r.woken { // what it may do by itself hangs on what it follows
+			return "", errors.New("nobody wrote to you now, so what you follow stays as it is; suggest it in your report")
+		}
 	case "open_page", "draft_bug_report":
 		if r.woken {
 			return "", errors.New("nobody wrote to you now, so do not open anything on their screen; say in your report where to look")
