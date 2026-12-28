@@ -33,7 +33,7 @@ func (s *Server) resumeTask(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	stopReply(w, s.team.ResumeTask(id))
+	stopReply(w, s.team.ResumeTaskVia(id, viaOf(r)))
 }
 
 func stopReply(w http.ResponseWriter, err error) {

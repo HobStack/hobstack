@@ -156,7 +156,6 @@ export async function workspaceView(root, projectId, route) {
     selected: null,   // the selected agent (chat and details)
     seen: new Set(),  // the ids of the messages shown in the thread
     delivered: new Set(), // messages already seen as delivered (an old answer no longer marks them "queued")
-    agentFilter: null,  // only one agent's tasks; null = all
     liveRunId: null,
     liveStream: null,
     pending: [],      // files picked for the next message
@@ -276,7 +275,6 @@ export async function workspaceView(root, projectId, route) {
   const boardTools = el("div", { class: "actions" }); // Recurring, Columns
   const pausedNote = el("span", { class: "paused-note", hidden: true });
   const editorSlot = el("div"); // the columns editor, opened on request
-  const folderChips = el("div", { class: "folder-chips", role: "group", "aria-label": "Filter tasks" });
   // search by title (or number: T-215 / 215); the field stays the same between redraws, so it does not lose focus
   const taskSearch = el("input", { type: "search", class: "task-search", placeholder: "Search tasks", "aria-label": "Search tasks by title" });
   taskSearch.addEventListener("input", () => { state.query = taskSearch.value; renderBoard(); });
@@ -453,7 +451,7 @@ export async function workspaceView(root, projectId, route) {
   const bodies = {
     "chat": leadPage,
     "tasks": el("section", { class: "tab-body tasks-body" },
-      el("div", { class: "board-toolbar" }, taskSearch, folderChips, pausedNote, el("span", { class: "grow" }), boardTools, count),
+      el("div", { class: "board-toolbar" }, taskSearch, pausedNote, el("span", { class: "grow" }), boardTools, count),
       editorSlot,
       el("div", { class: "board-row" }, needsBox, board)),
     "files": el("div", { class: "tab-body files-body" }, filesSection),
@@ -1085,18 +1083,6 @@ export async function workspaceView(root, projectId, route) {
     const p = state.project;
     const byId = new Map(p.agents.map((a) => [a.id, a]));
     const stages = p.stages || [];
-    if (!p.agents.some((a) => a.id === state.agentFilter)) state.agentFilter = null;
-    // Filter: the chosen agent; the menu is a new <details> on every draw, so it closes by itself
-    const who = p.agents.find((a) => a.id === state.agentFilter);
-    const filter = el("details", { class: "menu board-filter" },
-      el("summary", { class: "seg" + (who ? " active" : "") }, who ? `Assignee: ${who.name}` : "Filter"),
-      el("div", { class: "menu-panel filter-panel" },
-        el("span", { class: "menu-label" }, "Assignee"),
-        [null, ...p.agents].map((a) => el("button", {
-          type: "button", class: "filter-item" + ((a?.id ?? null) === state.agentFilter ? " on" : ""),
-          onclick: () => { state.agentFilter = a ? a.id : null; renderBoard(); },
-        }, a ? [agentAvatar(a, 20), a.name] : "Everyone"))));
-    folderChips.replaceChildren(filter); // only Filter (the agent): All tasks / Mine / the folders were removed
     const usage = usageLine(p.usage);
     pausedNote.hidden = !p.paused && usage?.kind !== "moved";
     // paused by HobStack (an agent could not start): the reason, so Start team is not a mystery loop
@@ -1117,8 +1103,7 @@ export async function workspaceView(root, projectId, route) {
       pausedNote.replaceChildren(el("span", { class: "dot" }), usage.text,
         ...(usage.back != null ? [". ", el("button", { type: "button", class: "link-btn", onclick: () => switchAccount(home) }, "Switch back now")] : []));
     }
-    const matches = taskMatcher(state.query);
-    const passes = (t) => (!state.agentFilter || t.assigneeId === state.agentFilter) && matches(t);
+    const passes = taskMatcher(state.query);
     // only in Done are tasks grouped (tree or work thread, from the finished tasks); in
     // the other columns each task has its own card, in its status column
     const single = (t) => ({ root: t, subs: [], follows: [] });
@@ -1541,7 +1526,7 @@ export async function workspaceView(root, projectId, route) {
   // stopItem: "Stop" on a task in progress (or queued, not yet started), "Resume" on a stopped one; otherwise nothing.
   function stopItem(t, pick) {
     if (t.status === "queued" && t.stopped) {
-      return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "resume")) }, "Resume");
+      return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "resume")) }, t.held ? "Approve" : "Resume");
     }
     const working = (state.project.agents || []).some((a) => a.workingTaskId === t.id);
     if (working || t.status === "queued") {
@@ -1699,9 +1684,10 @@ export async function workspaceView(root, projectId, route) {
         stages.map((s) => el("option", { value: "stage:" + s.id }, s.name + (s.agentIds.length ? "" : " \u00b7 no agents")))) : null);
     const pickedStage = () => (who.value.startsWith("stage:") ? Number(who.value.slice(6)) : 0);
     const end = p.autonomy ? "the root lead decides at the end (full autonomy)." : "you decide at the end.";
+    const hold = el("input", { type: "checkbox", onchange: () => { whoHint.textContent = assignHint(); } });
     const assignHint = () => {
       const st = stages.find((s) => s.id === pickedStage());
-      return (st ? `The task enters ${st.name} and moves through the next columns; ` : "The agent picks it up automatically; ") + end;
+      return (st ? `The task enters ${st.name} and moves through the next columns; ` : hold.checked ? "The agent picks it up after your OK; " : "The agent picks it up automatically; ") + end;
     };
     const whoHint = el("span", {}, assignHint());
     // the files for the agent: picked with the button or dragged onto the form, sent multipart on Add
@@ -1718,6 +1704,7 @@ export async function workspaceView(root, projectId, route) {
       field("Title", title), field("Description", description), field("Done when", doneWhen),
       el("div", { class: "field" }, el("label", { for: "tf-attach-btn" }, "Files"), attach, fileList),
       field("Assignee", who, whoHint),
+      el("label", { class: "tf-hold" }, hold, el("span", {}, "Wait for my OK", el("small", {}, "It stays in Queued and no agent starts it until you press Approve."))),
       el("div", { class: "actions" }, el("span", { class: "grow" }),
         el("button", { type: "button", class: "btn", onclick: () => close() }, "Cancel"), addBtn));
     setupDrop(form, addFiles);
@@ -1791,12 +1778,13 @@ export async function workspaceView(root, projectId, route) {
           fd.append("assigneeId", String(Number(who.value) || 0));
           fd.append("stageId", String(pickedStage()));
           fd.append("doneWhen", doneLines().join("\n"));
+          fd.append("hold", String(hold.checked));
           for (const f of files) fd.append("files", f);
           await upload(path, fd);
         } else {
           await api(path, { method: "POST", body: {
             title: title.value.trim(), description: description.value.trim(), assigneeId: Number(who.value) || 0,
-            stageId: pickedStage(), doneWhen: doneLines(),
+            stageId: pickedStage(), doneWhen: doneLines(), hold: hold.checked,
           } });
         }
         close();
@@ -1918,6 +1906,7 @@ export async function workspaceView(root, projectId, route) {
     let line = null;
     if (yours) line = null;
     else if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
+    else if (t.status === "queued" && t.held) line = el("span", { class: "task-line warn", title: "No agent starts it before you approve it: Approve in ⋯ or in the task" }, "Waits for your OK");
     else if (t.status === "queued" && t.stopped) line = el("span", { class: "task-line warn", title: "You stopped it. Resume it from ⋯ or drag it to Queued." }, "Stopped by you");
     else if (working) line = el("span", { class: "task-line working" }, el("span", { class: "dot working" }), `${worker.name} \u00b7 working`);
     else if ((state.project.fillIns || []).some((f) => f.taskId === t.id)) line = el("span", { class: "task-line warn" }, "Waiting on you");

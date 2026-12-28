@@ -57,7 +57,7 @@ export function kaiTaskOf(hash) {
 // followTone: the color of a follow's state
 export function followTone(state) {
   if (state === "blocked") return "bad";
-  if (/^(in review|waiting for Start team|paused)$/.test(state)) return "wait";
+  if (/^(in review|waiting for Start team|waits for your OK|paused)$/.test(state)) return "wait";
   if (state === "queued") return "off";
   return "work";
 }
@@ -74,6 +74,7 @@ export function taskState(t) {
   if (t.group === "in_progress") return { text: t.stage || "in progress", tone: "work" };
   if (t.group === "review") return { text: "in review", tone: "wait" };
   if (t.group === "done") return { text: "done", tone: "done" };
+  if (t.held) return { text: "waits for your OK", tone: "wait" };
   return { text: "queued", tone: "off" };
 }
 

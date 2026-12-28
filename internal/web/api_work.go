@@ -28,8 +28,9 @@ type workTask struct {
 	Ref       string    `json:"ref"`
 	Title     string    `json:"title"`
 	Status    string    `json:"status"`
-	Group     string    `json:"group"` // the section: queued, in_progress, review, done
-	Stage     string    `json:"stage"` // the project's own column; "" = none
+	Group     string    `json:"group"`          // the section: queued, in_progress, review, done
+	Stage     string    `json:"stage"`          // the project's own column; "" = none
+	Held      bool      `json:"held,omitempty"` // waits for the user's OK
 	AgentName string    `json:"agentName"`
 	Avatar    string    `json:"agentAvatar,omitempty"`
 	UpdatedAt time.Time `json:"updatedAt"`
@@ -124,7 +125,7 @@ func (s *Server) getWork(w http.ResponseWriter, r *http.Request) {
 			if group == "" {
 				continue
 			}
-			row := workTask{ID: t.ID, ProjectID: p.ID, Ref: t.Ref(), Title: t.Title, Status: t.Status, Group: group,
+			row := workTask{ID: t.ID, ProjectID: p.ID, Ref: t.Ref(), Title: t.Title, Status: t.Status, Group: group, Held: t.Held,
 				AgentName: agentName[t.AssigneeID], Avatar: avatar[t.AssigneeID], UpdatedAt: t.UpdatedAt}
 			if t.StageID != nil {
 				row.Stage = stageName[*t.StageID]

@@ -123,3 +123,8 @@ test("an agent that works on a message, with no task, is in In progress, first",
   assert.equal(rows[0].project.name, "Tansy");
   assert.deepEqual(by(workSections(w, needs([]), 1), "in_progress").rows.map((r) => r.key), ["c4", "t7"]);
 });
+
+test("a held task says that it waits for the user", () => {
+  assert.deepEqual(taskState(task(1, "queued", { held: true })), { text: "waits for your OK", tone: "wait" });
+  assert.equal(followTone("waits for your OK"), "wait");
+});

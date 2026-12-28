@@ -634,6 +634,10 @@ func (m *Manager) planTask(p store.Project, args map[string]any) (planned, error
 		body["doneWhen"] = items
 		changes = append(changes, Change{Label: "Done when", To: strings.Join(items, " · ")})
 	}
+	if args["hold"] == true {
+		body["hold"] = true
+		changes = append(changes, Change{Label: "Starts", To: "Only after your OK"})
+	}
 	return planned{title: "New task in " + p.Name + ": " + cut(title, 80), project: p.ID, direct: true,
 		ops: []op{{Kind: opTask, ProjectID: p.ID, Body: normalizeMap(body), Follow: args["follow"] == true}}, changes: changes}, nil
 }

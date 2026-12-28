@@ -83,11 +83,11 @@ func (t *Team) moveToQueue(task store.Task, agents []store.Agent, reason string)
 		return t.reopenTask(task, agents, nil, reason)
 	case store.StatusQueued:
 		if task.StageID != nil {
-			task.Stopped = false // dragged to Queued: resume work
+			task.Stopped = task.Held // dragged to Queued: resume work (a held one still waits for the user's OK)
 			return t.leaveStages(task, agents, reason)
 		}
 		if task.Stopped {
-			return t.resumeLocked(task, reason)
+			return t.resumeLocked(task, reason, "")
 		}
 	}
 	return MoveError(task.Ref() + " is already queued.")
@@ -106,7 +106,9 @@ func (t *Team) leaveStages(task store.Task, agents []store.Agent, reason string)
 	}
 	name := agentName(agents, task.AssigneeID)
 	t.taskEvent(task, "assigned", actorUser, "You moved it to Queued, for "+name)
-	t.note(task.ProjectID, task.AssigneeID, fmt.Sprintf("%s assigned by the user: %s", task.Ref(), task.Title), true)
+	if !task.Held {
+		t.note(task.ProjectID, task.AssigneeID, fmt.Sprintf("%s assigned by the user: %s", task.Ref(), task.Title), true)
+	}
 	t.emit(task.ProjectID, "task", task)
 	t.Kick(task.ProjectID)
 	return nil
@@ -150,7 +152,7 @@ func (t *Team) moveToStage(task store.Task, agents []store.Agent, stageID int64,
 	task.StageID = &st.ID
 	task.AssigneeID = placeholder(st, task.AssigneeID)
 	task.Status, task.SendBacks, task.Escalated = store.StatusQueued, 0, false
-	task.Stopped = false // moved by the user into a stage: resume work
+	task.Stopped = task.Held // moved by the user into a stage: resume work (a held one still waits)
 	if reason != "" {
 		task.Feedback = reason
 	}
@@ -158,7 +160,7 @@ func (t *Team) moveToStage(task store.Task, agents []store.Agent, stageID int64,
 		return err
 	}
 	t.taskEvent(task, "stage", actorUser, "You moved it to "+st.Name)
-	if d, ok := decider(task, agents, t.autonomyOf(task.ProjectID)); ok {
+	if d, ok := decider(task, agents, t.autonomyOf(task.ProjectID)); ok && !task.Held {
 		t.note(task.ProjectID, d.ID, fmt.Sprintf("The user moved %s to stage %s.", task.Ref(), st.Name), true)
 	}
 	t.emit(task.ProjectID, "task", task)

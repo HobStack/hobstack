@@ -20,6 +20,7 @@ type StatusLine struct {
 type StatusFacts struct {
 	Status, ReviewStage string
 	Stopped, Archived   bool
+	Held                bool // stopped before it ever started: waits for the user's OK
 	SendBacks           int
 	Assignee            string // the assignee's name
 	Reviewer, Lead      string // who checks it now (review stage reviewer / lead)
@@ -62,6 +63,8 @@ func Status(f StatusFacts) StatusLine {
 		l = StatusLine{"you", "Waiting for your decision"}
 	case f.Status == store.StatusBlocked:
 		l = StatusLine{"you", "Blocked — your call"}
+	case f.Held:
+		l = StatusLine{"you", "Waits for your OK before anyone starts it"}
 	case f.Stopped:
 		l = StatusLine{"neutral", "Stopped by you"}
 	case len(f.OpenSubtasks) > 0:
@@ -133,7 +136,7 @@ func (t *Team) TaskStatus(task store.Task, events []store.TaskEvent) (StatusLine
 	if err != nil {
 		return StatusLine{}, err
 	}
-	f := StatusFacts{Status: task.Status, ReviewStage: task.ReviewStage, Stopped: task.Stopped,
+	f := StatusFacts{Status: task.Status, ReviewStage: task.ReviewStage, Stopped: task.Stopped, Held: task.Held,
 		Archived: task.Status == store.StatusArchived, SendBacks: task.SendBacks, HookFailed: task.HookFailed,
 		Working: t.WorkingOn(task.ID, task.AssigneeID), UserDecides: t.UserDecides(task, agents, p.Autonomy)}
 	if a, ok := store.FindAgent(agents, task.AssigneeID); ok {

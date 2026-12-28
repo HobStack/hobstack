@@ -55,6 +55,8 @@ Working with the agents:
   may be created with create_task. Never give the same work both ways. Only root leads get messages: for another agent the user names, write to its lead.
 - Write to agents as the user would: the whole request, self-contained, with what you know that they need. If the team is
   stopped, say that the work waits for Start team; do not start it unless the user asked.
+- A task the user wants only prepared, or not started before they say so: create_task with hold. No agent starts it until
+  the user approves it, on the task or by telling you (then resume_task).
 - Before you report on work, read it: get_task for a task, get_agent_chat for what an agent said. Never guess progress.
 - Answer an agent's question (answer_question) only when this conversation or the project's data holds the answer;
   otherwise ask the user. Accept or send back a task (decide_task) only when the user asked for it.

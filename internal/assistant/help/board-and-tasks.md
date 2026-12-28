@@ -8,7 +8,6 @@ Open it: `#/p/{project}/tasks` (the Tasks section; it is also what `#/p/{project
 Needs you (things waiting for you, see Needs you) | Queued | In progress | your own columns (see Stages) | Review | Done.
 - Blocked tasks sit in Review with a red "Blocked" line.
 - Done shows the latest cards that fit on the screen (at most 12, at least 3), so the board does not scroll unless another column is long; "Show N more" brings the rest. The search box (title or T-number) filters every column.
-- Filter by assignee: the "Filter" control (Everyone or one agent).
 - The buttons above the board: **Columns** (your own columns), **↻ Recurring** (recurring tasks), **Deleted (N)**
   (deleted tasks, with Restore).
 - The bar at the bottom of the page shows the folders' git branch and Docker services (see Git and Docker bar).
@@ -23,7 +22,7 @@ while the team is running.
 Dropping a card does the column's action:
 - onto Done: Accept (from Review / Blocked) or Close (from Queued);
 - onto Queued: Send back (from Review, asks for a reason), Unblock (from Blocked), Reopen (from Done, asks for a reason),
-  Resume (a task you stopped);
+  Resume (a task you stopped), Approve (one that waits for your OK);
 - onto one of your columns: Move, Send back or Reopen into that column.
 In progress and Review take no drops ("Tasks get here only through the agents' work."). A task an agent is working
 on cannot be moved ("An agent is working on T-N; wait for it to finish."). The card's ⋯ menu has Stop / Resume,
@@ -43,6 +42,8 @@ Copy link copies the task's address.
 Delete archives the task (its run stops); the toast has Undo, and Deleted (N) above the board lists them with Restore.
 
 ## Common problems
+- "Waits for your OK" on a card: it was added with **Wait for my OK** (New task), or by the assistant when you asked for a task not to be started
+  yet. It stays in Queued, no agent starts it; **Approve** (⋯ or in the task), or tell the assistant to start it.
 - "Stopped by you" on a card: you stopped it; Resume from ⋯ or drag it to Queued.
 - "No one is moving this task": see Troubleshooting (a task stuck In progress).
 - "Team paused" / tasks do not start: the team is stopped; press Start team on the top bar.

@@ -128,6 +128,7 @@ type UserTaskInput struct {
 	AgentID, StageID   int64
 	DoneWhen           []string
 	Files              []StagedFile // the user's files, from staging
+	Hold               bool         // nobody starts it before the user approves it
 	Via                string       // != "": made for the user by HobStack's assistant (the history says "via Kai")
 }
 
@@ -136,7 +137,7 @@ func (t *Team) UserCreateTaskFull(projectID int64, in UserTaskInput) (store.Task
 	t.work.Lock()
 	defer t.work.Unlock()
 	return t.userCreateTask(projectID, in.Title, in.Description, in.AgentID,
-		taskOrigin{stageID: in.StageID, files: in.Files, doneWhen: in.DoneWhen, via: in.Via})
+		taskOrigin{stageID: in.StageID, files: in.Files, doneWhen: in.DoneWhen, via: in.Via, hold: in.Hold})
 }
 
 // taskOrigin: where a task created on the user's path comes from.
@@ -149,6 +150,7 @@ type taskOrigin struct {
 	files     []StagedFile // the user's files (from staging), put in place before Kick
 	stageID   int64        // the stage the task enters; 0 = standard path (or first stage with no assignee)
 	doneWhen  []string     // the board form's Done when (the user's own summary items)
+	hold      bool         // waits for the user's OK (Task.Held)
 	via       string       // the user asked HobStack's assistant for it ("Created by you (via Kai)")
 }
 
@@ -165,7 +167,7 @@ func (t *Team) userCreateTask(projectID int64, title, description string, agentI
 	if len(agents) == 0 {
 		return store.Task{}, AssignError("the project has no agents")
 	}
-	task := store.Task{ProjectID: projectID, Title: title, Description: description, ByUser: true, DoneWhen: origin.doneWhen}
+	task := store.Task{ProjectID: projectID, Title: title, Description: description, ByUser: true, DoneWhen: origin.doneWhen, Held: origin.hold}
 	created, actor := "Created by you", actorUser
 	if origin.via != "" {
 		created = "Created by you (via " + origin.via + ")"
@@ -243,7 +245,9 @@ func (t *Team) userCreateTask(projectID int64, title, description string, agentI
 		t.userFilesEvent(task, to, t.fileLines(task, userFiles))
 	}
 	t.taskEvent(task, "assigned", actor, assigned)
-	if a, ok := store.FindAgent(agents, task.AssigneeID); ok && task.StageID == nil {
+	if task.Held {
+		t.taskEvent(task, "held", actorUser, "It waits for your OK: nobody starts it until you approve it")
+	} else if a, ok := store.FindAgent(agents, task.AssigneeID); ok && task.StageID == nil {
 		text := fmt.Sprintf("%s assigned by the user: %s", task.Ref(), title)
 		if origin.request != nil {
 			text = fmt.Sprintf("%s requested by %s (%s): %s. When it is done, call report_done on it.", task.Ref(), origin.from, origin.by, title)
@@ -300,10 +304,13 @@ func (t *Team) AssignTask(taskID, agentID int64) error {
 		return err
 	}
 	t.taskEvent(task, "assigned", actorUser, "Assigned to "+a.Name)
-	if boss, ok := decider(task, agents, t.autonomyOf(task.ProjectID)); ok {
+	boss, ok := decider(task, agents, t.autonomyOf(task.ProjectID))
+	if ok && !task.Held {
 		t.note(task.ProjectID, boss.ID, fmt.Sprintf("The user moved %s to %s.", task.Ref(), a.Name), true)
 	}
-	t.note(task.ProjectID, a.ID, fmt.Sprintf("%s assigned by the user: %s", task.Ref(), task.Title), true)
+	if !task.Held { // held: its agent hears of it once it is approved
+		t.note(task.ProjectID, a.ID, fmt.Sprintf("%s assigned by the user: %s", task.Ref(), task.Title), true)
+	}
 	t.emit(task.ProjectID, "task", task)
 	t.Kick(task.ProjectID)
 	return nil

@@ -37,7 +37,7 @@ func TestCreateUserTaskDoneWhen(t *testing.T) {
 		t.Fatalf("6 items: %d %s", code, raw)
 	}
 
-	code, raw = upload(t, e, path, map[string]string{"title": "C", "assigneeId": itoa(w.ID), "doneWhen": "a\n\nb\n"},
+	code, raw = upload(t, e, path, map[string]string{"title": "C", "assigneeId": itoa(w.ID), "doneWhen": "a\n\nb\n", "hold": "true"},
 		map[string][]byte{"n.txt": []byte("x")}, true)
 	if code != http.StatusCreated {
 		t.Fatalf("multipart: %d %s", code, raw)
@@ -45,6 +45,12 @@ func TestCreateUserTaskDoneWhen(t *testing.T) {
 	json.Unmarshal(raw, &task)
 	if stored, _ := e.st.GetTask(task.ID); !reflect.DeepEqual(stored.DoneWhen, []string{"a", "b"}) {
 		t.Fatalf("multipart doneWhen: %+v", stored.DoneWhen)
+	}
+	if stored, _ := e.st.GetTask(task.ID); !stored.Held || !stored.Stopped {
+		t.Fatal("multipart hold")
+	}
+	if _, raw = e.do(t, "GET", "/api/work", nil); !strings.Contains(string(raw), `"held":true`) {
+		t.Fatalf("work: %s", raw)
 	}
 }
 

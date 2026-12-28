@@ -67,6 +67,8 @@ type Task struct {
 	// Stopped: the user stopped the task (Stop on the card / in the modal); it stays in Queued and
 	// the scheduler no longer starts it until Resume. SaveTask clears it when the task leaves Queued.
 	Stopped bool `json:"stopped"`
+	// Held: it was never started and waits for the user's OK (Approve = Resume). Always with Stopped.
+	Held bool `json:"held"`
 
 	// The summary the user reads at the top of the task modal (task_summary.go). Goal and DoneWhen come
 	// with the task (create_task / start_task, the board's Done when); the rest is the latest report_done.
@@ -86,7 +88,7 @@ type Task struct {
 // Ref is the displayed form of the task: T-3.
 func (t Task) Ref() string { return fmt.Sprintf("T-%d", t.Number) }
 
-const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met, hook_failed, how_flow, how_parts`
+const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, held, goal, done_when, outcome, verified, not_done, done_met, hook_failed, how_flow, how_parts`
 
 func scanTask(sc scanner) (Task, error) { return scanTaskWith(sc) }
 
@@ -100,7 +102,7 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 		&t.Status, &t.Result, &t.Feedback, &t.SendBacks, &created, &updated,
 		&t.CreatorID, &t.ParentTaskID, &t.ReviewStage, &t.StageID, &t.ByUser, &nudged, &t.Escalated,
 		&t.RecurringID, &t.AutoAccept, &t.RequestID, &t.ThreadID,
-		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped,
+		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped, &t.Held,
 		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet, &t.HookFailed, &howFlow, &howParts}
 	err := sc.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -139,9 +141,10 @@ func (s *Store) CreateTask(t *Task) error {
 	t.Status = StatusQueued
 	t.ReviewStage = StageNone
 	t.ViaStages = t.ViaStages || t.StageID != nil
-	res, err := tx.Exec(`INSERT INTO tasks (project_id, number, title, description, assignee_id, status, creator_id, parent_task_id, stage_id, by_user, recurring_id, auto_accept, request_id, thread_id, via_stages, goal, done_when, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ProjectID, t.Number, t.Title, t.Description, t.AssigneeID, t.Status,
-		nullPtr(t.CreatorID), nullPtr(t.ParentTaskID), nullPtr(t.StageID), t.ByUser, nullPtr(t.RecurringID), t.AutoAccept, nullPtr(t.RequestID), nullPtr(t.ThreadID), t.ViaStages,
+	t.Stopped = t.Stopped || t.Held
+	res, err := tx.Exec(`INSERT INTO tasks (project_id, number, title, description, assignee_id, status, creator_id, parent_task_id, stage_id, by_user, recurring_id, auto_accept, request_id, thread_id, via_stages, stopped, held, goal, done_when, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ProjectID, t.Number, t.Title, t.Description, t.AssigneeID, t.Status,
+		nullPtr(t.CreatorID), nullPtr(t.ParentTaskID), nullPtr(t.StageID), t.ByUser, nullPtr(t.RecurringID), t.AutoAccept, nullPtr(t.RequestID), nullPtr(t.ThreadID), t.ViaStages, t.Stopped, t.Held,
 		t.Goal, summaryJSON(t.DoneWhen), ts, ts)
 	if err != nil {
 		return err
@@ -189,11 +192,12 @@ func (s *Store) SaveTask(t *Task) error {
 	ts := now()
 	t.ViaStages = t.ViaStages || t.StageID != nil
 	t.Stopped = t.Stopped && t.Status == StatusQueued // stopped only makes sense in the queue
+	t.Held = t.Held && t.Stopped
 	howFlow, howParts := howColumns(t.HowItWorks)
 	err := mustAffect(s.db.Exec(`UPDATE tasks SET status = ?, result = ?, feedback = ?, send_backs = ?, review_stage = ?,
-		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?,
+		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, held = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?,
 		how_flow = ?, how_parts = ?, by_user = ?, updated_at = ?, nudged_at = NULL
-		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped,
+		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped, t.Held,
 		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), howFlow, howParts, t.ByUser, ts, t.ID))
 	if err != nil {
 		return err

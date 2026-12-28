@@ -140,8 +140,12 @@ func (t *Team) stopRunVia(via string, match func(agentID int64, ar activeRun) bo
 	return true
 }
 
-// ResumeTask: a task stopped by the user goes back to work (the first free agent takes it from the queue).
-func (t *Team) ResumeTask(taskID int64) error {
+// ResumeTask: a task stopped by the user goes back to work (the first free agent takes it from the queue); on a held
+// one it is the user's OK.
+func (t *Team) ResumeTask(taskID int64) error { return t.ResumeTaskVia(taskID, "") }
+
+// ResumeTaskVia: ResumeTask pressed for the user by HobStack's assistant (via = "Kai").
+func (t *Team) ResumeTaskVia(taskID int64, via string) error {
 	t.work.Lock()
 	defer t.work.Unlock()
 	task, err := t.st.GetTask(taskID)
@@ -151,23 +155,33 @@ func (t *Team) ResumeTask(taskID int64) error {
 	if task.Status != store.StatusQueued || !task.Stopped {
 		return StopError(task.Ref() + " is not stopped.")
 	}
-	return t.resumeLocked(task, "")
+	return t.resumeLocked(task, "", via)
 }
 
 // resumeLocked is the body of ResumeTask (and of moving to Queued); called with t.work locked.
 // note: the user's optional note, becomes the task's feedback.
-func (t *Team) resumeLocked(task store.Task, note string) error {
-	task.Stopped = false
+func (t *Team) resumeLocked(task store.Task, note, via string) error {
+	held := task.Held
+	task.Stopped, task.Held = false, false
 	if note != "" {
 		task.Feedback = note
 	}
 	if err := t.saveTask(&task); err != nil {
 		return err
 	}
+	text := "You resumed it"
+	if held {
+		text = "You approved it"
+	}
+	if via != "" {
+		text += " (via " + via + ")"
+	}
 	if note != "" {
-		t.taskEvent(task, "resumed", actorUser, "You resumed it: "+note)
-	} else {
-		t.taskEvent(task, "resumed", actorUser, "You resumed it")
+		text += ": " + note
+	}
+	t.taskEvent(task, "resumed", actorUser, text)
+	if held && task.StageID == nil { // what its agent hears of any new task from the user
+		t.note(task.ProjectID, task.AssigneeID, fmt.Sprintf("%s assigned by the user: %s", task.Ref(), task.Title), true)
 	}
 	t.emit(task.ProjectID, "task", task)
 	t.Kick(task.ProjectID)

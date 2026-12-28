@@ -187,8 +187,11 @@ func (m *Manager) planWork(p store.Project, tool string, args map[string]any) (p
 				return planned{}, fmt.Errorf("%s is not stopped", t.Ref())
 			}
 			o.Kind, title = opResume, "Resume "+t.Ref()
+			if t.Held {
+				title = "Approve " + t.Ref()
+			}
 		}
-		out.direct = true
+		out.direct = !t.Held // the OK a held task waits for is the user's: only when they asked for it
 	case "decide_task":
 		title, err = m.planDecide(p, t, args, &o, &out)
 	case "move_task":
@@ -297,6 +300,9 @@ func (m *Manager) planMove(p store.Project, t store.Task, args map[string]any, o
 	}
 	if t.Status == store.StatusInProgress {
 		return "", fmt.Errorf("an agent is working on %s; wait for it or stop the task first", t.Ref())
+	}
+	if to == "queued" && t.Held && t.StageID == nil {
+		return "", fmt.Errorf("%s waits in Queued for the user's OK: resume_task approves it, when they asked for that", t.Ref())
 	}
 	stopped := t.Status == store.StatusQueued && t.StageID == nil && t.Stopped // Queued resumes it
 	if to == "queued" && t.Status == store.StatusQueued && t.StageID == nil && !stopped || to == "done" && t.Status == store.StatusDone ||

@@ -3,6 +3,7 @@ package team
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"hobstack/internal/mcp"
@@ -58,12 +59,16 @@ func (t *Team) TakeTask(c mcp.Caller, ref string) (string, error) {
 	if task.Status == store.StatusInProgress {
 		return "", fmt.Errorf("%s is already in progress", task.Ref())
 	}
+	// held for the user's OK: only a message that names it is one
+	if task.Held && !namesTask(t.requestText(c.AgentID), task.Number) {
+		return "", fmt.Errorf("%s waits for the user's OK before anyone starts it: they press Approve on it, or tell you to start %s", task.Ref(), task.Ref())
+	}
 	from := ""
 	if task.StageID != nil {
 		from = " (out of its column)"
 	}
 	task.AssigneeID = a.ID
-	task.Status, task.ReviewStage, task.StageID, task.ViaStages, task.Stopped = store.StatusQueued, store.StageNone, nil, false, false
+	task.Status, task.ReviewStage, task.StageID, task.ViaStages, task.Stopped, task.Held = store.StatusQueued, store.StageNone, nil, false, false, false
 	task.ByUser = true // the user asked for it: they review the result
 	if err := t.saveTask(&task); err != nil {
 		return "", err
@@ -77,4 +82,24 @@ func (t *Team) TakeTask(c mcp.Caller, ref string) (string, error) {
 		return fmt.Sprintf("Took %s. The team is stopped: it starts when the user clicks Start team. Tell the user, then stop.", task.Ref()), nil
 	}
 	return fmt.Sprintf("Took %s. Stop now; the work continues in the task, and the user reviews it at the end.", task.Ref()), nil
+}
+
+// requestText: the user's message that the agent's active chat run answers, "" = none
+func (t *Team) requestText(agentID int64) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ar := t.active[agentID]; ar.request != nil {
+		return ar.request.Text
+	}
+	return ""
+}
+
+// namesTask: the text names the task by its number (T-9, t-9)
+func namesTask(text string, number int) bool {
+	for _, m := range taskRefRe.FindAllStringSubmatch(strings.ToUpper(text), -1) {
+		if m[1] == strconv.Itoa(number) {
+			return true
+		}
+	}
+	return false
 }

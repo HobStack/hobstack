@@ -110,7 +110,7 @@ func (m *Manager) task(p store.Project, t store.Task) (string, error) {
 	}
 	t = v.Task
 	return asJSON(map[string]any{
-		"id": t.ID, "ref": t.Ref(), "title": t.Title, "status": t.Status, "stopped": t.Stopped, "statusLine": v.StatusLine.Text,
+		"id": t.ID, "ref": t.Ref(), "title": t.Title, "status": t.Status, "stopped": t.Stopped, "waitsForUserOK": t.Held, "statusLine": v.StatusLine.Text,
 		"column": v.Stage, "assignee": v.Assignee, "workingNow": v.Working, "sentBack": t.SendBacks,
 		"goal": t.Goal, "doneWhen": t.DoneWhen, "doneMet": t.DoneMet, "description": cut(t.Description, taskTextMax),
 		"outcome": t.Outcome, "verified": t.Verified, "notDone": t.NotDone, "result": cut(t.Result, taskTextMax),

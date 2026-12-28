@@ -445,6 +445,9 @@ task stays in Queued with tasks.stopped (migration 037), "Stopped by you" on the
 next task); Resume, dragging to Queued or into a stage resume it; SaveTask clears stopped when the task leaves Queued.
 A queued task not yet started can be stopped directly. A stopped chat run leaves the row "Stopped by the user." in chat.
 Tasks that wait for an answer / an approval / sub-tasks stay In progress, as with Stop team.
+Done (tasks that wait for the user's OK): tasks.held (migration 078), always together with stopped, so every rule for a stopped task holds for it: New task has "Wait for my OK", POST tasks
+takes hold, the assistant's create_task too. Nobody hears of it (no note to the agent) until Approve = POST /api/tasks/{id}/resume (team.ResumeTaskVia, "You approved it"); assigning it or moving it
+between columns keeps it held; take_task on it is refused unless the user's message names it (namesTask). The assistant approves with resume_task, at once only when the user asked (never direct otherwise in Mixed).
 Done (macOS Developer ID signing + notarization, only in GitHub Actions; guide in docs/macos-signing.md): scripts/build-mac.sh
 without MACOS_SIGN_IDENTITY stays ad-hoc (nothing is configured locally); with it, it signs the binaries in the tar.gz, the .app and the
 .dmg (hardened runtime, timestamp) and notarization is mandatory (MACOS_NOTARY_APPLE_ID / _TEAM_ID / _PASSWORD, otherwise an

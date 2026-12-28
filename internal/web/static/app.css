@@ -291,8 +291,6 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .team-root.s-paused { color: var(--amber); }
 .team-chat { display: inline-flex; align-items: center; gap: 5px; padding-left: 9px; border-left: 1px solid var(--line-2); color: var(--muted); }
 .team-root:hover .team-chat, .team-root:focus-visible .team-chat { color: var(--text); }
-.folder-chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.folder-chips[hidden] { display: none; }
 .seg { height: 36px; padding: 0 14px; border-radius: 9px; border: 0; background: none; color: var(--muted); font: 500 14px var(--sans); cursor: pointer; }
 .seg:hover { color: var(--text); }
 .seg.active { background: var(--card); color: var(--text); font-weight: 600; }
@@ -729,7 +727,7 @@ input:disabled, textarea:disabled, select:disabled { opacity: .55; }
 .field-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .folder-row { border-radius: 12px; padding: 16px; display: grid; gap: 12px; background: var(--card); }
 .folder-row input[type=text], .folder-row textarea { background: var(--deep); }
-.folder-chips .btn[hidden], .folder-row .btn[hidden], .folder-rows .btn[hidden] { display: none; }
+.folder-row .btn[hidden], .folder-rows .btn[hidden] { display: none; }
 
 /* ---------- task modal ---------- */
 .modal-overlay { position: fixed; inset: 0; z-index: 30; background: rgba(8, 10, 13, .66); display: flex; align-items: center; justify-content: center; padding: 28px; }
@@ -1204,7 +1202,6 @@ input.np-name { font-size: 20px; font-weight: 650; padding: 13px 16px; }
 .travel-step.ok { color: var(--amber); font-weight: 600; }
 .travel-tip { font-size: 12px; color: var(--dim); }
 @media (max-width: 900px) { .canvas-travel { display: none; } }
-.board-filter > summary.seg { display: inline-flex; align-items: center; gap: 6px; }
 .filter-panel { left: 0; right: auto; min-width: 220px; display: grid; gap: 2px; padding: 8px; max-height: 360px; overflow-y: auto; }
 .filter-panel .menu-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 4px 8px 6px; }
 .filter-item { display: flex; align-items: center; gap: 9px; background: none; border: 0; border-radius: 7px; padding: 7px 8px; color: var(--soft); font: 14px var(--sans); cursor: pointer; text-align: left; }
@@ -3475,3 +3472,9 @@ html[data-work="assistant"] .board-team, html[data-work="assistant"] .tb-team:no
 @keyframes bot-drawing { from { background-position: -70% 0; } to { background-position: 170% 0; } }
 @media (prefers-reduced-motion: reduce) { .bot-main.drawing .bot-variants::before { animation: none; } }
 @media (max-width: 560px) { .hs-dialog.bot-picker { grid-template-columns: minmax(0, 1fr); } .bot-big { width: 88px; height: 88px; } }
+
+/* New task: Wait for my OK */
+.tf-hold { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.tf-hold input { width: 16px; height: 16px; margin: 2px 0 0; flex: none; accent-color: var(--amber); }
+.tf-hold span { display: grid; gap: 2px; }
+.tf-hold small { color: var(--muted); font-size: 13px; }

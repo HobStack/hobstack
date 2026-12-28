@@ -406,6 +406,7 @@ var assistantTools = []Tool{
 			"assignee":    str("The agent's name; empty = the root lead decides"),
 			"done_when":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Up to 5 checks that say it is done"},
 			"follow":      map[string]any{"type": "boolean", "description": "Follow it: you are started again when it is done or needs the user (default false)"},
+			"hold":        map[string]any{"type": "boolean", "description": "true = it only waits in Queued: no agent starts it until the user approves it (resume_task, or Approve on the task). Set it when the user asks for a task to be prepared, kept for later or not started yet (default false)"},
 		}),
 	},
 	{
@@ -643,7 +644,7 @@ var assistantTools = []Tool{
 	},
 	{
 		Name:        "resume_task",
-		Description: "Resumes a stopped task.",
+		Description: "Resumes a stopped task, or approves one that waits for the user's OK (waitsForUserOK) so that its agent starts it. Approve one only when the user asked for it.",
 		InputSchema: schema([]string{"project", "task"}, map[string]any{
 			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
 		}),
