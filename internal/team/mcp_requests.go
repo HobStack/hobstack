@@ -19,7 +19,7 @@ import (
 // maxOpenMCPRequests: how many install_mcp requests can wait at once in a project.
 const maxOpenMCPRequests = 5
 
-// hiddenMarker: the value of a hidden key (mcpregistry.Hidden); it is not a real value.
+// hiddenMarker: the value of a hidden key (mcpconfig.Hidden); it is not a real value.
 const hiddenMarker = "<hidden>"
 
 // MCPInstall: the server a lead installs directly in the project. ItemID = an item already in Library

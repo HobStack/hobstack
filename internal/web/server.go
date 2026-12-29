@@ -34,7 +34,6 @@ import (
 	"hobstack/internal/hooks"
 	"hobstack/internal/library"
 	"hobstack/internal/mcpauth"
-	"hobstack/internal/mcpregistry"
 	"hobstack/internal/models"
 	"hobstack/internal/mods"
 	"hobstack/internal/remote"
@@ -86,12 +85,7 @@ type Server struct {
 	terms       *term.Manager         // the terminal panel's shells (api_term.go)
 	termKey     string                // what the app window's page sends to use them (SetTerminalKey); "" = no terminal
 
-	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
-	// catalog: the local copy of the registry (nil = search goes only to the registry); catalogCtx is the app's
-	// context, used by "Update now" (the sync does not stop when the HTTP request ends)
-	catalog    *mcpregistry.Catalog
-	catalogCtx context.Context
-	home       func() (string, error) // the user's folder for Claude configs (tests give a temporary one)
+	home func() (string, error) // the user's folder for Claude configs (tests give a temporary one)
 
 	hooks     *hooks.Manager   // project hooks (nil = none, as in tests)
 	codeCache *codefiles.Cache // the code files for @ in chat (a few seconds in memory)
@@ -138,8 +132,8 @@ func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, 
 	dirs Dirs, pick func(context.Context) (string, error), canPick bool) *Server {
 	s := &Server{st: st, team: tm, runs: runs, hub: hub, mcp: mcpHandler, dirs: dirs, pick: pick, canPick: canPick,
 		codeCache: codefiles.NewCache(30 * time.Second), terms: term.NewManager(),
-		registry: mcpregistry.NewClient(), home: os.UserHomeDir,
-		skills: skillsrc.NewRemote(), preps: newPreparations(), now: time.Now, clip: clipfiles.Paths,
+		home:      os.UserHomeDir,
+		skills:    skillsrc.NewRemote(), preps: newPreparations(), now: time.Now, clip: clipfiles.Paths,
 		modLookup: net.DefaultResolver.LookupHost}
 	if tm != nil {
 		// a leader's install_mcp at the user's request from chat: the same path as Library > MCP > Add server
@@ -159,12 +153,6 @@ func (s *Server) SetSetup(m *wizard.Manager) {
 		p := s.assistantPrefs()
 		return p.DisplayName(), p.Persona
 	}
-}
-
-// SetCatalog enables the local catalog of the MCP registry; ctx lives as long as the app (the syncs started from the UI).
-func (s *Server) SetCatalog(cat *mcpregistry.Catalog, ctx context.Context) {
-	s.catalog = cat
-	s.catalogCtx = ctx
 }
 
 // SetDraft enables "Let AI draft this agent".
@@ -419,9 +407,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/library", s.listLibrary)
 	mux.HandleFunc("POST /api/library", s.createLibraryItem)
-	mux.HandleFunc("GET /api/library/registry", s.searchRegistry)
-	mux.HandleFunc("GET /api/library/registry/status", s.registryStatus)
-	mux.HandleFunc("POST /api/library/registry/sync", s.syncRegistry)
+	mux.HandleFunc("GET /api/library/recommended-mcp", s.listRecommendedMCP)
 	mux.HandleFunc("GET /api/library/local-mcp", s.localMCP)
 	mux.HandleFunc("POST /api/library/install-mcp", s.installMCP)
 	mux.HandleFunc("GET /api/library/skills/search", s.searchSkills)

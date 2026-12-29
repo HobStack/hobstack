@@ -38,7 +38,6 @@ import (
 	"hobstack/internal/longrun"
 	"hobstack/internal/mcp"
 	"hobstack/internal/mcpauth"
-	"hobstack/internal/mcpregistry"
 	"hobstack/internal/moderator"
 	"hobstack/internal/mods"
 	"hobstack/internal/notify"
@@ -471,15 +470,9 @@ func start(args []string) error {
 		return 0
 	})
 	go ma.RefreshLoop(ctx)
-	// the local MCP registry catalog: the search in Add MCP server no longer depends on the registry.
-	// If it cannot be opened, the search stays directly on the registry (we do not stop the app).
-	catPath := filepath.Join(paths.Root, "mcp-registry.db")
-	if cat, err := mcpregistry.OpenCatalog(catPath, mcpregistry.NewClient().BaseURL); err != nil {
-		log.Printf("mcp catalog: cannot open, search goes to the registry: %v", err)
-	} else {
-		defer cat.Close()
-		webSrv.SetCatalog(cat, ctx)
-		go syncCatalog(ctx, cat)
+	// the copy of the MCP registry that older versions kept: no longer used
+	for _, end := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(paths.Root, "mcp-registry.db"+end))
 	}
 	// the daily check of the Library skill sources (at startup and every hour)
 	go syncSkillSources(ctx, st, skillsrc.NewRemote(), home)
@@ -726,27 +719,6 @@ func autoUpdate(ctx context.Context, u *selfupdate.Updater, root string, active 
 		log.Printf("update: installing v%s automatically (no agent worked for %s)", u.Status().Latest, now.Sub(idleSince).Round(time.Minute))
 		if err := u.StartAuto(ctx); err != nil && !errors.Is(err, selfupdate.ErrBusy) {
 			log.Printf("update: automatic: %v", err)
-		}
-	}
-}
-
-// syncCatalog syncs the MCP catalog at startup and then every hour, when needed (Due).
-// Errors stay in the catalog (last_error) and in the log; the next attempt is at the next tick.
-func syncCatalog(ctx context.Context, cat *mcpregistry.Catalog) {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	for {
-		if cat.Due(time.Now()) {
-			err := cat.Sync(ctx)
-			// ErrSyncRunning: "Update now" was started from the UI; context cancelled: the app is shutting down
-			if err != nil && !errors.Is(err, mcpregistry.ErrSyncRunning) && ctx.Err() == nil {
-				log.Printf("mcp catalog: sync: %v", err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
 		}
 	}
 }

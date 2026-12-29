@@ -1,4 +1,4 @@
-package mcpregistry
+package mcpconfig
 
 import (
 	"encoding/json"

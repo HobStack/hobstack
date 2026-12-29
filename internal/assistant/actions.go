@@ -165,7 +165,6 @@ var actionGroups = []actionGroup{
 		{"POST /api/library/{item}/decline", "Decline a proposed item", "keep: true = keep the published version; skipTest: true / false", ""},
 		{"POST /api/library/{item}/unpublish", "Unpublish an item", "", unlessAsked},
 		{"POST /api/library/items/{item}/source/check", "Check a skill for updates", "", ""},
-		{"POST /api/library/registry/sync", "Update the MCP catalog", "", ""},
 	}},
 	{"Your own skills and MCP servers (GET /api/assistant/library lists what you have and can have; adding a new one: open #/kai/settings/tools)", []action{
 		{"PUT /api/assistant/library/{item}", "Turn a skill or MCP server on or off for yourself, and which of its changing tools you may use", "on: true / false; allowed: the names of the changing tools, the whole list", guard},

@@ -288,30 +288,15 @@ decisions (max 5 questions with 2-5 options, multi) and user_steps (max 10, in t
 big Accept / Send back); POST /decide takes answers: on Accept each agent that asked gets in the queue only
 its own answers (and the note), on Send back the answers go into the feedback; the decided event after the decision; an identical answer
 resent = no-op.
-Done (MCP install from the registry, spec in docs/superpowers/specs/2026-10-09-foreman-mcp-install-design.md): the package
-internal/mcpregistry searches the official registry (GET /v0/servers, cache 10 min, timeout 10 s, HOBSTACK_MCP_REGISTRY_URL
-only http/https) and builds the command (npx/uvx/docker, without optional runtimeArguments; required arguments or headers
-= not installable) and reads the servers from ~/.claude.json and Claude Desktop with the credential values hidden
-(<hidden>, the server becomes not installable). Library > MCP > + Add server (#/library/mcp/add[?project=]): search, From
-your Claude, Install with a name, the exact command confirmed, the key values for the project (secretValues, used for the
-probe) and Install without test; POST /api/library/install-mcp creates the published item and installs it in the project
-atomically.
+Done (Add MCP server, spec in docs/superpowers/specs/2026-10-09-foreman-mcp-install-design.md; since 2026-12-29 with no search in the official registry and no local copy of it: startup deletes the old mcp-registry.db): #/library/mcp/add[?project=] has Recommended
+(web/mcp_recommended.go, icons static/mcp-icons/<name>.svg drawn as a mask in the text's color; only servers where HobStack can register by itself: Figma, Asana, Slack and Google refuse or do not offer it), From your Claude (package internal/mcpconfig: ~/.claude.json and
+Claude Desktop, credential values hidden = not installable) and Add manually. Install: a name, the exact command confirmed, the key values for the project (secretValues, used for the probe), Install without test; POST /api/library/install-mcp creates the published item and installs it in the project atomically.
 The Add manually form (library.js newForm) takes the arguments and the secret names one per field (row-list.js rowList: remove, "+ Add", Enter adds a row); a pasted command line fills the rows (row-list-logic.js splitArgs, quotes and backslashes kept, tested), a pasted "NAME=value" keeps NAME, and a whole command pasted into Command splits into command + arguments.
 A remote server's secrets are HTTP headers (library.ValidHeaderName, any case; the ones the client sets are refused), sent with the value exactly as written (mcpServer); AUTH_TOKEN stays the shortcut for "Authorization: Bearer <value>". The form has Headers rows with name + value (row-list.js headerList, headerOf / parseHeader tested: a pasted "Name: value" or curl -H fills both); POST /api/library takes secretValues, saved as global keys. Own headers win over OAuth (no probe, no sign-in).
-Done (rename to HobStack): the Go module, cmd/hobstack, the binary, the texts and the prompts (HOBSTACK_MCP_REGISTRY_URL,
-X-HobStack). On first start config.MoveLegacyData moves ~/.foreman to ~/.hobstack (foreman.db -> hobstack.db, with -wal/-shm)
+Done (rename to HobStack): the Go module, cmd/hobstack, the binary, the texts and the prompts (X-HobStack). On first start config.MoveLegacyData moves ~/.foreman to ~/.hobstack (foreman.db -> hobstack.db, with -wal/-shm)
 and leaves a symlink on the old path; store.RewriteDataRoot replaces the path in the agents' instructions, briefs, recurring
 tasks and task_changes.path. The history stays as it was written (the old events have the actor "Foreman"; two real agents
 are named that). The localStorage keys "foreman-*" move to "hobstack-*" in app.js. The default folder for new projects: ~/HobStack.
-Done (local MCP catalog, spec in docs/superpowers/specs/2026-10-10-hobstack-mcp-catalog-design.md): the official registry
-answers in 5-40 s to new searches, so mcpregistry.Catalog keeps the latest version of each server in
-~/.hobstack/mcp-registry.db (a separate file, schema with user_version, rebuilt if broken). The first full sync
-goes page by page (full_cursor + full_started in meta, resumed after a restart; a rejected cursor = restart from page 1), then
-an update with updated_since = last_sync_at - 1 h (deleted/deprecated and the versions refused by normalize remove the row).
-A goroutine in cmd/hobstack: at startup and every hour if Due (24 h). GET /api/library/registry searches locally when it is
-ready (words with instr, exact name first, 30 per page), otherwise at the registry with a 60 s timeout; the response has catalog
-(state/count/updatedAt/syncing/lastError); /registry/status and POST /registry/sync (202/409). UI: the status row
-with Update now (poll every 3 s while it runs), cancellable search (api() takes signal; errors have status and data).
 Done (Add skill from Claude and skills.sh, spec in docs/superpowers/specs/2026-10-10-hobstack-skill-install-design.md): limits of
 200 files / 10 MB for skills; library_sources (migration 031) keeps the item's source. Package internal/skillsrc: skills.sh search,
 the Official list from anthropics/skills, Fetch in two passes pinned to the folder's commit, local sources (Claude Code, claude.ai

@@ -30,7 +30,7 @@
   {"route": "#/library/skills", "page": "Library · Skills", "what": "Skills reused across projects; + Add skill."},
   {"route": "#/library/mcp", "page": "Library · MCP", "what": "MCP servers reused across projects; + Add server."},
   {"route": "#/library/item/{item}", "page": "Library item", "what": "One Library item: Usage, Code, Versions; Default for all projects, Always load, Global keys, sign-in."},
-  {"route": "#/library/mcp/add", "page": "Add MCP server", "what": "Search the official MCP registry, install from your Claude config, or Add manually."},
+  {"route": "#/library/mcp/add", "page": "Add MCP server", "what": "Recommended servers with Install, the ones in your Claude config, or Add manually."},
   {"route": "#/library/mcp/add?project={project}", "page": "Add MCP server (for a project)", "what": "Same as Add MCP server, and the server is turned on in that project after install."},
   {"route": "#/library/skill/add", "page": "Add skill", "what": "Search skills.sh, the Official (Anthropic) list, or From your Claude."},
   {"route": "#/library/skill/add?project={project}", "page": "Add skill (for a project)", "what": "Same as Add skill, with Enable in <project> after install."},
