@@ -595,6 +595,7 @@ tab keeps when its project was last on screen ("hobstack-tab-seen", the current 
 ones close on their own, never the current one; only Monday-Friday time counts (weekdayMs, local time), so tabs do not close over the weekend,
 and "1 week" = 5 weekdays (the old 7-day value is mapped); a tab with no time yet starts counting then (project-tabs-logic.js pruneTabs, tested).
 The tab's x always keeps its place (visibility only), so the tabs do not move on hover.
+A right click on a tab (tab-menu.js) pins it: "hobstack-tabs-pinned" (+ "-leads"), pinned first (pinnedFirst, tested), the pin in the x's place (click = unpin), never pruned nor pushed out, not counted in the 8.
 The transition between pages (app.js route): the new page is drawn hidden (.view-pending, absolute over #view) while the old one
 stays on screen faded (.view-leaving, only under the top bar: .ws-body on a project); when r.view ends (or after 2.5 s)
 the old one leaves, scroll to top and an opacity fade (no transform: it would move the fixed elements). The thin .route-progress bar

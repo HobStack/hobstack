@@ -1,7 +1,7 @@
 // Tests for the tabs of the projects that wait on the user without being open (project-tabs-logic.js waitingTabs).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitingTabs, workTabs } from "../../internal/web/static/js/project-tabs-logic.js";
+import { waitingTabs, workTabs, pinnedFirst } from "../../internal/web/static/js/project-tabs-logic.js";
 
 const waiting = [{ id: 2, keys: ["q:1"] }, { id: 3, keys: ["s:4", "s:5"] }, { id: "m1:3", keys: ["q:9"] }];
 
@@ -31,4 +31,14 @@ test("work given by the assistant opens tabs at the end; over the limit the olde
   assert.deepEqual(workTabs([1, 2], [2], { max: 8 }), [1, 2]);
   assert.deepEqual(workTabs([1, 2, 3], [4], { max: 3, current: 1 }), [1, 3, 4]);
   assert.deepEqual(workTabs([1], [2, 3], { max: 2, current: 1 }), [1, 2, 3], "all of them needed: over the limit for now");
+});
+
+test("pinned tabs come first, in the order they were pinned; the rest keep theirs", () => {
+  assert.deepEqual(pinnedFirst([1, 2, "3/7", 4], ["3/7", 2]), ["3/7", 2, 1, 4]);
+  assert.deepEqual(pinnedFirst([1, 2], [9]), [1, 2], "a pin whose tab is gone counts for nothing");
+});
+
+test("pinned tabs do not leave for a new one and do not count toward the limit", () => {
+  assert.deepEqual(workTabs([1, 2, 3], [4], { max: 2, pinned: [1] }), [1, 3, 4]);
+  assert.deepEqual(workTabs([1, 2], [3], { max: 1, pinned: [1, 2] }), [1, 2, 3]);
 });

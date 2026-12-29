@@ -12,12 +12,18 @@ export function waitingTabs(ids, waiting, { away = {}, tabOf = (id) => id } = {}
     .filter(({ w, tab }) => !open.has(w.id) || (w.agentId && parseLeadTab(tab) && !ids.includes(tab))).map(({ tab }) => tab);
 }
 
-// workTabs: the tabs after the assistant gave work somewhere: the ones of works not open yet go at the end; over max the oldest
-// leave, but never the current one nor one just added.
-export function workTabs(ids, works, { max, current = null }) {
+// pinnedFirst: the tabs with the pinned ones at the start, in the order they were pinned.
+export function pinnedFirst(ids, pinned) {
+  const first = pinned.filter((id) => ids.includes(id));
+  return [...first, ...ids.filter((id) => !first.includes(id))];
+}
+
+// workTabs: the tabs after works (just opened, or given work by the assistant) joined them at the end; over max the oldest
+// leave, but never the current one nor one just added. The pinned ones stay and do not count.
+export function workTabs(ids, works, { max, current = null, pinned = [] }) {
   let out = [...new Set([...ids, ...works])];
-  while (out.length > max) {
-    const drop = out.find((id) => id !== current && !works.includes(id));
+  while (out.filter((id) => !pinned.includes(id)).length > max) {
+    const drop = out.find((id) => id !== current && !works.includes(id) && !pinned.includes(id));
     if (drop === undefined) break;
     out = out.filter((id) => id !== drop);
   }
@@ -26,15 +32,15 @@ export function workTabs(ids, works, { max, current = null }) {
 
 // pruneTabs: ids = the tabs in order, seen = id -> when the project was last on screen (ms), maxAgeMs = 0 for never.
 // The current project's time becomes now; a tab with no time yet (opened before the setting) starts counting now;
-// the tabs not seen for longer than maxAgeMs close, except the current one. Only weekday time counts (weekdayMs):
+// the tabs not seen for longer than maxAgeMs close, except the current one and the pinned ones. Only weekday time counts (weekdayMs):
 // a tab left on Friday evening does not close over the weekend. Returns the tabs kept and their times.
-export function pruneTabs(ids, seen, { now, maxAgeMs = 0, current = null }) {
+export function pruneTabs(ids, seen, { now, maxAgeMs = 0, current = null, pinned = [] }) {
   const times = {};
   for (const id of ids) {
     const t = Number(seen?.[id]);
     times[id] = id === current || !Number.isFinite(t) ? now : t;
   }
-  const kept = maxAgeMs > 0 ? ids.filter((id) => id === current || weekdayMs(times[id], now) <= maxAgeMs) : ids.slice();
+  const kept = maxAgeMs > 0 ? ids.filter((id) => id === current || pinned.includes(id) || weekdayMs(times[id], now) <= maxAgeMs) : ids.slice();
   const out = {};
   for (const id of kept) out[id] = times[id];
   return { ids: kept, seen: out };

@@ -2632,6 +2632,10 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .ptab-x { display: block; visibility: hidden; width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--dim); font-size: 15px;
   line-height: 1; cursor: pointer; flex: none; }
 .ptab:hover .ptab-x, .ptab.active .ptab-x, .ptab-x:focus-visible { visibility: visible; }
+/* a pinned tab: the pin in the x's place, always shown (rail: only under the cursor); a quiet line after the last one */
+.ptab-pin { visibility: visible; padding: 4px; }
+.ptab-pin svg { display: block; width: 12px; height: 12px; }
+.tab-menu { min-width: 130px; z-index: 60; }
 .ptab-x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 
 /* the transition between pages (app.js route): the content under the top bar comes in with a short fade */

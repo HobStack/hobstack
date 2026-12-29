@@ -63,9 +63,9 @@
   html[data-nav="side"] .ptab, html[data-nav="rail"] .ptab {
     max-width: none; height: 36px; border: 1px solid transparent; border-radius: 9px; }
   html[data-nav="side"] .ptab { padding: 0 4px 0 8px; gap: 10px; }
-  /* a quiet line between the assistant and the leads under it */
-  html[data-nav="side"] .ptab-kai + .ptab, html[data-nav="rail"] .ptab-kai + .ptab { margin-top: 15px; }
-  html[data-nav="side"] .ptab-kai + .ptab::before, html[data-nav="rail"] .ptab-kai + .ptab::before { content: ""; position: absolute; top: -10px; left: 10px; right: 10px;
+  /* a quiet line between the assistant and the leads under it, and between the pinned ones and the rest */
+  html:is([data-nav="side"], [data-nav="rail"]) :is(.ptab-kai + .ptab, .ptab.pinned + .ptab:not(.pinned)) { margin-top: 15px; }
+  html:is([data-nav="side"], [data-nav="rail"]) :is(.ptab-kai + .ptab, .ptab.pinned + .ptab:not(.pinned))::before { content: ""; position: absolute; top: -10px; left: 10px; right: 10px;
     height: 1px; background: var(--line); pointer-events: none; }
   html[data-nav="side"] .ptab-name { flex: 1; }
   html[data-nav="side"] .ptab.active, html[data-nav="rail"] .ptab.active { background: var(--bg); border-color: var(--line); }
@@ -107,6 +107,7 @@
   /* the tab's close button: in its corner, only under the cursor (or with the keyboard on it) */
   html[data-nav="rail"] .ptab-x { position: absolute; top: 1px; right: 1px; z-index: 1; background: var(--deep); box-shadow: 0 0 0 1px var(--line); }
   html[data-nav="rail"] .ptab.active:not(:hover) .ptab-x:not(:focus-visible) { visibility: hidden; }
+  html[data-nav="rail"] .ptab:not(:hover) .ptab-pin:not(:focus-visible) { visibility: hidden; }
   html[data-nav="rail"] .ptab-x:hover { background: var(--line); }
   html[data-nav="rail"] .ptab-kai { padding: 0; }
   html[data-nav="rail"] .ptab-ini { width: 42px; height: 42px; border-radius: 13px; font-size: 20px; }

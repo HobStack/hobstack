@@ -12,6 +12,11 @@ test("off (0): nothing closes, the current tab's time is refreshed", () => {
   assert.equal(r.seen[2], B + 100 * H);
 });
 
+test("a pinned tab never closes by itself", () => {
+  const r = pruneTabs([1, 2], { 1: B, 2: B }, { now: B + 100 * H, maxAgeMs: 24 * H, pinned: [2] });
+  assert.deepEqual(r.ids, [2]);
+});
+
 test("tabs not opened for longer than the limit close, in order; the current one never", () => {
   const seen = { 1: B, 2: B + 99 * H, 3: B, 4: B + 50 * H };
   const r = pruneTabs([1, 2, 3, 4], seen, { now: B + 100 * H, maxAgeMs: 24 * H, current: 3 });

@@ -40,6 +40,8 @@ and once deleted it does not come back.
   Settings → Interface.
 - In the **Assistant** layout (Settings → Appearance → Layout → How you work) the tabs are Kai and the projects' leads, and a project
   opens on its lead's chat; its **Tasks** section is the board.
+- Right-click a tab (a project's or a lead's) → **Pin**: pinned tabs stay first, never close by themselves and do not count toward the 8.
+  Click the pin, or right-click → **Unpin**, to undo it.
 - ⌘K / Ctrl+K focuses the search field on the top bar: type a project name or a task (title or T-number).
   Its last row, **+ New project** (also when you type "new" or "new project"), opens the AI wizard like the New project button.
 - A project where something waits for you gets a tab by itself, also when you did not open it (see Needs you).

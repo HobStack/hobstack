@@ -1,10 +1,11 @@
-import { el } from "./ui.js";
+import { el, menuIcon } from "./ui.js";
+import { tabMenu } from "./tab-menu.js";
 import { projectMark } from "./project-mark.js";
 import { needsCount } from "./projects.js";
 import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
 import { parseTabId, remoteTabId, parseRemoteRoute } from "./machines-logic.js";
 import { modKey } from "./code-explorer.js";
-import { pruneTabs, waitingTabs, workTabs, WEEK_LEGACY } from "./project-tabs-logic.js";
+import { pruneTabs, waitingTabs, workTabs, pinnedFirst, WEEK_LEGACY } from "./project-tabs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
 import { leadsOf, leadFor, currentLeadTab, leadTabId, parseLeadTab, leadTabs, plusChoices } from "./lead-logic.js";
 import { agentPicker } from "./agent-picker.js";
@@ -23,6 +24,8 @@ import { personaName, personaMark, personaKey } from "./persona.js";
 // one, after the others, while something waits on the user there (setWaiting); it leaves by itself once that is settled.
 // In the assistant layout (work-layout.js) the tabs are people: Kai first, then the projects' leads ("<project>/<agent>",
 // lead-logic.js), each opening its chat; that layout keeps its own lists (listKey).
+// A right click on a tab pins it: pinned tabs come first, have the pin (click = unpin) in place of the x, never close by themselves
+// and do not count toward the 8.
 
 const KEY = "hobstack-tabs";             // the ids, in the order of the tabs
 const ROUTES = "hobstack-tab-routes";    // id -> the last address in the project
@@ -32,6 +35,7 @@ const MAX_AGE = "hobstack-tabs-max-age"; // ms after which an unopened tab close
 const REMOTE_INFO = "hobstack-remote-tab-info"; // another machine's tab -> {name, machine}, the last seen, drawn while it connects
 const REMOTE_WAIT_MS = 120000; // after a start, a remote tab whose machine has not answered yet shows "connecting" this long
 const REMOTE_RETRY_MS = 3000;  // meanwhile its machine's projects are asked again this often
+const PINNED = "hobstack-tabs-pinned";    // the pinned tabs' ids, in the order they were pinned
 const AWAY = "hobstack-tabs-away";        // project -> what waited there when its tab was closed (waitingTabs)
 const WORK_SEEN = "hobstack-tabs-work";     // the assistant's follows whose tab was opened once: closed, it stays closed
 const LAST_LEAD = "hobstack-lead-last";   // project -> the lead last talked to there
@@ -56,7 +60,22 @@ function readTabs() {
   let ids = load(listKey(KEY), null);
   if (assistantLayout()) ids = leadTabs(Array.isArray(ids) ? ids : load(KEY, []), cachedProjects() || []); // the first time: from the project tabs
   // this computer's projects are numbers; another machine's are "<machine id>:<project id>" (machines-logic.js)
-  return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id) || parseTabId(id) || (assistantLayout() && parseLeadTab(id))) : [];
+  return Array.isArray(ids) ? pinnedFirst(ids.filter((id) => Number.isInteger(id) || parseTabId(id) || (assistantLayout() && parseLeadTab(id))), readPins()) : [];
+}
+
+function readPins() {
+  const ids = load(listKey(PINNED), []);
+  if (!Array.isArray(ids)) return [];
+  return assistantLayout() ? leadTabs(ids, cachedProjects() || []) : ids;
+}
+
+// setPinned: also for a tab that is there only because something waits (it becomes an open one). An unpinned tab counts as just seen.
+function setPinned(id, on) {
+  const ids = readTabs();
+  save(listKey(PINNED), [...readPins().filter((x) => x !== id), ...(on ? [id] : [])]);
+  save(listKey(KEY), ids.includes(id) ? ids : [...ids, id]);
+  save(listKey(SEEN), { ...load(listKey(SEEN), {}), [id]: Date.now() });
+  refreshTabs();
 }
 
 // shownTabs: the open tabs (only the current project's with the tabs turned off), then the projects that wait on the user
@@ -109,7 +128,7 @@ export function setTabMaxAge(ms) {
 function prune() {
   if (!tabsEnabled()) return;
   const ids = readTabs();
-  const r = pruneTabs(ids, load(listKey(SEEN), {}), { now: Date.now(), maxAgeMs: tabMaxAge(), current: currentProject() });
+  const r = pruneTabs(ids, load(listKey(SEEN), {}), { now: Date.now(), maxAgeMs: tabMaxAge(), current: currentProject(), pinned: readPins() });
   save(listKey(SEEN), r.seen);
   if (r.ids.length === ids.length) return;
   save(listKey(KEY), r.ids);
@@ -149,12 +168,7 @@ export function openTab(id, hash) {
     if (agentId && leadsOf(p).some((a) => a.id === agentId)) save(LAST_LEAD, { ...lastLeads(), [id]: agentId });
     id = currentProject() ?? id;
   }
-  let ids = readTabs();
-  if (!ids.includes(id)) ids.push(id);
-  while (ids.length > MAX) {
-    const drop = ids.find((x) => x !== id); // the oldest that is not the current one
-    ids = ids.filter((x) => x !== drop);
-  }
+  const ids = workTabs(readTabs(), [id], { max: MAX, pinned: readPins() }); // over the limit the oldest leaves
   save(listKey(KEY), ids);
   const routes = load(listKey(ROUTES), {});
   dropRoutes(routes, ids);
@@ -180,7 +194,7 @@ export function openForWork(works) {
     const lead = asked || leadFor(p, lastLeads()[projectId]);
     return open || (lead ? leadTabId(projectId, lead.id) : projectId);
   });
-  const now = workTabs(ids, tabs, { max: MAX, current: currentProject() });
+  const now = workTabs(ids, tabs, { max: MAX, current: currentProject(), pinned: readPins() });
   if (now.length === ids.length && now.every((id, i) => id === ids[i])) return;
   save(listKey(KEY), now);
   save(listKey(SEEN), { ...load(listKey(SEEN), {}), ...Object.fromEntries(tabs.map((id) => [id, Date.now()])) });
@@ -194,6 +208,7 @@ function closeTab(id) {
   if (w) save(AWAY, { ...load(AWAY, {}), [w.id]: w.keys });
   const rest = ids.filter((x) => x !== id);
   save(listKey(KEY), rest);
+  save(listKey(PINNED), readPins().filter((x) => x !== id));
   if (currentProject() === id) location.hash = rest.length ? hrefOf(rest[Math.min(i, rest.length - 1)]) : assistantLayout() ? "#/kai" : "#/";
   refreshTabs();
 }
@@ -251,26 +266,32 @@ function draw(strip, projects) {
     next.set(id, { key, node });
     return node;
   };
+  const pins = tabsEnabled() ? readPins() : [];
   const look = document.documentElement.dataset.theme || ""; // an avatar gets a line around it by the page's color
   const nodes = [...(people ? [keep("kai", /^#\/kai\b/.test(location.hash), personaKey() + look, kaiTab)] : []), ...tabs.map(({ tab, p, state, lead }, at) => {
     const i = people ? at + 1 : at;
     const told = lead ? lead.notice : (p.team || []).find((a) => a.notice)?.notice; // notify_user, until its chat is opened
     const needs = needsCount(p) + (told ? 1 : 0);
     // the project's state lives in the tab's tooltip (the bar has no status chips)
-    const on = tab === cur;
+    const on = tab === cur, pinned = pins.includes(tab);
     const where = p.remote?.machine || "its machine";
     const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, told || (needs ? `${needs} need you` : ""),
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
-    const node = keep(tab, on, JSON.stringify([label, i, lead?.id, lead?.avatar, p.avatar, state, look]), () => {
+    const node = keep(tab, on, JSON.stringify([label, i, lead?.id, lead?.avatar, p.avatar, state, look, pinned]), () => {
       const mark = leadMark(p, lead, true);
       return el("a", {
-        class: "ptab" + (lead && needs ? " waits" : "") + (p.remote ? " remote" : "") + (state ? " " + state : ""),
+        class: "ptab" + (lead && needs ? " waits" : "") + (p.remote ? " remote" : "") + (pinned ? " pinned" : "") + (state ? " " + state : ""),
         "aria-busy": state === "connecting" ? "true" : null,
         title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
         "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
         "data-tip-more": [p.status, told || (needs ? `${needs} need you` : ""), state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
-        onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(tab); } },
+        onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); if (!pinned) closeTab(tab); } },
+        oncontextmenu: (e) => {
+          if (!tabsEnabled()) return;
+          e.preventDefault();
+          tabMenu(e, node, [[pinned ? "Unpin" : "Pin", () => setPinned(tab, !pinned)], ["Close tab", () => closeTab(tab)]]);
+        },
       },
       mark,
       p.remote ? el("span", { class: "ptab-remote", "aria-hidden": "true" }, "\u21c4") : null,
@@ -280,6 +301,8 @@ function draw(strip, projects) {
       p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
       // a lead's avatar has its own "!" (bot-live.js); one without an avatar gets it here; a project shows how many
       needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? "!" : String(needs)) : null,
+      pinned ? el("button", { type: "button", class: "ptab-x ptab-pin", title: "Unpin", "aria-label": `Unpin ${lead ? `${lead.name} (${p.name})` : p.name}`,
+        onclick: (e) => { e.preventDefault(); e.stopPropagation(); setPinned(tab, false); } }, menuIcon("pin", "")) :
       el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
     });
