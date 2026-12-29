@@ -9,7 +9,7 @@ runs' success rate, files and commands, questions; store.ProjectStats + GET /api
 Done (Claude account per project, spec in docs/superpowers/specs/2026-10-09-foreman-claude-accounts-design.md):
 claude_accounts (migration 025; token from `claude setup-token`, a private field, it does not leave the API) + projects.account_id (NULL =
 Default, the logged-in CLI). runner.Spec.Env sets CLAUDE_CODE_OAUTH_TOKEN and removes the inherited account variables (only on
-projects with an account; Default inherits the environment untouched). Settings > Claude accounts: Check (runner.Check, haiku without the
+projects with an account; Default inherits the environment untouched). Settings > AI providers (accounts of Grok and Codex: engines.md): Check (runner.Check, haiku without the
 user's settings, under a tenth of a cent) and claude auth status for Default. Changing the account requires the team stopped and
 resets the sessions (like New chat); an authentication error (runner.IsAuthError) pauses the project, puts the task back in
 Queued and the card "Claude account failed" in Needs you. The wizard picks the account at step 1; the draft and the wizard per folder

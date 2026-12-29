@@ -57,7 +57,7 @@ its own table search instead (Cmd/Ctrl+K focuses it). The pure logic is in omnib
 
 Done (onboarding, spec in docs/superpowers/specs/2026-11-30-hobstack-onboarding-design.md): onboarding.js. On #/ the first time, a 5-step
 intro modal (what HobStack is, project = folders + team, the board, Needs you, ⌘K and tabs; Back / Next / Skip, Esc, arrows; the end
-"Set up a project with AI" or "I'll look around"), never over the Claude setup page (app.js waits for claude-setup.claudeChecked; closing that
+"Set up a project with AI" or "I'll look around"), never over the start page (what to work with, install, login: engines.md) (app.js waits for claude-setup.claudeChecked; closing that
 page calls maybeShowIntro) or the update window. Then each page shows once a tip card ("Got it") at the top of .ws-main / .page /
 .settings-page, placed by app.js after every route and on a project's section change (before .lib-page / .lib-item, which redraw); the texts sit in onboarding.js TIPS by page key
 (onboarding-logic.js pageKey, tested; add MCP / skill have none). No tips before the intro is done. localStorage "hobstack-intro-done" /

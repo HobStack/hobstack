@@ -38,7 +38,7 @@ func TestRunUsesProjectAccount(t *testing.T) {
 	if !slices.Equal(env, []string{"CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-work-1234"}) {
 		t.Fatalf("with account: Env = %v", env)
 	}
-	if strings.Contains(strings.Join(g.fs.last(t, g.rook).Args, " "), "sk-ant") {
+	if strings.Contains(strings.Join(g.fs.last(t, g.rook).ClaudeArgs(), " "), "sk-ant") {
 		t.Fatal("the token reached the command line")
 	}
 }

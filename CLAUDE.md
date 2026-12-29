@@ -6,6 +6,7 @@ The author is a senior PHP/Laravel developer, a beginner in Go: simple, idiomati
 
 ## Decisions made
 - Go instead of Laravel/FrankenPHP: a single binary, a natural daemon, goroutines for streaming.
+- Runs go through Claude Code, Grok or Codex: the user chooses on the start page, the model id says which (docs/features/engines.md). None is required.
 - Claude Code CLI headless (`claude -p --output-format stream-json --verbose --resume <sid>`), not the Agent SDK.
   The turn goes to `claude -p` on stdin (runner.Spec.Prompt), never as an argument: Windows caps a command line at 32767 characters
   (CreateProcess: "The filename or extension is too long"), and an agent with many queued notes went over it on every Start team. Verified with claude 2.1.345.
@@ -38,6 +39,7 @@ an area, read its file; a feature that crosses areas: read each one. To find som
 |---|---|---|
 | [projects-and-setup](docs/features/projects-and-setup.md) | new project / folder wizard, folders, categories, project Settings tabs, agent draft and names | setup, draft, agentnames |
 | [team-and-agents](docs/features/team-and-agents.md) | hierarchy, canvas, Full autonomy, linked projects, start / stop / pause, sessions and context, effort | team, runner, prompt |
+| [engines](docs/features/engines.md) | agents on Claude Code, Grok or Codex: the neutral run description, the adapters, the guard | runner, toolguard, models |
 | [tasks-and-board](docs/features/tasks-and-board.md) | task window, columns, recurring tasks, review, files on a task, task changes, summary, New task form | team, store, schedule, taskfiles, gitsnap |
 | [needs-you](docs/features/needs-you.md) | questions from agents, stuck tasks, the bell | team, web |
 | [permissions](docs/features/permissions.md) | what agents may run or write, command rules, grants, read-only chat, blocked commands | prompt, team |

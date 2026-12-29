@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast, effortSelect } from "./ui.js";
+import { el, toast, effortSelect, helperModels, modelGroups, toolAccountSelects, toolOf, chosenAccounts } from "./ui.js";
 import { railEnabled, setRailEnabled } from "./recent-rail.js";
 import { tabsEnabled, setTabsEnabled, tabMaxAge, setTabMaxAge } from "./project-tabs.js";
 import { TAB_AGES } from "./project-tabs-logic.js";
@@ -172,7 +172,7 @@ export function notificationSettings() {
 // assistantSettings: Settings → Assistant (HobStack's own assistant; app.json assistant, PUT /api/assistant/settings)
 export function assistantSettings() {
   const box = el("section", { class: "section set-section" });
-  let d = null, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+  let d = null, info = { models: [], efforts: [] }, accounts = [], tools = [], busy = false, failed = "";
 
   async function load() {
     try {
@@ -181,6 +181,7 @@ export function assistantSettings() {
         api("/api/info").catch(() => ({ models: [], efforts: [] })),
         api("/api/accounts").catch(() => []),
       ]);
+      tools = await toolAccountSelects(info.providers || [], d.prefs.accounts, { class: "select-small" });
     } catch (err) { failed = err.message; }
     draw();
   }
@@ -206,12 +207,16 @@ export function assistantSettings() {
         el("span", {}, el("strong", {}, title), el("span", { class: "hint" }, text)))));
 
     const models = info.models || [];
+    // a model of a provider that was turned off since counts as Default (models.Usable)
+    const chosen = models.some((m) => m.id === p.model) ? p.model : "";
+    const tool = toolOf(chosen || info.defaultModel); // undefined = Claude Code
+    const main = toolOf(info.defaultModel);
+    const defaultLabel = main ? `Default (${main.name}'s own)` : "Default (Sonnet)";
     const model = el("select", { class: "select-small", "aria-label": "Model", disabled: busy,
       onchange: (e) => put({ model: e.target.value }) },
-      el("option", { value: "" }, "Default (Sonnet)"),
-      models.map((m) => el("option", { value: m.id }, m.label)),
-      p.model && !models.some((m) => m.id === p.model) ? el("option", { value: p.model }, p.model) : null);
-    model.value = p.model || "";
+      el("option", { value: "" }, defaultLabel),
+      modelGroups(models));
+    model.value = chosen;
     const effort = effortSelect(info.efforts, p.effort || "");
     effort.classList.add("select-small");
     effort.disabled = busy;
@@ -224,6 +229,11 @@ export function assistantSettings() {
       p.accountId && !(accounts || []).some((a) => a.id === p.accountId)
         ? el("option", { value: String(p.accountId) }, "(deleted account)") : null);
     account.value = String(p.accountId || 0);
+    const toolAccount = tools.find((t) => t.tool.id === tool?.id)?.select;
+    if (toolAccount) {
+      toolAccount.disabled = busy;
+      toolAccount.onchange = () => put({ accounts: chosenAccounts(tools) });
+    }
 
     // the context limit: -1 = never, 0 = the default (150K); a value set by hand elsewhere still shows
     const limits = [[50000, "50K tokens"], [100000, "100K tokens"], [0, "150K tokens (default)"], [200000, "200K tokens"], [-1, "Never"]];
@@ -244,10 +254,11 @@ export function assistantSettings() {
       el("p", { class: "hint set-note" }, "In every mode, anything with a key or token, installing an MCP server that runs a command, installing a skill and turning on Full autonomy always wait for you."),
       el("h3", { class: "set-sub" }, "Model"),
       el("div", { class: "set-group" },
-        settingRow("Model", "The Claude model that answers. Sonnet by default.", model),
-        settingRow("Effort", "How hard it thinks before answering. Higher is better on hard questions, but slower and costs more. Default lets Claude Code choose.", effort),
-        settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → Claude accounts.", account),
-        settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
+        settingRow("Model", "The model that answers.", model),
+        settingRow("Effort", "How hard it thinks before answering. Higher is better on hard questions, but slower and costs more. Default leaves it to the model.", effort),
+        !tool && settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → AI providers.", account),
+        toolAccount && settingRow(`${tool.name} account`, `Default uses the ${tool.cmd} you are logged in with. Add other accounts in Settings → AI providers.`, toolAccount),
+        tool?.id !== "grok" && settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
       el("h3", { class: "set-sub" }, "Panel"),
       el("div", { class: "set-group" },
         settingRow("Show the floating button", "The \"✦ Ask Kai\" button at the bottom right of every page. Off: only ⌘K opens Kai.",

@@ -134,7 +134,7 @@ func (m *Manager) Start(in Input) (Draft, error) {
 		m.mu.Unlock()
 	}
 	turn := turnPrompt(in.Brief, ask, agentnames.Pick(offeredNames, in.Names))
-	spec := runner.Spec{ID: d.runID, Key: "draft-" + d.ID, Dir: dir, Args: m.args(d, in.Model, turn), Prompt: turn, Env: in.Env}
+	spec := m.spec(d, dir, in.Model, turn, in.Env)
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(d.ID, o) }); err != nil {
 		m.fail(d.ID, err.Error())
 		return Draft{}, err
@@ -155,22 +155,14 @@ func (m *Manager) Start(in Input) (Draft, error) {
 	return m.snapshot(d), nil
 }
 
-func (m *Manager) args(d *Draft, model, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_agent"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+func (m *Manager) spec(d *Draft, dir, model, turn string, env []string) runner.Spec {
+	engine, model := models.Split(models.Usable(model))
+	return runner.Spec{ID: d.runID, Key: "draft-" + d.ID, Dir: dir, Prompt: turn, Env: env,
+		Engine: engine, Model: model, System: systemPrompt, OneShot: true,
+		Allow: []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_agent"},
+		Deny: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
 			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
-	return []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+d.token, nil),
-		"--strict-mcp-config",
+		MCPServers: prompt.MCPServers(m.baseURL+"/mcp/"+d.token, nil),
 	}
 }
 
@@ -283,6 +275,7 @@ func (m *Manager) propose(id string, raw json.RawMessage) (string, error) {
 			return "", fmt.Errorf("unknown tool %q; use %s", t, strings.Join(allowedTools, ", "))
 		}
 	}
+	p.Model = models.Adapt(p.Model)
 	d.Proposal = &p
 	return "Proposal received. You are done: do nothing else.", nil
 }

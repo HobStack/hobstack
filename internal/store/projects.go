@@ -2,43 +2,48 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
+
+	"hobstack/internal/models"
 )
 
 // Project: MaxParallel = 0 means unlimited parallel workers,
 // BudgetUSD = 0 means no budget per run.
 type Project struct {
-	ID           int64     `json:"id"`
-	Name         string    `json:"name"`
-	Goal         string    `json:"goal"`
-	Context      string    `json:"context"`
-	Workdir      string    `json:"workdir"`
-	Paused       bool      `json:"paused"`
-	PauseReason  string    `json:"pauseReason"` // why HobStack paused it on its own; "" = the user did, or it runs
-	MaxParallel  int       `json:"maxParallel"`
-	Autonomy     bool      `json:"autonomy"` // full autonomy: agents do not ask questions; the root decides
-	BudgetUSD    float64   `json:"budgetUsd"`
-	Favorite     bool      `json:"favorite"`     // the star in the project list; changed only through SetFavorite
-	Notify       bool      `json:"notify"`       // system notifications for the project; changed only through SetNotify
-	Avatar       string    `json:"avatar"`       // "" | "image:<16 hex>.png"; changed only through SetProjectAvatar
-	Category     string    `json:"category"`     // the category in the project list; '' = none
-	AccountID    *int64    `json:"accountId"`    // the Claude account; nil = Default (the logged-in CLI). Changed only through SetProjectAccount
-	TaskSessions bool      `json:"taskSessions"` // separate Claude session per task
-	ContextLimit int64     `json:"contextLimit"` // above this many tokens, the chat hands over and resets; 0 = off
-	LimitWait    bool      `json:"limitWait"`    // paused because its account hit a usage limit; starts again at the reset (team/account_limit.go)
-	HomeAccount  *int64    `json:"homeAccount"`  // moved off its used-up account: the account to go back to at the reset (0 = Default); nil = not moved
-	CreatedAt    time.Time `json:"createdAt"`
-	Folders      []Folder  `json:"folders"` // at least one; the first is the default
+	ID           int64        `json:"id"`
+	Name         string       `json:"name"`
+	Goal         string       `json:"goal"`
+	Context      string       `json:"context"`
+	Workdir      string       `json:"workdir"`
+	Paused       bool         `json:"paused"`
+	PauseReason  string       `json:"pauseReason"` // why HobStack paused it on its own; "" = the user did, or it runs
+	MaxParallel  int          `json:"maxParallel"`
+	Autonomy     bool         `json:"autonomy"` // full autonomy: agents do not ask questions; the root decides
+	BudgetUSD    float64      `json:"budgetUsd"`
+	Favorite     bool         `json:"favorite"`     // the star in the project list; changed only through SetFavorite
+	Notify       bool         `json:"notify"`       // system notifications for the project; changed only through SetNotify
+	Avatar       string       `json:"avatar"`       // "" | "image:<16 hex>.png"; changed only through SetProjectAvatar
+	Category     string       `json:"category"`     // the category in the project list; '' = none
+	AccountID    *int64       `json:"accountId"`    // the Claude account; nil = Default (the logged-in CLI). Changed only through SetProjectAccount
+	ToolAccounts ToolAccounts `json:"accounts"`     // the accounts of the other providers. Changed only through SetProjectToolAccounts
+	TaskSessions bool         `json:"taskSessions"` // separate Claude session per task
+	ContextLimit int64        `json:"contextLimit"` // above this many tokens, the chat hands over and resets; 0 = off
+	LimitWait    bool         `json:"limitWait"`    // paused because its account hit a usage limit; starts again at the reset (team/account_limit.go)
+	HomeAccount  *int64       `json:"homeAccount"`  // moved off its used-up account: the account to go back to at the reset (0 = Default); nil = not moved
+	CreatedAt    time.Time    `json:"createdAt"`
+	Folders      []Folder     `json:"folders"` // at least one; the first is the default
 }
 
-const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account`
+const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account, tool_accounts`
 
 func scanProject(sc scanner) (Project, error) {
 	var p Project
 	var created string
 	var account, home sql.NullInt64
-	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home)
+	var tools string
+	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home, &tools)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -48,6 +53,9 @@ func scanProject(sc scanner) (Project, error) {
 	p.CreatedAt = parseTime(created)
 	if account.Valid {
 		p.AccountID = &account.Int64
+	}
+	if err := json.Unmarshal([]byte(tools), &p.ToolAccounts); err != nil {
+		return Project{}, err
 	}
 	if home.Valid {
 		p.HomeAccount = &home.Int64
@@ -71,7 +79,7 @@ func (s *Store) CreateProject(p *Project) (Agent, error) {
 	if err := s.addDefaultHooks(tx, p.ID); err != nil {
 		return Agent{}, err
 	}
-	lead := Agent{ProjectID: p.ID, Name: "Lead", Role: "Lead", Model: "sonnet"}
+	lead := Agent{ProjectID: p.ID, Name: "Lead", Role: "Lead", Model: models.Default()}
 	if err := insertAgent(tx, &lead); err != nil {
 		return Agent{}, err
 	}
@@ -119,9 +127,9 @@ func insertProject(tx *sql.Tx, p *Project) error {
 	if p.Category, err = canonicalCategory(tx, p.Category, 0); err != nil {
 		return err
 	}
-	res, err := tx.Exec(`INSERT INTO projects (name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, created_at, account_id, category, task_sessions, context_limit)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Name, p.Goal, p.Context, p.Workdir, p.Paused, p.MaxParallel, p.BudgetUSD, p.Autonomy, created, nullPtr(p.AccountID), p.Category, p.TaskSessions, p.ContextLimit)
+	res, err := tx.Exec(`INSERT INTO projects (name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, created_at, account_id, category, task_sessions, context_limit, tool_accounts)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Name, p.Goal, p.Context, p.Workdir, p.Paused, p.MaxParallel, p.BudgetUSD, p.Autonomy, created, nullPtr(p.AccountID), p.Category, p.TaskSessions, p.ContextLimit, p.ToolAccounts.column())
 	if err != nil {
 		return err
 	}

@@ -1,9 +1,9 @@
 # App settings
-HobStack's own Settings: how it starts and looks, notifications, Claude accounts, global command rules, mods and updates.
+HobStack's own Settings: how it starts and looks, notifications, AI providers and accounts, global command rules, mods and updates.
 
 Open it: **Settings** in the main menu (`#/settings`). Sections on the left:
 General (`#/settings/general`), Interface (`#/settings/interface`), Appearance (`#/settings/appearance`), Mods (`#/settings/mods`),
-Notifications (`#/settings/notifications`), Assistant (`#/settings/assistant`), Claude accounts (`#/settings/accounts`), Commands (`#/settings/commands`),
+Notifications (`#/settings/notifications`), Assistant (`#/settings/assistant`), AI providers (`#/settings/providers`), Commands (`#/settings/commands`),
 Updates (`#/settings/updates`). A project's own settings are on the project (see Project settings).
 
 ## General
@@ -23,6 +23,6 @@ window only), Tips: Show tips again.
 When a project finishes; When something needs me. A project can turn them off in its Settings → Team.
 
 ## Other sections
-Appearance and Mods: see Themes and mods. Claude accounts: see Claude accounts. Commands: see Command rules.
-Updates: see Updates. Assistant (`#/settings/assistant`: the assistant's Mode, Model, Effort, Claude account, Show the floating button,
+Appearance and Mods: see Themes and mods. AI providers: see AI providers and Claude accounts. Commands: see Command rules.
+Updates: see Updates. Assistant (`#/settings/assistant`: the assistant's Mode, Model, Effort, the account of its provider, Show the floating button,
 Spend, New chat): see The assistant.

@@ -1,12 +1,12 @@
 package team
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +15,7 @@ import (
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
+	"hobstack/internal/models"
 	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -41,26 +42,29 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		return fmt.Errorf("the folder %s (%s) does not exist", home.Name, home.Path)
 	}
 
-	// the project's Claude account; fail closed: a project with an account does not run on the default one
+	// the project's accounts; fail closed: a project with an account does not run on the default one
 	acct, err := t.st.ProjectAccount(p.ID)
 	if err != nil {
 		return fmt.Errorf("Claude account: %w", err)
 	}
-	var env []string
 	var accountID int64
 	if acct != nil {
-		env, accountID = acct.Env(), acct.ID
+		accountID = acct.ID
+	}
+	env, err := t.st.ProjectEnv(p.ID)
+	if err != nil {
+		return err
 	}
 
 	// the project's other folders: the agent can read them (it writes only in its own)
-	var extraArgs []string
+	var addDirs, pluginDirs []string
 	for _, f := range p.Folders {
 		if f.ID == home.ID {
 			continue
 		}
 		// a folder deleted from disk must not break the run
 		if info, err := os.Stat(f.Path); err == nil && info.IsDir() {
-			extraArgs = append(extraArgs, "--add-dir", f.Path)
+			addDirs = append(addDirs, f.Path)
 		}
 	}
 	// the project's files: the agent may read the folder and sees them in the turn
@@ -68,7 +72,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		extraArgs = append(extraArgs, "--add-dir", dir)
+		addDirs = append(addDirs, dir)
 		files, err := t.st.ListProjectFiles(p.ID)
 		if err != nil {
 			return err
@@ -89,7 +93,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		extraArgs = append(extraArgs, "--add-dir", dir)
+		addDirs = append(addDirs, dir)
 	}
 	// brainstorming: the topics' attachments live in the project's data folder
 	if card != nil && t.filesRoot != "" {
@@ -97,7 +101,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		extraArgs = append(extraArgs, "--add-dir", dir)
+		addDirs = append(addDirs, dir)
 	}
 
 	// Library: the project's plugin (skills, scripts) and the installed MCP servers.
@@ -111,7 +115,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		}
 	}
 	if libBuild.PluginDir != "" {
-		extraArgs = append(extraArgs, "--plugin-dir", libBuild.PluginDir)
+		pluginDirs = append(pluginDirs, libBuild.PluginDir)
 	}
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
@@ -160,7 +164,16 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	}
 	system := prompt.System(p, a, pl)
 	// Claude keeps sessions per cwd, so a different working folder means a different session.
-	hash := prompt.Hash(home.Path + "\n" + system)
+	engine, model := models.Split(a.Model)
+	// a session belongs to the tool that wrote it (Claude's hash stays as it was: the saved sessions go on)
+	place := home.Path
+	if engine != "" {
+		place = engine + ":" + place
+		if id := p.ToolAccounts[engine]; id != 0 { // another account, another conversation
+			place = fmt.Sprintf("%d:%s", id, place)
+		}
+	}
+	hash := prompt.Hash(place + "\n" + system)
 	var sessionID, sessionHash string
 	onTask := false // the session belongs to the task (task_sessions), not to the agent
 	if card == nil {
@@ -170,7 +183,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		}
 	} else {
 		// brainstorming: a session separate from chat, one per (topic, agent); the hash differs from the chat's
-		hash = prompt.Hash(home.Path + "\n" + system + "\nbrainstorm")
+		hash = prompt.Hash(place + "\n" + system + "\nbrainstorm")
 		var err error
 		if card.Combined() {
 			// combining always starts without a session (empty sessionID = no --resume)
@@ -275,15 +288,15 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a
 	// 0600 file, so the secrets do not show up in the process list
-	mcpCfg := prompt.MCPConfig(t.baseURL+"/mcp/"+token, libBuild.MCPServers)
-	mcpFile := false
+	mcpServers := prompt.MCPServers(t.baseURL+"/mcp/"+token, libBuild.MCPServers)
+	mcpFile := ""
 	if t.lib != nil && len(libBuild.MCPServers) > 0 {
-		if path, err := t.lib.WriteMCPConfig(runID, mcpCfg); err != nil {
+		if path, err := t.lib.WriteMCPConfig(runID, runner.MCPConfigJSON(mcpServers)); err != nil {
 			log.Printf("library mcp config for run %s: %v", runID, err)
 			libBuild.MCPServers, libBuild.Allow = nil, nil // no servers other than the ones put on the command line
-			mcpCfg = prompt.MCPConfig(t.baseURL+"/mcp/"+token, nil)
+			mcpServers = prompt.MCPServers(t.baseURL+"/mcp/"+token, nil)
 		} else {
-			mcpCfg, mcpFile = path, true
+			mcpFile = path
 		}
 	}
 
@@ -302,33 +315,54 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
-	var hookCmds []prompt.HookCmd
+	var hookCmds []runner.HookCmd
 	var hookEnv []string
 	if card == nil {
 		hookCmds, hookEnv = t.claudeHooks(p, a, taskID)
 	}
 
-	runAgent := a // the run's permissions; the system prompt above comes from the full tools
-	runAgent.Tools = runTools
 	// tools granted from Needs you only for this task (or this chat): "Allow web on T-N"
 	if extra, err := t.st.ToolGrants(a.ID, taskID); err != nil {
 		log.Printf("agent %d: tool grants: %v", a.ID, err)
 	} else {
-		runAgent.Tools = plusTools(runTools, extra)
+		runTools = plusTools(runTools, extra) // the run's permissions; the system prompt above comes from the full tools
 	}
-	runAgent.SessionID = sessionID // args puts --resume with it (in brainstorming, the topic's session)
+	allow, deny := prompt.Rules(runTools, t.writeDirs(p, a), libBuild.Allow, cmdDeny, granted)
 	spec := runner.Spec{
 		ID:      runID,
 		Key:     fmt.Sprintf("agent-%d", a.ID),
 		Dir:     home.Path,
-		Args:    append(t.args(p, runAgent, system, turn, mcpCfg, resume, fork, libBuild, cmdDeny, granted, hookCmds), extraArgs...),
 		Prompt:  turn,
 		Env:     env,
 		HookEnv: hookEnv,
 		OnBash:  onBash,
+
+		Engine:     engine,
+		Model:      model,
+		Effort:     a.Effort,
+		System:     system,
+		Allow:      allow,
+		Deny:       deny,
+		MCPServers: mcpServers,
+		MCPFile:    mcpFile,
+		AddDirs:    addDirs,
+		PluginDirs: pluginDirs,
+		Hooks:      hookCmds,
+		BudgetUSD:  p.BudgetUSD,
+	}
+	if resume {
+		spec.Resume, spec.Fork = sessionID, fork // in brainstorming, the topic's session
 	}
 	agentID := a.ID
-	if _, err := t.runs.Start(spec, func(o runner.Outcome) { t.finish(agentID, hash, o) }); err != nil {
+	_, err = t.runs.Start(spec, func(o runner.Outcome) { t.finish(agentID, hash, o) })
+	if err != nil && (engine != "" || errors.Is(err, runner.ErrNoClaude)) && !errors.Is(err, runner.ErrBusy) {
+		// a tool that is not installed, or another engine that cannot start, concerns only its agents: a failed
+		// run, not a paused project. In a goroutine: finish takes t.work, held here
+		failed := runner.Outcome{RunID: runID, Engine: engine, Status: store.RunFailed, Error: err.Error()}
+		go t.finish(agentID, hash, failed)
+		err = nil
+	}
+	if err != nil {
 		if gitStop != nil {
 			gitStop()
 		}
@@ -336,7 +370,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		delete(t.tokens, token)
 		delete(t.active, a.ID)
 		t.mu.Unlock()
-		if mcpFile {
+		if mcpFile != "" {
 			t.lib.RemoveMCPConfig(runID)
 		}
 		t.st.FinishRun(runID, store.RunFailed, 0, err.Error())
@@ -360,39 +394,6 @@ func (t *Team) writeDirs(p store.Project, a store.Agent) []string {
 		dirs = append(dirs, dir)
 	}
 	return dirs
-}
-
-// args builds the command line for claude.
-func (t *Team) args(p store.Project, a store.Agent, system, turn, mcpCfg string, resume, fork bool, lb library.Build, cmdDeny, granted []string, hooks []prompt.HookCmd) []string {
-	args := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", a.Model,
-		"--append-system-prompt", system,
-		// the user's global settings stay; the project repo's
-		// .claude/settings.json is not loaded (permissions come only from us)
-		"--setting-sources", "user",
-		"--settings", prompt.Settings(a.Tools, t.writeDirs(p, a), lb.Allow, cmdDeny, granted, hooks),
-		// without it, a disallowed tool blocks the run waiting for an approval
-		"--permission-mode", "dontAsk",
-		"--mcp-config", mcpCfg,
-		"--strict-mcp-config",
-	}
-	// effort is optional: without it claude uses its default for the model
-	if a.Effort != "" {
-		args = append(args, "--effort", a.Effort)
-	}
-	// the budget is optional: with a Claude subscription you do not pay per run
-	if p.BudgetUSD > 0 {
-		args = append(args, "--max-budget-usd", strconv.FormatFloat(p.BudgetUSD, 'f', 2, 64))
-	}
-	if resume {
-		args = append(args, "--resume", a.SessionID)
-		if fork {
-			args = append(args, "--fork-session") // new session started from the resumed one
-		}
-	}
-	return args
 }
 
 // finish is called by the runner when the claude process has ended.
@@ -520,6 +521,14 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	if err := t.st.SetRunTokens(o.RunID, tokens); err != nil {
 		return err
 	}
+	if !models.ReportsContext(o.Engine) { // what an earlier Claude session left on the agent goes
+		o.ContextTokens, o.ContextWindow = 0, 0
+		if !ar.taskSession {
+			if err := t.st.SetAgentContext(agentID, 0, 0); err != nil {
+				return err
+			}
+		}
+	}
 	if err := t.st.SetRunContext(o.RunID, o.ContextTokens, o.ContextWindow); err != nil {
 		return err
 	}
@@ -567,10 +576,10 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	unverified := t.recordDenials(ar, a, o.Denials)
 	t.recordChanges(ar, a, o)
 	t.recordLibraryUses(ar, a, o)
-	if o.Status == store.RunFailed && runner.IsAuthError(o.Error) {
+	if o.AuthFailed() {
 		return t.authFailed(ar, a, o.Error)
 	}
-	if o.Status == store.RunFailed && runner.IsLimitError(o.Error) {
+	if o.LimitHit() {
 		return t.limitHit(ar, a, o.Error)
 	}
 	if o.Status == store.RunFailed {

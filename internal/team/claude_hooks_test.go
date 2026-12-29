@@ -30,7 +30,7 @@ func TestRunEnvKeepsAccount(t *testing.T) {
 			t.Errorf("HookEnv lacks %q: %v", want, spec.HookEnv)
 		}
 	}
-	settings := argValue(spec.Args, "--settings")
+	settings := argValue(spec.ClaudeArgs(), "--settings")
 	if !strings.Contains(settings, `"PostToolUse"`) || !strings.Contains(settings, "hook-run") || !strings.Contains(settings, "/opt/hobstack") {
 		t.Fatalf("settings = %s", settings)
 	}
@@ -46,7 +46,7 @@ func TestNoClaudeHooksWithoutRoot(t *testing.T) {
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.rook)
-	if strings.Contains(argValue(spec.Args, "--settings"), `"hooks"`) || len(spec.HookEnv) != 0 {
-		t.Fatalf("hooks without a root: %v %v", argValue(spec.Args, "--settings"), spec.HookEnv)
+	if strings.Contains(argValue(spec.ClaudeArgs(), "--settings"), `"hooks"`) || len(spec.HookEnv) != 0 {
+		t.Fatalf("hooks without a root: %v %v", argValue(spec.ClaudeArgs(), "--settings"), spec.HookEnv)
 	}
 }

@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, field, toast, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { el, field, toast, agentBody, effortSelect, EFFORT_HINT, modelGroups, modelHint, TOOLS } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
 
 // agentEditor: the agent's form, shown in the right panel of the
@@ -67,7 +67,7 @@ export function agentEditor({ projectId, project, info, agent: a, onSaved, onDel
     addedBy ? el("p", { class: "hint" }, `Added by ${addedBy.name}`) : null,
     field("Name", name, "The lead assigns tasks by this name."),
     field("Role", role),
-    field("Model", model, "\"Latest\" moves to new versions automatically. Fable: most capable; Opus: very capable; Sonnet: balanced; Haiku: fast and cheap."),
+    field("Model", model, modelHint(model, "\"Latest\" moves to new versions automatically. Fable: most capable; Opus: very capable; Sonnet: balanced; Haiku: fast and cheap.")),
     field("Effort", effort, EFFORT_HINT),
     field("Takes (responsibilities)", responsibilities),
     el("div", { class: "row" }, field("Reports to", parentSelect), field("Reviewed by", reviewerSelect)),
@@ -156,12 +156,9 @@ export function editableKey(a, agents) {
 // modelOptions builds the grouped options: aliases (always the newest)
 // and fixed versions. A saved model that is no longer in the list stays selectable.
 function modelOptions(list, current) {
-  const group = (label, id) => el("optgroup", { label },
-    list.filter((m) => m.group === id).map((m) => el("option", { value: m.id }, m.label)));
   const known = list.some((m) => m.id === current);
   return [
-    !known && current && el("option", { value: current }, current + " (no longer listed)"),
-    group("Always latest", "latest"),
-    group("Pinned version", "pinned"),
+    !known && current && el("option", { value: current }, current + " (not in the list)"),
+    modelGroups(list),
   ];
 }

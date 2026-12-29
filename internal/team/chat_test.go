@@ -33,8 +33,8 @@ func TestNewChatStartsFreshSession(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	run2 := f.fs.last(t, f.lead)
-	if run2.ID == run1.ID || hasFlag(run2.Args, "--resume") {
-		t.Fatalf("want a new session, without --resume: %v", run2.Args)
+	if run2.ID == run1.ID || hasFlag(run2.ClaudeArgs(), "--resume") {
+		t.Fatalf("want a new session, without --resume: %v", run2.ClaudeArgs())
 	}
 	msgs, earlier, err := f.st.ListChat(f.lead.ID)
 	if err != nil || earlier == 0 || msgs[0].Text != "New chat started." {

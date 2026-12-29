@@ -36,6 +36,8 @@ type projectInput struct {
 	Category *string `json:"category"`
 	// AccountID: the Claude account; absent = unchanged (PUT) / Default (POST); 0 = Default
 	AccountID *int64 `json:"accountId"`
+	// Accounts: the accounts of the other providers, all of them ({"grok": 3}; a missing one = Default)
+	Accounts *store.ToolAccounts `json:"accounts"`
 	// TaskSessions / ContextLimit: pointers, so a PUT without the field keeps them
 	TaskSessions *bool  `json:"taskSessions"`
 	ContextLimit *int64 `json:"contextLimit"`
@@ -548,6 +550,12 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if in.Accounts != nil {
+		if p.ToolAccounts, err = s.toolAccounts(*in.Accounts); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	if _, err := s.st.CreateProject(&p); err != nil {
 		fail(w, err)
 		return
@@ -639,6 +647,16 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			changeAccount = true
+		}
+	}
+	if in.Accounts != nil { // runs in progress end on the old account
+		accounts, err := s.toolAccounts(*in.Accounts)
+		if err == nil {
+			err = s.st.SetProjectToolAccounts(id, accounts)
+		}
+		if err != nil {
+			fail(w, err)
+			return
 		}
 	}
 	if err := s.st.UpdateProject(p); err != nil {

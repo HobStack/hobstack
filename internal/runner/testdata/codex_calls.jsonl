@@ -1,0 +1,5 @@
+{"tool": "Bash", "input": {"cwd": "/work", "command": "git push origin main"}, "denied": "HobStack: commands starting with \"git push\" are not allowed"}
+{"tool": "apply_patch", "input": {"cwd": "/work", "command": "*** Begin Patch\n*** Update File: notes.txt\n@@\n-hello\n+bye\n*** End Patch"}}
+{"tool": "apply_patch", "input": {"cwd": "/work", "command": "*** Begin Patch\n*** Update File: notes.txt\n@@\n-hello from notes\n+bye\n*** End Patch"}}
+{"tool": "apply_patch", "input": {"cwd": "/work", "command": "*** Begin Patch\n*** Add File: new.txt\n+one\n+two\n*** End Patch"}}
+{"tool": "apply_patch", "input": {"cwd": "/work", "command": "*** Begin Patch\n*** Add File: ../x.txt\n+x\n*** End Patch"}, "denied": "HobStack: files are written only in the agent's own folder"}

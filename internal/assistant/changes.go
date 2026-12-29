@@ -359,7 +359,7 @@ func modelIDs() string {
 	for i, m := range models.All {
 		ids[i] = m.ID
 	}
-	return strings.Join(ids, ", ")
+	return strings.Join(ids, ", ") + ", or grok/<model> for an agent that runs on Grok (e.g. grok/grok-4.7)"
 }
 
 func agentNamed(agents []store.Agent, name string) (store.Agent, bool) {
@@ -468,7 +468,7 @@ func (m *Manager) planAddAgent(p store.Project, args map[string]any) (planned, e
 		return planned{}, err
 	}
 	if _, ok := vals["model"]; !ok {
-		vals["model"] = DefaultModel
+		vals["model"] = models.Default()
 	}
 	body := map[string]any{"tools": []any{}}
 	for k, v := range vals {

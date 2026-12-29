@@ -95,7 +95,7 @@ export function teamSettings(projectId, startAgent) {
   // its settings open so it gets a role
   async function createAgent(pos, { parentId, detached }) {
     const body = agentBody({
-      name: randomAgentName(project.agents.map((a) => a.name)), role: "", model: "sonnet", background: "", instructions: "",
+      name: randomAgentName(project.agents.map((a) => a.name)), role: "", model: info.defaultModel || "sonnet", background: "", instructions: "",
       doneDef: "", tools: ["write", "shell"], responsibilities: "", parentId, reviewerId: null, detached,
       folderId: project.agents.find((x) => x.id === parentId)?.folderId ?? null, // like its lead
     });

@@ -19,7 +19,7 @@ Linked projects, Commands and the Library tabs save at once.
 
 ## Team
 - **How the team works**: Parallel workers, Budget per run (USD) (both optional; the budget matters only with an API key),
-  **Claude account** (Default · the logged-in CLI, or an account from Settings → Claude accounts), **Full autonomy**
+  **Claude account** (Default · the logged-in CLI, or an account from Settings → AI providers), **Grok account** and **Codex account** (when they are on), **Full autonomy**
   ("Agents don't ask you questions; the root lead decides what you would decide. You still get access requests."),
   **Notifications** for this project.
 - **Agent sessions**: "Fresh session per task" and "Clear an agent's session after" (tokens; the agent saves its lessons

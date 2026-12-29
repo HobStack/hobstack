@@ -108,8 +108,8 @@ func (e *env) start(t *testing.T) mcp.Caller {
 	var cfg struct {
 		MCPServers map[string]struct{ URL string } `json:"mcpServers"`
 	}
-	i := slices.Index(spec.Args, "--mcp-config")
-	if err := json.Unmarshal([]byte(spec.Args[i+1]), &cfg); err != nil {
+	i := slices.Index(spec.ClaudeArgs(), "--mcp-config")
+	if err := json.Unmarshal([]byte(spec.ClaudeArgs()[i+1]), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	url := cfg.MCPServers["team"].URL
@@ -133,13 +133,13 @@ func TestModeratorArgs(t *testing.T) {
 	e := newEnv(t)
 	e.start(t)
 	spec := e.f.specs[0]
-	args := strings.Join(spec.Args, " ")
+	args := strings.Join(spec.ClaudeArgs(), " ")
 	for _, want := range []string{"--model sonnet", "--strict-mcp-config", "--permission-mode dontAsk", "--setting-sources user"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("args lack %q: %s", want, args)
 		}
 	}
-	if slices.Contains(spec.Args, "--resume") {
+	if slices.Contains(spec.ClaudeArgs(), "--resume") {
 		t.Error("the moderator has no session")
 	}
 	if spec.Prompt != "the turn" || !slices.Equal(spec.Env, []string{"X=1"}) {
@@ -148,7 +148,7 @@ func TestModeratorArgs(t *testing.T) {
 	var set struct {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
 	}
-	if err := json.Unmarshal([]byte(spec.Args[slices.Index(spec.Args, "--settings")+1]), &set); err != nil {
+	if err := json.Unmarshal([]byte(spec.ClaudeArgs()[slices.Index(spec.ClaudeArgs(), "--settings")+1]), &set); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(set.Permissions.Allow, []string{"mcp__team__brainstorm_moderate"}) {

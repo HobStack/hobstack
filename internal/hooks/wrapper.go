@@ -38,6 +38,9 @@ func RunWrapper(file string, stdin io.Reader, stdout, stderr io.Writer, env []st
 	// a command is reported to HobStack while it runs (best effort, report.go); claude's input is read first
 	// for the tool's name, then handed to the command unchanged
 	input, _ := io.ReadAll(stdin)
+	if rule.Event == store.HookStop && shutdownStop(input) {
+		return 0
+	}
 	rep := newReporter(env)
 	key := rep.start(rule, toolOf(input))
 	tail := &tailBuffer{max: reportTail}
@@ -45,6 +48,15 @@ func RunWrapper(file string, stdin io.Reader, stdout, stderr io.Writer, env []st
 	code := runCommand(rule.Text, bytes.NewReader(input), stdout, io.MultiWriter(stderr, tail), env)
 	rep.end(key, code, time.Since(started), tail.String())
 	return code
+}
+
+// shutdownStop: Grok sends Stop once when the turn ends and once more when it closes, with this reason. Claude Code
+// sends no reason.
+func shutdownStop(input []byte) bool {
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	return json.Unmarshal(input, &in) == nil && in.Reason == "shutdown"
 }
 
 // runInstruction prints the rule's text in the form claude reads for the event.
@@ -57,7 +69,7 @@ func runInstruction(rule ruleData, stdin io.Reader, stdout io.Writer) int {
 		}
 		raw, _ := io.ReadAll(stdin)
 		json.Unmarshal(raw, &in)
-		if in.Active {
+		if in.Active || shutdownStop(raw) {
 			return 0 // the agent already continued because of a Stop hook: no loop
 		}
 		out = map[string]string{"decision": "block", "reason": rule.Text}

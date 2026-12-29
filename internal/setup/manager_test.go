@@ -49,14 +49,14 @@ func newTest(t *testing.T) (*Manager, *fakeStarter) {
 // tokenOf extracts the MCP token from the --mcp-config argument (the last part of the URL).
 func tokenOf(t *testing.T, s runner.Spec) string {
 	t.Helper()
-	for i, a := range s.Args {
+	for i, a := range s.ClaudeArgs() {
 		if a == "--mcp-config" {
 			var cfg struct {
 				MCPServers map[string]struct {
 					URL string `json:"url"`
 				} `json:"mcpServers"`
 			}
-			json.Unmarshal([]byte(s.Args[i+1]), &cfg)
+			json.Unmarshal([]byte(s.ClaudeArgs()[i+1]), &cfg)
 			url := cfg.MCPServers["team"].URL
 			return url[strings.LastIndex(url, "/")+1:]
 		}
@@ -75,7 +75,7 @@ func TestManagerHappyPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := f.specs[0]
-	if spec.Dir != dir || spec.ID != s.RunID || !strings.Contains(strings.Join(spec.Args, " "), "mcp__team__propose_setup") || !strings.Contains(strings.Join(spec.Args, " "), "--permission-mode dontAsk") {
+	if spec.Dir != dir || spec.ID != s.RunID || !strings.Contains(strings.Join(spec.ClaudeArgs(), " "), "mcp__team__propose_setup") || !strings.Contains(strings.Join(spec.ClaudeArgs(), " "), "--permission-mode dontAsk") {
 		t.Fatalf("spec: %+v", spec)
 	}
 	b := m.Wrap(innerBackend{})
@@ -148,16 +148,16 @@ func TestAddDirs(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
 	os.WriteFile(filepath.Join(a, "go.mod"), []byte("module a"), 0o644)
 	m.Start([]string{a, b}, "", "sonnet")
-	if n := countFlag(f.specs[0].Args, "--add-dir"); n != 1 || !hasArgPair(f.specs[0].Args, "--add-dir", b) {
-		t.Fatalf("start: %v", f.specs[0].Args)
+	if n := countFlag(f.specs[0].ClaudeArgs(), "--add-dir"); n != 1 || !hasArgPair(f.specs[0].ClaudeArgs(), "--add-dir", b) {
+		t.Fatalf("start: %v", f.specs[0].ClaudeArgs())
 	}
 	in, client, _ := folderInput(t)
 	m.StartFolder(in, "", "sonnet")
-	if n := countFlag(f.specs[1].Args, "--add-dir"); n != 1 || !hasArgPair(f.specs[1].Args, "--add-dir", client) {
-		t.Fatalf("start folder: %v", f.specs[1].Args)
+	if n := countFlag(f.specs[1].ClaudeArgs(), "--add-dir"); n != 1 || !hasArgPair(f.specs[1].ClaudeArgs(), "--add-dir", client) {
+		t.Fatalf("start folder: %v", f.specs[1].ClaudeArgs())
 	}
 	// the turn goes on stdin, never on the command line (Windows caps it at 32767 characters)
-	if f.specs[1].Prompt == "" || slices.Contains(f.specs[1].Args, f.specs[1].Prompt) {
+	if f.specs[1].Prompt == "" || slices.Contains(f.specs[1].ClaudeArgs(), f.specs[1].Prompt) {
 		t.Fatal("the turn should be the spec's Prompt, not an argument")
 	}
 }
@@ -281,8 +281,8 @@ func TestManagerSeveralFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := f.specs[0]
-	if spec.Dir != a || !hasArgPair(spec.Args, "--add-dir", b) || len(s.Workdirs) != 2 || s.Title != filepath.Base(a) {
-		t.Fatalf("spec: dir=%s args=%v session=%+v", spec.Dir, spec.Args, s)
+	if spec.Dir != a || !hasArgPair(spec.ClaudeArgs(), "--add-dir", b) || len(s.Workdirs) != 2 || s.Title != filepath.Base(a) {
+		t.Fatalf("spec: dir=%s args=%v session=%+v", spec.Dir, spec.ClaudeArgs(), s)
 	}
 	if !strings.Contains(spec.Prompt, "- "+a) || !strings.Contains(spec.Prompt, "- "+b) {
 		t.Fatalf("turn prompt:\n%s", spec.Prompt)
@@ -329,7 +329,7 @@ func TestStartFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := f.specs[0]
-	if spec.Dir != landing || !hasArgPair(spec.Args, "--add-dir", client) || s.ProjectID != 3 || s.FolderID != 2 || s.Title != "Probe · Landing" {
+	if spec.Dir != landing || !hasArgPair(spec.ClaudeArgs(), "--add-dir", client) || s.ProjectID != 3 || s.FolderID != 2 || s.Title != "Probe · Landing" {
 		t.Fatalf("spec dir=%s session=%+v", spec.Dir, s)
 	}
 	for _, want := range []string{"Project: Probe", "Folder to set up: Landing (" + landing + ")", "- Rook: Backend", "reports to Lead", "a landing page for pricing"} {
@@ -337,7 +337,7 @@ func TestStartFolder(t *testing.T) {
 			t.Errorf("turn prompt without %q:\n%s", want, spec.Prompt)
 		}
 	}
-	if sys := argAfter(spec.Args, "--append-system-prompt"); !strings.Contains(sys, "EXISTING project") {
+	if sys := argAfter(spec.ClaudeArgs(), "--append-system-prompt"); !strings.Contains(sys, "EXISTING project") {
 		t.Fatalf("system prompt without the folder mode")
 	}
 

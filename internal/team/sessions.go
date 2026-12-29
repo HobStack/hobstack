@@ -305,7 +305,7 @@ func (t *Team) handoverDone(ar activeRun, agentID int64, o runner.Outcome) error
 	if err := t.st.ClearAgentSession(agentID); err != nil {
 		return err
 	}
-	if o.Status == store.RunFailed && !runner.IsAuthError(o.Error) && !runner.IsLimitError(o.Error) {
+	if o.Status == store.RunFailed && !o.AuthFailed() && !o.LimitHit() {
 		t.note(ar.projectID, a.ID, "Run failed: "+o.Error, true)
 	}
 	if ar.userStop && o.Status == store.RunStopped {
@@ -318,10 +318,10 @@ func (t *Team) handoverDone(ar activeRun, agentID int64, o runner.Outcome) error
 	if err := t.note(ar.projectID, a.ID, cleared, true); err != nil {
 		return err
 	}
-	if o.Status == store.RunFailed && runner.IsAuthError(o.Error) {
+	if o.AuthFailed() {
 		return t.authFailed(ar, a, o.Error)
 	}
-	if o.Status == store.RunFailed && runner.IsLimitError(o.Error) {
+	if o.LimitHit() {
 		return t.limitHit(ar, a, o.Error)
 	}
 	return nil // finish does Kick: the remaining notes start on the new session

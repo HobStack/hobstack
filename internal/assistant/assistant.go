@@ -17,19 +17,18 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"hobstack/internal/appprefs"
+	"hobstack/internal/models"
 	"hobstack/internal/prompt"
 	"hobstack/internal/redact"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
-
-// DefaultModel: the model when Settings → Assistant has none.
-const DefaultModel = "sonnet"
 
 // RunTimeout: a run that takes longer is stopped, so it does not hold the messages behind it (a var: tests shorten it).
 var RunTimeout = 10 * time.Minute
@@ -38,7 +37,7 @@ var RunTimeout = 10 * time.Minute
 const TimeoutAnswer = "The answer took too long and was stopped. Ask again."
 
 // AccountsRoute: where the user fixes a Claude account.
-const AccountsRoute = "#/settings/accounts"
+const AccountsRoute = "#/settings/providers"
 
 // SettingsRoute: Settings → Assistant.
 const SettingsRoute = "#/settings/assistant"
@@ -67,8 +66,9 @@ type Deps struct {
 	BaseURL string // the app's own address, for the MCP URL
 	Dir     string // <data>/assistant: the run's cwd (created if missing)
 
-	Prefs      func() appprefs.Assistant               // the current prefs (zero value = defaults)
-	AccountEnv func(accountID int64) ([]string, error) // 0 = nil (Default); a deleted account = store.ErrNotFound (or sql.ErrNoRows)
+	Prefs      func() appprefs.Assistant                         // the current prefs (zero value = defaults)
+	AccountEnv func(accountID int64) ([]string, error)           // 0 = nil (Default); a deleted account = store.ErrNotFound (or sql.ErrNoRows)
+	ToolEnv    func(accounts map[string]int64) ([]string, error) // the same for the accounts of the other providers
 	APIGet     func(path string) (status int, body []byte)
 	// APIDo: a request on the app's own routes (the changes' Apply and Undo; web.InternalDo)
 	APIDo   func(method, path string, body any) (status int, out []byte)
@@ -150,8 +150,9 @@ func randomHex(n int) string {
 }
 
 // systemHash: a session started with another system prompt is not resumed (the prompt changed with an update).
-func systemHash() string {
-	sum := sha256.Sum256([]byte(systemPrompt))
+// Nor is one of another tool (engine; "" = Claude Code).
+func systemHash(engine string) string {
+	sum := sha256.Sum256([]byte(engine + systemPrompt))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -267,7 +268,7 @@ func startErrorText(err error) string {
 	}
 	if errors.Is(err, runner.ErrNoClaude) {
 		// the start page (claude-setup.js) is an overlay with no route of its own: it opens when the app loads
-		return "Claude Code is not installed or not found. Open HobStack's start page to install it."
+		return "Claude Code is not installed or not found. Open HobStack's start page to install it, or choose another provider in Settings → AI providers."
 	}
 	return "The assistant could not start: " + firstLine(redactText(err.Error()))
 }
@@ -283,6 +284,15 @@ func (m *Manager) start(r *run) error {
 			return fmt.Errorf("the Claude account chosen in Settings → Assistant cannot be used: %w", err)
 		}
 	}
+	if m.d.ToolEnv != nil {
+		g, err := m.d.ToolEnv(p.Accounts)
+		if errors.Is(err, store.ErrNotFound) {
+			return errors.New("the account chosen in Settings → Assistant was deleted; choose another")
+		} else if err != nil {
+			return err
+		}
+		env = append(slices.Clone(env), g...)
+	}
 	state, err := m.d.DB.AssistantState()
 	if err != nil {
 		return err
@@ -291,18 +301,20 @@ func (m *Manager) start(r *run) error {
 		return err
 	}
 	t := turn(pageOf(r.msgs[len(r.msgs)-1]), p.Mode, r.notes, r.msgs)
-	if !resumes(state) {
+	engine, _ := model(p)
+	if !resumes(state, engine) {
 		// a fresh session (the context limit, a new system prompt): the last messages keep the thread going
 		if recap := m.recap(state.ChatFrom, r.msgs); recap != "" {
 			t = recap + "\n\n" + t
 		}
 	}
-	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
+	spec := m.spec(r, p, state, t, env)
 	_, err = m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
 	return err
 }
 
-func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState) []string {
+func (m *Manager) spec(r *run, p appprefs.Assistant, state store.AssistantState, turn string, env []string) runner.Spec {
+	engine, name := model(p)
 	var allow []string
 	for _, n := range append(append([]string{}, toolNames...), changeTools...) {
 		allow = append(allow, "mcp__team__"+n)
@@ -311,40 +323,32 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	// defers WebFetch: it is loaded through ToolSearch first, and with ToolSearch denied claude tries a subagent
 	// instead (Agent, denied), so both are allowed (verified with claude 2.1.353).
 	allow = append(allow, "WebFetch", "ToolSearch")
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": allow,
+	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Prompt: turn, Env: env,
+		Engine: engine, Model: name, Effort: p.Effort, System: systemPrompt,
+		Allow: allow,
 		// no built-in tool but WebFetch: it cannot read files, run commands or search the web
-		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
+		Deny: []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
 			"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"},
-	}})
-	model := p.Model
-	if model == "" {
-		model = DefaultModel
+		MCPServers: prompt.MCPServers(m.d.BaseURL+"/mcp/"+r.token, nil),
 	}
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", model,
+	if resumes(state, spec.Engine) {
+		spec.Resume = state.SessionID
 	}
-	if p.Effort != "" {
-		out = append(out, "--effort", p.Effort)
+	return spec
+}
+
+// model: the engine and the model of the next run.
+func model(p appprefs.Assistant) (engine, name string) {
+	id := p.Model
+	if id == "" {
+		id = models.Default()
 	}
-	if resumes(state) {
-		out = append(out, "--resume", state.SessionID)
-	}
-	return append(out,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.d.BaseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
-	)
+	return models.Split(models.Usable(id))
 }
 
 // resumes: the next run continues the saved session (one started with another system prompt is not resumed).
-func resumes(state store.AssistantState) bool {
-	return state.SessionID != "" && state.SystemHash == systemHash()
+func resumes(state store.AssistantState, engine string) bool {
+	return state.SessionID != "" && state.SystemHash == systemHash(engine)
 }
 
 // recap: the last visible messages before the ones this run answers, cut short, for a run that starts a fresh
@@ -415,7 +419,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	}
 	fresh := "" // the event row when the context passed the limit
 	if o.Status == "done" && o.SessionID != "" {
-		_ = m.d.DB.SetAssistantSession(o.SessionID, systemHash())
+		_ = m.d.DB.SetAssistantSession(o.SessionID, systemHash(o.Engine))
 		if limit := m.prefs().ContextCap(); limit > 0 && o.ContextTokens > limit {
 			// the next message starts a fresh session, with a short recap (start)
 			_ = m.d.DB.SetAssistantSession("", "")
@@ -458,7 +462,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 // answers that it cannot read anything, which reads like a missing permission. A run that called one of the tools
 // (a later claude may leave deferred tools out of the init list) or reported no init event is not flagged.
 func toolsMissing(o runner.Outcome) string {
-	if o.Init == nil || o.Init.HasToolsOf("team") {
+	if o.Engine != "" || o.Init == nil || o.Init.HasToolsOf("team") { // the others never list MCP tools at the start
 		return ""
 	}
 	for _, t := range o.ToolUses {
@@ -490,8 +494,12 @@ func (m *Manager) answer(o runner.Outcome) (string, string) {
 		return "Stopped.", ""
 	}
 	cause := firstNonEmpty(o.Error, o.Result, "the run failed")
+	if o.Engine != "" {
+		text := "The assistant's run on " + models.ProviderName(o.Engine) + " failed: " + firstLine(redactText(cause))
+		return text, text
+	}
 	if runner.IsAuthError(cause) {
-		text := fmt.Sprintf("I can't sign in to Claude (account %s). Check Settings → Claude accounts (%s).",
+		text := fmt.Sprintf("I can't sign in to Claude (account %s). Check Settings → AI providers (%s).",
 			m.accountName(), AccountsRoute)
 		return text, text
 	}
@@ -545,9 +553,13 @@ func (m *Manager) Status() Status {
 	if state, err := m.d.DB.AssistantState(); err == nil {
 		ctx = state.ContextTokens
 	}
+	limit := p.ContextCap()
+	if engine, _ := model(p); !models.ReportsContext(engine) {
+		ctx, limit = 0, 0
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: p.ContextCap()}
+	st := Status{Error: m.lastErr, Mode: p.Mode, Context: ctx, ContextLimit: limit}
 	if m.cur != nil {
 		st.Working, st.StartedAt = true, m.cur.startedAt
 	}

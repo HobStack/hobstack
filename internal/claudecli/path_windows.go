@@ -78,10 +78,14 @@ if ([string]::IsNullOrEmpty($p)) { $n = $d } else { $n = $p.TrimEnd(';') + ';' +
 	return "Added " + dir + " to your user PATH. Open a new terminal window to use claude there.", nil
 }
 
-// OpenLogin opens a new console window with `claude auth login`.
-func OpenLogin(bin string) error {
+// OpenLogin opens a new console window with the tool's login: `claude auth login`, `grok login`. args are plain words. env, if not
+// empty, is the variable with the folder the login is saved in (GROK_HOME=c:\x).
+func OpenLogin(bin, env string, args ...string) error {
 	cmd := exec.Command("powershell", "-NoProfile", "-Command",
-		"Start-Process -FilePath $env:HOBSTACK_CLAUDE -ArgumentList 'auth','login'")
+		"Start-Process -FilePath $env:HOBSTACK_CLAUDE -ArgumentList '"+strings.Join(args, "','")+"'")
 	cmd.Env = append(os.Environ(), "HOBSTACK_CLAUDE="+bin)
+	if env != "" {
+		cmd.Env = append(cmd.Env, env)
+	}
 	return cmd.Run()
 }

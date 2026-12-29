@@ -1503,6 +1503,12 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .acct-form { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
 .acct-form input { flex: 1 1 220px; min-width: 0; }
 .acct-add { display: grid; gap: 8px; }
+/* Settings → AI providers: a card per provider */
+.prov-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.prov-head { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.prov-main { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); }
+.prov-accounts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+.prov-accounts h3 { margin: 0; font-size: 13px; }
 .hint.warn { color: var(--amber); }
 .cmd-prefix { flex: 1 1 160px; font-family: var(--mono); }
 .cmd-seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
@@ -1935,6 +1941,7 @@ pre.upd-error, pre.upd-note { font: 12px/1.5 var(--mono); background: var(--deep
 .cs-log { margin: 0; font: 11.5px/1.5 var(--mono); background: var(--deep); border-radius: 8px; padding: 8px 10px; max-height: 220px; overflow: auto;
   white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft); }
 .cs-foot { justify-content: flex-end; }
+.cs-tag { margin-left: 8px; font-size: 11.5px; font-weight: 500; color: var(--teal); }
 
 /* Settings (settings.js): the menu on the left, one section on the right; app-settings.js rows */
 .settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; }

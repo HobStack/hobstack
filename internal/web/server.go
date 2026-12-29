@@ -102,8 +102,9 @@ type Server struct {
 	updaterCtx   context.Context
 	autoUpdateOK bool // the binary is a release version, so Settings can turn on the automatic update
 
-	claude *claudeSetup // nil = no Claude Code page (tests)
-	app    *appControl  // nil = no Settings > App (tests)
+	claude *claudeSetup        // nil = no Claude Code page (tests)
+	tools  map[string]*cliTool // the providers other than Claude Code; nil = not set (tests)
+	app    *appControl         // nil = no Settings > App (tests)
 
 	themeOnce sync.Once
 	themeSt   *themes.Store // built on first use from dirs.Themes; nil when that is ""
@@ -189,6 +190,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/app/show", s.showApp)
 	mux.HandleFunc("POST /api/app/download", s.downloadFile)
 	mux.HandleFunc("POST /api/app/reveal", s.revealDownload)
+	mux.HandleFunc("GET /api/providers", s.getProviders)
+	mux.HandleFunc("PUT /api/providers", s.putProviders)
+	mux.HandleFunc("POST /api/providers/{provider}/install", s.installTool)
+	mux.HandleFunc("POST /api/providers/{provider}/login", s.loginTool)
+	mux.HandleFunc("GET /api/providers/{provider}/accounts", s.listToolAccounts)
+	mux.HandleFunc("POST /api/providers/{provider}/accounts", s.createToolAccount)
+	mux.HandleFunc("GET /api/providers/{provider}/accounts/{id}/check", s.checkToolAccount)
+	mux.HandleFunc("POST /api/providers/{provider}/accounts/{id}/login", s.loginToolAccount)
+	mux.HandleFunc("DELETE /api/providers/{provider}/accounts/{id}", s.deleteToolAccount)
 	mux.HandleFunc("POST /api/claude/install", s.installClaude)
 	mux.HandleFunc("POST /api/claude/check", s.checkClaude)
 	mux.HandleFunc("POST /api/claude/path", s.claudePath)
@@ -475,7 +485,7 @@ func guard(next http.Handler) http.Handler {
 }
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
+	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": s.models(), "provider": s.prefs().Main(), "providers": s.providersOn(), "defaultModel": models.Default(), "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
 		"version": config.Version, "host": hostname()})
 }
 

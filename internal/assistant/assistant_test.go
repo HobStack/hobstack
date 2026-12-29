@@ -134,13 +134,13 @@ func (e *env) messages(t *testing.T) []store.AssistantMessage {
 func (e *env) caller(t *testing.T) (mcp.Backend, mcp.Caller) {
 	t.Helper()
 	spec := e.f.specs[len(e.f.specs)-1]
-	i := slices.Index(spec.Args, "--mcp-config")
+	i := slices.Index(spec.ClaudeArgs(), "--mcp-config")
 	var cfg struct {
 		MCPServers map[string]struct {
 			URL string `json:"url"`
 		} `json:"mcpServers"`
 	}
-	json.Unmarshal([]byte(spec.Args[i+1]), &cfg)
+	json.Unmarshal([]byte(spec.ClaudeArgs()[i+1]), &cfg)
 	url := cfg.MCPServers["team"].URL
 	b := e.m.Wrap(inner{})
 	c, ok := b.Resolve(url[strings.LastIndex(url, "/")+1:])
@@ -179,7 +179,7 @@ func TestSendStartsOneRun(t *testing.T) {
 	if !strings.Contains(p, "second question") || strings.Contains(p, "first question") || !strings.Contains(p, "#/library") {
 		t.Fatalf("second prompt: %s", p)
 	}
-	if !slices.Contains(e.f.specs[1].Args, "--resume") {
+	if !slices.Contains(e.f.specs[1].ClaudeArgs(), "--resume") {
 		t.Fatal("the second run does not resume the session")
 	}
 	e.f.finish(1, runner.Outcome{Status: "done", Result: "answer two", SessionID: "s1"})
@@ -210,10 +210,10 @@ func TestRunArgs(t *testing.T) {
 	e := newEnv(t)
 	e.m.Send("hi", Page{})
 	s := e.f.specs[0]
-	if s.Key != "assistant" || s.Prompt == "" || slices.Contains(s.Args, s.Prompt) {
-		t.Fatalf("spec: key %q, prompt in args %v", s.Key, slices.Contains(s.Args, s.Prompt))
+	if s.Key != "assistant" || s.Prompt == "" || slices.Contains(s.ClaudeArgs(), s.Prompt) {
+		t.Fatalf("spec: key %q, prompt in args %v", s.Key, slices.Contains(s.ClaudeArgs(), s.Prompt))
 	}
-	args := strings.Join(s.Args, " ")
+	args := strings.Join(s.ClaudeArgs(), " ")
 	for _, want := range []string{"--permission-mode dontAsk", "--strict-mcp-config", "--setting-sources user", "--model sonnet", "--output-format stream-json"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q", want)
@@ -222,11 +222,11 @@ func TestRunArgs(t *testing.T) {
 	if strings.Contains(args, "--effort") || strings.Contains(args, "--resume") {
 		t.Errorf("unexpected flags: %s", args)
 	}
-	i := slices.Index(s.Args, "--settings")
+	i := slices.Index(s.ClaudeArgs(), "--settings")
 	var set struct {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
 	}
-	json.Unmarshal([]byte(s.Args[i+1]), &set)
+	json.Unmarshal([]byte(s.ClaudeArgs()[i+1]), &set)
 	// the only built-in tools: WebFetch, to read the pages the user links to, and ToolSearch, which loads it
 	for _, a := range set.Permissions.Allow {
 		if !strings.HasPrefix(a, "mcp__team__") && a != "WebFetch" && a != "ToolSearch" {
@@ -244,7 +244,7 @@ func TestRunArgs(t *testing.T) {
 			t.Errorf("deny lacks %s", d)
 		}
 	}
-	if j := slices.Index(s.Args, "--append-system-prompt"); j < 0 || s.Args[j+1] != systemPrompt {
+	if j := slices.Index(s.ClaudeArgs(), "--append-system-prompt"); j < 0 || s.ClaudeArgs()[j+1] != systemPrompt {
 		t.Error("no system prompt")
 	}
 	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok", SessionID: "sess-1"})
@@ -252,7 +252,7 @@ func TestRunArgs(t *testing.T) {
 	// effort and model from the prefs; the saved session is resumed while the hash matches
 	e.prefs = appprefs.Assistant{Model: "opus", Effort: "high"}
 	e.m.Send("again", Page{})
-	args = strings.Join(e.f.specs[1].Args, " ")
+	args = strings.Join(e.f.specs[1].ClaudeArgs(), " ")
 	for _, want := range []string{"--model opus", "--effort high", "--resume sess-1"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q in %s", want, args)
@@ -263,7 +263,7 @@ func TestRunArgs(t *testing.T) {
 	// another system prompt hash: a new session
 	e.st.SetAssistantSession("sess-1", "old-hash")
 	e.m.Send("third", Page{})
-	if slices.Contains(e.f.specs[2].Args, "--resume") {
+	if slices.Contains(e.f.specs[2].ClaudeArgs(), "--resume") {
 		t.Error("resumed a session of another system prompt")
 	}
 }
@@ -323,7 +323,7 @@ func TestFinishSavesAnswerSessionSpend(t *testing.T) {
 		t.Fatalf("messages: %+v", msgs)
 	}
 	st, _ := e.st.AssistantState()
-	if st.SessionID != "s-9" || st.SystemHash != systemHash() || st.SpendTotalUSD != 0.25 {
+	if st.SessionID != "s-9" || st.SystemHash != systemHash("") || st.SpendTotalUSD != 0.25 {
 		t.Fatalf("state: %+v", st)
 	}
 	if len(e.eventsOf("message")) < 2 || len(e.eventsOf("status")) < 2 {
@@ -355,7 +355,7 @@ func TestFinishAuthErrorMessage(t *testing.T) {
 	msgs := e.messages(t)
 	last := msgs[len(msgs)-1]
 	if last.Role != "assistant" || !strings.Contains(last.Text, "I can't sign in to Claude (account Work)") ||
-		!strings.Contains(last.Text, "#/settings/accounts") {
+		!strings.Contains(last.Text, "#/settings/providers") {
 		t.Fatalf("message: %+v", last)
 	}
 	if st, _ := e.st.AssistantState(); st.SessionID != "" {
@@ -414,7 +414,7 @@ func TestNewChatRefusedWhileWorking(t *testing.T) {
 		t.Fatalf("state: %+v", st)
 	}
 	e.m.Send("fresh", Page{})
-	if slices.Contains(e.f.specs[1].Args, "--resume") {
+	if slices.Contains(e.f.specs[1].ClaudeArgs(), "--resume") {
 		t.Fatal("resumed after New chat")
 	}
 }
@@ -534,7 +534,7 @@ func TestFinishSavesSessionBeforeDroppingTheRun(t *testing.T) {
 	if e.f.count() != 2 {
 		t.Fatalf("the follow-up did not start a run: %d", e.f.count())
 	}
-	args := strings.Join(e.f.specs[1].Args, " ")
+	args := strings.Join(e.f.specs[1].ClaudeArgs(), " ")
 	if !strings.Contains(args, "--resume s-new") || !strings.Contains(e.f.specs[1].Prompt, "follow-up") {
 		t.Fatalf("the follow-up run: %s", args)
 	}
@@ -630,8 +630,8 @@ func TestContextLimitStartsFreshSession(t *testing.T) {
 	// the next run is a fresh session with a short recap of the conversation
 	e.m.Send("second question", Page{})
 	spec := e.f.specs[1]
-	if strings.Contains(strings.Join(spec.Args, " "), "--resume") {
-		t.Fatalf("fresh session resumed: %v", spec.Args)
+	if strings.Contains(strings.Join(spec.ClaudeArgs(), " "), "--resume") {
+		t.Fatalf("fresh session resumed: %v", spec.ClaudeArgs())
 	}
 	for _, want := range []string{"This is a fresh session", "- User: first question", "- You: first answer", "second question"} {
 		if !strings.Contains(spec.Prompt, want) {
@@ -652,8 +652,8 @@ func TestContextLimitStartsFreshSession(t *testing.T) {
 	}
 	e.m.Send("third", Page{})
 	spec = e.f.specs[2]
-	if !strings.Contains(strings.Join(spec.Args, " "), "--resume s-2") || strings.Contains(spec.Prompt, "fresh session") {
-		t.Fatalf("resumed run: %v\n%s", spec.Args, spec.Prompt)
+	if !strings.Contains(strings.Join(spec.ClaudeArgs(), " "), "--resume s-2") || strings.Contains(spec.Prompt, "fresh session") {
+		t.Fatalf("resumed run: %v\n%s", spec.ClaudeArgs(), spec.Prompt)
 	}
 
 	// "never" (-1): a big context keeps the session

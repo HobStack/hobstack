@@ -71,8 +71,8 @@ func TestUserCreateTaskWithFiles(t *testing.T) {
 		filepath.Join(dest, brief.Stored)+" (brief.txt)") {
 		t.Fatalf("the turn without the user's files:\n%s", tr)
 	}
-	if parent := config.ProjectTaskFilesDir(root, f.p.ID); !hasAddDir(spec.Args, parent) {
-		t.Fatalf("missing --add-dir %s: %v", parent, spec.Args)
+	if parent := config.ProjectTaskFilesDir(root, f.p.ID); !hasAddDir(spec.ClaudeArgs(), parent) {
+		t.Fatalf("missing --add-dir %s: %v", parent, spec.ClaudeArgs())
 	}
 }
 
@@ -87,8 +87,8 @@ func TestUserTaskWithoutFilesNoAddDir(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.rook)
-	if hasAddDir(spec.Args, config.TaskFilesDir(root, f.p.ID, task.ID)) || strings.Contains(turn(spec), "Files from the user") {
-		t.Fatalf("without files: %v", spec.Args)
+	if hasAddDir(spec.ClaudeArgs(), config.TaskFilesDir(root, f.p.ID, task.ID)) || strings.Contains(turn(spec), "Files from the user") {
+		t.Fatalf("without files: %v", spec.ClaudeArgs())
 	}
 }
 
@@ -240,8 +240,8 @@ func TestTaskFilesDirOnEveryRun(t *testing.T) {
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.lead)
 	dir := config.ProjectTaskFilesDir(root, f.p.ID)
-	if !hasAddDir(spec.Args, dir) {
-		t.Fatalf("missing --add-dir %s: %v", dir, spec.Args)
+	if !hasAddDir(spec.ClaudeArgs(), dir) {
+		t.Fatalf("missing --add-dir %s: %v", dir, spec.ClaudeArgs())
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		t.Fatalf("the folder should have been created: %v", err)

@@ -12,12 +12,38 @@ import (
 var authVars = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 	"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
 
+// grokVars pick Grok's account. An API key wins over a sign-in, so a run with its own account does not inherit it.
+var grokVars = []string{"GROK_AUTH_PATH", "XAI_API_KEY", "GROK_CODE_XAI_API_KEY"}
+
+// codexVars: the same for Codex; CODEX_HOME in Spec.Env is the folder of the account's login.
+var codexVars = []string{"CODEX_HOME", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN"}
+
+// engineEnv: Spec.Env holds the project's account of every provider; an engine takes only its own.
+func engineEnv(env []string, engine string) []string {
+	var out []string
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		owner := EngineClaude
+		if slices.Contains(grokVars, k) {
+			owner = EngineGrok
+		} else if slices.Contains(codexVars, k) {
+			owner = EngineCodex
+		}
+		if owner == engine {
+			out = append(out, kv)
+		}
+	}
+	return out
+}
+
 // cleanEnv removes authVars from the environment (on Windows the names are case-insensitive).
-func cleanEnv(env []string) []string {
+func cleanEnv(env []string) []string { return withoutVars(env, authVars) }
+
+func withoutVars(env, vars []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if slices.ContainsFunc(authVars, func(v string) bool { return strings.EqualFold(v, k) }) {
+		if slices.ContainsFunc(vars, func(v string) bool { return strings.EqualFold(v, k) }) {
 			continue
 		}
 		out = append(out, kv)

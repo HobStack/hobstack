@@ -18,8 +18,8 @@ func TestFilesDirAndBlockInTurn(t *testing.T) {
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.rook)
 	dir := filepath.Join(root, "1", "files")
-	if argValue(spec.Args, "--add-dir") != dir {
-		t.Fatalf("--add-dir = %q, want %q", argValue(spec.Args, "--add-dir"), dir)
+	if argValue(spec.ClaudeArgs(), "--add-dir") != dir {
+		t.Fatalf("--add-dir = %q, want %q", argValue(spec.ClaudeArgs(), "--add-dir"), dir)
 	}
 	want := "Project files (you can read them with Read):\n- " + filepath.Join(dir, "aa-spec.pdf") + " (spec.pdf)"
 	if !strings.Contains(turn(spec), want) {
@@ -51,7 +51,7 @@ func TestNoFilesRootNoAddDir(t *testing.T) {
 	f := setup(t)
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
-	if hasFlag(f.fs.last(t, f.rook).Args, "--add-dir") {
+	if hasFlag(f.fs.last(t, f.rook).ClaudeArgs(), "--add-dir") {
 		t.Fatal("without SetFilesRoot there must be no --add-dir")
 	}
 }

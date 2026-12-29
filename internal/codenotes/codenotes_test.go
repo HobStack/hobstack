@@ -93,13 +93,13 @@ func (e *env) input() Input {
 func (e *env) caller(t *testing.T) (mcp.Backend, mcp.Caller) {
 	t.Helper()
 	spec := e.f.specs[len(e.f.specs)-1]
-	i := slices.Index(spec.Args, "--mcp-config")
+	i := slices.Index(spec.ClaudeArgs(), "--mcp-config")
 	var cfg struct {
 		MCPServers map[string]struct {
 			URL string `json:"url"`
 		} `json:"mcpServers"`
 	}
-	json.Unmarshal([]byte(spec.Args[i+1]), &cfg)
+	json.Unmarshal([]byte(spec.ClaudeArgs()[i+1]), &cfg)
 	url := cfg.MCPServers["team"].URL
 	b := e.m.Wrap(inner{})
 	c, ok := b.Resolve(url[strings.LastIndex(url, "/")+1:])
@@ -140,17 +140,17 @@ func TestArgsReadOnly(t *testing.T) {
 	e := newEnv(t)
 	e.m.Start(e.input())
 	s := e.f.specs[0]
-	args := strings.Join(s.Args, " ")
+	args := strings.Join(s.ClaudeArgs(), " ")
 	for _, want := range []string{"--permission-mode dontAsk", "--strict-mcp-config", "--setting-sources user", "--add-dir /srv/api", "--model sonnet"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q in %s", want, args)
 		}
 	}
-	i := slices.Index(s.Args, "--settings")
+	i := slices.Index(s.ClaudeArgs(), "--settings")
 	var set struct {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
 	}
-	json.Unmarshal([]byte(s.Args[i+1]), &set)
+	json.Unmarshal([]byte(s.ClaudeArgs()[i+1]), &set)
 	want := []string{"Read", "Glob", "Grep", "LS", "mcp__team__remember", "mcp__team__recall", "mcp__team__search_memory", "mcp__team__forget"}
 	if !slices.Equal(set.Permissions.Allow, want) {
 		t.Errorf("allow = %v", set.Permissions.Allow)
@@ -299,7 +299,7 @@ func TestFinishRecordsCounts(t *testing.T) {
 	e.published = nil
 	e.f.finish(0, runner.Outcome{Status: "done", CostUSD: 0.4})
 	r, _ := e.st.GetNotesRun(e.p.ID)
-	if r.Added != 1 || r.Updated != 1 || r.Forgotten != 1 || r.LastError != "" || r.Model != Model || r.CostUSD != 0.4 || r.RanAt == nil {
+	if r.Added != 1 || r.Updated != 1 || r.Forgotten != 1 || r.LastError != "" || r.Model != "sonnet" || r.CostUSD != 0.4 || r.RanAt == nil {
 		t.Fatalf("run: %+v", r)
 	}
 	if len(e.published) == 0 {

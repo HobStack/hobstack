@@ -10,7 +10,6 @@ package moderator
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -22,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"hobstack/internal/mcp"
+	"hobstack/internal/models"
 	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -29,9 +29,6 @@ import (
 
 // Timeout: a moderation reads a few answers; past it the run is stopped and the moderation fails (Retry).
 const Timeout = 5 * time.Minute
-
-// Model: the moderator has no picker.
-const Model = "sonnet"
 
 // The length limits of brainstorm_moderate (the mcp parser checks the shape; counts are checked here too).
 const (
@@ -132,8 +129,7 @@ func (m *Manager) Start(in Input) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fail(err)
 	}
-	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("moderator-%d", r.moderationID), Dir: dir,
-		Args: m.args(r), Prompt: in.Turn, Env: in.Env}
+	spec := m.spec(r, dir, in)
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
 		return fail(err)
 	}
@@ -152,23 +148,15 @@ func (m *Manager) Start(in Input) error {
 	return nil
 }
 
-func (m *Manager) args(r *run) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"mcp__team__brainstorm_moderate"},
+func (m *Manager) spec(r *run, dir string, in Input) runner.Spec {
+	engine, model := models.Split(models.Default())
+	return runner.Spec{ID: r.runID, Key: fmt.Sprintf("moderator-%d", r.moderationID), Dir: dir, Prompt: in.Turn, Env: in.Env,
+		Engine: engine, Model: model, System: systemPrompt, OneShot: true,
+		Allow: []string{"mcp__team__brainstorm_moderate"},
 		// no built-in tool: everything it needs is in the turn
-		"deny": []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
+		Deny: []string{"Read", "Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
 			"WebFetch", "WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill", "ToolSearch"},
-	}})
-	return []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", Model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
+		MCPServers: prompt.MCPServers(m.baseURL+"/mcp/"+r.token, nil),
 	}
 }
 

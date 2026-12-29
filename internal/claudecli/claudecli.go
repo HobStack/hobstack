@@ -32,6 +32,24 @@ func InstallCommand() []string {
 	return installCmd["unix"]
 }
 
+// GrokInstallCommand is Grok's official installer (https://x.ai/cli); nil on Windows, where it needs Git Bash and the
+// user runs it there.
+func GrokInstallCommand() []string {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	return []string{"bash", "-c", "curl -fsSL https://x.ai/cli/install.sh | bash"}
+}
+
+// CodexInstallCommand is Codex's official installer; nil on Windows, where agents do not
+// run on it yet.
+func CodexInstallCommand() []string {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	return []string{"sh", "-c", "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=true sh"}
+}
+
 func exeName() string {
 	if runtime.GOOS == "windows" {
 		return "claude.exe"
@@ -91,9 +109,9 @@ type Installer struct {
 	cmd     func(ctx context.Context) *exec.Cmd // the tests give another command
 }
 
-func NewInstaller() *Installer {
+// NewInstaller runs the command c (InstallCommand, GrokInstallCommand).
+func NewInstaller(c []string) *Installer {
 	return &Installer{cmd: func(ctx context.Context) *exec.Cmd {
-		c := InstallCommand()
 		return exec.CommandContext(ctx, c[0], c[1:]...)
 	}}
 }

@@ -1,7 +1,6 @@
 package team
 
 import (
-	"errors"
 	"log"
 	"slices"
 
@@ -190,13 +189,9 @@ func (t *Team) moderationInput(topic store.BrainstormTopic, m store.BrainstormMo
 			participants = append(participants, name)
 		}
 	}
-	acct, err := t.st.ProjectAccount(topic.ProjectID)
+	env, err := t.st.ProjectEnv(topic.ProjectID)
 	if err != nil {
-		return moderator.Input{}, errors.New("Claude account: " + err.Error())
-	}
-	var env []string
-	if acct != nil {
-		env = acct.Env()
+		return moderator.Input{}, err
 	}
 	return moderator.Input{ProjectID: topic.ProjectID, TopicID: topic.ID, ModerationID: m.ID, Env: env,
 		Turn: moderator.Turn(c, participants)}, nil

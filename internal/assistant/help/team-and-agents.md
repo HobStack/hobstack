@@ -1,5 +1,5 @@
 # Team and agents
-Each project has a team of Claude agents arranged as a tree: leads split the work, workers do it, reviewers check it.
+Each project has a team of agents (Claude, Grok or Codex, as you choose) arranged as a tree: leads split the work, workers do it, reviewers check it.
 
 Open it: the project's **Settings → Team** (`#/p/{project}/edit?tab=team`): the team canvas, full width. The **⚙** at the
 bottom right of an agent (or a double click on it) opens its settings in a window (Name, Role, Model, Effort, Takes, Reports
@@ -33,6 +33,19 @@ Definition of done, and "Compiled prompt" (what the agent actually receives). Sa
   Every agent can read files, write in its own folder and run shell commands; commands go through the command rules.
 - Effort: how hard the agent thinks. Empty = Claude Code's default. It applies from the next run.
 - Changing the model or the instructions does not need New chat.
+
+## Agents on Grok or Codex
+The main provider is chosen on the start page; others are turned on in Settings → **AI providers** (`#/settings/providers`).
+With another main provider Claude Code is not needed: the wizard, the map, brainstorm's moderator and Kai run on that one too.
+The Model list of an agent has a group for each provider that is on: "Grok (your Grok account)", with Grok's models and the others that
+account gives, and "Codex (your Codex account)", with the models of the ChatGPT or OpenAI account. Only that agent runs on it. The command
+rules, Needs you, hooks, skills and MCP servers work the same.
+- A lead can run on them too, but Claude is the safer choice there.
+- Moving an agent to another provider starts a new session.
+- They report no cost: their runs count as $0, so a budget per run never stops them. Stats shows the tokens.
+- The context size is shown for agents on Codex, not for the ones on Grok; Grok manages it by itself.
+- A group is missing: the provider is off in Settings → AI providers, or its command is not installed or not logged in; the list
+  refreshes within an hour or when HobStack restarts.
 
 ## Leads adding agents
 A lead can ask to add an agent (max 6 added); you approve it in Needs you, unless you asked for it in chat or the

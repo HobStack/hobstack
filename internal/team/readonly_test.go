@@ -17,7 +17,7 @@ func allowOf(t *testing.T, spec runner.Spec) []string {
 	var cfg struct {
 		Permissions struct{ Allow []string } `json:"permissions"`
 	}
-	if err := json.Unmarshal([]byte(argAfter(spec.Args, "--settings")), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(argAfter(spec.ClaudeArgs(), "--settings")), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	return cfg.Permissions.Allow
@@ -74,8 +74,8 @@ func TestReadOnlyRunKeepsSession(t *testing.T) {
 	f.task(t, "Change", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	work := f.fs.last(t, f.rook)
-	if argAfter(work.Args, "--append-system-prompt") != argAfter(run.Args, "--append-system-prompt") || argAfter(work.Args, "--resume") != "s-1" {
-		t.Fatalf("the session does not continue: resume=%q", argAfter(work.Args, "--resume"))
+	if argAfter(work.ClaudeArgs(), "--append-system-prompt") != argAfter(run.ClaudeArgs(), "--append-system-prompt") || argAfter(work.ClaudeArgs(), "--resume") != "s-1" {
+		t.Fatalf("the session does not continue: resume=%q", argAfter(work.ClaudeArgs(), "--resume"))
 	}
 }
 

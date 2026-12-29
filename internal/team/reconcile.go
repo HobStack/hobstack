@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"hobstack/internal/config"
+	"hobstack/internal/models"
 	"hobstack/internal/prompt"
 	"hobstack/internal/store"
 )
@@ -265,8 +266,9 @@ func (t *Team) Reconcile(projectID int64) error {
 	// handover starts the handover for a free agent with handover_due (the session went past the project's
 	// threshold), ahead of its notes and tasks; ran = the run started (without a session it is only cleared)
 	handover := func(a store.Agent) (ran bool, err error) {
-		// the threshold was turned off in the meantime: the handover no longer makes sense, only the marker is cleared
-		if p.ContextLimit <= 0 {
+		// the threshold was turned off or the agent moved to Grok in the meantime: the handover no longer makes sense,
+		// only the marker is cleared
+		if engine, _ := models.Split(a.Model); p.ContextLimit <= 0 || !models.ReportsContext(engine) {
 			if err := t.st.SetHandoverDue(a.ID, false); err != nil {
 				return false, err
 			}

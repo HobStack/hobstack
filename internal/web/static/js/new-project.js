@@ -1,5 +1,5 @@
 import { api, upload } from "./api.js";
-import { el, toast, topbar } from "./ui.js";
+import { el, toast, topbar, helperModels } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
 
 // The "New project" page (#/new): name, goal, folder, starter files and
@@ -102,8 +102,8 @@ export async function newProjectView(root) {
 
   // ---------- team: AI analysis ----------
   const model = el("select", { class: "select-small np-model", "aria-label": "Model for the analysis" },
-    (info.models || []).filter((m) => m.group === "latest").map((m) => el("option", { value: m.id }, m.label.replace(/ \(latest\)$/, ""))));
-  if ((info.models || []).some((m) => m.id === "sonnet")) model.value = "sonnet";
+    helperModels(info.models));
+  if (info.defaultModel) model.value = info.defaultModel;
   const analyzeBtn = el("button", { type: "button", class: "btn primary", onclick: analyze }, "Analyze & propose team");
   const createBtn = el("button", { type: "submit", form: "new-project", class: "btn primary" }, "Create project");
   const leadOnly = el("button", { type: "submit", form: "new-project", class: "link-btn np-lead-only" }, "Start with just the lead");

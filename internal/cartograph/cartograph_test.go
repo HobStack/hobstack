@@ -88,13 +88,13 @@ func (e *env) input(mode string) Input {
 
 func tokenOf(t *testing.T, s runner.Spec) string {
 	t.Helper()
-	i := slices.Index(s.Args, "--mcp-config")
+	i := slices.Index(s.ClaudeArgs(), "--mcp-config")
 	var cfg struct {
 		MCPServers map[string]struct {
 			URL string `json:"url"`
 		} `json:"mcpServers"`
 	}
-	json.Unmarshal([]byte(s.Args[i+1]), &cfg)
+	json.Unmarshal([]byte(s.ClaudeArgs()[i+1]), &cfg)
 	url := cfg.MCPServers["team"].URL
 	return url[strings.LastIndex(url, "/")+1:]
 }
@@ -140,8 +140,8 @@ func TestStartValidates(t *testing.T) {
 	if err != nil || !st.Running || st.Mode != ModeFull {
 		t.Fatalf("start: %+v %v", st, err)
 	}
-	if !slices.Contains(e.f.specs[0].Args, "sonnet") {
-		t.Fatalf("default model: %v", e.f.specs[0].Args)
+	if !slices.Contains(e.f.specs[0].ClaudeArgs(), "sonnet") {
+		t.Fatalf("default model: %v", e.f.specs[0].ClaudeArgs())
 	}
 	if _, err := e.m.Start(e.input(ModeFull)); err != ErrBusy {
 		t.Fatalf("second start: %v", err)
@@ -149,8 +149,8 @@ func TestStartValidates(t *testing.T) {
 	e.f.finish(0, runner.Outcome{Status: "stopped"})
 	e.st.RecordMapRun(e.p.ID, "opus", 0, false, "")
 	in.Model = ""
-	if _, err := e.m.Start(in); err != nil || !slices.Contains(e.f.specs[1].Args, "opus") {
-		t.Fatalf("last model: %v %v", err, e.f.specs[1].Args)
+	if _, err := e.m.Start(in); err != nil || !slices.Contains(e.f.specs[1].ClaudeArgs(), "opus") {
+		t.Fatalf("last model: %v %v", err, e.f.specs[1].ClaudeArgs())
 	}
 }
 
@@ -160,7 +160,7 @@ func TestArgsReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := e.f.specs[0]
-	args := strings.Join(s.Args, " ")
+	args := strings.Join(s.ClaudeArgs(), " ")
 	for _, want := range []string{"--permission-mode dontAsk", "--strict-mcp-config", "--setting-sources user", "--add-dir /srv/billing"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q in %s", want, args)
@@ -169,11 +169,11 @@ func TestArgsReadOnly(t *testing.T) {
 	if s.Dir != e.folder.Path {
 		t.Errorf("cwd = %s", s.Dir)
 	}
-	i := slices.Index(s.Args, "--settings")
+	i := slices.Index(s.ClaudeArgs(), "--settings")
 	var set struct {
 		Permissions struct{ Allow, Deny []string } `json:"permissions"`
 	}
-	json.Unmarshal([]byte(s.Args[i+1]), &set)
+	json.Unmarshal([]byte(s.ClaudeArgs()[i+1]), &set)
 	if !slices.Equal(set.Permissions.Allow, []string{"Read", "Glob", "Grep", "LS", "mcp__team__save_diagram", "mcp__team__delete_diagram"}) {
 		t.Errorf("allow = %v", set.Permissions.Allow)
 	}

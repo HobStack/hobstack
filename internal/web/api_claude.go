@@ -13,8 +13,8 @@ import (
 	"hobstack/internal/claudecli"
 )
 
-// claudeSetup: Claude Code on the machine (the start page when it is missing or not logged in). held = HobStack started
-// without claude and stopped new runs (team.Hold) until it finds it.
+// claudeSetup: Claude Code on the machine (the start page when it is missing or not logged in). held = none of the tools
+// the user works with is installed, so new runs are stopped (team.Hold) until one is (syncHold).
 type claudeSetup struct {
 	home    string
 	ctx     context.Context
@@ -26,10 +26,10 @@ type claudeSetup struct {
 	version map[string]string // path -> claude --version
 }
 
-// SetClaude activates the Claude Code page. missing = claude was not found at startup (runs are stopped with
-// team.Hold until it is installed). ctx lives as long as the app (the installer does not stop with the HTTP request).
+// SetClaude activates the start page. missing = no tool was found at startup (runs are stopped with
+// team.Hold until one is installed). ctx lives as long as the app (the installer does not stop with the HTTP request).
 func (s *Server) SetClaude(ctx context.Context, home string, missing bool) {
-	s.claude = &claudeSetup{home: home, ctx: ctx, install: claudecli.NewInstaller(), find: claudecli.Find,
+	s.claude = &claudeSetup{home: home, ctx: ctx, install: claudecli.NewInstaller(claudecli.InstallCommand()), find: claudecli.Find,
 		held: missing, version: map[string]string{}}
 }
 
@@ -44,13 +44,7 @@ func (s *Server) refindClaude() string {
 		s.runs.SetClaude(path)
 		log.Printf("claude: %s", path)
 	}
-	c.mu.Lock()
-	release := c.held
-	c.held = false
-	c.mu.Unlock()
-	if release {
-		s.team.Hold(false)
-	}
+	s.syncHold()
 	return path
 }
 
@@ -170,7 +164,7 @@ func (s *Server) loginClaude(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Install Claude Code first"})
 		return
 	}
-	if err := claudecli.OpenLogin(path); err != nil {
+	if err := claudecli.OpenLogin(path, "", "auth", "login"); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

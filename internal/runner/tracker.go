@@ -13,6 +13,7 @@ import (
 // tracker collects from stream-json what we need at the end of the run:
 // the session (for --resume), the final text, the cost and any errors.
 type tracker struct {
+	tool      string     // the name of the tool that runs, for messages
 	rateLimit *RateLimit // the last rate_limit_event
 	sessionID string
 	result    string
@@ -268,7 +269,7 @@ func (t *tracker) outcome(runID string, waitErr error, stopped bool) Outcome {
 	case waitErr != nil:
 		o.Status, o.Error = "failed", waitErr.Error()
 	case !t.hasResult:
-		o.Status, o.Error = "failed", "claude exited without a result"
+		o.Status, o.Error = "failed", t.tool+" exited without a result"
 	}
 	return o
 }

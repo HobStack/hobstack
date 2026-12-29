@@ -59,7 +59,7 @@ func TestMapAPI(t *testing.T) {
 	if code != http.StatusAccepted || !strings.Contains(string(raw), `"running":true`) {
 		t.Fatalf("start: %d %s", code, raw)
 	}
-	if args := strings.Join(st.specs[0].Args, " "); !strings.Contains(args, "--add-dir "+other.Workdir) || !strings.Contains(st.specs[0].Prompt, "Billing") {
+	if args := strings.Join(st.specs[0].ClaudeArgs(), " "); !strings.Contains(args, "--add-dir "+other.Workdir) || !strings.Contains(st.specs[0].Prompt, "Billing") {
 		t.Fatalf("linked project not in the run: %s", args)
 	}
 	if code, _ := e.do(t, "POST", base(p), map[string]string{"mode": "full"}); code != http.StatusConflict {

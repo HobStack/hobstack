@@ -70,10 +70,10 @@ func TestTaskSessionsOffResumesAgentSession(t *testing.T) {
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if got := argAfter(run.Args, "--resume"); got != "s-agent" {
+	if got := argAfter(run.ClaudeArgs(), "--resume"); got != "s-agent" {
 		t.Fatalf("--resume = %q, want s-agent", got)
 	}
-	if hasFlag(run.Args, "--fork-session") {
+	if hasFlag(run.ClaudeArgs(), "--fork-session") {
 		t.Fatal("the agent session is resumed without --fork-session")
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s2"})
@@ -89,8 +89,8 @@ func TestFreshSessionPerTask(t *testing.T) {
 	t1 := f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if hasFlag(run.Args, "--resume") {
-		t.Fatalf("new task: no --resume, got %v", argAfter(run.Args, "--resume"))
+	if hasFlag(run.ClaudeArgs(), "--resume") {
+		t.Fatalf("new task: no --resume, got %v", argAfter(run.ClaudeArgs(), "--resume"))
 	}
 	if _, err := f.tm.ReportDone(f.workerCaller(f.rook, t1.ID), "", mcp.Report{Summary: "done"}); err != nil {
 		t.Fatal(err)
@@ -111,10 +111,10 @@ func TestFreshSessionPerTask(t *testing.T) {
 	if again.ID == run.ID {
 		t.Fatal("no new run after Send back")
 	}
-	if got := argAfter(again.Args, "--resume"); got != "s-t1" {
+	if got := argAfter(again.ClaudeArgs(), "--resume"); got != "s-t1" {
 		t.Fatalf("after Send back --resume = %q, want s-t1", got)
 	}
-	if hasFlag(again.Args, "--fork-session") {
+	if hasFlag(again.ClaudeArgs(), "--fork-session") {
 		t.Fatal("the task session is resumed without --fork-session")
 	}
 }
@@ -129,10 +129,10 @@ func TestTaskStartedBeforeSettingResumesAgentOnce(t *testing.T) {
 	f.taskSessions(t, true)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if got := argAfter(run.Args, "--resume"); got != "s-agent" {
+	if got := argAfter(run.ClaudeArgs(), "--resume"); got != "s-agent" {
 		t.Fatalf("task started before the setting: --resume = %q, want s-agent", got)
 	}
-	if !hasFlag(run.Args, "--fork-session") {
+	if !hasFlag(run.ClaudeArgs(), "--fork-session") {
 		t.Fatal("the agent session resumed on a task must be forked (--fork-session)")
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-x"})
@@ -159,8 +159,8 @@ func TestStageHandoffNoForeignSession(t *testing.T) {
 	f.requeue(t, t1.ID, f.rook)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if hasFlag(run.Args, "--resume") {
-		t.Fatalf("Rook does not resume any session, got --resume %q", argAfter(run.Args, "--resume"))
+	if hasFlag(run.ClaudeArgs(), "--resume") {
+		t.Fatalf("Rook does not resume any session, got --resume %q", argAfter(run.ClaudeArgs(), "--resume"))
 	}
 }
 
@@ -174,10 +174,10 @@ func TestSettingOffIgnoresTaskSessions(t *testing.T) {
 	}
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if got := argAfter(run.Args, "--resume"); got != "s-agent" {
+	if got := argAfter(run.ClaudeArgs(), "--resume"); got != "s-agent" {
 		t.Fatalf("setting off: --resume = %q, want s-agent", got)
 	}
-	if hasFlag(run.Args, "--fork-session") {
+	if hasFlag(run.ClaudeArgs(), "--fork-session") {
 		t.Fatal("setting off: no --fork-session")
 	}
 }
@@ -381,8 +381,8 @@ func TestResumedTaskNoPriorBlock(t *testing.T) {
 	f.requeue(t, t2.ID, f.rook)
 	mustReconcile(t, f)
 	run := f.fs.last(t, f.rook)
-	if run.ID == first.ID || argAfter(run.Args, "--resume") != "s-t2" {
-		t.Fatalf("the second run must resume s-t2, got %q", argAfter(run.Args, "--resume"))
+	if run.ID == first.ID || argAfter(run.ClaudeArgs(), "--resume") != "s-t2" {
+		t.Fatalf("the second run must resume s-t2, got %q", argAfter(run.ClaudeArgs(), "--resume"))
 	}
 	if strings.Contains(run.Prompt, "Earlier work in this thread") || strings.Contains(run.Prompt, "Earlier attempt on this task") {
 		t.Fatalf("session resumed: no block:\n%s", run.Prompt)
@@ -411,8 +411,8 @@ func TestFreshSessionOnStartedTaskGetsOwnAttempt(t *testing.T) {
 	if again.ID == run.ID {
 		t.Fatal("no new run after Send back")
 	}
-	if hasFlag(again.Args, "--resume") {
-		t.Fatalf("hash changed: no --resume, got %q", argAfter(again.Args, "--resume"))
+	if hasFlag(again.ClaudeArgs(), "--resume") {
+		t.Fatalf("hash changed: no --resume, got %q", argAfter(again.ClaudeArgs(), "--resume"))
 	}
 	i := strings.Index(again.Prompt, "Earlier attempt on this task:")
 	if i < 0 || !strings.Contains(again.Prompt[i:], "added login form") {
@@ -507,7 +507,7 @@ func TestHandoverAfterLimit(t *testing.T) {
 	if !strings.Contains(run.Prompt, "being cleared") {
 		t.Fatalf("the next run is the handover:\n%s", run.Prompt)
 	}
-	if got := argAfter(run.Args, "--resume"); got != "s-old" {
+	if got := argAfter(run.ClaudeArgs(), "--resume"); got != "s-old" {
 		t.Fatalf("the handover resumes the agent's session: --resume = %q", got)
 	}
 	if strings.Contains(run.Prompt, "next question") {
@@ -529,8 +529,8 @@ func TestHandoverAfterLimit(t *testing.T) {
 	if next.ID == run.ID {
 		t.Fatal("no run after the handover")
 	}
-	if hasFlag(next.Args, "--resume") {
-		t.Fatalf("after the handover: no --resume, got %q", argAfter(next.Args, "--resume"))
+	if hasFlag(next.ClaudeArgs(), "--resume") {
+		t.Fatalf("after the handover: no --resume, got %q", argAfter(next.ClaudeArgs(), "--resume"))
 	}
 	if !strings.Contains(next.Prompt, "next question") {
 		t.Fatalf("the note is delivered after the handover:\n%s", next.Prompt)
@@ -612,7 +612,7 @@ func TestHandoverOnPauseOnlyWithChatNote(t *testing.T) {
 	}
 	f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone})
 	mustReconcile(t, f)
-	if next := f.fs.last(t, f.rook); !strings.Contains(next.Prompt, "next question") || hasFlag(next.Args, "--resume") {
+	if next := f.fs.last(t, f.rook); !strings.Contains(next.Prompt, "next question") || hasFlag(next.ClaudeArgs(), "--resume") {
 		t.Fatalf("after the handover, the message on a new session:\n%s", next.Prompt)
 	}
 }
@@ -767,7 +767,7 @@ func TestEarlierAttemptWithoutTaskSessions(t *testing.T) {
 	f.fs.finish(hand.ID, runner.Outcome{Status: store.RunDone, SessionID: "s-agent"})
 	mustReconcile(t, f)
 	again := f.fs.last(t, f.rook)
-	if again.ID == hand.ID || hasFlag(again.Args, "--resume") {
+	if again.ID == hand.ID || hasFlag(again.ClaudeArgs(), "--resume") {
 		t.Fatalf("the task starts on a new session:\n%s", again.Prompt)
 	}
 	i := strings.Index(again.Prompt, "Earlier attempt on this task:")
@@ -793,7 +793,7 @@ func TestHandoverSkippedWhenLimitOff(t *testing.T) {
 		if strings.Contains(run.Prompt, "being cleared") || !strings.Contains(run.Prompt, "next question") {
 			t.Fatalf("paused=%v: no threshold, no handover:\n%s", paused, run.Prompt)
 		}
-		if argAfter(run.Args, "--resume") != "s-old" {
+		if argAfter(run.ClaudeArgs(), "--resume") != "s-old" {
 			t.Fatalf("paused=%v: the session stays", paused)
 		}
 		if getAgent(t, f, f.rook).HandoverDue {

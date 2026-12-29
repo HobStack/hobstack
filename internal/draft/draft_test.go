@@ -45,14 +45,14 @@ func newTest(t *testing.T) (*Manager, *fakeStarter) {
 
 func tokenOf(t *testing.T, s runner.Spec) string {
 	t.Helper()
-	for i, a := range s.Args {
+	for i, a := range s.ClaudeArgs() {
 		if a == "--mcp-config" {
 			var cfg struct {
 				MCPServers map[string]struct {
 					URL string `json:"url"`
 				} `json:"mcpServers"`
 			}
-			json.Unmarshal([]byte(s.Args[i+1]), &cfg)
+			json.Unmarshal([]byte(s.ClaudeArgs()[i+1]), &cfg)
 			url := cfg.MCPServers["team"].URL
 			return url[strings.LastIndex(url, "/")+1:]
 		}

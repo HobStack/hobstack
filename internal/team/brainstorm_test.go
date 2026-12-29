@@ -75,8 +75,8 @@ func TestBrainstormRunIsReadOnlyAndSeparate(t *testing.T) {
 	tp := topicWith(t, f, f.rook)
 	card := roundFor(t, f, tp, f.rook)
 	run := startCard(t, f, f.rook, card)
-	if hasFlag(run.Args, "--resume") {
-		t.Fatalf("the brainstorming run resumes the chat session: %v", run.Args)
+	if hasFlag(run.ClaudeArgs(), "--resume") {
+		t.Fatalf("the brainstorming run resumes the chat session: %v", run.ClaudeArgs())
 	}
 	for _, a := range allowOf(t, run) {
 		if strings.HasPrefix(a, "Write") || strings.HasPrefix(a, "Edit") {
@@ -123,8 +123,8 @@ func TestBrainstormFallbackToResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := startCard(t, f, f.rook, cards[0])
-	if argValue(next.Args, "--resume") != "bs-1" {
-		t.Fatalf("resume: %q", argValue(next.Args, "--resume"))
+	if argValue(next.ClaudeArgs(), "--resume") != "bs-1" {
+		t.Fatalf("resume: %q", argValue(next.ClaudeArgs(), "--resume"))
 	}
 	if !strings.Contains(next.Prompt, "Use rollback netcode") {
 		t.Fatal("the turn does not have the idea already given")
@@ -532,8 +532,8 @@ func TestOldCombinedRunsWithoutSession(t *testing.T) {
 
 	c := oldCombined(t, f, a, b, f.rook)
 	run = startCard(t, f, f.rook, c)
-	if hasFlag(run.Args, "--resume") {
-		t.Fatalf("the combine resumes the session: %v", run.Args)
+	if hasFlag(run.ClaudeArgs(), "--resume") {
+		t.Fatalf("the combine resumes the session: %v", run.ClaudeArgs())
 	}
 	turn := run.Prompt
 	if !strings.Contains(turn, "Combine these two answers") || !strings.Contains(turn, "Lockstep replays") {
