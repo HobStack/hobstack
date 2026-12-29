@@ -69,6 +69,7 @@ func (t *Team) TakeTask(c mcp.Caller, ref string) (string, error) {
 	}
 	task.AssigneeID = a.ID
 	task.Status, task.ReviewStage, task.StageID, task.ViaStages, task.Stopped, task.Held = store.StatusQueued, store.StageNone, nil, false, false, false
+	task.After = nil   // and asked for it now
 	task.ByUser = true // the user asked for it: they review the result
 	if err := t.saveTask(&task); err != nil {
 		return "", err

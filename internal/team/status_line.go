@@ -32,6 +32,7 @@ type StatusFacts struct {
 	UserDecides         bool   // in review / blocked and the user decides
 	RunError            string // the error of the latest run on the task ("" = none or it ended well)
 	OpenSubtasks        []string
+	StartsAfter         []string // queued: the tasks that must be Done first (create_task's after)
 	WaitingProjects     []string // linked projects that still owe work asked for from this task
 	Command             string   // the long command it waits for, with how long it has been running ("docker build · 12 min")
 	BusyOn              string   // queued: the task the assignee is working on now (T-N)
@@ -77,6 +78,8 @@ func Status(f StatusFacts) StatusLine {
 			shown = shown[:3]
 		}
 		l = StatusLine{"waiting", "Waiting for " + strings.Join(shown, ", ") + more}
+	case len(f.StartsAfter) > 0:
+		l = StatusLine{"waiting", "Starts after " + strings.Join(f.StartsAfter, ", ")}
 	case len(f.WaitingProjects) > 0:
 		l = StatusLine{"waiting", "Waiting for " + strings.Join(f.WaitingProjects, ", ")}
 	case f.Status == store.StatusInProgress && f.Working:
@@ -192,6 +195,9 @@ func (t *Team) TaskStatus(task store.Task, events []store.TaskEvent) (StatusLine
 	}
 	if task.Status == store.StatusQueued {
 		f.BusyOn = t.busyOn(task)
+		if f.StartsAfter, err = t.StartsAfter(task); err != nil {
+			return StatusLine{}, err
+		}
 	}
 	if task.Status == store.StatusDone {
 		for _, e := range events {

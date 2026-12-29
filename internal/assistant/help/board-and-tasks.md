@@ -44,6 +44,8 @@ Delete archives the task (its run stops); the toast has Undo, and Deleted (N) ab
 ## Common problems
 - "Waits for your OK" on a card: it was added with **Wait for my OK** (New task), or by the assistant when you asked for a task not to be started
   yet. It stays in Queued, no agent starts it; **Approve** (⋯ or in the task), or tell the assistant to start it.
+- "Starts after T-5" on a card: the lead made it wait for another task. It stays in Queued and starts by itself once that one is Done
+  (or deleted); **Start now** in the task lets it start at once.
 - "Stopped by you" on a card: you stopped it; Resume from ⋯ or drag it to Queued.
 - "No one is moving this task": see Troubleshooting (a task stuck In progress).
 - "Team paused" / tasks do not start: the team is stopped; press Start team on the top bar.

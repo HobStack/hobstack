@@ -834,7 +834,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     const askName = mine ? ((data.todos || []).length && data.todosBy ? data.todosBy : data.assignee) || "" : "";
     // worker: who is working on the task now (Stop stops them; the task then waits for Resume)
     const worker = (project.agents || []).find((a) => a.workingTaskId === t.id);
-    const key = [t.status, mine, byRoot, stuck, openKey, askName, worker?.id || 0, !!t.stopped, !!t.held, data.command?.id || 0, data.command?.ask].join("|");
+    const key = [t.status, mine, byRoot, stuck, openKey, askName, worker?.id || 0, !!t.stopped, !!t.held, (data.waitsFor || []).join(), data.command?.id || 0, data.command?.ask].join("|");
     if (key === actionsKey) return;
     actionsKey = key;
 
@@ -889,6 +889,10 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       const resume = el("button", { type: "button", class: "btn small primary" }, t.held ? "Approve" : "Resume");
       resume.addEventListener("click", run(resume, () => { const done = actions.taskAction(t, "resume"); return t.held ? decided(done) : done; }));
       parts.push(el("div", { class: "actions" }, el("span", { class: "hint" }, t.held ? "No agent starts this task until you approve it." : "You stopped this task; no one picks it up until you resume it."), el("span", { class: "grow" }), resume));
+    } else if (data.waitsFor?.length) {
+      const now = el("button", { type: "button", class: "btn small" }, "Start now");
+      now.addEventListener("click", run(now, () => actions.taskAction(t, "resume")));
+      parts.push(el("div", { class: "actions" }, el("span", { class: "hint" }, `It starts by itself after ${data.waitsFor.join(", ")}.`), el("span", { class: "grow" }), now));
     } else if (data.command && !worker) {
       // a long command HobStack runs for the agent (run_long_command): after hours the user says whether it may go on
       const c = data.command, stop = el("button", { type: "button", class: "btn small" }, "Stop");

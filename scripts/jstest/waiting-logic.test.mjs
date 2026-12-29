@@ -1,7 +1,7 @@
 // Tests for the "waiting on linked projects" card texts. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { waitingLine, waitingTag } from "../../internal/web/static/js/waiting-logic.js";
+import { afterLine, waitingLine, waitingTag } from "../../internal/web/static/js/waiting-logic.js";
 
 const pending = { requestId: 3, ref: "W-3", projectId: 9, projectName: "Backend", status: "pending", taskId: null, taskRef: "", taskStatus: "", agentName: "" };
 const approved = { requestId: 4, ref: "W-4", projectId: 7, projectName: "Billing", status: "approved", taskId: 55, taskRef: "T-12", taskStatus: "in_progress", agentName: "Lead" };
@@ -25,4 +25,12 @@ test("an approved request links to its task there", () => {
   assert.equal(t.text, "⇢ Billing · T-12");
   assert.equal(t.href, "#/p/7/tasks/55");
   assert.equal(t.title, "W-4: T-12 in Billing, with Lead (In progress). This task continues when it is delivered.");
+});
+
+test("a queued task that waits for others says which ones are left", () => {
+  const list = [{ id: 1, number: 5, status: "done" }, { id: 2, number: 6, status: "review" }];
+  assert.equal(afterLine({ status: "queued", after: [1, 2, 9] }, list), "Starts after T-6"); // 9: deleted
+  assert.equal(afterLine({ status: "queued", after: [1] }, list), "");
+  assert.equal(afterLine({ status: "in_progress", after: [2] }, list), "");
+  assert.equal(afterLine({ status: "queued" }, list), "");
 });

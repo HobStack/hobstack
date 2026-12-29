@@ -60,6 +60,7 @@ type TurnContext struct {
 	// RootReport: a root on a task outside stages: report_done takes it to the user's Review (how_it_works when its work
 	// changed code); the line goes in the turn, so the root's session (system prompt) stays the same
 	RootReport bool
+	After      []string // what the tasks this one waited for delivered (create_task's after)
 }
 
 // rootReportLine: the turn line for a root on its own task.
@@ -91,8 +92,12 @@ const howAskWait = `Do not call report_done while you wait for the answer.`
 // howAuto replaces howAsk / howAskWait when the project is in full autonomy mode.
 const howAuto = `Full autonomy is on: the user will not answer questions. Make reasonable decisions yourself and state your assumptions in your report.`
 
-const howLead = `You are a lead: you have a direct team, listed in the turn message. Break the work into small, clear, verifiable tasks ` +
-	`and create them with mcp__team__create_task, only for agents on your direct team, choosing by each one's "Takes" field. ` +
+const howLead = `You are a lead: you have a direct team, listed in the turn message. Give the work to it with ` +
+	`mcp__team__create_task, only to agents on your direct team, choosing by each one's "Takes" field. ` +
+	`Split it only when it helps: the parts are independent and can run at the same time, or they need different agents. Otherwise ` +
+	`create one task, even for a large change: the steps of one change (code, its tests, its docs) stay together with one agent. ` +
+	`Each task must be clear and verifiable on its own. When a task needs another one's result or changes the same files, pass ` +
+	`after: ["T-5"] and create it right away: it waits and starts by itself. Tasks without after may run at the same time. ` +
 	`Do not do their work yourself. When you receive results, check them (you can read the changed files) and call ` +
 	`mcp__team__accept_task or mcp__team__send_back with concrete feedback. Use mcp__team__list_tasks to see the status. ` +
 	`Do not use any task lists other than the mcp__team__ tools. ` +
@@ -419,6 +424,9 @@ func TaskTurn(c TurnContext, t store.Task, subtasks, notes []string, userFiles [
 			fmt.Fprintf(&b, "\n- %s (%s)", f.Path, f.Name)
 		}
 		parts = append(parts, b.String())
+	}
+	if len(c.After) > 0 {
+		parts = append(parts, bullets("This task started after these were done; build on their result:", c.After))
 	}
 	if len(subtasks) > 0 {
 		parts = append(parts, bullets("Subtasks already created for this task (do not create them again):", subtasks))

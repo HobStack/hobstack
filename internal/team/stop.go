@@ -150,6 +150,12 @@ func (t *Team) ResumeTaskVia(taskID int64, via string) error {
 		return err
 	}
 	if task.Status != store.StatusQueued || !task.Stopped {
+		// not stopped, but waiting for other tasks: the user lets it start now
+		if waits, err := t.StartsAfter(task); err != nil {
+			return err
+		} else if len(waits) > 0 {
+			return t.startNow(task, waits, via)
+		}
 		return StopError(task.Ref() + " is not stopped.")
 	}
 	return t.resumeLocked(task, "", via)

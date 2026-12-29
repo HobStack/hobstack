@@ -154,10 +154,16 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	} else {
 		statusLine = l
 	}
+	waitsFor, err := s.team.StartsAfter(task)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"hook":       s.hookOf(task.ID), // hook commands now (nil = none); hookFailed is in task
 		"command":    command,           // the long command HobStack runs for it, null = none
 		"statusLine": statusLine,        // where the task stands and why (team.Status)
+		"waitsFor":   waitsFor,          // queued: the tasks that must be Done before it starts (T-N)
 		"context":    map[string]int64{"tokens": ctxTokens, "window": ctxWindow},
 		"todos":      todos, // items left for the user
 		"decisions":  decisions,

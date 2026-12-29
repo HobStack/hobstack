@@ -62,6 +62,7 @@ test("20 rows, then all", () => {
 });
 
 test("a task's state line", () => {
+  assert.deepEqual(taskState(task(1, "queued", { after: ["T-5"] })), { text: "after T-5", tone: "off" });
   assert.deepEqual(taskState(task(1, "in_progress")), { text: "in progress", tone: "work" });
   assert.deepEqual(taskState(task(1, "in_progress", { status: "blocked" })), { text: "blocked", tone: "bad" });
   assert.deepEqual(taskState(task(1, "in_progress", { status: "review", stage: "Testing" })), { text: "Testing", tone: "work" });

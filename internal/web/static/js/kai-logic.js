@@ -111,6 +111,7 @@ export function taskState(t) {
   if (t.group === "review") return t.yours ? { text: "waits for your decision", tone: "wait" } : { text: "in review", tone: "off" };
   if (t.group === "done") return { text: "done", tone: "done" };
   if (t.held) return { text: "waits for your OK", tone: "wait" };
+  if (t.after?.length) return { text: `after ${t.after.join(", ")}`, tone: "off" };
   return { text: "queued", tone: "off" };
 }
 

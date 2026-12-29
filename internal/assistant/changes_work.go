@@ -188,12 +188,14 @@ func (m *Manager) planWork(p store.Project, tool string, args map[string]any) (p
 			}
 			o.Kind, title = opStop, "Stop "+t.Ref()
 		} else {
-			if !t.Stopped {
+			if !t.Stopped && len(t.After) == 0 { // a task that waits for others can be let to start now
 				return planned{}, fmt.Errorf("%s is not stopped", t.Ref())
 			}
 			o.Kind, title = opResume, "Resume "+t.Ref()
 			if t.Held {
 				title = "Approve " + t.Ref()
+			} else if !t.Stopped {
+				title = "Start " + t.Ref() + " without waiting for the tasks before it"
 			}
 		}
 		out.direct = !t.Held // the OK a held task waits for is the user's: only when they asked for it

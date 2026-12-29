@@ -2,6 +2,13 @@
 // the work requests it sent with request_project_work and still waits for). Tested in scripts/jstest/waiting-logic.test.mjs.
 
 // waitingLine: the card's status line ("Waiting on Backend", "Waiting on Backend, Billing"); "" = waits on nothing.
+// afterLine: a queued task that waits for others of its project (task.after: ids); tasks = the project's list, without the deleted ones
+export function afterLine(t, tasks) {
+  if (t.status !== "queued" || !t.after?.length) return "";
+  const open = (tasks || []).filter((x) => x.status !== "done" && t.after.includes(x.id)).map((x) => `T-${x.number}`);
+  return open.length ? `Starts after ${open.join(", ")}` : "";
+}
+
 export function waitingLine(waitingOn) {
   const names = [...new Set((waitingOn || []).map((w) => w.projectName).filter(Boolean))];
   return names.length ? `Waiting on ${names.join(", ")}` : "";

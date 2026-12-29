@@ -103,6 +103,7 @@ func (f HookFields) Empty() bool {
 type TaskBrief struct {
 	Goal     string
 	DoneWhen []string
+	After    []string // create_task only: the tasks (T-5) that must be Done before this one starts
 }
 
 // Report: report_done's text and summary fields. Outcome / Verified / NotDone are already checked;
@@ -441,6 +442,9 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	case "create_task":
 		b, berr := argBrief(p.Arguments)
 		if berr != nil {
+			return toolResult(berr.Error(), true)
+		}
+		if b.After, berr = strictList(p.Arguments, "after"); berr != nil {
 			return toolResult(berr.Error(), true)
 		}
 		text, err = s.backend.CreateTask(c, arg("title"), arg("description"), arg("assignee"), arg("continues"), arg("stage"), b)

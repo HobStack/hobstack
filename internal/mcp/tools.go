@@ -87,6 +87,8 @@ var createTaskTool = Tool{
 		"assignee":    str("The worker's name, exactly as in the team list. Required without stage; with stage optional (an agent from that stage to take it first; empty = the first free agent)"),
 		"stage":       str("Optional, only in projects with board stages: the stage the task enters, by name, exactly as in the stages list"),
 		"continues":   str(continuesArg),
+		"after": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 5,
+			"description": "Optional: tasks of this project that must be Done before this one starts (e.g. [\"T-5\"]). It waits in Queued and starts by itself once they are accepted, with their outcome in its turn. Use it when the task builds on their result or changes the same files"},
 	}),
 }
 

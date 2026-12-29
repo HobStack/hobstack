@@ -378,6 +378,7 @@ func (t *Team) Reconcile(projectID int64) error {
 	begin := func(task *store.Task, a store.Agent, msgs []store.Message) error {
 		ctx := ctxFor(a, task.ID)
 		ctx.Stage = stageLine(stages, *task)
+		ctx.After = afterLines(*task, tasks)
 		// a root outside stages reports its task to the user with report_done (the line in the turn)
 		ctx.RootReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
 		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
@@ -449,6 +450,10 @@ func (t *Team) Reconcile(projectID int64) error {
 		task := &tasks[i]
 		// stopped by the user: waits for Resume (it does not hold back the agent's notifications either)
 		if task.Status != store.StatusQueued || task.Stopped || heldTask[task.ID] {
+			continue
+		}
+		// it waits for other tasks (create_task's after): the end of each one reconciles the project again
+		if len(openAfter(*task, tasks)) > 0 {
 			continue
 		}
 		var a store.Agent

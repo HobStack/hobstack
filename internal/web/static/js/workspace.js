@@ -48,7 +48,7 @@ import { modRoute, splitTaskParam } from "./mods-logic.js";
 import { mountDevbar } from "./devbar.js";
 import { mountTerminal } from "./terminal.js";
 import { confirmDialog } from "./dialog.js";
-import { waitingLine, waitingTag } from "./waiting-logic.js";
+import { afterLine, waitingLine, waitingTag } from "./waiting-logic.js";
 import { workColumn, openedNeed } from "./kai-work.js";
 import { chatNeeds } from "./needs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
@@ -1949,6 +1949,8 @@ export async function workspaceView(root, projectId, route) {
     else if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
     else if (t.status === "queued" && t.held) line = el("span", { class: "task-line warn", title: "No agent starts it before you approve it: Approve in ⋯ or in the task" }, "Waits for your OK");
     else if (t.status === "queued" && t.stopped) line = el("span", { class: "task-line warn", title: "You stopped it. Resume it from ⋯ or drag it to Queued." }, "Stopped by you");
+    else if (afterLine(t, state.project.tasks))
+      line = el("span", { class: "task-line waiting-projects", title: "It starts by itself once they are Done" }, el("span", { class: "dot waiting-projects" }), afterLine(t, state.project.tasks));
     else if (working) line = el("span", { class: "task-line working" }, el("span", { class: "dot working" }), `${worker.name} \u00b7 working`);
     else if ((state.project.fillIns || []).some((f) => f.taskId === t.id)) line = el("span", { class: "task-line warn" }, "Waiting on you");
     // says what there is to do: Accept / Send back are in the modal (with the questions from Decide, if any)
