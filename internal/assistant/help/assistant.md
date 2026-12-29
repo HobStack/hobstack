@@ -14,6 +14,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
   goes to the assistant with Enter (the first row reads ✦ Ask Kai: "<your text>"). One or two words still search
   projects and tasks.
+- @ in the message opens the list of projects (type to filter, Enter picks one): it then knows exactly which project is meant.
 - The clip next to the field attaches files (also pasted or dropped on the chat): it reads them, pictures and PDFs too, but cannot pass a file on to a task or an agent.
 - Enter sends a message, Shift+Enter starts a new line; while it answers (three dots in its bubble) Stop, next to the field, ends the answer, and a message
   sent meanwhile waits its turn. Before it looks something up, it first says in one line what it is about to do. A page it opens for you also shows as "Open it again →" in the panel.

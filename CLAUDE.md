@@ -265,6 +265,7 @@ Done (@ in chat): in the chat with an agent, @ opens the list of the project's c
 git ls-files with .gitignore, otherwise a walk without node_modules/vendor/dist/build/hidden folders; max 20000 per folder,
 cache 30 s; GET /api/projects/{id}/code-files?q=&agent=); choosing writes @path (relative to the agent's folder, absolute
 in the others), the agent reads the file by itself. UI: static/js/mentions.js.
+In the assistant's chat (its page, the panel, the small window) @ lists the projects (attachProjectMentions); the turn then says which ones were named, with their ids (assistant/named.go).
 @ also works in the comment on a task: ?task= puts first the files modified by the task and by sub-tasks (label
 "changed", the most recent first, no duplicates), with paths relative to the folder of the agent that receives the comment.
 Done (account limits on Stats): the runner keeps the last rate_limit_event from stream-json (the 5-hour window and the

@@ -6,7 +6,8 @@ import { growField } from "./grow-field.js";
 import { openImage } from "./image-viewer.js";
 import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
-import { cachedProjects } from "./project-cache.js";
+import { cachedProjects, loadProjects, projectsStale } from "./project-cache.js";
+import { attachProjectMentions } from "./mentions.js";
 import { sentence } from "./live.js";
 import { doingText } from "./live-logic.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
@@ -288,7 +289,14 @@ function build() {
       el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
       el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/settings/assistant"; } }, "Settings")));
   const tools = el("div", { class: "hsa-tools" }, chip, ctx);
-  const body = el("div", { class: "hsa-body" }, list, working, modeCard, el("div", { class: "hsa-compose" }, chips, clip, picker, input, stopBtn, sendBtn));
+  const compose = el("div", { class: "hsa-compose" }, chips, clip, picker, input, stopBtn, sendBtn);
+  const body = el("div", { class: "hsa-body" }, list, working, modeCard, compose);
+  // @ names a project: the list in memory at once, a fresh one for the next key
+  attachProjectMentions(input, compose, async () => {
+    const fresh = projectsStale() ? loadProjects() : null;
+    fresh?.catch(() => {});
+    return cachedProjects() || await fresh;
+  });
   onPasteFiles(input, addFiles);
   dropZone(body, addFiles);
   const expandBtn = el("button", { type: "button", class: "hsa-icon-btn", onclick: () => setExpanded(!panel.classList.contains("expanded")) });
