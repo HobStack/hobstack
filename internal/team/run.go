@@ -596,7 +596,15 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	if o.Status == store.RunFailed && runner.IsLimitError(o.Error) {
 		return t.limitHit(ar, a, o.Error)
 	}
-	if o.Status == store.RunFailed {
+	if o.Status == store.RunDone {
+		t.backOnline(ar.projectID)
+	}
+	noNetwork := o.Status == store.RunFailed && runner.IsNetworkError(o.Error)
+	if noNetwork {
+		if err := t.offlineFailed(ar, a, o); err != nil {
+			return err
+		}
+	} else if o.Status == store.RunFailed {
 		t.note(ar.projectID, a.ID, "Run failed: "+o.Error, true)
 	}
 	if ar.taskID == 0 {
@@ -671,6 +679,18 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 		return err
 	}
 	waiting = waiting || approval
+	if noNetwork {
+		if waiting {
+			return nil // stays In progress; the answer puts it in the queue
+		}
+		task.Status = store.StatusQueued
+		if err := t.saveTask(&task); err != nil {
+			return err
+		}
+		t.taskEvent(task, "requeued", actorHobStack, "Claude could not be reached; back in the queue, it goes on by itself")
+		t.emit(ar.projectID, "task", task)
+		return nil
+	}
 	switch o.Status {
 	case store.RunStopped:
 		if waiting {

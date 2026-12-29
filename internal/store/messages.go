@@ -171,6 +171,15 @@ func (s *Store) MarkDelivered(ids []int64, runID string) error {
 	return tx.Commit()
 }
 
+// ReturnMessages: the run could not start on the messages it took, so the next one gets them.
+func (s *Store) ReturnMessages(runID string) error {
+	if runID == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE messages SET delivered = 0, taken_run = '' WHERE taken_run = ?`, runID)
+	return err
+}
+
 // LastChatRequest returns the user's last chat message to the agent sent before the given time
 // (not an answer, not on a task): what the agent was answering when it asked a question in chat.
 // The times are compared after parsing (RFC3339Nano strings do not sort as text).

@@ -94,6 +94,9 @@ func (t *Team) Reconcile(projectID int64) error {
 	if switching {
 		return t.applySwitch(projectID)
 	}
+	if t.isOffline(projectID) {
+		return nil // wentOffline's timer wakes the project
+	}
 
 	p, err := t.st.GetProject(projectID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -944,6 +947,7 @@ func (t *Team) UserReplyVia(agentID int64, text string, attachmentIDs []int64, r
 		quoted = &q
 	}
 	m, err := t.addUserMessageFull(a, text, attachmentIDs, false, false, nil, quoted, via)
+	t.backOnline(a.ProjectID)
 	t.work.Unlock()
 	if err != nil {
 		return store.Message{}, err

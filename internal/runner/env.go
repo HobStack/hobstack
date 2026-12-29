@@ -75,3 +75,17 @@ func IsAuthError(msg string) bool {
 	}
 	return false
 }
+
+// networkMarkers: claude's errors when the computer has no network, or lost it (taken from real failed runs).
+var networkMarkers = []string{"can't reach the api server", "your computer went to sleep", "your computer was asleep"}
+
+// IsNetworkError says whether a run failed because Claude could not be reached: it works again once the network is back.
+func IsNetworkError(msg string) bool {
+	m := strings.ToLower(msg)
+	for _, s := range networkMarkers {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}
