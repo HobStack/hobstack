@@ -9,11 +9,10 @@ Commands (`#/p/{project}/edit?tab=commands`).
   `git push --force` covers `-f` and `--force-with-lease`, `docker compose down -v` covers `docker-compose -f x.yml down
   --volumes`. The most specific rule decides; Block always wins.
 - By default a plain `git push` runs. These ask: a forced push, `git reset --hard`, `git clean`, `rm -rf`,
-  `docker compose down -v`, `docker volume rm`, `php artisan migrate:fresh` and `db:wipe`, `ssh`, `scp`, `rsync` to
+  `docker compose down -v`, `docker volume rm`, `ssh`, `scp`, `rsync` to
   another computer, `brew install`. `sudo` is blocked.
 - An Ask rule lets through what loses nothing: deleting what can be made again (node_modules, dist, build, caches,
-  scratch and temporary files, inside the project or the temporary folder), a local rsync, `git clean --dry-run`,
-  `migrate:fresh --env=testing`. A Block rule has no exceptions.
+  scratch and temporary files, inside the project or the temporary folder), a local rsync, `git clean --dry-run`. A Block rule has no exceptions.
 - **Allow** runs it; **Ask** refuses it and asks you in Needs you; **Block** refuses it. When a task cannot be finished
   without a blocked command, the agent says so and the task waits for you in Needs you (Allow on T-N, Allow in this
   project, Keep blocked).

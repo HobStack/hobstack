@@ -27,8 +27,6 @@ var DefaultCommandRules = []CommandRule{
 	{Prefix: "rm -rf", Mode: CmdAsk},
 	{Prefix: "docker compose down -v", Mode: CmdAsk},
 	{Prefix: "docker volume rm", Mode: CmdAsk},
-	{Prefix: "php artisan migrate:fresh", Mode: CmdAsk},
-	{Prefix: "php artisan db:wipe", Mode: CmdAsk},
 	{Prefix: "ssh", Mode: CmdAsk},
 	{Prefix: "scp", Mode: CmdAsk},
 	{Prefix: "rsync", Mode: CmdAsk},
