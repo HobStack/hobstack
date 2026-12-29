@@ -12,13 +12,15 @@ function run(m, a, b, { aim = null, hover = false } = {}) {
 const span = (poses, k) => Math.max(...poses.map((p) => p[k])) - Math.min(...poses.map((p) => p[k]));
 const max = (poses, k) => Math.max(...poses.map((p) => Math.abs(p[k])));
 
-test("under the cursor the eyes slide after it as far as the shape lets them, the body stays in its place, straight", () => {
+test("under the cursor the eyes slide after it as far as the shape lets them, the body goes and turns after them", () => {
   const m = newMotion(1, 0, { tilt: -18, x: 6, y: -6 }); m.room = Array.from({ length: 32 }, (_, i) => (i === 0 ? 16 : 7));
   const p = run(m, 0, 2500, { aim: { x: 1, y: 0 }, hover: true }), end = p.at(-1);
   assert.ok(Math.abs(end.ex - 16) < 0.1, `eyes ${end.ex}`);
   assert.ok(Math.max(...p.map((q) => q.ex)) < 16.5, "they arrive softly, no springing back");
   assert.ok(Math.abs(p.find((q) => q.t > 330).ex - 16) < 1, "in a third of a second");
-  assert.ok(end.x < 2 && Math.abs(end.rot) < 0.1 && end.sx === 1);
+  assert.ok(Math.abs(end.x - 5.5) < 0.1 && Math.abs(end.rot - 5) < 0.2 && end.sx < 0.97, "the body follows");
+  const half = (k) => p.find((q) => Math.abs(q[k] - p[0][k]) >= Math.abs(end[k] - p[0][k]) / 2).t;
+  assert.ok(half("x") > half("ex"), "a moment later");
   assert.ok(end.ew < 0.85, "narrower near the edge, as on a ball");
   assert.ok(Math.abs(run(m, 2500, 5000, { aim: { x: 0, y: 1 }, hover: true }).at(-1).ey - 7) < 0.1, "less room below");
   assert.equal(roomAt([4, 8], 1, 0), 4); assert.equal(roomAt([4, 8], -1, 0), 8); assert.ok(Math.abs(roomAt([4, 8], 0, 1) - 6) < 1e-9);

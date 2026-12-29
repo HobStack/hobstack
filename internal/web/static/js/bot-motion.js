@@ -4,13 +4,14 @@
 // It stands still, the head leaning and the eyes aside, each its own way (rest, bot-logic.js restOf), unless something happens. States: idle, thinking (looks up, from side to side, and sways), working (reads left and right, the whole body with it, and bounces),
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // idea (as news: the assistant has a suggestion), needs (one hop, then the head stays tilted, with a surprised face), asks (the same, one brow up:
-// a question), hurt (its last run failed: sad, with a plaster), paused (eyes shut). Some have a sign at the top left (SIGN). Under the cursor (hover) any of them holds its head straight and
-// its eyes slide after it, as far as the shape lets them (m.room, bot-logic.js roomOf), narrower near the edge as on a ball; it blinks.
+// a question), hurt (its last run failed: sad, with a plaster), paused (eyes shut). Some have a sign at the top left (SIGN). Under the cursor (hover) any of them straightens its head,
+// the body goes and turns after it and its eyes slide further, as far as the shape lets them (m.room, bot-logic.js roomOf), narrower near the edge as on a ball; it blinks.
 // Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
 // dizzy (dragged around in circles), fly (the desktop icon thrown: it rolls over once and squashes on the edge), touched (the desktop icon under the cursor itself: a hop and happy eyes).
 
 const FACE_ROOM = 8;         // how far a drawn face goes (it is wider than the eyes), and the eyes until their shape's room is known
-const BODY = 0.1, BUSY = 0.3; // the body stays in its place, the eyes do the moving: it goes only this much of their way
+const BODY = { x: 5.5, y: 4.5 }; // how far the body goes after the eyes, a moment later and softer
+const TURN = 5, NARROW = 0.05;   // and it turns that way: degrees, and how much narrower it gets, as a solid thing would
 export const LEAN = 6;       // degrees, at rest, when it has no rest of its own
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
 const DIZZY = 3800, REFUSE = 420, LAND = 800;
@@ -175,16 +176,18 @@ function poseAt(m, now, aim, hover, touched) {
   else if (m.state === "working") look = { x: Math.sin(t * 2.8) * 0.92, y: 0.3 + Math.sin(t * 1.4) * 0.2 };
   const { rest } = m, resting = !hover && !m.moment && (m.state === "idle" || m.state === "paused" || m.state === "hurt"), side = Math.sign(rest.tilt) || 1;
   const drawn = touched || m.moment?.kind === "done" || (FACE[m.state] && m.state !== "paused"), far = roomAt(m.room, look.x, look.y);
-  const go = drawn ? Math.min(far, FACE_ROOM) : far, follow = hover ? BODY : BUSY;
+  const go = drawn ? Math.min(far, FACE_ROOM) : far;
   // no spring back at the end: they arrive softly and stay
   spring(m.eyes, 0, 2, resting ? rest.x : look.x * go, 270, 32, dt);
   spring(m.eyes, 1, 2, resting ? rest.y : look.y * go, 270, 32, dt);
-  spring(m.body, 0, 2, look.x * go * follow, 120, 20, dt);
-  spring(m.body, 1, 2, look.y * go * follow, 120, 20, dt);
-  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + (hover ? 0 : look.x * 5), 190, 26, dt);
+  // the body comes after them, softer: it swings a little past and back
+  spring(m.body, 0, 2, look.x * BODY.x, 95, 14, dt);
+  spring(m.body, 1, 2, look.y * BODY.y, 95, 14, dt);
+  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + look.x * TURN, 110, 16, dt);
 
   let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = 1, sy = 1;
   const stretch = (by) => { sy *= 1 + by; sx *= 1 - by; };
+  stretch(Math.abs(x / BODY.x) * NARROW - Math.max(0, y / BODY.y) * NARROW); // turned aside it is narrower, looking down it sits lower
   if (m.state === "thinking") { rot += Math.sin(t * TAU / 3) * 6; y -= (1 - Math.cos(t * TAU / 1.5)) * 1.5; stretch(Math.sin(t * TAU / 1.5) * 0.025); }
   if (m.state === "working") { // a soft bounce: lower and wider at the bottom, taller at the top
     const up = (1 - Math.cos(t * TAU / 0.95)) / 2;

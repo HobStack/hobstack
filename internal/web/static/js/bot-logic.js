@@ -123,7 +123,7 @@ export function restOf(bot) {
   const next = () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
   next();
   const one = (v) => Math.round(v * 10) / 10, side = () => (next() < 0.5 ? -1 : 1);
-  return { tilt: one(side() * (9 + next() * 10)), x: one(side() * (5 + next() * 3)), y: one(next() < 0.75 ? -4 - next() * 4 : 2 + next() * 2) };
+  return { tilt: one(side() * (14 + next() * 10)), x: one(side() * (5 + next() * 3)), y: one(next() < 0.75 ? -4 - next() * 4 : 2 + next() * 2) };
 }
 
 export const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

@@ -8,7 +8,7 @@ const all = SHAPES.flatMap((shape) => SOFT_COLORS.map((body) => restOf({ shape, 
 
 test("every avatar leans clearly and looks aside, both ways, and hardly two alike", () => {
   for (const r of all) {
-    assert.ok(Math.abs(r.tilt) >= 9 && Math.abs(r.tilt) <= 19, JSON.stringify(r));
+    assert.ok(Math.abs(r.tilt) >= 14 && Math.abs(r.tilt) <= 24, JSON.stringify(r));
     assert.ok(Math.abs(r.x) >= 5 && Math.abs(r.x) <= 9 && Math.abs(r.y) >= 2 && Math.abs(r.y) <= 8, JSON.stringify(r));
   }
   for (const k of ["tilt", "x"]) { const left = all.filter((r) => r[k] < 0).length / all.length; assert.ok(left > 0.4 && left < 0.6, `${k} ${left}`); }
