@@ -99,6 +99,9 @@ func TestAssistantDoAction(t *testing.T) {
 	if linked, _ := e.st.LinkedProjects(p.ID); len(linked) != 1 {
 		t.Fatal("not linked")
 	}
+	if all, _ := e.st.GetAssistantBatch(1); !strings.Contains(all.Changes, `"label":"Project","to":"Other"`) {
+		t.Fatalf("the link's card: %s", all.Changes)
+	}
 	// it loosens what agents may do: a card in every mode, also when the user asked
 	rules := []any{map[string]any{"prefix": "git push", "mode": "allow"}}
 	answer, err := do("PUT", "/api/projects/"+pid+"/commands", rules, true)

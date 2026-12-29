@@ -768,7 +768,8 @@ func (m *Manager) bodyLines(project int64, body any) []Change {
 				to = a.Name
 			}
 		}
-		out = append(out, Change{Label: strings.ToUpper(k[:1]) + k[1:], To: to, Full: true})
+		label := strings.TrimSuffix(k, "Id") // projectId is shown as the project's name
+		out = append(out, Change{Label: strings.ToUpper(label[:1]) + label[1:], To: to, Full: true})
 	}
 	return out
 }

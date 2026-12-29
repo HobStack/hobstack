@@ -682,7 +682,7 @@ var assistantTools = []Tool{
 	{
 		Name: "start_debate",
 		Description: "Starts a debate in a project's Brainstorm: the agents you name answer the question, react to each other, and the user gets a consensus " +
-			"and then a verdict. It starts at once and costs a run per agent and round.",
+			"and then a verdict. It starts at once, also with the team stopped, and costs a run per agent and round.",
 		InputSchema: schema([]string{"project", "title", "question", "participants"}, map[string]any{
 			"project":      str("The project's name or numeric id"),
 			"title":        str("Short title, max 60 characters"),
