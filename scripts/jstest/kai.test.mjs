@@ -31,7 +31,7 @@ test("Needs you rows are links: the task's window, or the project", () => {
   const p = { id: 1, name: "Fernly", agents: [{ id: 3, name: "Mara" }], needs: 2, questions: [{ id: 5, agentId: 3, text: "Stripe?", taskId: null, options: [] }],
     stuck: [{ taskId: 9, ref: "T-9" }] };
   const rows = by(workSections(work([]), needs([p]), 0), "needs").rows;
-  assert.deepEqual(rows.map((r) => [r.text, r.href]), [["Mara asks: Stripe?", "#/p/1/tasks"], ["T-9 is stuck", "#/p/1/tasks/9"]]);
+  assert.deepEqual(rows.map((r) => [r.text, r.href]), [["Mara asks: Stripe?", "#/p/1/chat"], ["T-9 is stuck", "#/p/1/tasks/9"]]);
 });
 
 test("a blocked task that is in Needs you is not repeated", () => {

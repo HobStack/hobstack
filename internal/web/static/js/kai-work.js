@@ -38,6 +38,9 @@ const open = new Set(); // the reads of the columns on the page
 // refreshWork: something in a project changed, or the app stream came back (app.js)
 export function refreshWork() { for (const load of open) load(); }
 
+// openedNeed: the Needs you row just opened; the chat page brings its box into view once it is drawn (workspace.js showNeed)
+export const openedNeed = { key: "" };
+
 // workColumn: projectId 0 = every project. Returns { el, bar (the line above the chat's field, wait-bar.js), skipInBar(keys: rows
 // the page shows by itself), setFollows(list), focusRow(key), destroy() }.
 export function workColumn({ projectId = 0 } = {}) {
@@ -148,7 +151,7 @@ export function workColumn({ projectId = 0 } = {}) {
           el("span", { class: "kai-ref" }), el("span", { class: "kai-agent", title: c.agentName }, agentAvatar({ name: c.agentName, avatar: c.agentAvatar }, 20))));
     }
     if (!r.task) {
-      return el("a", { class: "kai-row kai-need", href: r.href, "data-focus": r.key }, el("span", { class: "kai-title" }, r.text),
+      return el("a", { class: "kai-row kai-need", href: r.href, "data-focus": r.key, onclick: (e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) openedNeed.key = r.key; } }, el("span", { class: "kai-title" }, r.text),
         projectId ? null : el("span", { class: "kai-meta" }, mark, el("span", { class: "kai-project" }, r.project.name)));
     }
     const st = taskState(r.task);

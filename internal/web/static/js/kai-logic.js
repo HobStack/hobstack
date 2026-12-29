@@ -20,7 +20,7 @@ export function workSections(work, needs, projectId, follows = []) {
   for (const p of needs?.projects || []) {
     if (p.remote || !wanted(p.id)) continue;
     for (const r of needRows(p)) {
-      const href = r.href || `#/p/${p.id}/tasks`; // no task: answered on the board, in Needs you
+      const href = r.href || `#/p/${p.id}/chat` + (r.lead ? `/${r.lead}` : ""); // no task: answered above the chat's field
       waiting.add(href);
       rows.needs.push({ key: `${p.id}/${r.key}`, project: p, text: r.text, href });
     }

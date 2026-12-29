@@ -49,7 +49,8 @@ import { mountDevbar } from "./devbar.js";
 import { mountTerminal } from "./terminal.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
-import { workColumn } from "./kai-work.js";
+import { workColumn, openedNeed } from "./kai-work.js";
+import { chatNeeds } from "./needs-logic.js";
 import { assistantLayout, onWorkLayout } from "./work-layout.js";
 import { openTab } from "./project-tabs.js";
 import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
@@ -661,19 +662,35 @@ export async function workspaceView(root, projectId, route) {
     });
   }
 
-  // renderChatAsks: on the chat page, the agent's questions and access requests that belong to no task, above the field (on the
-  // board they are in Needs you). Only the boxes that come or go change, so a typed answer is not lost.
+  // needBox: the box of a thing that waits on the user, on the board and above the chat's field (kinds: needs-logic.js chatNeeds)
+  const agentOf = (id) => state.project.agents.find((a) => a.id === id);
+  const needBox = {
+    account: accountNode, limit: limitNode, question: questionNode, access: accessNode, agent: agentReqNode,
+    mcp: (r) => mcpRequestBox(r, { agent: agentOf(r.agentId), onDone: reload }),
+    hook: (r) => hookRequestBox(r, { agent: agentOf(r.agentId), stages: state.project.stages || [], folders: state.project.folders || [], onDone: reload }),
+    mod: (r) => modRequestBox(r, { agent: agentOf(r.agentId), onDone: reload }),
+    work: (r) => workRequestBox(r, { onDone: reload }),
+    library: (p) => libraryProposalBox(p, { onDone: reload }),
+  };
+
+  // renderChatAsks: on the chat page, all that waits on the user and belongs to no task, above the field (on the
+  // board it is in Needs you). Only the boxes that come or go change, so a typed answer is not lost.
   function renderChatAsks() {
     if (!inChat()) return;
-    const open = [...(state.project.questions || []).map((q) => [`q${q.id}`, q, questionNode]),
-      ...(state.project.access || []).map((r) => [`a${r.id}:${r.count}`, r, accessNode])].filter(([, x]) => !x.taskId);
-    workCol?.skipInBar(open.filter(([, x]) => x.agentId === state.selected).map(([key, x]) => `${projectId}/${key[0]}:${x.id}`)); // they are right here
-    const keys = new Set(open.map(([key]) => key));
+    const open = chatNeeds(state.project, state.selected);
+    workCol?.skipInBar(open.map((x) => `${projectId}/${x.need}`)); // they are right here
+    const shown = open.filter((x) => !(x.kind === "library" && x.item.madeByAgentId === state.selected)); // renderChatShare has its own card
+    const keys = new Set(shown.map((x) => x.key));
     for (const key of [...askNodes.keys()]) if (!keys.has(key)) askNodes.delete(key);
-    const nodes = open.filter(([, x]) => x.agentId === state.selected).map(([key, x, draw]) => {
-      if (!askNodes.has(key)) askNodes.set(key, draw(x));
-      const node = askNodes.get(key); // kept with what is typed in it; only the agent's avatar may have changed
-      node.querySelector(".avatar")?.replaceWith(agentAvatar(state.project.agents.find((a) => a.id === x.agentId), 20));
+    const nodes = shown.map((x) => {
+      if (!askNodes.has(x.key)) {
+        const box = needBox[x.kind](x.item);
+        box.dataset.need = `${projectId}/${x.need}`;
+        askNodes.set(x.key, box);
+      }
+      const node = askNodes.get(x.key); // kept with what is typed in it; only the agent's avatar may have changed
+      const a = agentOf(x.item.agentId);
+      if (a && (x.kind === "question" || x.kind === "access")) node.querySelector(".avatar")?.replaceWith(agentAvatar(a, 20));
       return node;
     });
     if (nodes.length === chatAsks.children.length && nodes.every((n, i) => n === chatAsks.children[i])) return;
@@ -681,7 +698,23 @@ export async function workspaceView(root, projectId, route) {
     nodes.forEach((n, i) => { if (chatAsks.children[i] !== n) chatAsks.insertBefore(n, chatAsks.children[i] || null); });
     chatAsks.hidden = !nodes.length;
     scrollDown();
+    showNeed();
   }
+
+  // showNeed: brings the box of the row of Needs you just pressed (kai-work.js openedNeed) into view; false = it is not here
+  function showNeed() {
+    const box = openedNeed.key && [...chatAsks.children].find((n) => n.dataset.need === openedNeed.key);
+    if (!box) return false;
+    openedNeed.key = "";
+    leadTabs.firstElementChild.click(); // a narrow window shows the chat or the work
+    box.scrollIntoView({ block: "nearest" });
+    box.classList.remove("need-here");
+    void box.offsetWidth; // the mark starts again
+    box.classList.add("need-here");
+    return true;
+  }
+  // pressed in the work column of this very chat: nothing to open
+  leadPage.addEventListener("click", (e) => { if (e.target.closest("a.kai-need") && showNeed()) e.preventDefault(); });
 
   // openDetails: "Open <agent>" from Needs you stays on the current page and opens the agent's panel on Details
   // (Cmd/Ctrl/Shift/middle click go to the link, in a new tab)
@@ -791,27 +824,27 @@ export async function workspaceView(root, projectId, route) {
     const mKey = mcpReqs.map((r) => r.id).join(",");
     if (mKey !== mcpReqKey) {
       mcpReqKey = mKey;
-      mcpReqList.replaceChildren(...mcpReqs.map((r) => mcpRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), onDone: reload })));
+      mcpReqList.replaceChildren(...mcpReqs.map(needBox.mcp));
     }
     const hKey = hookReqs.map((r) => r.id).join(",");
     if (hKey !== hookReqKey) {
       hookReqKey = hKey;
-      hookReqList.replaceChildren(...hookReqs.map((r) => hookRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), stages: state.project.stages || [], folders: state.project.folders || [], onDone: reload })));
+      hookReqList.replaceChildren(...hookReqs.map(needBox.hook));
     }
     const dKey = modReqs.map((r) => `${r.id}:${r.version}`).join(",");
     if (dKey !== modReqKey) {
       modReqKey = dKey;
-      modReqList.replaceChildren(...modReqs.map((r) => modRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), onDone: reload })));
+      modReqList.replaceChildren(...modReqs.map(needBox.mod));
     }
     const wKey = workReqs.map((r) => r.id).join(",");
     if (wKey !== workReqKey) {
       workReqKey = wKey;
-      workReqList.replaceChildren(...workReqs.map((r) => workRequestBox(r, { onDone: reload })));
+      workReqList.replaceChildren(...workReqs.map(needBox.work));
     }
     const lKey = proposals.map((p) => p.id).join(",");
     if (lKey !== libraryKey) {
       libraryKey = lKey;
-      libraryList.replaceChildren(...proposals.map((p) => libraryProposalBox(p, { onDone: reload })));
+      libraryList.replaceChildren(...proposals.map(needBox.library));
     }
     const u = state.project.usage;
     const acKey = (state.project.accountError ? `${state.project.accountName}:${state.project.accountError}` : "")

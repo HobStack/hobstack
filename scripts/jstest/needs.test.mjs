@@ -1,7 +1,7 @@
 // Tests for what waits on the user in every project (needs-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { needRows, needKeys, toastFor, mergeRemote, projectLink, waitingProjects } from "../../internal/web/static/js/needs-logic.js";
+import { chatNeeds, needRows, needKeys, toastFor, mergeRemote, projectLink, waitingProjects } from "../../internal/web/static/js/needs-logic.js";
 
 const empty = { questions: [], stuck: [], access: [], agentRequests: [], mcpRequests: [], modRequests: [], workRequests: [], fillIns: [], libraryProposals: [], accountError: "" };
 const proj = (id, name, extra) => ({ id, name, agents: [{ id: 1, name: "Atlas" }], ...empty, ...extra });
@@ -41,7 +41,7 @@ test("the toast: only what is new, in a project that is not on screen", () => {
   assert.equal(toastFor(null, shop, 0), null); // the first read
   assert.equal(toastFor(needKeys(resp()), shop, 2), null); // on screen
   const more = resp(proj(2, "Shop", { ...stuck(8), workRequests: [{ id: 7, fromProject: "Billing", title: "Add /export" }] }));
-  assert.deepEqual(toastFor(needKeys(shop), more, 5), { text: "Shop: Billing asks for work: Add /export", href: "#/p/2/tasks" });
+  assert.deepEqual(toastFor(needKeys(shop), more, 5), { text: "Shop: Billing asks for work: Add /export", href: "#/p/2" });
   assert.equal(toastFor(needKeys(resp()), resp(proj(2, "Shop", stuck(8, 9))), 0).text, "Shop: 2 new items");
   assert.deepEqual(toastFor(needKeys(resp()), resp(proj(2, "Shop", stuck(8)), proj(3, "Blog", stuck(1))), 0), { text: "2 projects need you" });
 });
@@ -82,4 +82,14 @@ test("another machine's projects stay apart from this computer's with the same n
 test("a project where nothing waits is not listed", () => {
   assert.deepEqual(waitingProjects(resp(proj(2, "Shop"))), []);
   assert.deepEqual(waitingProjects(null), []);
+});
+
+test("what has no task is answered in the lead's chat", () => {
+  const p = { id: 7, agents: [{ id: 1, name: "Ada", isRoot: true }, { id: 2, name: "Bo", isRoot: true }, { id: 3, name: "Cy" }], accountError: "x",
+    questions: [{ id: 1, agentId: 1 }, { id: 2, agentId: 2 }, { id: 3, agentId: 3, taskId: 9 }], access: [{ id: 4, agentId: 3, count: 1 }],
+    hookRequests: [{ id: 5, agentId: 1, name: "Lint" }], agentRequests: [{ id: 8, leadId: 2, taskId: 9 }], workRequests: [{ id: 6, title: "x" }] };
+  assert.deepEqual(chatNeeds(p, 1).map((x) => x.need), ["c:7", "q:1", "a:4", "hk:5", "w:6"]);
+  assert.deepEqual(chatNeeds(p, 2).map((x) => x.need), ["c:7", "q:2", "a:4", "r:8", "w:6"]);
+  // every row with no task leads to a chat that shows it
+  for (const r of needRows(p)) if (!r.href) assert.ok(chatNeeds(p, r.lead || 1).some((x) => x.need === r.key), r.key);
 });

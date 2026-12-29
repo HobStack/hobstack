@@ -1130,7 +1130,7 @@ lead-logic.js (tested): leadTabs (a gone lead -> the current one, none -> the pr
 event's oldURL; null = the projects' list is read first). The page is the project section "chat" (workspace.js placeChat moves the panel's
 own head, Team dropdown and chat into .lead-page and back; works in the board layout too, by address; no side panel there; drafts kept per
 agent in memory; chatAsks = the agent's chat questions and access requests above the field), with kai-work.js workColumn({projectId}) on the right,
-shared with Kai's page. Links with no task from the bell and the work column go to the board (#/p/N/tasks, where Needs you is).
+shared with Kai's page. What waits on the user with no task is drawn above the field too (needs-logic.js chatNeeds, the board's own boxes: needBox), so the work column's rows open the chat (#/p/N/chat, or the asking root lead's), never the board; a row pressed in that very chat brings its box into view.
 Done (agent avatars): agents.avatar (migration 073; "" = the letter) = "bot:<shape>:<body #rrggbb>:<eyes #rrggbb>", set only by PUT
 /api/agents/{id}/avatar {avatar} (api_agent_avatar.go; SSE "agent"; UpdateAgent never touches it); the assistant's avatar is one too, until the user chooses (persona-logic.js DEFAULT_AVATAR, a white flower), or a picture (PUT
 /api/assistant/avatar as JSON, else the multipart picture). The shapes: assets/agents-icons/NN-name.svg -> `node scripts/agent-icons.mjs` -> the sprite
