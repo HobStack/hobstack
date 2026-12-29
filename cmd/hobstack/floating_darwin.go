@@ -28,6 +28,7 @@ extern void goFloatSized(double w, double h);
 extern int goFloatThrow(double x, double y, double vx, double vy, double *out, int max, double *ms);
 extern void goFloatClose(void);
 extern void goFloatMenuOpened(double ms);
+extern int hsMediaState(NSScreen *s); // media_darwin.go
 extern void hsAddWork(NSMenu *menu); // menubar_darwin.go: RUNNING and WAITING ON YOU
 
 extern void hsSetFloatClosed(int closed); // menubar_darwin.go
@@ -50,6 +51,10 @@ extern void hsSetFloatClosed(int closed); // menubar_darwin.go
 #define HS_BUBBLE_TAIL 8.0
 static HSFloatPanel *hsBubble;
 static void hsBubbleHide(void);
+static BOOL hsMedia; // a video plays on the whole screen: the button is off it until that ends
+static BOOL hsBubbleAsked; // the bubble on screen is a reminder the user asked for, which shows over a video too
+static void hsFloatFront(void);
+static void hsFloatMediaLook(void);
 static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade); // fade: ms until it goes by itself, 0 = stays; nothing while the button is not on screen
 static NSDate *hsQuiet; // Quiet for 1 hour: until then no bubble but the reminders the user asked for
 static BOOL hsIsQuiet(void) { return hsQuiet != nil && hsQuiet.timeIntervalSinceNow > 0; }
@@ -384,6 +389,8 @@ static void hsBubbleFade(NSPanel *b, double ms) {
 
 static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade) {
 	if (hsIsQuiet() && !asked) return;
+	if (hsMedia && asked && hsFloatWanted && ![NSApp isActive]) hsFloatFront();
+	else if (hsMedia) return; // said again as the button comes back
 	if (hsFloat == nil || !hsFloat.visible || hsQuickShown()) return; // the small window shows it itself
 	hsBubbleHide();
 	NSFont *font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightSemibold];
@@ -411,6 +418,7 @@ static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade) {
 	v.tailY = -1; // not placed yet
 	hsBubblePlace();
 	hsBubble.alphaValue = 0;
+	hsBubbleAsked = asked;
 	[hsBubble orderFrontRegardless];
 	NSPanel *mine = hsBubble;
 	[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.18; mine.animator.alphaValue = 1; } completionHandler:nil];
@@ -656,6 +664,67 @@ static void hsFloatFollow(BOOL on) {
 	}
 }
 
+static void hsFloatFront(void) {
+	hsFloat.alphaValue = 1;
+	[hsFloat orderFrontRegardless];
+}
+
+// hsFloatScreen: the screen under the button's middle; the panel itself has none while it is hidden
+static NSScreen *hsFloatScreen(void) {
+	NSPoint mid = NSMakePoint(NSMidX(hsFloat.frame), NSMidY(hsFloat.frame));
+	for (NSScreen *s in NSScreen.screens) if (NSPointInRect(mid, s.frame)) return s;
+	return NSScreen.mainScreen;
+}
+
+// hsFloatMediaLook: hides the button while a video plays on the whole of its screen (not while its small window is open) and
+// brings it back after. macOS tells when an app takes the whole screen, but not when a video starts or stops: only while one has it,
+// look again every 3 s.
+static void hsFloatMediaLook(void) {
+	static NSTimer *again;
+	[again invalidate];
+	again = nil;
+	int state = hsFloatWanted && hsFloat != nil ? hsMediaState(hsFloatScreen()) : 0;
+	if (state > 0) {
+		again = [NSTimer scheduledTimerWithTimeInterval:3 repeats:NO block:^(NSTimer *t) { hsFloatMediaLook(); }];
+		again.tolerance = 1;
+	}
+	BOOL was = hsMedia;
+	hsMedia = state == 2 && !hsQuickShown();
+	if (hsMedia && hsFloat.visible && !(hsBubble != nil && hsBubbleAsked)) {
+		hsBubbleHide();
+		[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.3; hsFloat.animator.alphaValue = 0; }
+			completionHandler:^{ if (hsMedia && hsBubble == nil) [hsFloat orderOut:nil]; }];
+	} else if (was && !hsMedia && hsFloatWanted && ![NSApp isActive]) {
+		hsFloat.alphaValue = 0;
+		[hsFloat orderFrontRegardless];
+		[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.3; hsFloat.animator.alphaValue = 1; } completionHandler:nil];
+		[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.back()"];
+	}
+}
+
+// HSMediaWatch: an app takes the whole screen or leaves it (the menu bar goes or comes back), another desktop, another app
+@interface HSMediaWatch : NSObject
+@end
+@implementation HSMediaWatch
+- (void)look {
+	hsFloatMediaLook();
+	[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(settled) object:nil];
+	[self performSelector:@selector(settled) withObject:nil afterDelay:1]; // the switch to full screen is animated
+}
+- (void)settled { hsFloatMediaLook(); }
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)o change:(NSDictionary *)c context:(void *)x {
+	dispatch_async(dispatch_get_main_queue(), ^{ [self look]; });
+}
+@end
+static void hsFloatWatchMedia(void) {
+	static HSMediaWatch *watch;
+	watch = [HSMediaWatch new];
+	NSNotificationCenter *nc = NSWorkspace.sharedWorkspace.notificationCenter;
+	[nc addObserver:watch selector:@selector(look) name:NSWorkspaceActiveSpaceDidChangeNotification object:nil];
+	[nc addObserver:watch selector:@selector(look) name:NSWorkspaceDidActivateApplicationNotification object:nil];
+	[NSApp addObserver:watch forKeyPath:@"currentSystemPresentationOptions" options:0 context:NULL];
+}
+
 // hsFloatWatchActive: once, hide the button while HobStack is the active app and bring it back when it is not
 // (main thread).
 static void hsFloatWatchActive(void) {
@@ -671,9 +740,12 @@ static void hsFloatWatchActive(void) {
 	}];
 	[nc addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
 		if (!hsFloatWanted || hsQuickPicking) return;
-		[hsFloat orderFrontRegardless];
+		hsFloatMediaLook();
+		if (hsMedia) return;
+		hsFloatFront();
 		[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.back()"];
 	}];
+	hsFloatWatchMedia();
 }
 
 // hsFloatScreens writes the visible frames of the screens (x, y, w, h; the main screen first) into out and returns
@@ -731,7 +803,8 @@ static void hsFloatShow(double x, double y, const void *png, int len, const char
 		hsFloatWanted = YES;
 		hsFloatWatchActive();
 		hsFloatFollow(YES);
-		if (![NSApp isActive]) [hsFloat orderFrontRegardless];
+		hsFloatMediaLook();
+		if (![NSApp isActive] && !hsMedia) hsFloatFront();
 	});
 }
 
@@ -749,6 +822,7 @@ static void hsFloatMove(double x, double y) {
 static void hsFloatHide(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
 		hsFloatWanted = NO;
+		hsFloatMediaLook(); // stops its timer
 		hsFloatFollow(NO);
 		hsBubbleHide();
 		hsQuickClose();

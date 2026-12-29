@@ -11,6 +11,7 @@ Updates (`#/settings/updates`). A project's own settings are on the project (see
 - **Open HobStack in**: App window or Browser (takes effect the next time you open HobStack).
 - **Floating button on the desktop** (macOS): the assistant's icon above all windows, moving as it does in the app (it works,
   the eyes follow the cursor wherever it is, and it rests after 5 seconds without a move). While it has something you have not read it wears a big open smile. Right click = its menu (Quick Chat, Open HobStack, Close until Next Start...); drag = move it.
+  It hides while a video plays in full screen on its screen and comes back when the video is paused or ends; only a reminder you asked for shows over it.
 - **Feedback**: Ask for feedback every week, Send feedback…, Report a bug… (opens a GitHub issue; "Include the recent
   HobStack log" adds the redacted log, Show log file reveals the whole file).
 - **Quit HobStack**: stops the app and every agent; tasks in progress go back to Queued. It asks first when agents work or a command runs in a terminal.
