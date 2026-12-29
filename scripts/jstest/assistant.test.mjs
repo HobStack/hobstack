@@ -52,6 +52,12 @@ test("change cards: status, actions, clipped values", async () => {
   assert.deepEqual(batchActions("undone"), []);
   assert.deepEqual(batchActions("applied", true), []); // can't be undone
   assert.deepEqual(batchActions("proposed", true), ["apply", "drop"]);
+  // a suggestion can be refused for good; a question is answered on the card
+  assert.deepEqual(batchActions("proposed", true, "suggest_idea"), ["apply", "drop", "never"]);
+  assert.deepEqual(batchActions("proposed", true, "ask_question"), ["drop", "never"]);
+  assert.deepEqual(batchActions("applied", true, "suggest_idea"), []);
+  assert.equal(batchStatus("proposed", "suggest_idea").text, "Suggestion");
+  assert.equal(batchStatus("failed", "suggest_idea").text, "Failed");
   assert.deepEqual(clipValue("Go"), { short: "Go", cut: false, full: "Go" });
   const long = "word ".repeat(60);
   const c = clipValue(long, 20);

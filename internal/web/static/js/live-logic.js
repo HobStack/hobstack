@@ -19,6 +19,7 @@ const TEAM = {
   message_agent: "Writing to a lead", answer_question: "Answering a question", decide_task: "Deciding on a task", move_task: "Moving a task", stop_task: "Stopping a task", resume_task: "Starting a task again", delete_task: "Deleting a task",
   create_project: "Creating a project", delete_project: "Deleting a project", update_project: "Changing a project", start_team: "Starting a team", stop_team: "Stopping a team", update_agent: "Changing an agent",
   set_library_item: "Changing the project's Library", install_skill: "Adding a skill", set_stages: "Changing the columns", add_folder: "Adding a folder", update_folder: "Changing a folder", remove_folder: "Removing a folder",
+  get_habits: "Looking for what repeats", suggest_idea: "Writing a suggestion", ask_question: "Writing a question for you", remember_fact: "Noting how you like it", forget_fact: "Correcting what it knows",
   start_debate: "Starting a debate", do_action: "Making the change",
   brainstorm_signoff: "Signing the verdict", brainstorm_verdict: "Writing the verdict",
 };

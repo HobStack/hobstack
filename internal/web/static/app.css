@@ -3358,6 +3358,24 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .hsa-card-error { margin: 0; font-size: 12.5px; color: var(--red); }
 .hsa-card-actions { display: flex; gap: 6px; justify-content: flex-end; }
 
+/* a question from the assistant: its answers */
+.hsa-answers { display: flex; flex-wrap: wrap; gap: 6px; }
+.hsa-answers > .btn { white-space: normal; text-align: left; height: auto; min-height: 28px; }
+.hsa-answer-own { display: flex; gap: 6px; flex: 1 1 100%; }
+.hsa-answer-input { flex: 1; min-width: 0; height: 30px; font-size: 13px; padding: 0 8px; }
+.hsa-card .hsa-card-actions { flex-wrap: wrap; }
+
+/* Settings → Assistant: what it knows about you (facts-settings.js) */
+.facts { list-style: none; margin: 0; padding: 0; }
+.fact { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.fact > input { flex: 1; min-width: 0; }
+.fact-text { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-size: 13.5px; }
+.facts-none { padding: 12px 14px; }
+.facts-group { margin-top: 10px; }
+.facts-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; }
+.facts-add > input { flex: 1 1 260px; min-width: 0; }
+.facts-add > select { max-width: 200px; }
+
 /* the agent picker in the chat panel's head (workspace.js renderStrip) */
 .agent-pick { position: relative; min-width: 0; }
 .agent-pick > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;

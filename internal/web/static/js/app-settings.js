@@ -8,6 +8,7 @@ import { feedbackRows } from "./feedback.js";
 import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
 import { personaSettings } from "./persona-settings.js";
+import { factsSettings } from "./facts-settings.js";
 import { personaName, setPersona } from "./persona.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
@@ -175,6 +176,7 @@ export function notificationSettings() {
 export function assistantSettings() {
   const box = el("section", { class: "section set-section" });
   let d = null, app = {}, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+  const facts = factsSettings();
   let persona = null; // the Persona group: built once, so a text not saved yet survives the redraws below
 
   async function load() {
@@ -235,6 +237,12 @@ export function assistantSettings() {
       [["", "Ready-made phrases"], ["ai", `Written by ${personaName()}`], ["off", "Off"]].map(([v, label]) => el("option", { value: v }, label)));
     bubble.value = p.bubble || "";
 
+    const perDay = [1, 3, 5, 10, 20], max = Number(p.ideasMax) || 5;
+    const ideasMax = el("select", { class: "select-small", "aria-label": "Suggestions a day", disabled: busy || p.ideasOff,
+      onchange: (e) => put({ ideasMax: Number(e.target.value) }) },
+      [...new Set([...perDay, max])].sort((a, b) => a - b).map((v) => el("option", { value: String(v) }, String(v))));
+    ideasMax.value = String(max);
+
     // the context limit: -1 = never, 0 = the default (150K); a value set by hand elsewhere still shows
     const limits = [[50000, "50K tokens"], [100000, "100K tokens"], [0, "150K tokens (default)"], [200000, "200K tokens"], [-1, "Never"]];
     const cur = Number(p.contextLimit) || 0;
@@ -258,6 +266,20 @@ export function assistantSettings() {
       el("div", { class: "set-group" },
         settingRow("Follow work", `${personaName()} follows the work it was given and what you ask it to follow, and reports by itself when it is done, stuck or needs you: at most once a minute and 30 times a day. Off: what it follows is kept, but it does not look.`,
           toggle(!p.followOff, "Follow work", (on) => put({ followOff: !on }), busy))),
+      el("h3", { class: "set-sub" }, "Suggestions"),
+      el("div", { class: "set-group" },
+        settingRow("Suggest things by itself", `Once a day, after you worked, ${personaName()} looks at what you and the agents do again and again and suggests what would save you work: a hook, a tool, a skill, a recurring task, a connection. It may ask one short question a day, and the leads can suggest things too. Nothing starts before you press Apply.`,
+          toggle(!p.ideasOff, "Suggest things by itself", (on) => put({ ideasOff: !on }), busy)),
+        settingRow("Suggestions a day", "At most this many cards, from it and the leads together.", ideasMax, { off: p.ideasOff }),
+        settingRow("Look now", "Looks through the last two months right away. It takes a few minutes; what it finds comes in its chat.",
+          el("button", { type: "button", class: "btn small", disabled: busy || p.ideasOff, onclick: async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            try { await api("/api/assistant/ideas/look", { method: "POST", body: {} }); toast(`${personaName()} is looking`, "ok"); }
+            catch (err) { toast(err.message); }
+            btn.disabled = false;
+          } }, "Look now"), { off: p.ideasOff })),
+      facts,
       el("h3", { class: "set-sub" }, "Model"),
       el("div", { class: "set-group" },
         settingRow("Model", "The Claude model that answers. Sonnet by default.", model),

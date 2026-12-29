@@ -234,6 +234,8 @@ export function assistantEvent(ev) {
     if (d.id) s.batches.set(d.id, d);
     if (d.status === "applied" && was !== "applied" && GIVES_WORK.includes(d.tool)) openForWork([{ projectId: d.projectId }]);
     render();
+  } else if (ev.kind === "facts") {
+    window.dispatchEvent(new Event("hobstack-facts")); // facts-settings.js
   } else if (ev.kind === "follows") {
     setFollows(ev.data);
   } else if (ev.kind === "status") {
@@ -522,10 +524,12 @@ function messageNode(m) {
 }
 
 // batchNode: a change card. Each line is "<label>: <from> → <to>"; long values are cut with a "more" toggle.
-const ACTION_TEXT = { apply: "Apply", drop: "Drop", undo: "Undo" };
+const ACTION_TEXT = { apply: "Apply", drop: "Drop", undo: "Undo", never: "Don't suggest this again" };
+const IDEAS = ["suggest_idea", "ask_question"];
+const actionText = (b, a) => (a === "drop" && IDEAS.includes(b.tool) ? "Not now" : a === "never" && b.tool === "ask_question" ? "Don't ask again" : ACTION_TEXT[a]);
 function batchNode(b, m) {
   if (!b) return el("div", { class: "hsa-msg hsa-event" }, el("span", {}, m.text || "A change"));
-  const st = batchStatus(b.status);
+  const st = batchStatus(b.status, b.tool);
   const value = (text, cls) => {
     const c = clipValue(text);
     const span = el("span", { class: cls }, c.short);
@@ -551,10 +555,20 @@ function batchNode(b, m) {
     el("input", { type: "password", class: "hsa-key-input", autocomplete: "off", spellcheck: "false", value: typed[k] || "",
       placeholder: "value", "aria-label": `Value of ${k}`,
       oninput: (e) => { s.keyDrafts.set(b.id, { ...(s.keyDrafts.get(b.id) || {}), [k]: e.target.value }); } })));
-  const buttons = batchActions(b.status, b.noUndo).map((a) => el("button", {
-    type: "button", class: "btn small" + (a === "apply" ? " primary" : a === "drop" ? " ghost" : ""),
+  const buttons = batchActions(b.status, b.noUndo, b.tool).map((a) => el("button", {
+    type: "button", class: "btn small" + (a === "apply" ? " primary" : a === "undo" ? "" : " ghost"),
     onclick: (e) => decide(b, a, e.currentTarget),
-  }, ACTION_TEXT[a]));
+  }, actionText(b, a)));
+  // a question: the answers to choose from, or the user's own words (kept while the chat redraws)
+  let answers = null;
+  if (b.options?.length) {
+    const own = el("input", { class: "hsa-answer-input", type: "text", maxlength: "1000", placeholder: "Or write your own answer", "aria-label": "Your answer",
+      value: s.keyDrafts.get(b.id) || "", oninput: (e) => { s.keyDrafts.set(b.id, e.target.value); },
+      onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); decide(b, "answer", own, own.value); } } });
+    answers = el("div", { class: "hsa-answers" },
+      b.options.map((o) => el("button", { type: "button", class: "btn small", onclick: (e) => decide(b, "answer", e.currentTarget, o) }, o)),
+      el("div", { class: "hsa-answer-own" }, own, el("button", { type: "button", class: "btn small", onclick: () => decide(b, "answer", own, own.value) }, "Answer")));
+  }
   return el("div", { class: `hsa-msg hsa-card hsa-card-${st.tone}`, "data-batch": b.id },
     el("div", { class: "hsa-card-head" },
       el("span", { class: `hsa-card-status ${st.tone}` }, st.text),
@@ -563,21 +577,22 @@ function batchNode(b, m) {
     lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
     keyRows.length ? el("div", { class: "hsa-keys" },
       el("p", { class: "hsa-keys-hint" }, `Keys for this server. They go only to HobStack's Library, never to ${personaName()}.`), keyRows) : null,
+    answers,
     b.then && (b.status === "proposed" || b.status === "applied")
-      ? el("p", { class: "hsa-card-then" }, el("span", { class: "hsa-change-label" }, "Then"), " ", b.then) : null,
+      ? el("p", { class: "hsa-card-then" }, el("span", { class: "hsa-change-label" }, b.tool === "suggest_idea" ? "What I would do" : "Then"), " ", b.then) : null,
     b.note ? el("p", { class: "hsa-card-note" }, b.note) : null,
-    b.noUndo && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, "Can't be undone") : null,
+    b.noUndo && !IDEAS.includes(b.tool) && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, "Can't be undone") : null,
     b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
     buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);
 }
 
-// decide: Apply / Drop / Undo on a card; the answer is the card's new state (the "batch" event brings it to other tabs)
-async function decide(b, action, btn) {
+// decide: Apply / Drop / Undo / Never on a card, or the answer to a question; the answer is the card's new state (the "batch" event brings it to other tabs)
+async function decide(b, action, btn, text = "") {
   const card = btn.closest(".hsa-card");
   card?.querySelectorAll("button").forEach((x) => { x.disabled = true; });
   try {
     // the page goes along: the assistant may go on from here after an Apply
-    const body = action !== "apply" ? {} : { page: currentPage(), ...(b.keys?.length ? { keys: s.keyDrafts.get(b.id) || {} } : {}) };
+    const body = action === "answer" ? { text, page: currentPage() } : action !== "apply" ? {} : { page: currentPage(), ...(b.keys?.length ? { keys: s.keyDrafts.get(b.id) || {} } : {}) };
     const v = await api(`/api/assistant/batches/${b.id}/${action}`, { method: "POST", body });
     if (v?.id) s.batches.set(v.id, v);
     if (v?.status && v.status !== "proposed") s.keyDrafts.delete(b.id);

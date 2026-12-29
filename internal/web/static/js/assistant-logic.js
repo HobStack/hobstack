@@ -112,15 +112,20 @@ const BATCH_STATUS = {
   undone: ["Undone", "off"],
   failed: ["Failed", "bad"],
 };
-export function batchStatus(status) {
-  const [text, tone] = BATCH_STATUS[status] || [status || "", "off"];
+const IDEA_STATUS = {
+  suggest_idea: { proposed: ["Suggestion", "wait"], applied: ["You said yes", "done"], dropped: ["Put aside", "off"] },
+  ask_question: { proposed: ["Question", "wait"], applied: ["Answered", "done"], dropped: ["Put aside", "off"] },
+};
+export function batchStatus(status, tool = "") {
+  const [text, tone] = IDEA_STATUS[tool]?.[status] || BATCH_STATUS[status] || [status || "", "off"];
   return { text, tone };
 }
 
 // batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied);
 // noUndo = a change that can't be taken back (a message sent, a decision made)
-export function batchActions(status, noUndo = false) {
-  if (status === "proposed") return ["apply", "drop"];
+// tool: a suggestion can also be refused for good; a question is answered instead of applied
+export function batchActions(status, noUndo = false, tool = "") {
+  if (status === "proposed") return tool === "suggest_idea" ? ["apply", "drop", "never"] : tool === "ask_question" ? ["drop", "never"] : ["apply", "drop"];
   if (status === "applied" && !noUndo) return ["undo"];
   return [];
 }

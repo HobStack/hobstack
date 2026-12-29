@@ -612,6 +612,54 @@ var assistantTools = []Tool{
 		}),
 	},
 	{
+		Name: "get_habits",
+		Description: "What the user and the agents do again and again in the last two months, counted by HobStack: what the user writes, why they send work back, " +
+			"the commands that repeat, what needed approval, what failed; next to it what the project already has set up, what you know about the user and what you already suggested. " +
+			"For \"what could be better?\", or before suggest_idea.",
+		InputSchema: schema(nil, map[string]any{
+			"project": str("One project's name or id, in more detail; empty = the busiest projects"),
+		}),
+	},
+	{
+		Name: "suggest_idea",
+		Description: "Leaves the user a card with something that would save them work: a hook, a tool, a skill, a recurring task, a command rule, a connection " +
+			"(MCP server), a change in the team. It changes nothing: after their Apply you are started to do what `do` says. Refused when they said never, or not now recently. " +
+			"Check first that it still happens and that nothing does it already.",
+		InputSchema: schema([]string{"topic", "title", "seen", "benefit", "do"}, ideaFields(map[string]any{
+			"project": str("The project it is about, name or id; empty = not one project"),
+		})),
+	},
+	{
+		Name: "ask_question",
+		Description: "Asks the user one short thing that only they know and that would help you help them (how a project is put in production, where the requests come from). " +
+			"One a day. The answer is kept with what you know about them. Not for what the conversation needs right now: ask that in your message.",
+		InputSchema: schema([]string{"topic", "question", "options"}, map[string]any{
+			"topic":    str("Two or three words that name the subject, always the same for the same subject, e.g. \"deploy\""),
+			"question": str("One question, in the user's language, at most 300 characters"),
+			"options":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "2 to 5 short answers to choose from; the user can also write their own"},
+			"why":      str("Why you ask, one sentence, at most 300 characters"),
+			"next":     str("What you do once you have the answer, for yourself; empty = only remember it"),
+			"project":  str("The project it is about, name or id; empty = not one project"),
+		}),
+	},
+	{
+		Name: "remember_fact",
+		Description: "Keeps something lasting about the user or how a project works (a rule they repeat, how a project is deployed), for your later conversations. The user sees and edits " +
+			"the list. Only what they said or what you checked; never a password, a key or a guess.",
+		InputSchema: schema([]string{"text"}, map[string]any{
+			"text":     str("One sentence, at most 300 characters"),
+			"project":  str("The project it holds for, name or id; empty = everywhere"),
+			"replaces": map[string]any{"type": "integer", "description": "The id of the fact it corrects"},
+		}),
+	},
+	{
+		Name:        "forget_fact",
+		Description: "Deletes something you know about the user that is no longer true.",
+		InputSchema: schema([]string{"fact"}, map[string]any{
+			"fact": map[string]any{"type": "integer", "description": "The fact's id"},
+		}),
+	},
+	{
 		Name:        "message_agent",
 		Description: "Writes a message in a root lead's chat for the user (marked via Kai); with machine, to a lead on another computer connected in Settings → Machines. It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
 		InputSchema: schema([]string{"project", "text"}, map[string]any{
@@ -709,7 +757,8 @@ var extraToolsArg = map[string]any{"type": "array", "items": map[string]any{"typ
 
 // assistantReads: the assistant's tools that change nothing in HobStack
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
-	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following", "remind_user", "cancel_reminder"}
+	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following", "remind_user", "cancel_reminder",
+	"get_habits", "suggest_idea", "ask_question", "remember_fact", "forget_fact"}
 
 // every change tool takes "then" (what the assistant goes on with after the user's Apply) and "user_asked"
 func init() {
@@ -1005,6 +1054,30 @@ var notifyUserTool = Tool{
 		"cancel_waiting": map[string]any{"type": "boolean", "description": "true = send nothing and cancel all your messages that wait for their time"},
 		"text":           str("One short sentence with the news itself, in the user's language, at most 140 characters, e.g. \"The Docker image is ready, port 8084 answers\""),
 	}),
+}
+
+// ideaFields: what a suggestion says (the assistant's tool and the leads')
+func ideaFields(more map[string]any) map[string]any {
+	out := map[string]any{
+		"topic":   str("Two or three words that name the subject, always the same for the same subject, e.g. \"commit after accept\""),
+		"title":   str("What you propose, one short sentence in the user's language, at most 100 characters"),
+		"seen":    str("What you noticed and how often, with numbers you counted, at most 400 characters"),
+		"benefit": str("What it saves them, at most 250 characters"),
+		"do":      str("What gets done after their Apply, concrete steps, shown on the card, at most 1000 characters. Whatever reaches production, sends or publishes still asks each time"),
+	}
+	for k, v := range more {
+		out[k] = v
+	}
+	return out
+}
+
+// suggestIdeaTool: root leads, in any run.
+var suggestIdeaTool = Tool{
+	Name: "suggest_idea",
+	Description: "Suggests to the user something that would save them work, when you notice that the same thing comes up again and again in this project: a hook, " +
+		"a tool, a skill, a recurring task, a connection (MCP server), a change in the team. They get a card and decide; you do nothing about it and go on with your work. " +
+		"Only for something that repeats and that nothing here does already; refused when they already said no.",
+	InputSchema: schema([]string{"topic", "title", "seen", "benefit", "do"}, ideaFields(nil)),
 }
 
 // longCommandTools: on a task, for a command that takes minutes or hours.
@@ -1407,7 +1480,7 @@ func toolsFor(c Caller) []Tool {
 	}
 	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool, installThemeTool)
 	if c.IsRoot {
-		out = append(out, notifyUserTool)
+		out = append(out, notifyUserTool, suggestIdeaTool)
 	}
 	out = append(out, hookTools...)
 	out = append(out, memoryTools...)

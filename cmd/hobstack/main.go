@@ -399,6 +399,7 @@ func start(args []string) error {
 	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	am := assistant.New(assistant.Deps{
 		Machines: machines,
+		Ideas:    true,
 		Starter:  mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
 		Prefs: func() appprefs.Assistant { // read at every run, so Settings changes apply at the next one
 			if a := appprefs.Load(paths.Root).Assistant; a != nil {
@@ -617,6 +618,7 @@ func start(args []string) error {
 	defer clock.Close()
 	am.SetClock(clock)
 	tm.SetClock(clock)
+	tm.SetSuggest(am.SuggestFrom)
 	go clock.Start()
 
 	log.Printf("%s %s running at %s", config.AppName, config.Version, url)

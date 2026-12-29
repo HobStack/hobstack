@@ -38,3 +38,15 @@ func TestNotifyUserAtATime(t *testing.T) {
 		}
 	}
 }
+
+// A root lead's suggestion goes to the assistant's chat; nobody else on the team has the tool.
+func TestSuggestIdeaOnlyForRootLeads(t *testing.T) {
+	if !allowed(Caller{ProjectID: 1, IsRoot: true}, "suggest_idea") || allowed(Caller{ProjectID: 1, HasParent: true, TaskID: 3}, "suggest_idea") {
+		t.Fatal("suggest_idea is for root leads")
+	}
+	_, ts := setup(t)
+	_, resp := rpc(t, ts, "rootchat", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"suggest_idea","arguments":{"title":"A hook"}}}`)
+	if got, _ := toolText(t, resp); got != "suggested: A hook" {
+		t.Fatal(got)
+	}
+}

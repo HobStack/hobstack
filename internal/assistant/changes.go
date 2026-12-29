@@ -76,7 +76,8 @@ type BatchView struct {
 	store.AssistantBatch
 	ProjectName string   `json:"projectName,omitempty"`
 	Changes     []Change `json:"changes"`
-	Keys        []string `json:"keys,omitempty"` // a Proposed install_mcp: the keys the card asks for at Apply
+	Options     []string `json:"options,omitempty"` // a question that waits: the answers to choose from
+	Keys        []string `json:"keys,omitempty"`    // a Proposed install_mcp: the keys the card asks for at Apply
 	NoUndo      bool     `json:"noUndo,omitempty"`
 	result      string   // what applying it made (resultOf), for the tool's answer
 }
@@ -810,11 +811,16 @@ func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (Bat
 func (m *Manager) Drop(id int64) (BatchView, error) {
 	m.changeMu.Lock()
 	defer m.changeMu.Unlock()
-	b, _, err := m.loadBatch(id, store.BatchProposed)
+	b, ops, err := m.loadBatch(id, store.BatchProposed)
 	if err != nil {
 		return BatchView{}, err
 	}
 	b.Status = store.BatchDropped
+	if idea, ok := ideaOf(ops); ok {
+		if err := m.d.DB.DecideIdea(idea, store.IdeaLater); err != nil {
+			return BatchView{}, err
+		}
+	}
 	if ok, err := m.d.DB.SaveAssistantBatch(b, store.BatchProposed, true); err != nil {
 		return BatchView{}, err
 	} else if !ok {
@@ -901,6 +907,10 @@ func (m *Manager) api(method, path string, body any) ([]byte, error) {
 
 func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 	switch o.Kind {
+	case opIdea: // the work comes after it, in the run that goes on with the card's "then"
+		return m.d.DB.DecideIdea(o.ItemID, store.IdeaApplied)
+	case opQuestion:
+		return keepErr{errors.New("answer the question on its card")}
 	case opAction:
 		return m.applyAction(o)
 	case opDebate:
@@ -1110,6 +1120,12 @@ func (m *Manager) View(b store.AssistantBatch) BatchView {
 		v.NoUndo = noUndo(ops)
 		if b.Status == store.BatchProposed {
 			v.Keys = keysOf(ops)
+			if len(ops) == 1 && ops[0].Kind == opQuestion {
+				list, _ := ops[0].Body["options"].([]any)
+				for _, x := range list {
+					v.Options = append(v.Options, show(x))
+				}
+			}
 		}
 	}
 	if b.ProjectID != 0 {

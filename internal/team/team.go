@@ -77,7 +77,8 @@ type Team struct {
 	live *liveHooks
 
 	// notify_user (notify_user.go), set by web; nil in tests
-	clock         *remind.Clock // notices at a set time (remind.go); nil = not available
+	suggest       func(projectID int64, agent string, args map[string]any) (string, error) // suggest_idea (suggest.go); nil = not available
+	clock         *remind.Clock                                                            // notices at a set time (remind.go); nil = not available
 	noticeViewing func(agentID int64) bool
 	noticeSent    func(store.Notice)
 	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).

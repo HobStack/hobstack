@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,20 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 			return "", errors.New("nobody wrote to you now, so do not open anything on their screen; say in your report where to look")
 		}
 	}
+	if r.look && slices.Contains(changeTools, name) {
+		return "", errors.New("nobody asked for this now: change nothing, suggest it with suggest_idea")
+	}
 	switch name {
+	case "get_habits":
+		return b.m.getHabits(args)
+	case "suggest_idea":
+		return b.m.suggestTool(r.id, args)
+	case "ask_question":
+		return b.m.askTool(r.id, args)
+	case "remember_fact":
+		return b.m.rememberTool(args)
+	case "forget_fact":
+		return b.m.forgetTool(args)
 	case "follow_work":
 		return b.m.followWork(args)
 	case "stop_following":

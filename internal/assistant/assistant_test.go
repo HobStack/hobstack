@@ -234,7 +234,7 @@ func TestRunArgs(t *testing.T) {
 			t.Errorf("built-in tool allowed: %s", a)
 		}
 	}
-	if len(set.Permissions.Allow) != len(toolNames)+len(changeTools)+2 || !slices.Contains(set.Permissions.Allow, "WebFetch") {
+	if len(set.Permissions.Allow) != len(toolNames)+len(habitTools)+len(changeTools)+2 || !slices.Contains(set.Permissions.Allow, "WebFetch") {
 		t.Errorf("allow = %v", set.Permissions.Allow)
 	}
 	if slices.Contains(set.Permissions.Deny, "WebFetch") || slices.Contains(set.Permissions.Deny, "ToolSearch") {

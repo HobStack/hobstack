@@ -80,6 +80,20 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 - When it cannot start (the daily limit, no Claude), the news show in the chat as plain rows, and it gets them with your next message.
   News that stopped being true meanwhile (you answered, you sent the task back) are dropped.
 
+## Suggestions
+- Once a day, after you worked in a project, it looks at what you and the agents do again and again (what you ask, why you send work back,
+  commands that repeat, approvals, failed runs) and at what is set up already. HobStack counts; Claude only reads the counts and checks them. When something would save you
+  work (a hook, a tool, a skill, a recurring task, a command rule, a connection such as a tracker's MCP server, a change in the team), it
+  leaves a card in its chat: what it noticed, what it gives you, what it would do. When it finds nothing, it says nothing.
+- On the card: **Apply** (it then sets it up; what always needs your Apply still asks), **Not now** (it may come back after two
+  weeks, if it still happens) and **Don't suggest this again** (never comes back). Nothing starts before Apply.
+- What only you know it asks, at most once a day, with answers to choose from or your own words; **Don't ask again** ends it.
+- A project's root lead can suggest things too: the card says who noticed it.
+- Settings → Assistant (`#/settings/assistant`) → **Suggestions**: **Suggest things by itself** (on / off), **Suggestions a day** (5
+  unless you change it) and **Look now**. A look uses your Claude account, and gives way at once when you write.
+- **What Kai knows about you**, under it, is the list of your answers and of the rules you told it ("never push without asking me"): **Edit**, **Delete**,
+  **Add**, everywhere or for one project. It uses the list in every conversation. You can also just tell it, or ask "what could be better?".
+
 ## Reminders
 "Notify me in 10 seconds", "remind me at 17:00 to call Ana": it sends the words at that time. They pop up in the bubble next to the desktop
 icon (or as a system notification), in a corner message inside HobStack when its chat is not open, and stay in its chat. Ask it which ones wait, or to cancel one. A reminder

@@ -51,6 +51,13 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	// the change cards (phase 2): the user's Apply / Drop on a Proposed one, Undo on an applied one
 	mux.HandleFunc("POST /api/assistant/batches/{id}/apply", s.assistantApply)
 	mux.HandleFunc("POST /api/assistant/batches/{id}/drop", s.assistantBatch((*assistant.Manager).Drop))
+	mux.HandleFunc("POST /api/assistant/batches/{id}/never", s.assistantBatch((*assistant.Manager).Never)) // a suggestion: not again
+	mux.HandleFunc("POST /api/assistant/batches/{id}/answer", s.assistantAnswer)
+	mux.HandleFunc("POST /api/assistant/ideas/look", s.assistantLook)
+	mux.HandleFunc("GET /api/assistant/facts", s.assistantFacts)
+	mux.HandleFunc("POST /api/assistant/facts", s.saveAssistantFact)
+	mux.HandleFunc("PUT /api/assistant/facts/{id}", s.saveAssistantFact)
+	mux.HandleFunc("DELETE /api/assistant/facts/{id}", s.deleteAssistantFact)
 	mux.HandleFunc("POST /api/assistant/batches/{id}/undo", s.assistantBatch((*assistant.Manager).Undo))
 }
 
@@ -348,7 +355,7 @@ func (s *Server) assistantNewChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?, name?, persona?, followOff?}. Only the
+// putAssistantSettings: PUT /api/assistant/settings {mode?, model?, effort?, accountId?, hidden?, contextLimit?, name?, persona?, followOff?, ideasOff?, ideasMax?}. Only the
 // given fields change; every other field of app.json stays as it was.
 func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
@@ -365,7 +372,9 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		AccountID *int64  `json:"accountId"`
 		Hidden    *bool   `json:"hidden"`
 		FollowOff *bool   `json:"followOff"`
-		Bubble    *string `json:"bubble"` // "" | "ai" | "off"
+		IdeasOff  *bool   `json:"ideasOff"`
+		IdeasMax  *int    `json:"ideasMax"` // suggestions a day, 0 = the default
+		Bubble    *string `json:"bubble"`   // "" | "ai" | "off"
 		// -1 = never, 0 = the default (150K), else 10000..1000000 tokens
 		ContextLimit *int64 `json:"contextLimit"`
 		// the persona; "" = the default (the picture has its own routes, api_assistant_avatar.go)
@@ -384,6 +393,12 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Bubble != nil {
 		if err := (&appprefs.Assistant{Bubble: *in.Bubble}).Clean(); err != nil {
+			fail(w, badRequest(err.Error()))
+			return
+		}
+	}
+	if in.IdeasMax != nil {
+		if err := (&appprefs.Assistant{IdeasMax: *in.IdeasMax}).Clean(); err != nil {
 			fail(w, badRequest(err.Error()))
 			return
 		}
@@ -445,6 +460,12 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.FollowOff != nil {
 			a.FollowOff = *in.FollowOff
+		}
+		if in.IdeasOff != nil {
+			a.IdeasOff = *in.IdeasOff
+		}
+		if in.IdeasMax != nil {
+			a.IdeasMax = *in.IdeasMax
 		}
 		if in.ContextLimit != nil {
 			a.ContextLimit = *in.ContextLimit

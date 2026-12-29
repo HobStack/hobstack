@@ -36,7 +36,7 @@ const (
 )
 
 // noUndoOps: what cannot be taken back
-var noUndoOps = []string{opMessage, opFar, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel, opAction}
+var noUndoOps = []string{opMessage, opFar, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel, opAction, opIdea, opQuestion}
 
 func noUndo(ops []op) bool {
 	return slices.ContainsFunc(ops, func(o op) bool { return slices.Contains(noUndoOps, o.Kind) })
@@ -742,13 +742,19 @@ func resultOf(ops []op) string {
 // goOn starts a run that continues with the card's `then` after the user's Apply. The chat shows a quiet row; the
 // instruction goes only into the turn.
 func (m *Manager) goOn(v BatchView, page Page) {
+	m.goOnWith(fmt.Sprintf("Going on after #%d: %s", v.ID, v.Then),
+		fmt.Sprintf("The user applied your card #%d (%s). Go on with what you said comes next: %s", v.ID, v.Title, v.Then), page)
+}
+
+// goOnWith: row is what the chat shows, text what the run gets.
+func (m *Manager) goOnWith(row, text string, page Page) {
 	data, _ := json.Marshal(page)
-	msg := store.AssistantMessage{Role: "event", Text: fmt.Sprintf("Going on after #%d: %s", v.ID, v.Then), Page: string(data)}
+	msg := store.AssistantMessage{Role: "event", Text: row, Page: string(data)}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return
 	}
 	m.publish("message", msg)
-	msg.Text = fmt.Sprintf("The user applied your card #%d (%s). Go on with what you said comes next: %s", v.ID, v.Title, v.Then)
+	msg.Text = text
 	m.mu.Lock()
 	m.pending = append(m.pending, msg)
 	m.held = false

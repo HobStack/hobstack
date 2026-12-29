@@ -99,6 +99,8 @@ type Assistant struct {
 	Effort    string `json:"effort,omitempty"`
 	AccountID int64  `json:"accountId,omitempty"` // 0 = Default
 	FollowOff bool   `json:"followOff,omitempty"` // true = it does not follow work (what it follows is kept, paused)
+	IdeasOff  bool   `json:"ideasOff,omitempty"`  // true = it does not look for something to suggest, nor do the leads
+	IdeasMax  int    `json:"ideasMax,omitempty"`  // suggestions a day; 0 = DefaultIdeas
 	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
 	// past this many context tokens the next message starts a fresh Claude session; 0 = the default, -1 = never
 	ContextLimit int64 `json:"contextLimit,omitempty"`
@@ -134,6 +136,16 @@ func (a Assistant) DisplayName() string {
 // DefaultAssistantContext: the context limit when Settings → Assistant has none.
 const DefaultAssistantContext = 150_000
 
+// DefaultIdeas: how many suggestions a day when Settings → Assistant has no number.
+const DefaultIdeas = 5
+
+func (a Assistant) IdeasADay() int {
+	if a.IdeasMax == 0 {
+		return DefaultIdeas
+	}
+	return a.IdeasMax
+}
+
 // ContextCap: the context limit in effect (0 = never start a fresh session by itself).
 func (a Assistant) ContextCap() int64 {
 	switch {
@@ -156,6 +168,9 @@ func (a *Assistant) Clean() error {
 	case "", BubbleAI, BubbleOff:
 	default:
 		return errors.New("bubble must be empty (ready-made phrases), ai or off")
+	}
+	if a.IdeasMax < 0 || a.IdeasMax > 20 {
+		return errors.New("ideasMax must be 1 to 20 suggestions a day, or 0 (the default)")
 	}
 	if a.ContextLimit != 0 && a.ContextLimit != -1 && (a.ContextLimit < 10_000 || a.ContextLimit > 1_000_000) {
 		return errors.New("contextLimit must be -1 (never), 0 (the default) or 10000 to 1000000 tokens")

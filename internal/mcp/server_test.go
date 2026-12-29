@@ -90,6 +90,9 @@ func (f *fakeBackend) RunLongCommand(c Caller, command, label, then string) (str
 
 func (f *fakeBackend) StopLongCommand(c Caller) (string, error) { return "stopped", nil }
 
+func (f *fakeBackend) SuggestIdea(c Caller, args map[string]any) (string, error) {
+	return fmt.Sprintf("suggested: %v", args["title"]), nil
+}
 func (f *fakeBackend) NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error) {
 	return fmt.Sprintf("later: %s %v %q %v", text, in, at, cancel), nil
 }
@@ -754,7 +757,7 @@ func TestLinkedProjectTools(t *testing.T) {
 	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,ask_permission,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,ask_permission,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,install_theme,notify_user,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,ask_permission,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,install_theme,notify_user,suggest_idea,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss
@@ -1218,7 +1221,7 @@ func TestAssistantToolsOnly(t *testing.T) {
 	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
 		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
 		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill," +
-		"get_task,get_agent_chat,create_project,delete_project,follow_work,stop_following,remind_user,cancel_reminder,message_agent,answer_question,comment_task,decide_task,move_task," +
+		"get_task,get_agent_chat,create_project,delete_project,follow_work,stop_following,remind_user,cancel_reminder,get_habits,suggest_idea,ask_question,remember_fact,forget_fact,message_agent,answer_question,comment_task,decide_task,move_task," +
 		"stop_task,resume_task,delete_task,start_debate,do_action"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)

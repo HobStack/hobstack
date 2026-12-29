@@ -50,6 +50,7 @@ func (m *Manager) isClosed() bool {
 
 // ProjectChanged: something changed in the project. Returns at once when nothing is followed there.
 func (m *Manager) ProjectChanged(projectID int64) {
+	m.considerLook()
 	if m.lookAt(projectID) {
 		m.publishFollows()
 		m.wake()

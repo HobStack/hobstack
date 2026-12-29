@@ -281,6 +281,7 @@ type Backend interface {
 	NeedCommand(c Caller, command, why string) (string, error)
 	AskPermission(c Caller, command, danger, effect, why string) (string, error)
 	NotifyUser(c Caller, text string) (string, error)
+	SuggestIdea(c Caller, args map[string]any) (string, error)
 	NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error)
 	RunLongCommand(c Caller, command, label, then string) (string, error)
 	StopLongCommand(c Caller) (string, error)
@@ -556,6 +557,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		text, err = s.backend.RunLongCommand(c, arg("command"), arg("label"), arg("then"))
 	case "stop_long_command":
 		text, err = s.backend.StopLongCommand(c)
+	case "suggest_idea":
+		text, err = s.backend.SuggestIdea(c, p.Arguments)
 	case "notify_user":
 		cancel := p.Arguments["cancel_waiting"] == true
 		if in := p.Arguments["in_seconds"]; cancel || (in != nil && in != "") || arg("at") != "" {
