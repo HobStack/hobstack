@@ -2628,6 +2628,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .ptab.waits .bot-bang { opacity: 1; visibility: visible; transform: none; }
 .ptab-needs { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--amber); color: var(--amber-ink);
   font: 700 11px/18px var(--sans); text-align: center; flex: none; }
+.ptab-news { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); flex: none; }
 /* the x always keeps its place (only shown on hover / the active tab), so the tabs never move on hover */
 .ptab-x { display: block; visibility: hidden; width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--dim); font-size: 15px;
   line-height: 1; cursor: pointer; flex: none; }

@@ -192,6 +192,7 @@ type memberBrief struct {
 	Doing   string `json:"doing,omitempty"`
 	LastRun string `json:"lastRun,omitempty"`
 	Notice  string `json:"notice,omitempty"` // what it told the user and the user has not seen (notify_user)
+	Unread  string `json:"unread,omitempty"` // the start of its last message, while the user has not read it
 }
 
 type projectCard struct {
@@ -373,7 +374,9 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 		m := memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot, Avatar: a.Avatar}
 		m.Doing, m.LastRun = s.team.Doing(a.ID)
 		for _, n := range notices {
-			if n.AgentID == a.ID {
+			if n.AgentID == a.ID && n.Message {
+				m.Unread = n.Text
+			} else if n.AgentID == a.ID {
 				m.Notice = n.Text
 			}
 		}

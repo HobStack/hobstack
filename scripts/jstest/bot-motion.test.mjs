@@ -156,6 +156,9 @@ test("what a lead and the assistant are doing", () => {
   assert.equal(leadState(team, team.team[0], 1), "working");
   assert.equal(leadState(team, team.team[2], 0), "idle");
   assert.equal(leadState(p, { isRoot: true }, 1), "needs");
+  assert.equal(leadState(p, { unread: "Done" }, 1), "needs");
+  assert.equal(leadState({ status: "Paused" }, { unread: "Done" }, 0), "news");
+  assert.equal(leadState(team, { ...team.team[0], unread: "Done" }, 0), "working", "told when its team is done");
   assert.equal(leadState({ status: "Paused" }, {}, 0), "paused");
   assert.equal(leadState({ status: "Paused" }, { doing: "chat" }, 0), "thinking");
   assert.equal(leadState({ status: "Paused" }, {}, 1), "needs");

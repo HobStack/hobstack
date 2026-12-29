@@ -4,14 +4,15 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 
 	"hobstack/internal/appprefs"
 	"hobstack/internal/store"
 )
 
-// GET /api/notices: what the leads told the user (notify_user) and the user has not seen, the newest first.
+// GET /api/notices: what the leads told the user (notify_user) or wrote in their chats and the user has not seen, the newest first.
 func (s *Server) getNotices(w http.ResponseWriter, r *http.Request) {
-	list, err := s.st.ListNotices(0)
+	list, err := s.toldNotices()
 	if err != nil {
 		fail(w, err)
 		return
@@ -19,9 +20,15 @@ func (s *Server) getNotices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
+// toldNotices: every project's notices, without the messages of a team still at work (team/unread.go).
+func (s *Server) toldNotices() ([]store.Notice, error) {
+	list, err := s.st.ListNotices(0)
+	return slices.DeleteFunc(list, func(n store.Notice) bool { return n.Message && s.team != nil && s.team.ProjectActive(n.ProjectID) }), err
+}
+
 // NoticeRoute: the chat of the newest unseen notice, "" = none (a click on the desktop icon).
 func (s *Server) NoticeRoute() string {
-	list, err := s.st.ListNotices(0)
+	list, err := s.toldNotices()
 	if err != nil || len(list) == 0 {
 		return ""
 	}

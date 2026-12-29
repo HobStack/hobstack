@@ -272,10 +272,11 @@ function draw(strip, projects) {
     const i = people ? at + 1 : at;
     const told = lead ? lead.notice : (p.team || []).find((a) => a.notice)?.notice; // notify_user, until its chat is opened
     const needs = needsCount(p) + (told ? 1 : 0);
+    const unread = lead ? lead.unread : (p.team || []).find((a) => a.unread)?.unread; // its message, until its chat is opened
     // the project's state lives in the tab's tooltip (the bar has no status chips)
     const on = tab === cur, pinned = pins.includes(tab);
     const where = p.remote?.machine || "its machine";
-    const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, told || (needs ? `${needs} need you` : ""),
+    const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, told || (needs ? `${needs} need you` : unread || ""),
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
     const node = keep(tab, on, JSON.stringify([label, i, lead?.id, lead?.avatar, p.avatar, state, look, pinned]), () => {
@@ -285,7 +286,7 @@ function draw(strip, projects) {
         "aria-busy": state === "connecting" ? "true" : null,
         title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
         "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
-        "data-tip-more": [p.status, told || (needs ? `${needs} need you` : ""), state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
+        "data-tip-more": [p.status, told || (needs ? `${needs} need you` : unread || ""), state === "connecting" ? "connecting\u2026" : state === "offline" ? "not connected" : "", i < 9 ? `${KEY_HINT}${i + 1}` : ""].filter(Boolean).join(" \u00b7 "),
         onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); if (!pinned) closeTab(tab); } },
         oncontextmenu: (e) => {
           if (!tabsEnabled()) return;
@@ -301,12 +302,14 @@ function draw(strip, projects) {
       p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
       // a lead's avatar has its own "!" (bot-live.js); one without an avatar gets it here; a project shows how many
       needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? "!" : String(needs)) : null,
+      // an unread message: the avatar smiles about it; without one, a dot
+      unread && !needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-news", title: "A message you have not read" }) : null,
       pinned ? el("button", { type: "button", class: "ptab-x ptab-pin", title: "Unpin", "aria-label": `Unpin ${lead ? `${lead.name} (${p.name})` : p.name}`,
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); setPinned(tab, false); } }, menuIcon("pin", "")) :
       el("button", { type: "button", class: "ptab-x", title: "Close tab", "aria-label": `Close ${lead ? `${lead.name} (${p.name})` : p.name}`,
         onclick: (e) => { e.preventDefault(); e.stopPropagation(); closeTab(tab); } }, "×"));
     });
-    const teller = !lead && !p.remote && (p.team || []).find((a) => a.notice);
+    const teller = !lead && !p.remote && ((p.team || []).find((a) => a.notice) || p.team?.find((a) => a.unread));
     node.setAttribute("href", teller ? `#/p/${p.id}/chat/${teller.id}` : hrefOf(tab)); // the last address there
     return node;
   })];

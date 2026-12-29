@@ -228,10 +228,12 @@ function paceOf(m, now) {
 
 // leadState: an agent as its project's card says (GET /api/projects: status, each member's doing); needs = what waits on the
 // user. Work shows first; a root lead works also while anyone of its project's team does: the task is with them, the work is its own.
+// news = it wrote and the user has not read it.
 export function leadState(project, member, needs) {
   if (member?.doing) return member.doing === "task" ? "working" : "thinking";
   if (member?.isRoot && project?.team?.some((a) => a.doing)) return "working";
   if (needs > 0) return "needs";
+  if (member?.unread) return "news";
   return project?.status === "Paused" ? "paused" : "idle";
 }
 export const assistantState = (status) => (status?.working ? "thinking" : status?.unread ? "news" : "idle");

@@ -456,6 +456,7 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	t.settleQuestions(ar, o)
 	t.emit(ar.projectID, "agent", map[string]int64{"id": agentID})
 	t.Kick(ar.projectID)
+	t.tellMessages(ar.projectID)
 }
 
 // agentReply puts the run's final answer in chat (if it has one).
@@ -586,6 +587,9 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	}
 	if err := t.agentReply(ar, a, o); err != nil {
 		return err
+	}
+	if o.Status == store.RunDone && ar.replyTask == 0 {
+		t.unreadMessage(a, o.Result)
 	}
 	unverified := t.recordDenials(ar, a, o.Denials)
 	t.recordChanges(ar, a, o)

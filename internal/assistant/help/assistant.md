@@ -95,6 +95,11 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 - **What Kai knows about you**, under it, is the list of your answers and of the rules you told it ("never push without asking me"): **Edit**, **Delete**,
   **Add**, everywhere or for one project. It uses the list in every conversation. You can also just tell it, or ask "what could be better?".
 
+## Messages from leads you have not read
+When a lead writes in its chat and you are not reading it, its avatar in the tabs smiles with the head tilted (a dot without an avatar), and its tab
+opens if it was closed. Once its whole team has finished, the bubble next to the desktop icon says who wrote and the first line (or a system
+notification, with HobStack not in front). Opening the lead's chat clears it.
+
 ## Reminders
 "Notify me in 10 seconds", "remind me at 17:00 to call Ana": it sends the words at that time. They pop up in the bubble next to the desktop
 icon (or as a system notification), in a corner message inside HobStack when its chat is not open, and stay in its chat. Ask it which ones wait, or to cancel one. A reminder

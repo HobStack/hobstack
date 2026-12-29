@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 86 {
-			t.Fatalf("user_version = %d, want 86", v)
+		if v != 87 {
+			t.Fatalf("user_version = %d, want 87", v)
 		}
 		s.Close()
 	}
@@ -517,6 +517,8 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		`DROP TABLE avatar_shapes`,
 		// 085 (what is risky, in words)
 		`DROP TABLE danger_rules`, `ALTER TABLE access_requests DROP COLUMN effect`,
+		// 087 (a lead's unread message)
+		`ALTER TABLE agent_notices DROP COLUMN message`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)

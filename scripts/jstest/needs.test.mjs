@@ -59,6 +59,13 @@ test("what a lead was asked to tell: its chat, a toast that stays, also over its
   assert.deepEqual(waitingProjects(shop), [{ id: 2, keys: ["n:5"], agentId: 1 }]);
 });
 
+test("a lead's unread message opens its tab, but is no Needs you row and no toast", () => {
+  const shop = resp(proj(2, "Shop", { notices: [{ id: 6, agentId: 1, agentName: "Atlas", text: "Done", message: true }] }));
+  assert.deepEqual(needRows(shop.projects[0]), []);
+  assert.equal(toastFor(needKeys(resp()), shop, 0), null);
+  assert.deepEqual(waitingProjects(shop), [{ id: 2, keys: ["n:6"], agentId: 1 }]);
+});
+
 test("another machine's projects stay apart from this computer's with the same number", () => {
   const all = mergeRemote({ total: 1, projects: [proj(3, "Here", stuck(9))] }, [
     { machine: { id: "m1", name: "Desk", url: "http://127.0.0.1:7801/" }, data: { total: 2, projects: [proj(3, "There", { ...stuck(9), avatar: "image:a.png" })] } },

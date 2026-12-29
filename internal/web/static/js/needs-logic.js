@@ -50,7 +50,7 @@ export function needRows(p) {
   for (const r of p.workRequests || []) add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`);
   for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
   for (const c of p.longCommands || []) add(`lc:${c.id}`, `${c.ref}: ${c.label} has been running for hours`, c.taskId);
-  for (const n of p.notices || []) rows.push({ key: `n:${n.id}`, text: `${n.agentName}: ${n.text}`, href: `#/p/${p.id}/chat/${n.agentId}`, notice: n.agentId });
+  for (const n of p.notices || []) if (!n.message) rows.push({ key: `n:${n.id}`, text: `${n.agentName}: ${n.text}`, href: `#/p/${p.id}/chat/${n.agentId}`, notice: n.agentId });
   return rows;
 }
 
@@ -60,11 +60,13 @@ export function needKeys(resp) {
 }
 
 // waitingProjects: the projects with something waiting, as the tabs know them: [{ id, keys }], id = the project's number, or
-// "<machine>:<number>" for another machine's; agentId = the lead that told the user something
+// "<machine>:<number>" for another machine's; agentId = the lead that told the user something. A lead's unread message is no Needs you
+// row, but its tab shows.
 export function waitingProjects(resp) {
   return (resp?.projects || []).map((p) => {
     const rows = needRows(p), told = !p.remote && rows.find((r) => r.notice);
-    return { id: p.remote ? p.uid : p.id, keys: rows.map((r) => r.key), ...(told ? { agentId: told.notice } : {}) };
+    const unread = (p.notices || []).filter((n) => n.message), from = told ? told.notice : !p.remote && unread[0]?.agentId;
+    return { id: p.remote ? p.uid : p.id, keys: [...rows.map((r) => r.key), ...unread.map((n) => `n:${n.id}`)], ...(from ? { agentId: from } : {}) };
   }).filter((w) => w.keys.length);
 }
 

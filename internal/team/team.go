@@ -81,6 +81,7 @@ type Team struct {
 	clock         *remind.Clock                                                            // notices at a set time (remind.go); nil = not available
 	noticeViewing func(agentID int64) bool
 	noticeSent    func(store.Notice)
+	toldMessages  map[int64]int64 // agent -> the notice of its last message already told (unread.go), under mu
 	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).
 	moderator ModeratorStarter
 
