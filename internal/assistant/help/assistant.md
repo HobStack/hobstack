@@ -52,7 +52,7 @@ Chosen in the first start's setup ("How do you want to work?"), changed any time
     verdict, Accept;
   - does everything else you can do in HobStack, when you ask: memory and map, hooks, command rules, what agents ask approval for,
     git and Docker, linked projects, the Claude account of a project, themes and layout, notifications, updates, machines. These
-    cards have no Undo. What stays with you: typing keys and passwords, signing in, uploading files and installing mods.
+    cards have no Undo, except a hook it added (Undo removes it). What stays with you: typing keys and passwords, signing in, uploading files and installing mods.
 - **Troubleshooter**: reads the app log, the project's pause reason and the latest failed runs, explains the cause and
   the fix, and can prepare a bug report (Report a bug), which you send yourself.
 - It knows which page you are on, so "this" means the open project, task or agent.

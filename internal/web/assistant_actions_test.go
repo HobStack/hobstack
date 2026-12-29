@@ -170,6 +170,40 @@ func TestAssistantApprovalShowsTheHook(t *testing.T) {
 	}
 }
 
+// A hook it adds: in words on the card, and Undo takes it out unless it was changed meanwhile.
+func TestAssistantAddsAHook(t *testing.T) {
+	mode := appprefs.AssistantDirect
+	e, am := changesEnv(t, &mode)
+	p := e.createProject(t, t.TempDir())
+	add := func() int64 {
+		answer, err := am.Change("r", "do_action", map[string]any{"method": "POST", "path": "/api/projects/" + strconv.FormatInt(p.ID, 10) + "/hooks", "user_asked": true,
+			"body": map[string]any{"name": "Commit", "event": "entered_column", "column": "done", "action": "instruction", "text": "Commit it", "enabled": true}})
+		if err != nil || !strings.Contains(answer, "Proposed") {
+			t.Fatalf("%q %v", answer, err)
+		}
+		id := batchID(t, answer)
+		if code, v, raw := e.batch(t, id, "apply"); code != 200 || v.NoUndo || v.Changes[1].To != "When a task enters Done" || strings.Contains(raw, "entered_column\"}") {
+			t.Fatalf("apply: %d %s", code, raw)
+		}
+		return id
+	}
+	if code, v, raw := e.batch(t, add(), "undo"); code != 200 || v.Status != store.BatchUndone {
+		t.Fatalf("undo: %d %s", code, raw)
+	}
+	if list, _ := e.st.ListHooks(p.ID); len(list) != 0 {
+		t.Fatalf("still there: %+v", list)
+	}
+	id := add()
+	list, _ := e.st.ListHooks(p.ID)
+	list[0].Text = "My own words"
+	if err := e.st.UpdateHook(&list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := e.batch(t, id, "undo"); code == 200 {
+		t.Fatal("Undo removed a hook the user changed")
+	}
+}
+
 // update_agent: the extra tools and the folder
 func TestAssistantAgentToolsAndFolder(t *testing.T) {
 	mode := appprefs.AssistantDirect

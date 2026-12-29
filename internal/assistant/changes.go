@@ -997,6 +997,13 @@ func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 // canUndo: the state the op left is still there (nobody changed it since).
 func (m *Manager) canUndo(o op) error {
 	switch o.Kind {
+	case opAction:
+		body, ok := addedHook(o)
+		if !ok {
+			return errors.New("this has no Undo")
+		}
+		_, err := m.madeHook(o, body)
+		return err
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
 		if err != nil {
@@ -1062,6 +1069,14 @@ func (m *Manager) canUndo(o op) error {
 
 func (m *Manager) undoOp(o op) error {
 	switch o.Kind {
+	case opAction:
+		body, _ := addedHook(o)
+		id, err := m.madeHook(o, body)
+		if err != nil {
+			return err
+		}
+		_, err = m.api("DELETE", fmt.Sprintf("/api/hooks/%d", id), nil)
+		return err
 	case opDebate:
 		_, err := m.api("DELETE", fmt.Sprintf("/api/brainstorm/%d", o.CreatedID), nil)
 		return err
@@ -1129,6 +1144,11 @@ func (m *Manager) View(b store.AssistantBatch) BatchView {
 	var ops []op
 	if json.Unmarshal([]byte(b.Ops), &ops) == nil {
 		v.NoUndo = noUndo(ops)
+		if len(ops) == 1 {
+			if body, ok := addedHook(ops[0]); ok {
+				v.Changes = m.hookLines(b.ProjectID, body)
+			}
+		}
 		if b.Status == store.BatchProposed {
 			v.Keys = keysOf(ops)
 			if len(ops) == 1 && ops[0].Kind == opQuestion {

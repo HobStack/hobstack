@@ -39,7 +39,12 @@ const (
 var noUndoOps = []string{opMessage, opFar, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel, opAction, opIdea, opQuestion}
 
 func noUndo(ops []op) bool {
-	return slices.ContainsFunc(ops, func(o op) bool { return slices.Contains(noUndoOps, o.Kind) })
+	return slices.ContainsFunc(ops, func(o op) bool {
+		if _, ok := addedHook(o); ok {
+			return false
+		}
+		return slices.Contains(noUndoOps, o.Kind)
+	})
 }
 
 // textArg: a required text argument with its limit

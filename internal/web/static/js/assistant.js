@@ -583,8 +583,8 @@ function batchNode(b, m) {
     answers,
     b.then && (b.status === "proposed" || b.status === "applied")
       ? el("p", { class: "hsa-card-then" }, el("span", { class: "hsa-change-label" }, b.tool === "suggest_idea" ? "What I would do" : "Then"), " ", b.then) : null,
-    b.note ? el("p", { class: "hsa-card-note" }, b.note) : null,
-    b.noUndo && !IDEAS.includes(b.tool) && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, "Can't be undone") : null,
+    b.note && b.status === "proposed" ? el("p", { class: "hsa-card-note" }, b.note) : null,
+    b.noUndo && !IDEAS.includes(b.tool) && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, b.tool === "do_action" ? "This card has no Undo" : "Can't be undone") : null,
     b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
     buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);
 }

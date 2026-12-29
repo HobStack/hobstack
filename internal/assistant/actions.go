@@ -24,10 +24,10 @@ const (
 // when an action waits for the user's Apply, besides what the mode says
 const (
 	unlessAsked = "Waits for you: you did not ask for it in the chat" // in every mode, unless the user asked for it
-	guard       = "Always asks you: it changes what agents may do on this computer"
-	code        = "Always asks you: it runs code on this computer"
-	reach       = "Always asks you: it changes how this computer or another one can be reached"
-	restarts    = "Always asks you: HobStack stops or restarts"
+	guard       = "Needs your OK: it changes what agents may do on this computer"
+	code        = "Needs your OK: it can run commands on your computer by itself"
+	reach       = "Needs your OK: it changes how this computer or another one can be reached"
+	restarts    = "Needs your OK: HobStack stops or restarts"
 )
 
 type action struct {
@@ -186,7 +186,7 @@ var actionGroups = []actionGroup{
 	}},
 	{"Claude accounts, updates and machines (GET /api/accounts, /api/update, /api/machines)", []action{
 		{"POST /api/accounts/{account}/check", "Check a Claude account", "", ""},
-		{"DELETE /api/accounts/{account}", "Delete a Claude account", "", "Always asks you: its sign-in is lost"},
+		{"DELETE /api/accounts/{account}", "Delete a Claude account", "", "Needs your OK: its sign-in is lost"},
 		{"POST /api/claude/check", "Look for Claude Code again", "", ""},
 		{"POST /api/update/check", "Check for a new version", "", ""},
 		{"POST /api/update", "Update HobStack", "", restarts},
@@ -504,7 +504,13 @@ func (m *Manager) planAction(args map[string]any) (planned, error) {
 		what = kind + ": " + vars["action"]
 	}
 	changes := append([]Change{}, lines...)
-	changes = append(changes, m.bodyLines(project, body)...)
+	hook, isHook := body.(map[string]any)
+	isHook = isHook && (a.Route == "POST /api/projects/{project}/hooks" || a.Route == "PUT /api/hooks/{hook}")
+	if isHook {
+		changes = append(changes, m.hookLines(project, hook)...)
+	} else {
+		changes = append(changes, m.bodyLines(project, body)...)
+	}
 	if len(changes) == 0 {
 		changes = []Change{{Label: "Action", To: what}}
 	}
@@ -518,6 +524,9 @@ func (m *Manager) planAction(args map[string]any) (planned, error) {
 	}
 	if a.Route == "POST /api/projects/{project}/git/{folder}/{action}" && vars["action"] == "fetch" {
 		always = "" // it only reads the remote
+	}
+	if isHook {
+		always = hookAsks(hook)
 	}
 	o := op{Kind: opAction, ProjectID: project, Path: method + " " + path, Send: body}
 	if len(lines) > 0 {
