@@ -55,3 +55,19 @@ func floatClamp(p appprefs.Point, screens []rect) appprefs.Point {
 		Y: min(max(p.Y, best.Y), best.Y+best.H-floatSize),
 	}
 }
+
+// The small window of the floating button: its size at first and the least it can be (HS_QUICK_MIN).
+const (
+	quickW, quickH = 400.0, 560.0
+	quickMin       = 320.0
+	quickMax       = 4000.0
+)
+
+// quickSize: the saved size when it makes sense, else the first one. A size larger than the screen is cut as the window is
+// placed, not here: it is right again on the larger screen.
+func quickSize(saved *appprefs.Size) appprefs.Size {
+	if saved == nil || !(saved.W > 0 && saved.H > 0) {
+		return appprefs.Size{W: quickW, H: quickH}
+	}
+	return appprefs.Size{W: min(max(saved.W, quickMin), quickMax), H: min(max(saved.H, quickMin), quickMax)}
+}

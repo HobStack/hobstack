@@ -28,6 +28,15 @@ document.getElementById("quick").append(
   el("header", { class: "deskchat-head" }, mark, title, iconBtn("↗", "Open HobStack", () => tell({ open: "" })), iconBtn("×", "Close", () => tell("close"))),
   notices, host);
 
+// resized by its edges and corners, with the cursor kept by the edge while the window changes under it
+for (const edge of ["l", "r", "t", "b", "tl", "tr", "bl", "br"]) {
+  const end = () => tell({ resize: "end" });
+  document.body.append(el("div", { class: "deskchat-edge", "data-edge": edge, "aria-hidden": "true",
+    onpointerdown: (e) => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); tell({ resize: edge }); },
+    onpointermove: (e) => { if (e.buttons & 1) tell({ resize: "move" }); },
+    onpointerup: end, onpointercancel: end }));
+}
+
 function drawPersona() {
   mark.replaceChildren(personaMark("hsa-mark", "quick"));
   title.textContent = personaName();

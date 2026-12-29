@@ -36,8 +36,9 @@ type Prefs struct {
 	NotifyNeeds *bool `json:"notifyNeeds,omitempty"`
 	NotifyKai   *bool `json:"notifyKai,omitempty"` // the assistant reported by itself
 	// the floating button on the desktop (Settings > App, macOS); nil = off
-	Floating *bool  `json:"floating,omitempty"`
-	FloatPos *Point `json:"floatPos,omitempty"` // the button's origin, set by dragging it
+	Floating  *bool  `json:"floating,omitempty"`
+	FloatPos  *Point `json:"floatPos,omitempty"`  // the button's origin, set by dragging it
+	FloatChat *Size  `json:"floatChat,omitempty"` // its small window's size, set by dragging an edge
 
 	// updates (Settings > Updates): install new versions by themselves when no agent works; nil = off
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
@@ -212,6 +213,12 @@ func (p Prefs) AutoUpdateOn() bool { return p.AutoUpdate != nil && *p.AutoUpdate
 type Point struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
+}
+
+// Size: a width and height in screen points.
+type Size struct {
+	W float64 `json:"w"`
+	H float64 `json:"h"`
 }
 
 // FloatingOn: the floating button is shown; missing = off.

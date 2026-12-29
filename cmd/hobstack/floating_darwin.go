@@ -21,6 +21,7 @@ package main
 extern void goFloatClick(int);
 extern void goFloatOpen(char *route); // HobStack on a page, "" = as it was left
 extern void goFloatMoved(double x, double y);
+extern void goFloatSized(double w, double h);
 
 #define HS_FLOAT_SIZE 90.0 // floatSize in floating_logic.go
 #define HS_FLOAT_ICON 60.0 // HobStack's own icon, in the middle
@@ -285,8 +286,8 @@ static void hsBubbleShow(NSString *line, BOOL lead) {
 // It takes the keyboard without making HobStack the active app: the app the user is in stays in front, as with Spotlight.
 // It stays open while the user works elsewhere (an answer may take a while); Esc, its x, another click on the button or
 // HobStack itself coming forward closes it. The page stays loaded, so what was typed is still there the next time.
-#define HS_QUICK_W 400.0
-#define HS_QUICK_H 560.0
+#define HS_QUICK_MIN 320.0 // quickMin in floating_logic.go
+static NSSize hsQuickSize; // as the user left it (app.json floatChat)
 
 static NSURL *hsQuickPage;
 static BOOL hsQuickPicking; // choosing files makes HobStack active for a moment: nothing hides then
@@ -295,6 +296,7 @@ static BOOL hsQuickPicking; // choosing files makes HobStack active for a moment
 @property (strong) WKWebView *web;
 @property BOOL ready; // the page took the chat
 - (void)shown;
+- (void)resize:(NSString *)what;
 @end
 static HSQuickPanel *hsQuick;
 static void hsQuickClose(void);
@@ -335,7 +337,11 @@ static BOOL hsQuickLeft; // it is at the button's left
 }
 @end
 
-@implementation HSQuickPanel
+@implementation HSQuickPanel {
+	NSString *edge; // being resized by: any of l r t b
+	NSPoint from;   // the cursor at the press
+	NSRect chat, icon;
+}
 - (BOOL)canBecomeKeyWindow { return YES; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (void)cancelOperation:(id)sender { hsQuickClose(); } // Esc, when the page did not take it
@@ -366,12 +372,45 @@ static BOOL hsQuickLeft; // it is at the button's left
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
 	if ([m.body isKindOfClass:[NSDictionary class]]) {
 		NSString *route = ((NSDictionary *)m.body)[@"open"];
+		NSString *size = ((NSDictionary *)m.body)[@"resize"];
+		if ([size isKindOfClass:[NSString class]]) [self resize:size];
 		if ([route isKindOfClass:[NSString class]]) goFloatOpen((char *)route.UTF8String); // HobStack comes forward: this one goes
 	} else if ([m.body isEqual:@"close"]) hsQuickClose();
 	else if ([m.body isEqual:@"ready"]) {
 		self.ready = YES;
 		if (self.visible) [self shown];
 	}
+}
+// resize: the page's edges tell when one is pressed ("l", "tr"...), "move" and "end"; where the cursor is, is read here, so the
+// moving window does not matter. The button stays at the window's corner: with that side it moves too. All inside the screen.
+- (void)resize:(NSString *)what {
+	if ([what isEqual:@"end"]) {
+		if (edge == nil) return;
+		edge = nil;
+		if (NSEqualRects(self.frame, chat)) return;
+		hsQuickSize = self.frame.size;
+		goFloatSized(hsQuickSize.width, hsQuickSize.height);
+		if (!NSEqualRects(hsFloat.frame, icon)) goFloatMoved(hsFloat.frame.origin.x, hsFloat.frame.origin.y);
+		return;
+	}
+	if (![what isEqual:@"move"]) {
+		edge = what;
+		from = NSEvent.mouseLocation;
+		chat = self.frame;
+		icon = hsFloat.frame;
+		return;
+	}
+	if (edge == nil || hsFloat == nil) return;
+	NSPoint p = NSEvent.mouseLocation;
+	NSRect s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
+	CGFloat l = NSMinX(chat), r = NSMaxX(chat), b = NSMinY(chat), t = NSMaxY(chat);
+	if ([edge containsString:@"l"]) l = MIN(MAX(l + p.x - from.x, NSMinX(s) + (hsQuickLeft ? 0 : l - NSMinX(icon))), r - HS_QUICK_MIN);
+	if ([edge containsString:@"r"]) r = MAX(MIN(r + p.x - from.x, NSMaxX(s) - (hsQuickLeft ? NSMaxX(icon) - r : 0)), l + HS_QUICK_MIN);
+	if ([edge containsString:@"b"]) b = MIN(MAX(b + p.y - from.y, NSMinY(s) + MAX(b - NSMinY(icon), 0)), t - HS_QUICK_MIN);
+	if ([edge containsString:@"t"]) t = MAX(MIN(t + p.y - from.y, NSMaxY(s)), b + HS_QUICK_MIN);
+	[self setFrame:NSMakeRect(l, b, r - l, t - b) display:YES];
+	CGFloat dx = hsQuickLeft ? r - NSMaxX(chat) : l - NSMinX(chat), dy = b - NSMinY(chat);
+	[hsFloat setFrameOrigin:NSMakePoint(icon.origin.x + dx, icon.origin.y + dy)];
 }
 // HobStack not answering (it restarts, it stops): the next click loads the page again
 - (void)failed { hsQuickClose(); hsQuick = nil; }
@@ -415,15 +454,15 @@ static BOOL hsQuickShown(void) { return hsQuick != nil && hsQuick.visible; }
 static void hsQuickPlace(void) {
 	if (hsQuick == nil || hsFloat == nil) return;
 	NSRect f = hsFloat.frame, s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
-	CGFloat h = MIN(HS_QUICK_H, s.size.height - 16);
-	CGFloat atLeft = NSMinX(f) - HS_QUICK_W + 4, atRight = NSMaxX(f) - 4;
+	CGFloat w = MIN(hsQuickSize.width, s.size.width - 16), h = MIN(hsQuickSize.height, s.size.height - 16);
+	CGFloat atLeft = NSMinX(f) - w + 4, atRight = NSMaxX(f) - 4;
 	if (!hsQuick.visible) hsQuickLeft = NSMidX(f) > NSMidX(s);
 	else if (hsQuickLeft && atLeft < NSMinX(s)) hsQuickLeft = NO;
-	else if (!hsQuickLeft && atRight + HS_QUICK_W > NSMaxX(s)) hsQuickLeft = YES;
+	else if (!hsQuickLeft && atRight + w > NSMaxX(s)) hsQuickLeft = YES;
 	CGFloat x = hsQuickLeft ? atLeft : atRight;
-	x = MIN(MAX(x, NSMinX(s) + 8), NSMaxX(s) - HS_QUICK_W - 8);
+	x = MIN(MAX(x, NSMinX(s) + 8), NSMaxX(s) - w - 8);
 	CGFloat y = MIN(MAX(NSMinY(f) + 8, NSMinY(s) + 8), NSMaxY(s) - h - 8);
-	[hsQuick setFrame:NSMakeRect(x, y, HS_QUICK_W, h) display:YES];
+	[hsQuick setFrame:NSMakeRect(x, y, w, h) display:YES];
 }
 
 static void hsQuickClose(void) {
@@ -437,7 +476,7 @@ static void hsQuickToggle(void) {
 	if (hsQuickShown()) { hsQuickClose(); return; }
 	hsBubbleHide();
 	if (hsQuick == nil) {
-		hsQuick = [[HSQuickPanel alloc] initWithContentRect:NSMakeRect(0, 0, HS_QUICK_W, HS_QUICK_H)
+		hsQuick = [[HSQuickPanel alloc] initWithContentRect:NSMakeRect(0, 0, hsQuickSize.width, hsQuickSize.height)
 			styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
 		hsQuick.level = NSStatusWindowLevel;
 		hsQuick.collectionBehavior = hsFloat.collectionBehavior;
@@ -459,9 +498,9 @@ static void hsQuickToggle(void) {
 		if (@available(macOS 13.3, *)) web.inspectable = YES;
 		hsQuick.web = web;
 		[hsQuick.contentView addSubview:web];
-		// over quick.html's .deskchat-head, up to its buttons
-		HSQuickGrip *grip = [[HSQuickGrip alloc] initWithFrame:NSMakeRect(12, HS_QUICK_H - 52, HS_QUICK_W - 12 - 96, 46)];
-		grip.autoresizingMask = NSViewMinYMargin;
+		// over quick.html's .deskchat-head, up to its buttons and inside its edges
+		HSQuickGrip *grip = [[HSQuickGrip alloc] initWithFrame:NSMakeRect(22, hsQuickSize.height - 52, hsQuickSize.width - 22 - 96, 40)];
+		grip.autoresizingMask = NSViewMinYMargin | NSViewWidthSizable;
 		[hsQuick.contentView addSubview:grip];
 		[hsQuick load];
 	}
@@ -523,12 +562,13 @@ static int hsFloatScreens(double *out, int max) {
 }
 
 // hsFloatShow creates the panel the first time, then moves it to (x, y) and shows it.
-static void hsFloatShow(double x, double y, const void *png, int len, const char *page, const char *quick) {
+static void hsFloatShow(double x, double y, const void *png, int len, const char *page, const char *quick, double w, double h) {
 	NSString *chat = [NSString stringWithUTF8String:quick];
 	NSString *address = [NSString stringWithUTF8String:page];
 	NSData *data = [NSData dataWithBytes:png length:len]; // the copy, before dispatch
 	dispatch_async(dispatch_get_main_queue(), ^{
 		hsQuickPage = [NSURL URLWithString:chat];
+		hsQuickSize = NSMakeSize(w, h);
 		if (hsFloat == nil) {
 			NSRect r = NSMakeRect(x, y, HS_FLOAT_SIZE, HS_FLOAT_SIZE);
 			hsFloat = [[HSFloatPanel alloc] initWithContentRect:r
@@ -625,8 +665,9 @@ func showFloating(on bool) {
 	floatHooks.Unlock()
 	defer C.free(unsafe.Pointer(page)) // hsFloatShow copies them before it returns
 	defer C.free(unsafe.Pointer(quick))
-	o := floatOrigin(appprefs.Load(root).FloatPos, floatScreens())
-	C.hsFloatShow(C.double(o.X), C.double(o.Y), unsafe.Pointer(&floatIconPNG[0]), C.int(len(floatIconPNG)), page, quick)
+	p := appprefs.Load(root)
+	o, size := floatOrigin(p.FloatPos, floatScreens()), quickSize(p.FloatChat)
+	C.hsFloatShow(C.double(o.X), C.double(o.Y), unsafe.Pointer(&floatIconPNG[0]), C.int(len(floatIconPNG)), page, quick, C.double(size.W), C.double(size.H))
 }
 
 // floatScreens: the visible frames of the screens, the main screen first.
@@ -654,5 +695,19 @@ func floatMoved(x, y float64) {
 	}
 	if err := appprefs.Update(root, func(pr *appprefs.Prefs) { pr.FloatPos = &p }); err != nil {
 		log.Printf("floating button: save position: %v", err)
+	}
+}
+
+// floatSized: the user resized the small window.
+func floatSized(w, h float64) {
+	floatHooks.Lock()
+	root := floatHooks.root
+	floatHooks.Unlock()
+	if root == "" {
+		return
+	}
+	size := quickSize(&appprefs.Size{W: w, H: h})
+	if err := appprefs.Update(root, func(p *appprefs.Prefs) { p.FloatChat = &size }); err != nil {
+		log.Printf("floating button: save the window's size: %v", err)
 	}
 }

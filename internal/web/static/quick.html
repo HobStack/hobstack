@@ -19,6 +19,15 @@ html::before, html::after, body::before, body::after { display: none !important;
 .deskchat .hsa-list { padding: 8px 12px 14px; }
 .deskchat .hsa-answer, .deskchat .hsa-user { max-width: 100%; }
 .deskchat .hsa-compose { background: none; }
+/* its edges and corners, on the border: quick.js tells the native window, which resizes */
+.deskchat-edge { position: fixed; z-index: 90; touch-action: none; }
+.deskchat-edge[data-edge="l"], .deskchat-edge[data-edge="r"] { top: 16px; bottom: 28px; width: 10px; cursor: ew-resize; }
+.deskchat-edge[data-edge="t"], .deskchat-edge[data-edge="b"] { left: 22px; right: 22px; height: 10px; cursor: ns-resize; }
+.deskchat-edge[data-edge="l"] { left: 6px; } .deskchat-edge[data-edge="r"] { right: 6px; }
+.deskchat-edge[data-edge="t"] { top: 2px; } .deskchat-edge[data-edge="b"] { bottom: 13px; }
+.deskchat-edge[data-edge="tl"], .deskchat-edge[data-edge="tr"], .deskchat-edge[data-edge="bl"], .deskchat-edge[data-edge="br"] { width: 18px; height: 18px; }
+.deskchat-edge[data-edge="tl"] { top: 0; left: 5px; cursor: nwse-resize; } .deskchat-edge[data-edge="br"] { bottom: 12px; right: 5px; cursor: nwse-resize; }
+.deskchat-edge[data-edge="tr"] { top: 0; right: 5px; cursor: nesw-resize; } .deskchat-edge[data-edge="bl"] { bottom: 12px; left: 5px; cursor: nesw-resize; }
 .deskchat-off { margin: auto; padding: 20px; display: grid; gap: 10px; justify-items: center; color: var(--soft); text-align: center; }
 body > .hs-assistant-button, body > .hs-assistant-panel { display: none !important; } /* the chat is here */
 </style>

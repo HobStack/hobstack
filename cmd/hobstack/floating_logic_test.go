@@ -58,3 +58,19 @@ func TestFloatClamp(t *testing.T) {
 		t.Errorf("no screens: got %v", got)
 	}
 }
+
+func TestQuickSize(t *testing.T) {
+	for _, c := range []struct {
+		in   *appprefs.Size
+		want appprefs.Size
+	}{
+		{nil, appprefs.Size{W: 400, H: 560}},
+		{&appprefs.Size{}, appprefs.Size{W: 400, H: 560}},
+		{&appprefs.Size{W: 700, H: 900}, appprefs.Size{W: 700, H: 900}},
+		{&appprefs.Size{W: 10, H: 99999}, appprefs.Size{W: 320, H: 4000}},
+	} {
+		if got := quickSize(c.in); got != c.want {
+			t.Errorf("%+v = %+v, want %+v", c.in, got, c.want)
+		}
+	}
+}

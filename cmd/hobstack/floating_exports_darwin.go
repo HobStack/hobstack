@@ -30,3 +30,8 @@ func goFloatOpen(route *C.char) {
 func goFloatMoved(x, y C.double) {
 	go floatMoved(float64(x), float64(y))
 }
+
+//export goFloatSized
+func goFloatSized(w, h C.double) {
+	go floatSized(float64(w), float64(h))
+}
