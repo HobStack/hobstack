@@ -21,6 +21,7 @@ To steer one agent's work, comment on its task.
 - `@` opens the project's code files: choosing one writes its path, and the agent reads the file.
 - `/` as the first character lists the skills turned on in the project; choosing one makes the agent load it.
 - The chat opens with its last 20 messages; scroll up and the older ones come by themselves.
+- Scrolled up in a chat, the round ↓ button above the message field goes back to the last message (the assistant's chat has it too).
 - **New chat** starts a fresh Claude session; earlier messages stay saved and come back with "Earlier messages".
 - While the agent works, a block at the end of the chat says in words what it does now ("Reading Checkout.php", "Running the tests") and what it
   wrote last; **Details** shows the raw steps, **Stop** stops only this agent (the team keeps working).

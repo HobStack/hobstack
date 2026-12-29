@@ -1205,7 +1205,7 @@ next 20 are asked for. GET /api/agents/{id}/messages?limit=20[&before=<id>][&cha
 GET /api/assistant has the last 20 + more, GET /api/assistant/messages?before=<id>. At the start of the current chat "Earlier messages (N)" goes on into the chats before it (pager.widen); a quote loads the
 chat up to the message it answers (pager.reach). keepAtEnd.prepend keeps what is on screen in place (overflow-anchor is off: Safari has none).
 Done (chat at its end, rail names): chat-end.js keepAtEnd (a ResizeObserver on the list and its messages; afterScroll tested) keeps the agents' chat and
-Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. rail-tip.js:
+Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. Moved up by more than 240 px, a round ↓ over the end of the list (.chat-down, showsDown tested) goes back down. rail-tip.js:
 with nav rail, hovering (or keyboard focus on) an icon with data-tip / data-tip-sub / data-tip-more shows name, project, state in a box on body.
 Done (team as dropdowns, the canvas in Settings): the project page has no Team section any more. Its canvas is in
 Settings → Team, full width (team-settings.js teamSettings, built when the tab first opens, above How the team works / Agent
