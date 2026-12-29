@@ -1880,8 +1880,11 @@ input.mcp-search { height: 46px; font-size: 16px; padding: 0 16px; }
 .mcp-status { margin: 0; }
 .mcp-status:empty { display: none; }
 .mcp-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.mcp-pick { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--col); min-width: 0; }
+.mcp-pick { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--col); min-width: 0; }
 .mcp-pick-name { flex: 1; min-width: 0; font-weight: 600; font-size: 14.5px; }
+.mcp-tip { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 8px 24px rgb(0 0 0 / .3); color: var(--text); font-size: 13px; line-height: 1.4; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .15s, visibility .15s; }
+.mcp-pick:hover .mcp-tip, .mcp-pick:focus-within .mcp-tip { opacity: 1; visibility: visible; transition-delay: .2s; }
+@media (prefers-reduced-motion: reduce) { .mcp-tip { transition: none; } }
 .mcp-icon { width: 24px; height: 24px; flex: none; background: var(--text); -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
 .mcp-list { display: grid; border: 1px solid var(--line); border-radius: 14px; background: var(--col); min-width: 0; }
 .mcp-list:empty { display: none; }

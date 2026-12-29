@@ -52,12 +52,13 @@ export async function mcpAddView(root, projectId, mine = false) {
     return btn;
   }
 
-  // pick: a recommended server: its icon, its name, Install
+  // pick: a recommended server: its icon, its name, Install; what it does shows under it on hover or focus
   function pick(s) {
     const icon = el("span", { class: "mcp-icon", "aria-hidden": "true" });
     icon.style.setProperty("--icon", `url("/mcp-icons/${s.name}.svg")`);
     return el("div", { class: "mcp-pick" }, icon, el("span", { class: "mcp-pick-name" }, s.title),
-      action({ ...s, installable: true }, () => installDialog({ ...s, args: s.args || [], env: [] }), s.title, ""));
+      action({ ...s, installable: true }, () => installDialog({ ...s, args: s.args || [], env: [] }), s.title, ""),
+      el("span", { class: "mcp-tip", role: "tooltip" }, s.description));
   }
 
   async function loadRecommended() {
