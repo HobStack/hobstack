@@ -90,8 +90,14 @@ export function kaiTaskOf(hash) {
   return m ? { projectId: Number(m[1]), taskId: Number(m[2]) } : null;
 }
 
-// kaiSettingsOf: the page's address asks for the assistant's settings over it
-export const kaiSettingsOf = (hash) => /^#\/kai\/settings\/?$/.test(hash || "");
+// SETTINGS_TABS: the tabs of the assistant's settings, #/kai/settings/<tab>
+export const SETTINGS_TABS = [["persona", "Persona"], ["behavior", "Behavior"], ["about", "About you"], ["model", "Model"], ["display", "Display"]];
+
+// kaiSettingsOf: the tab of the assistant's settings the page's address asks for ("" = none; no or an unknown tab = the first)
+export function kaiSettingsOf(hash) {
+  const m = /^#\/kai\/settings(?:\/([a-z]+))?\/?$/.exec(hash || "");
+  return !m ? "" : SETTINGS_TABS.some(([key]) => key === m[1]) ? m[1] : SETTINGS_TABS[0][0];
+}
 
 // followTone: the color of a follow's state
 export function followTone(state) {

@@ -3626,6 +3626,11 @@ html[data-work="assistant"] .board-team, html[data-work="assistant"] .tb-team:no
 .tf-hold span { display: grid; gap: 2px; }
 .tf-hold small { color: var(--muted); font-size: 13px; }
 /* the assistant's settings over its page (assistant-window.js) */
-.assistant-modal.modal { max-width: 800px; outline: none; }
+/* one height for every tab, so the window does not jump between them */
+.assistant-modal.modal { max-width: 800px; height: min(760px, 100%); outline: none; }
+.assistant-modal .agent-modal-head { border-bottom: 0; padding-bottom: 4px; }
+.as-tabs { flex: none; padding: 0 24px; }
+.as-pane { display: flex; flex-direction: column; gap: inherit; }
+.as-pane[hidden] { display: none; }
 .assistant-modal .agent-modal-body { padding-bottom: 24px; }
 .assistant-modal .set-section { border: 0; padding: 0; background: none; box-shadow: none; }

@@ -121,8 +121,8 @@ function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s;
 
 const routes = [
   { pattern: /^#\/?$/, view: (root) => projectsView(root) },
-  // Kai's page; #/kai/p/3/tasks/12 opens task 12's window over it, #/kai/settings the assistant's settings
-  { pattern: /^#\/kai(?:\/settings|\/p\/\d+\/tasks\/\d+)?\/?$/, key: () => "kai", view: (root, m) => kaiView(root, m[0]), update: (current, m) => current.update(m[0]) },
+  // Kai's page; #/kai/p/3/tasks/12 opens task 12's window over it, #/kai/settings[/<tab>] the assistant's settings
+  { pattern: /^#\/kai(?:\/settings(?:\/[a-z]+)?|\/p\/\d+\/tasks\/\d+)?\/?$/, key: () => "kai", view: (root, m) => kaiView(root, m[0]), update: (current, m) => current.update(m[0]) },
   { pattern: /^#\/setup\/folder\/(\d+)\/(\d+)$/, view: (root, m) => setupView(root, null, { projectId: Number(m[1]), folderId: Number(m[2]) }) },
   { pattern: /^#\/setup(?:\/([0-9a-f]+))?$/, view: (root, m) => setupView(root, m[1] || null) },
   { pattern: /^#\/library\/mcp\/add(?:\?project=(\d+))?$/, view: (root, m) => mcpAddView(root, m[1] ? Number(m[1]) : null) },

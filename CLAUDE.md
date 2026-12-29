@@ -1119,7 +1119,7 @@ per follow until the user writes or applies; the rest Proposed in every mode; op
 does not start (Manager.held), the news are plain rows and stay undelivered. News no longer true are dropped (lookResult.gone), a quit during a woken run keeps them, and a woken
 run cannot call follow_work / stop_following (its mandate hangs on its follows). Its own effect is absorbed (applyFollowed holds followMu). start_team without
 user_asked is always Proposed. Settings: assistant.followOff, notifyKai; GET /api/assistant follows, DELETE /api/assistant/follows/{id}, app event "follows".
-Done (the assistant's settings on its page): #/kai/settings = a window over Kai's page (assistant-window.js, app-settings.js assistantSettings), opened from the menu under its name, the mode chip and the panel's ⋯; no section in Settings any more, #/settings/assistant leads there.
+Done (the assistant's settings on its page): #/kai/settings = a window over Kai's page (assistant-window.js, app-settings.js assistantSettings), opened from the menu under its name, the mode chip and the panel's ⋯, in tabs (kai-logic.js SETTINGS_TABS, #/kai/settings/<tab>: persona, behavior, about, model, display); no section in Settings any more, #/settings/assistant leads there.
 Done (assistant layout, spec in docs/superpowers/specs/2026-12-28-hobstack-assistant-layout-design.md): app.json workLayout "assistant" | "board"
 ("" = not chosen, shown as the board), read / written through /api/appearance (event "appearance"); work-layout.js holds it in the page
 (html[data-work="assistant"]; always the board inside another machine's frame), themes cannot set it. Chosen in the setup's first step

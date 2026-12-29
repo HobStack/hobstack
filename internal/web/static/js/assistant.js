@@ -282,7 +282,7 @@ function build() {
   const modeCard = el("div", { class: "hsa-modes", hidden: true });
   const ctx = el("span", { class: "hsa-context" });
   const chip = el("button", { type: "button", class: "hsa-chip", title: "How freely it acts · Assistant settings",
-    onclick: () => { location.hash = "#/kai/settings"; } });
+    onclick: () => { location.hash = "#/kai/settings/behavior"; } });
   const menu = el("details", { class: "hsa-menu" },
     el("summary", { class: "hsa-icon-btn", "aria-label": "More", title: "More" }, "⋯"),
     el("div", { class: "hsa-menu-panel" },

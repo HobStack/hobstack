@@ -99,7 +99,6 @@ export function personaSettings(prefs, onSaved) {
   text.addEventListener("input", draw);
 
   const root = el("div", { class: "persona" },
-    el("h3", { class: "set-sub" }, "Persona"),
     el("div", { class: "set-group persona-form" },
       el("div", { class: "field" }, el("span", { class: "label" }, "Picture"),
         el("div", { class: "avatar-row" }, face,

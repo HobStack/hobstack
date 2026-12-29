@@ -10,6 +10,7 @@ import { confirmDialog } from "./dialog.js";
 import { personaSettings } from "./persona-settings.js";
 import { factsSettings } from "./facts-settings.js";
 import { personaName, setPersona } from "./persona.js";
+import { SETTINGS_TABS } from "./kai-logic.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
 // floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
@@ -173,9 +174,12 @@ export function notificationSettings() {
 }
 
 // assistantSettings: the assistant's settings (app.json assistant, PUT /api/assistant/settings), drawn in the window over its
-// page (assistant-window.js). Returns { el, isDirty() } (a name or personality typed and not saved).
+// page (assistant-window.js), one pane per tab (kai-logic.js SETTINGS_TABS). Returns { el, show(tab), isDirty() } (dirty = a name
+// or personality typed and not saved).
 export function assistantSettings() {
-  const box = el("section", { class: "section set-section" });
+  const note = el("p", { class: "hint" }); // until it is read
+  const panes = Object.fromEntries(SETTINGS_TABS.map(([key]) => [key, el("div", { class: "as-pane", id: `as-${key}`, role: "tabpanel", "aria-labelledby": `as-tab-${key}`, hidden: true })]));
+  const box = el("section", { class: "section set-section" }, note, Object.values(panes));
   let d = null, app = {}, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
   const facts = factsSettings();
   let persona = null; // the Persona group: built once, so a text not saved yet survives the redraws below
@@ -203,9 +207,10 @@ export function assistantSettings() {
 
   function draw() {
     if (!d) {
-      fill(box, el("p", { class: "hint" }, failed ? `The assistant is not available: ${failed}` : "Loading…"));
+      note.textContent = failed ? `The assistant is not available: ${failed}` : "Loading…";
       return;
     }
+    note.hidden = true;
     const p = d.prefs || {};
     const modes = el("div", { class: "set-modes", role: "radiogroup", "aria-label": "Mode" },
       MODES.map(([key, title, text]) => el("label", { class: "set-mode" + (p.mode === key ? " on" : "") },
@@ -256,8 +261,9 @@ export function assistantSettings() {
     const focused = box.contains(document.activeElement) ? document.activeElement : null; // the persona form is moved, not rebuilt
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
-    fill(box,
-      persona,
+    fill(panes.persona, persona);
+    fill(panes.about, facts);
+    fill(panes.behavior,
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
       el("p", { class: "hint set-note" }, MODES_NOW),
@@ -278,29 +284,32 @@ export function assistantSettings() {
             try { await api("/api/assistant/ideas/look", { method: "POST", body: {} }); toast(`${personaName()} is looking`, "ok"); }
             catch (err) { toast(err.message); }
             btn.disabled = false;
-          } }, "Look now"), { off: p.ideasOff })),
-      facts,
+          } }, "Look now"), { off: p.ideasOff })));
+    fill(panes.model,
       el("h3", { class: "set-sub" }, "Model"),
       el("div", { class: "set-group" },
         settingRow("Model", "The Claude model that answers. Sonnet by default.", model),
         settingRow("Effort", "How hard it thinks before answering. Higher is better on hard questions, but slower and costs more. Default lets Claude Code choose.", effort),
         settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → Claude accounts.", account),
-        settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
-      el("h3", { class: "set-sub" }, "Panel"),
-      el("div", { class: "set-group" },
-        settingRow("Show the floating button", `The "Ask ${personaName()}" button at the bottom right of every page. Off: its page and ⌘K still open it.`,
-          toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
-        app.floatingSupported && settingRow("Bubble next to the desktop icon", `While you have something unread, ${personaName()} says a few funny words beside its icon on the desktop, until you read it: other ones after 10 minutes and after an hour. Written by ${personaName()}: about what it just did, in your language, with a few extra words in each answer. It shows over every app, also when you share your screen.${app.floating ? "" : " Needs the Floating button on the desktop (Settings → General)."}`, bubble),
         settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
           el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),
-            el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time"))),
+            el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time")))),
+      el("h3", { class: "set-sub" }, "Conversation"),
+      el("div", { class: "set-group" },
+        settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context),
         settingRow("New chat", "Starts a fresh conversation. Earlier messages stay saved.",
           el("button", { type: "button", class: "btn small", disabled: busy, onclick: async () => {
             if (await newChat()) toast("New chat started", "ok");
           } }, "New chat"))));
+    fill(panes.display,
+      el("div", { class: "set-group" },
+        settingRow("Show the floating button", `The "Ask ${personaName()}" button at the bottom right of every page. Off: its page and ⌘K still open it.`,
+          toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
+        app.floatingSupported && settingRow("Bubble next to the desktop icon", `While you have something unread, ${personaName()} says a few funny words beside its icon on the desktop, until you read it: other ones after 10 minutes and after an hour. Written by ${personaName()}: about what it just did, in your language, with a few extra words in each answer. It shows over every app, also when you share your screen.${app.floating ? "" : " Needs the Floating button on the desktop (Settings → General)."}`, bubble)));
     if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   }
   draw();
   load();
-  return { el: box, isDirty: () => !!persona?.isDirty() };
+  const show = (tab) => { for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== tab; };
+  return { el: box, show, isDirty: () => !!persona?.isDirty() };
 }

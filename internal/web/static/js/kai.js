@@ -74,7 +74,8 @@ export async function kaiView(root, hash) {
   // Shift or the middle button the link opens the project as usual
   let returnTo = ""; // the row that takes the focus back
   const task = kaiTask({ onClose: () => { location.hash = "#/kai"; } });
-  const settings = assistantWindow({ onClose: () => { location.hash = "#/kai"; } });
+  const settings = assistantWindow({ onClose: () => { location.hash = "#/kai"; },
+    onTab: (tab) => { history.replaceState(null, "", `#/kai/settings/${tab}`); } }); // Back closes the window, it does not walk the tabs
   const onLink = (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
