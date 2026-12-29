@@ -7,6 +7,8 @@ import { openImage } from "./image-viewer.js";
 import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects } from "./project-cache.js";
+import { sentence } from "./live.js";
+import { doingText } from "./live-logic.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
 import { setBotState } from "./bot-live.js";
@@ -270,8 +272,9 @@ function build() {
   const stopBtn = el("button", { type: "button", class: "btn small hsa-stop", onclick: stop }, "Stop");
   const list = el("div", { class: "hsa-list", role: "log", "aria-live": "polite" });
   // its bubble while it writes: the last row of the list, always the same node, so the dots go on across redraws
+  const doing = el("span", { class: "hsa-doing" }); // beside them, what it does now, in words
   const typing = el("div", { class: "hsa-msg hsa-answer hsa-typing", "aria-hidden": "true" },
-    el("div", { class: "hsa-bubble" }, el("span", { class: "typing-dots" }, el("i"), el("i"), el("i"))));
+    el("div", { class: "hsa-bubble" }, el("span", { class: "typing-dots" }, el("i"), el("i"), el("i")), doing));
   const working = el("div", { class: "hsa-said", role: "status" }); // the same for a screen reader
   const modeCard = el("div", { class: "hsa-modes", hidden: true });
   const ctx = el("span", { class: "hsa-context" });
@@ -311,7 +314,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, say: sentence(doing), working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
   s.ui.checkTop = watchTop(list, () => s.pager?.older());
   document.body.append(button, panel);
   drawPersona();
@@ -424,7 +427,8 @@ function scrollDown() {
 // render: the whole panel from the state (the conversation is short: up to 200 rows)
 function render() {
   // its avatar shows what it does; an answer the user stopped is no reason to be happy
-  if (s.status.working && !s.wasWorking) s.stopped = false; // a new answer began
+  const began = s.status.working && !s.wasWorking; // a new answer
+  if (began) s.stopped = false;
   s.wasWorking = !!s.status.working;
   setBotState("kai", assistantState(s.status), s.status.error ? "failed" : s.stopped ? "stopped" : "done");
   if (!s.ui) return;
@@ -445,7 +449,11 @@ function render() {
     while (local.length && local[0].after <= (m.id || 0)) rows.push(openedNode(local.shift()));
   }
   for (const o of local) rows.push(openedNode(o));
-  if (s.status.working) rows.push(typing);
+  if (s.status.working) {
+    rows.push(typing);
+    if (began || !typing.isConnected) s.ui.say.reset(doingText(s.status) || "Thinking");
+    else if (doingText(s.status)) s.ui.say(doingText(s.status));
+  }
   list.replaceChildren(...rows);
 
   const says = s.status.working ? `${personaName()} is typing` : "";

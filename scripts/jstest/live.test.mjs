@@ -1,7 +1,8 @@
 // Tests for what an agent does now, in words (live-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { actionText, lastAction, lastSaid } from "../../internal/web/static/js/live-logic.js";
+import { readFileSync } from "node:fs";
+import { actionText, doingText, lastAction, lastSaid } from "../../internal/web/static/js/live-logic.js";
 
 const bash = (command, description) => actionText("Bash", { command, description });
 
@@ -39,4 +40,13 @@ test("a message: its last action and its last words", () => {
   assert.equal(lastSaid(c), "Let me look.");
   assert.equal(lastAction([{ type: "text", text: "x" }]), "");
   assert.equal(lastSaid(undefined), "");
+});
+
+test("the assistant: a sentence of its own for every tool it has", () => {
+  const src = readFileSync(new URL("../../internal/mcp/server_test.go", import.meta.url), "utf8");
+  const list = [...src.slice(src.indexOf("func TestAssistantToolsOnly")).split("\nfunc ")[0].matchAll(/"([a-z_,]+)"/g)].filter((m) => m[1].includes(",")).flatMap((m) => m[1].split(",")).filter((n) => /_/.test(n));
+  assert.ok(list.includes("do_action") && list.length > 35, String(list));
+  for (const name of list) assert.notEqual(actionText("mcp__team__" + name), "Working on it", name);
+  assert.equal(doingText({ doing: { name: "WebFetch", input: { url: "https://go.dev/doc" } } }), "Reading go.dev");
+  assert.equal(doingText({ doing: null }), "");
 });

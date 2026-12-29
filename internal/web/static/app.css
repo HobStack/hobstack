@@ -3076,7 +3076,8 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .hsa-answer .hsa-bubble, .hsa-hello { background: var(--card); border-radius: 12px 12px 12px 4px; white-space: normal; }
 .hsa-hello { justify-self: start; max-width: 92%; }
 .hsa-answer .md { font-size: 14px; }
-.hsa-typing .hsa-bubble { padding: 13px 14px; display: flex; }
+.hsa-typing .hsa-bubble { padding: 11px 14px; display: flex; align-items: center; gap: 10px; }
+.hsa-doing { color: var(--muted); font-size: 13px; line-height: 1.4; }
 .hsa-typing .typing-dots { gap: 4px; }
 .hsa-typing .typing-dots i { width: 6px; height: 6px; background: var(--muted); }
 .hsa-event { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 0 2px; }

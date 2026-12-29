@@ -112,6 +112,7 @@ type Page struct {
 type Status struct {
 	Working   bool      `json:"working"`
 	StartedAt time.Time `json:"startedAt,omitzero"`
+	Doing     *Doing    `json:"doing"`           // the tool it uses now, or used last in this run; null = none yet
 	Error     string    `json:"error,omitempty"` // why the last run could not start or failed; cleared by the next run
 	Mode      string    `json:"mode"`
 	// the context at the end of the last run, and the limit after which the next message starts a fresh session
@@ -120,6 +121,15 @@ type Status struct {
 	ContextLimit int64                 `json:"contextLimit"`
 	Nudge        *store.AssistantNudge `json:"nudge"`  // the newest of it, for the bubble beside the desktop icon
 	Unread       bool                  `json:"unread"` // it said something the user has not seen (store.AssistantUnread): its avatar shows it
+}
+
+// Doing: a tool call of the run, for the sentence beside the dots (live-logic.js actionText): only what the sentence needs.
+type Doing struct {
+	Name  string `json:"name"`
+	Input struct {
+		URL  string `json:"url,omitempty"`
+		File string `json:"file_path,omitempty"`
+	} `json:"input"`
 }
 
 // recapMessages / recapChars: how much of the visible chat a fresh session gets in its first turn.
@@ -131,6 +141,7 @@ const (
 type run struct {
 	said      string // only heard touches it: text not yet known to be an aside or the answer (heard)
 	asides    int    // shown so far
+	doing     *Doing // under m.mu
 	id, token string
 	startedAt time.Time
 	msgs      []store.AssistantMessage // the user messages this run answers, oldest first
@@ -674,7 +685,7 @@ func (m *Manager) Status() Status {
 		nudge.Bad = m.lastErr != ""
 	}
 	if m.cur != nil {
-		st.Working, st.StartedAt = true, m.cur.startedAt
+		st.Working, st.StartedAt, st.Doing = true, m.cur.startedAt, m.cur.doing
 	}
 	return st
 }

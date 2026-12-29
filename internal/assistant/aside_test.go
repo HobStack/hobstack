@@ -83,3 +83,26 @@ func TestNoAsideWhenWoken(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// While it works, its status says which tool it uses; only the address and the file of the call go to the pages.
+func TestStatusSaysWhatItDoes(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.m.Send("how is Probe?", Page{}); err != nil {
+		t.Fatal(err)
+	}
+	if d := e.m.Status().Doing; d != nil {
+		t.Fatalf("%+v", d)
+	}
+	e.hear(strings.Replace(callLine, `"input":{}`, `"input":{"project":"Probe"}`, 1))
+	if d := e.m.Status().Doing; d == nil || d.Name != "mcp__team__get_project" {
+		t.Fatalf("%+v", d)
+	}
+	e.hear(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebFetch","input":{"url":"https://go.dev"}}]}}`)
+	if d := e.m.Status().Doing; d == nil || d.Input.URL != "https://go.dev" {
+		t.Fatalf("%+v", d)
+	}
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "Well.", SessionID: "s1"})
+	if d := e.m.Status().Doing; d != nil {
+		t.Fatalf("after the run: %+v", d)
+	}
+}

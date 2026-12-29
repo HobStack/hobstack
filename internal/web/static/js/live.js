@@ -14,10 +14,22 @@ export function liveNow(box, label, before = null) {
     steps.hidden = !stepsOpen;
     more.setAttribute("aria-expanded", String(stepsOpen));
   } }, "Details");
-  label.classList.add("live-now");
   label.parentNode.insertBefore(more, before);
   box.append(said, steps);
   const renderStep = liveRenderer(steps);
+  const say = sentence(label);
+  return (ev) => {
+    renderStep(ev);
+    if (ev.type !== "assistant") return;
+    const words = lastSaid(ev.message?.content), action = lastAction(ev.message?.content);
+    if (words) { said.textContent = words; said.hidden = false; }
+    if (action) say(action);
+  };
+}
+
+// sentence: label shows what it is told, each for at least HOLD_MS, the last one wins. -> say(text)
+export function sentence(label) {
+  label.classList.add("live-now");
   let shownAt = -Infinity, next = "", timer = 0;
   const show = () => {
     timer = 0;
@@ -28,16 +40,13 @@ export function liveNow(box, label, before = null) {
     label.classList.add("fresh");
     shownAt = performance.now();
   };
-  return (ev) => {
-    renderStep(ev);
-    if (ev.type !== "assistant") return;
-    const words = lastSaid(ev.message?.content), action = lastAction(ev.message?.content);
-    if (words) { said.textContent = words; said.hidden = false; }
-    if (action) {
-      next = action;
-      if (!timer) timer = setTimeout(show, Math.max(0, shownAt + HOLD_MS - performance.now()));
-    }
+  const say = (text) => {
+    next = text;
+    if (!timer) timer = setTimeout(show, Math.max(0, shownAt + HOLD_MS - performance.now()));
   };
+  // reset: at once, for a new run
+  say.reset = (text) => { clearTimeout(timer); timer = 0; next = label.textContent = text; shownAt = -Infinity; };
+  return say;
 }
 
 // liveRenderer returns a function that adds the stream-json events of a run

@@ -13,6 +13,13 @@ const TEAM = {
   request_project_work: "Asking another project for work", install_mcp: "Asking for a new MCP server", propose_mod: "Proposing a mod", install_theme: "Installing a theme",
   propose_library_item: "Proposing something for the Library", propose_setup: "Putting the proposal together", propose_agent: "Putting the proposal together",
   save_diagram: "Drawing a diagram", brainstorm_answer: "Writing its answer", brainstorm_react: "Writing its reaction",
+  // the assistant's own
+  get_overview: "Looking over your projects", get_project: "Looking at a project", api_get: "Looking through HobStack", read_help: "Checking the guide", search_help: "Checking the guide",
+  read_app_log: "Reading HobStack's log", open_page: "Opening a page", draft_bug_report: "Writing a bug report", get_agent_chat: "Reading a chat", follow_work: "Keeping an eye on the work", stop_following: "Letting go of a task",
+  message_agent: "Writing to a lead", answer_question: "Answering a question", decide_task: "Deciding on a task", move_task: "Moving a task", stop_task: "Stopping a task", resume_task: "Starting a task again", delete_task: "Deleting a task",
+  create_project: "Creating a project", delete_project: "Deleting a project", update_project: "Changing a project", start_team: "Starting a team", stop_team: "Stopping a team", update_agent: "Changing an agent",
+  set_library_item: "Changing the project's Library", install_skill: "Adding a skill", set_stages: "Changing the columns", add_folder: "Adding a folder", update_folder: "Changing a folder", remove_folder: "Removing a folder",
+  start_debate: "Starting a debate", do_action: "Making the change",
   brainstorm_signoff: "Signing the verdict", brainstorm_verdict: "Writing the verdict",
 };
 
@@ -50,6 +57,11 @@ export function actionText(name, input = {}) {
   if (!mcp) return "Working on it";
   if (mcp[1] !== "team") return `Using ${words(mcp[1])}`;
   return TEAM[mcp[2]] || (/hook/.test(mcp[2]) ? "Looking at the project's hooks" : /recurring/.test(mcp[2]) ? "Looking at the recurring tasks" : "Working on it");
+}
+
+// doingText: what the assistant does, from its status; "" = nothing worth saying (the sentence on screen stays)
+export function doingText(status) {
+  return status?.doing ? actionText(status.doing.name, status.doing.input) : "";
 }
 
 // a server's name: "hobstack-library" -> "hobstack library"

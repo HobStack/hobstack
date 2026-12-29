@@ -1,6 +1,6 @@
 package assistant
 
-// aside.go: what the assistant says before it looks something up ("Let me look at Probe's board."). A run's outcome holds only
+// aside.go: what the assistant does while it works (Status.Doing) and what it says before it looks something up ("Let me look at Probe's board."). A run's outcome holds only
 // the last text, so the ones written on the way are read from its stream and shown at once, as a person would answer in a chat.
 
 import (
@@ -42,6 +42,7 @@ func (m *Manager) heard(r *run, line []byte) {
 	var blocks []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
+		Doing
 	}
 	if json.Unmarshal(ev.Message.Content, &blocks) != nil {
 		return
@@ -49,6 +50,17 @@ func (m *Manager) heard(r *run, line []byte) {
 	for _, b := range blocks {
 		if b.Type == "text" {
 			r.said = strings.TrimSpace(r.said + "\n\n" + b.Text)
+		}
+		if b.Type == "tool_use" {
+			m.mu.Lock()
+			now := m.cur == r && !r.finishing
+			if now {
+				r.doing = &b.Doing
+			}
+			m.mu.Unlock()
+			if now {
+				m.publish("status", m.Status())
+			}
 		}
 		if b.Type != "tool_use" || r.said == "" {
 			continue
