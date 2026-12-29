@@ -60,6 +60,9 @@ func (s *Server) bubbleShown() bool {
 	if s.app == nil {
 		return false
 	}
+	if s.floating == nil || !s.floating.Supported || s.floating.Closed != nil && s.floating.Closed() {
+		return false
+	}
 	p := appprefs.Load(s.app.root)
-	return s.floating != nil && s.floating.Supported && p.FloatingOn() && p.Assistant.Bubble != appprefs.BubbleOff
+	return p.FloatingOn() && (p.Assistant == nil || p.Assistant.Bubble != appprefs.BubbleOff)
 }

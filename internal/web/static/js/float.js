@@ -6,7 +6,7 @@ import { openStream } from "./sse.js";
 import { personaMark, personaName, setPersona, onPersona } from "./persona.js";
 import { loadShapes } from "./bot.js";
 import { setBotState, feedCursor, spinned } from "./bot-live.js";
-import { assistantState, spinBy, MAD } from "./bot-motion.js";
+import { assistantState, spinBy } from "./bot-motion.js";
 import { stageAt, nextIn, lineFor, noticeLine } from "./bubble-logic.js";
 
 const REST_MS = 5000;
@@ -30,6 +30,7 @@ function show(next, stopped = false) {
 // front): then it is told again as the icon comes back.
 const GATHER_MS = 1200, GAP_MS = 60_000;
 let byLead = false; // of these words, a lead said some: a click on them opens that lead's chat, not the small window
+let asked = false; // a reminder is among them: said also while the icon is quiet
 let told = false; // the bubble holds a lead's words
 let said = null, line = "", timer = 0, lastAt = -Infinity;
 const recent = [];
@@ -42,7 +43,8 @@ function speak() {
     said = null;
     const next = noticeLine(news);
     byLead = notices.length > 0;
-    if (next !== line) tell({ bubble: line = next, lead: byLead });
+    asked = !!say;
+    if (next !== line) tell({ bubble: line = next, lead: byLead, asked });
     return;
   }
   if (told) { told = false; line = ""; tell({ bubble: "" }); } // read: back to its own
@@ -101,9 +103,6 @@ openStream("/api/events", {
 });
 load().then(loadNotices);
 
-// clicked too many times: the native button does not open HobStack until it calms down
-document.addEventListener("bot-mad", () => { tell("mad"); setTimeout(() => tell("calm"), MAD); });
-
 let spin = {};
 window.hsFloatButton = {
   move: (x, y) => {
@@ -111,7 +110,7 @@ window.hsFloatButton = {
     clearTimeout(rest);
     rest = setTimeout(() => feedCursor(null), REST_MS);
   },
-  back: () => { if (line) tell({ bubble: line, lead: told && byLead }); }, // the icon is on screen again, or its small window closed
+  back: () => { if (line) tell({ bubble: line, lead: told && byLead, asked: told && asked }); }, // the icon is on screen again, or its small window closed
   drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
   drop: () => { spin = {}; },
   press: () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),

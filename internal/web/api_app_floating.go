@@ -11,6 +11,7 @@ import (
 type FloatingButton struct {
 	Supported bool
 	Apply     func(on bool) // shows / hides the button at once
+	Closed    func() bool   // closed from its own menu until the next start, the setting still on; nil = never
 }
 
 // SetFloating enables the "Floating button on the desktop" switch and PUT /api/app/floating.

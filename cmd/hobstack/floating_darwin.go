@@ -5,8 +5,10 @@ package main
 // The floating button on the desktop (Settings > App): the assistant's icon, alive (a small page of the app, /float.html, in a
 // transparent web view; HobStack's own icon until that page is ready) above all windows, on every Space
 // and over full-screen apps. A borderless, non-activating NSPanel: clicking it does not take the focus from the
-// app the user is in. A press that moves less than 4 pt is a click: it opens the small window beside the button
-// (HSQuickPanel, /quick.html: the assistant's chat; HobStack itself without an assistant); a longer one drags the panel and saves its origin when released (goFloatMoved). The exported
+// app the user is in. A press that moves less than 4 pt is a click: the icon only reacts
+// to it (without an assistant it opens HobStack). A right click opens its menu (HSFloatView menu): Quick chat (the small window
+// beside the button, HSQuickPanel, /quick.html), HobStack, what works and what waits, Quiet, Close (until the next start; the menu bar's
+// menu brings it back). A longer press drags the panel and saves its origin when released (goFloatMoved). The exported
 // functions are in floating_exports_darwin.go; where the button goes is decided by floatOrigin (floating_logic.go).
 // While HobStack itself is the active app (its window in front) the button is hidden: it is there to reach HobStack
 // from the other apps. It comes back when another app becomes active.
@@ -22,6 +24,10 @@ extern void goFloatClick(int);
 extern void goFloatOpen(char *route); // HobStack on a page, "" = as it was left
 extern void goFloatMoved(double x, double y);
 extern void goFloatSized(double w, double h);
+extern void goFloatClose(void);
+extern void hsAddWork(NSMenu *menu); // menubar_darwin.go: RUNNING and WAITING ON YOU
+
+extern void hsSetFloatClosed(int closed); // menubar_darwin.go
 
 #define HS_FLOAT_SIZE 90.0 // floatSize in floating_logic.go
 #define HS_FLOAT_ICON 60.0 // HobStack's own icon, in the middle
@@ -39,7 +45,9 @@ extern void goFloatSized(double w, double h);
 #define HS_BUBBLE_TAIL 8.0
 static HSFloatPanel *hsBubble;
 static void hsBubbleHide(void);
-static void hsBubbleShow(NSString *line, BOOL lead); // nothing while the button is not on screen
+static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked); // nothing while the button is not on screen
+static NSDate *hsQuiet; // Quiet for 1 hour: until then no bubble but the reminders the user asked for
+static BOOL hsIsQuiet(void) { return hsQuiet != nil && hsQuiet.timeIntervalSinceNow > 0; }
 static void hsBubblePlace(void);
 static void hsQuickToggle(void); // the small window with the assistant's chat, further down
 static BOOL hsQuickShown(void);
@@ -78,11 +86,12 @@ static void hsQuickPlace(void);
 }
 @end
 
+static HSFloatPanel *hsFloat;
+
 @interface HSFloatView : NSView <WKNavigationDelegate, WKScriptMessageHandler>
 @property (strong) NSImage *image;
 @property (strong) NSURL *page;
 @property (strong) WKWebView *web;
-@property BOOL mad;             // clicked too many times: it does not open HobStack for a few seconds
 @property BOOL following;       // look runs
 @property NSPoint cursor;       // where the page last heard the cursor is
 @property NSTimeInterval moved; // when it last moved
@@ -102,6 +111,7 @@ static void hsQuickPlace(void);
 @implementation HSFloatView {
 	NSPoint startMouse;  // screen coordinates of the press
 	NSPoint startOrigin; // the panel's origin at the press
+	BOOL pressed;        // not a Ctrl + click
 	BOOL dragging;
 }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; } // the first click works without activating HobStack
@@ -133,15 +143,13 @@ static void hsQuickPlace(void);
 	if ([m.body isKindOfClass:[NSDictionary class]]) {
 		NSString *line = ((NSDictionary *)m.body)[@"bubble"];
 		if (![line isKindOfClass:[NSString class]] || line.length == 0) hsBubbleHide();
-		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"lead"] isEqual:@YES]);
+		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"lead"] isEqual:@YES], [((NSDictionary *)m.body)[@"asked"] isEqual:@YES]);
 		return;
 	}
-	if ([m.body isEqual:@"mad"] || [m.body isEqual:@"calm"]) { self.mad = [m.body isEqual:@"mad"]; return; }
 	self.live = [m.body isEqual:@"ready"];
 }
 - (void)retry {
 	self.live = NO;
-	self.mad = NO; // the page that would say it calmed down is gone
 	__weak HSFloatView *me = self;
 	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [me loadPage]; });
 }
@@ -189,12 +197,57 @@ static void hsQuickPlace(void);
 	circle.lineWidth = 1;
 	[circle stroke];
 }
+// the menu of a right click (or Ctrl + click)
+- (NSMenu *)menuForEvent:(NSEvent *)e {
+	NSMenu *menu = [NSMenu new];
+	NSMenuItem *(^add)(NSString *, SEL) = ^(NSString *title, SEL what) {
+		NSMenuItem *it = [menu addItemWithTitle:title action:what keyEquivalent:@""];
+		it.target = self;
+		return it;
+	};
+	if (self.live) add(hsQuickShown() ? @"Close Quick Chat" : @"Quick Chat", @selector(chat:));
+	add(@"Open HobStack", @selector(openApp:));
+	[menu addItem:[NSMenuItem separatorItem]];
+	hsAddWork(menu); // ends with a separator when there is something
+	if (self.live) {
+		NSString *title = @"Quiet for 1 Hour";
+		if (hsIsQuiet()) title = [@"Quiet until " stringByAppendingString:[NSDateFormatter localizedStringFromDate:hsQuiet
+			dateStyle:NSDateFormatterNoStyle timeStyle:NSDateFormatterShortStyle]];
+		add(title, @selector(quiet:)).state = hsIsQuiet() ? NSControlStateValueOn : NSControlStateValueOff;
+		add(@"Settings…", @selector(settings:));
+		[menu addItem:[NSMenuItem separatorItem]];
+	}
+	add(@"Close until Next Start", @selector(closeIcon:));
+	return menu;
+}
+- (void)rightMouseDown:(NSEvent *)e { [NSMenu popUpContextMenu:[self menuForEvent:e] withEvent:e forView:self]; }
+- (void)chat:(id)sender { hsQuickToggle(); }
+- (void)openApp:(id)sender { goFloatClick(0); }
+- (void)settings:(id)sender { goFloatOpen("#/settings/assistant"); }
+- (void)closeIcon:(id)sender { goFloatClose(); }
+- (void)quiet:(id)sender {
+	if (hsIsQuiet()) hsQuiet = nil;
+	else {
+		NSDate *until = hsQuiet = [NSDate dateWithTimeIntervalSinceNow:3600];
+		hsBubbleHide();
+		dispatch_after(dispatch_walltime(NULL, 3601 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+			if (hsQuiet != until) return; // turned off, or on again, in the meantime
+			hsQuiet = nil;
+			[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.back()"];
+		});
+		return;
+	}
+	[self tell:@"hsFloatButton.back()"]; // what is still unread is said again
+}
 - (void)mouseDown:(NSEvent *)e {
+	pressed = !(e.modifierFlags & NSEventModifierFlagControl);
+	if (!pressed) { [self rightMouseDown:e]; return; }
 	startMouse = [NSEvent mouseLocation];
 	startOrigin = self.window.frame.origin;
 	dragging = NO;
 }
 - (void)mouseDragged:(NSEvent *)e {
+	if (!pressed) return;
 	NSPoint p = [NSEvent mouseLocation];
 	CGFloat dx = p.x - startMouse.x, dy = p.y - startMouse.y;
 	if (!dragging && hypot(dx, dy) < HS_FLOAT_CLICK) return;
@@ -205,10 +258,9 @@ static void hsQuickPlace(void);
 	[self tell:[NSString stringWithFormat:@"hsFloatButton.drag(%.1f, %.1f)", p.x, -p.y]]; // in circles: it gets dizzy
 }
 - (void)mouseUp:(NSEvent *)e {
+	if (!pressed) return;
 	if (!dragging) {
-		[self tell:@"hsFloatButton.press()"];
-		if (self.mad) return;
-		if (self.live) hsQuickToggle();
+		if (self.live) [self tell:@"hsFloatButton.press()"];
 		else goFloatClick(0);
 		return;
 	}
@@ -219,7 +271,6 @@ static void hsQuickPlace(void);
 }
 @end
 
-static HSFloatPanel *hsFloat;
 static BOOL hsFloatWanted; // the switch in Settings > App; the panel is on screen only when HobStack is not active
 
 static void hsBubbleHide(void) {
@@ -249,7 +300,8 @@ static void hsBubblePlace(void) {
 	[hsBubble setFrameOrigin:NSMakePoint(x, y)];
 }
 
-static void hsBubbleShow(NSString *line, BOOL lead) {
+static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked) {
+	if (hsIsQuiet() && !asked) return;
 	if (hsFloat == nil || !hsFloat.visible || hsQuickShown()) return; // the small window shows it itself
 	hsBubbleHide();
 	NSFont *font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightSemibold];
@@ -284,7 +336,7 @@ static void hsBubbleShow(NSString *line, BOOL lead) {
 
 // ---------- the small window: a chat with the assistant, beside the button ----------
 // It takes the keyboard without making HobStack the active app: the app the user is in stays in front, as with Spotlight.
-// It stays open while the user works elsewhere (an answer may take a while); Esc, its x, another click on the button or
+// It stays open while the user works elsewhere (an answer may take a while); Esc, its x, the button's menu or
 // HobStack itself coming forward closes it. The page stays loaded, so what was typed is still there the next time.
 #define HS_QUICK_MIN 320.0 // quickMin in floating_logic.go
 static NSSize hsQuickSize; // as the user left it (app.json floatChat)
@@ -412,7 +464,7 @@ static BOOL hsQuickLeft; // it is at the button's left
 	CGFloat dx = hsQuickLeft ? r - NSMaxX(chat) : l - NSMinX(chat), dy = b - NSMinY(chat);
 	[hsFloat setFrameOrigin:NSMakePoint(icon.origin.x + dx, icon.origin.y + dy)];
 }
-// HobStack not answering (it restarts, it stops): the next click loads the page again
+// HobStack not answering (it restarts, it stops): the next time it opens it loads the page again
 - (void)failed { hsQuickClose(); hsQuick = nil; }
 - (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e { [self failed]; }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { [self failed]; }
@@ -644,6 +696,7 @@ var floatHooks struct {
 	root, page, quick string
 	open              func(chat bool)    // chat = on the newest unread lead's chat
 	openRoute         func(route string) // on a page ("#/p/3"), "" = as it was left
+	closed            bool               // Close until Next Start; the setting stays on
 }
 
 func floatingSupported() bool { return true }
@@ -656,6 +709,10 @@ func setFloatingHooks(root, page, quick string, open func(chat bool), openRoute 
 
 // showFloating shows the button at its saved position (or the default corner) or hides it.
 func showFloating(on bool) {
+	floatHooks.Lock()
+	floatHooks.closed = false
+	floatHooks.Unlock()
+	C.hsSetFloatClosed(0)
 	if !on {
 		C.hsFloatHide()
 		return
@@ -668,6 +725,22 @@ func showFloating(on bool) {
 	p := appprefs.Load(root)
 	o, size := floatOrigin(p.FloatPos, floatScreens()), quickSize(p.FloatChat)
 	C.hsFloatShow(C.double(o.X), C.double(o.Y), unsafe.Pointer(&floatIconPNG[0]), C.int(len(floatIconPNG)), page, quick, C.double(size.W), C.double(size.H))
+}
+
+// floatClosed: the button is closed until the next start.
+func floatClosed() bool {
+	floatHooks.Lock()
+	defer floatHooks.Unlock()
+	return floatHooks.closed
+}
+
+// closeFloating: Close until Next Start. The menu bar's menu gets a row that brings it back.
+func closeFloating() {
+	floatHooks.Lock()
+	floatHooks.closed = true
+	floatHooks.Unlock()
+	C.hsSetFloatClosed(1)
+	C.hsFloatHide()
 }
 
 // floatScreens: the visible frames of the screens, the main screen first.

@@ -26,6 +26,12 @@ func goFloatOpen(route *C.char) {
 	}
 }
 
+//export goFloatClose
+func goFloatClose() { go closeFloating() }
+
+//export goFloatShowAgain
+func goFloatShowAgain() { go showFloating(true) }
+
 //export goFloatMoved
 func goFloatMoved(x, y C.double) {
 	go floatMoved(float64(x), float64(y))

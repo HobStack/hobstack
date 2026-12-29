@@ -140,7 +140,6 @@ document.addEventListener("pointerdown", (e) => {
   for (const own of still.matches ? [] : pressedOn(e.target)) {
     if (!clickMotion(own.m, now)) continue;
     for (const o of motions.values()) if (o.id === own.id) o.m.mad = now; // it is mad wherever it is drawn
-    document.dispatchEvent(new CustomEvent("bot-mad", { detail: own.id }));
   }
   if (marks.size) wake();
 }, { passive: true, capture: true });

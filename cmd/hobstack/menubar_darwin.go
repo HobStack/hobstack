@@ -22,6 +22,7 @@ extern int hsTerminatePending(void); // window_darwin.go
 extern void hsReplyTerminate(void);
 extern void goMenuQuit(void);
 extern void goMenuOpenURL(char *url);
+extern void goFloatShowAgain(void);
 
 static NSStatusItem *hsItem;
 static NSDictionary *hsState; // the latest menuState (main thread only); nil = not sent yet
@@ -32,6 +33,7 @@ static void hsBuildMenu(NSMenu *menu);
 @end
 @implementation HSMenuTarget
 - (void)open:(id)sender { goMenuOpen(); }
+- (void)showIcon:(id)sender { goFloatShowAgain(); }
 - (void)quit:(id)sender { goMenuQuit(); }
 - (void)openURL:(NSMenuItem *)sender {
 	NSString *u = sender.representedObject;
@@ -101,18 +103,31 @@ static void hsSection(NSMenu *menu, NSString *title, id rows, id more, NSString 
 	[menu addItem:[NSMenuItem separatorItem]];
 }
 
+// hsAddWork: the running agents and what waits on the user, also in the desktop icon's menu (floating_darwin.go)
+void hsAddWork(NSMenu *menu) {
+	NSDictionary *st = hsState;
+	if (st == nil) return;
+	NSString *url = [st[@"openUrl"] isKindOfClass:[NSString class]] ? st[@"openUrl"] : @"";
+	hsSection(menu, @"Running", st[@"run"], st[@"moreRun"], url, [NSColor systemGreenColor], NO);
+	hsSection(menu, @"Waiting on you", st[@"wait"], st[@"moreWait"], url, [NSColor systemOrangeColor], YES);
+}
+
+// the desktop icon was closed until the next start: the menu has a row that brings it back
+static BOOL hsFloatClosed;
+void hsSetFloatClosed(int closed) { dispatch_async(dispatch_get_main_queue(), ^{ hsFloatClosed = closed != 0; }); }
+
 // hsBuildMenu fills the menu from the latest state (called when it opens).
 static void hsBuildMenu(NSMenu *menu) {
 	[menu removeAllItems];
-	NSDictionary *st = hsState;
-	if (st != nil) {
-		NSString *url = [st[@"openUrl"] isKindOfClass:[NSString class]] ? st[@"openUrl"] : @"";
-		hsSection(menu, @"Running", st[@"run"], st[@"moreRun"], url, [NSColor systemGreenColor], NO);
-		hsSection(menu, @"Waiting on you", st[@"wait"], st[@"moreWait"], url, [NSColor systemOrangeColor], YES);
-	}
+	hsAddWork(menu);
 	NSMenuItem *open = [[NSMenuItem alloc] initWithTitle:@"Open HobStack" action:@selector(open:) keyEquivalent:@""];
 	open.target = hsTarget;
 	[menu addItem:open];
+	if (hsFloatClosed) {
+		NSMenuItem *icon = [[NSMenuItem alloc] initWithTitle:@"Show the Desktop Icon" action:@selector(showIcon:) keyEquivalent:@""];
+		icon.target = hsTarget;
+		[menu addItem:icon];
+	}
 	[menu addItem:[NSMenuItem separatorItem]];
 	NSMenuItem *quit = [[NSMenuItem alloc] initWithTitle:@"Quit HobStack" action:@selector(quit:) keyEquivalent:@"q"];
 	quit.target = hsTarget;
