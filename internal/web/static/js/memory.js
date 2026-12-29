@@ -174,7 +174,7 @@ export function memoryView(projectId, { onCode } = {}) {
     const exp = expiry(m);
     if (exp) out.push(exp);
     if (!m.deletedAt && m.kind !== "code" && m.inIndex === false) {
-      out.push(el("span", { class: "mem-mark out", title: "Not listed in the agents' turn: they find it only by searching" }, "Not in turn"));
+      out.push(el("span", { class: "mem-mark out", title: "The index is full: agents get it when it matches their task, or by searching" }, "When it matches"));
     }
     return out;
   }
@@ -244,7 +244,7 @@ export function memoryView(projectId, { onCode } = {}) {
     if (fullNote.hidden) return;
     fullNote.replaceChildren(
       el("strong", {}, "The memory index is full. "),
-      `${out} of ${byKind(state.list, "rule").length} entries don't fit in the list agents get in each turn (max 40 lines, 3000 characters); agents find them only by searching. ` +
+      `${out} of ${byKind(state.list, "rule").length} entries don't fit in the list agents get in each turn. They get first the ones that match their task, and find the others by searching. ` +
       "Delete outdated entries, shorten long summaries, or lock the ones every agent must see (locked entries come first).");
   }
 
@@ -402,7 +402,7 @@ export function memoryView(projectId, { onCode } = {}) {
     if (state.mode === "edit") { paintEdit(m); return; }
 
     const visibleText = m.deletedAt ? "nobody (deleted)"
-      : m.inIndex === false ? "only when an agent searches (the index is full)"
+      : m.inIndex === false ? "agents whose task it matches, or who search (the index is full)"
         : m.locked ? "all agents, in every turn (listed first)" : "all agents, in every turn";
     const by = m.authorAgentId
       ? el("span", { class: "mem-by" }, avatar(m.authorName, "worker", 22), m.authorName)

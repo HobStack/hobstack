@@ -374,3 +374,12 @@ func TestTurnListsAreas(t *testing.T) {
 		}
 	}
 }
+
+func TestRememberLongSummary(t *testing.T) {
+	e := newEnv(t)
+	b, c := e.start(t)
+	out, err := b.Remember(c, mcp.RememberInput{Key: "cart.flow", Summary: strings.Repeat("how the cart adds up ", 10), Text: "details", Paths: []string{"a.go"}})
+	if err != nil || !strings.Contains(out, "Saved code note") || !strings.Contains(out, "shortened") {
+		t.Fatalf("%q %v", out, err)
+	}
+}

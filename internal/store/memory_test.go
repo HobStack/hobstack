@@ -576,3 +576,34 @@ func TestMemoryScore(t *testing.T) {
 		}
 	}
 }
+
+func TestShortenMemorySummary(t *testing.T) {
+	long := strings.Repeat("every word counts ", 12) + "end"
+	w := MemoryWrite{Summary: long, Body: "why"}
+	if !ShortenMemorySummary(&w) {
+		t.Fatal("not shortened")
+	}
+	if n := len([]rune(w.Summary)); n > MaxMemorySummary || n < 120 || !strings.HasSuffix(w.Summary, "…") || strings.HasSuffix(w.Summary, " …") {
+		t.Fatalf("%d %q", n, w.Summary)
+	}
+	if w.Body != long+"\n\nwhy" {
+		t.Fatalf("body %q", w.Body)
+	}
+	// the text already says it: not twice
+	w = MemoryWrite{Summary: long, Body: "Rule: " + long + ". why"}
+	if !ShortenMemorySummary(&w) || strings.Count(w.Body, long) != 1 {
+		t.Fatalf("body %q", w.Body)
+	}
+	// one long word
+	w = MemoryWrite{Summary: strings.Repeat("ș", 200)}
+	if !ShortenMemorySummary(&w) || len([]rune(w.Summary)) != MaxMemorySummary {
+		t.Fatalf("%q", w.Summary)
+	}
+	for _, same := range []MemoryWrite{{Summary: strings.Repeat("a", 140)}, {Summary: ""},
+		{Summary: long, Body: strings.Repeat("b", MaxMemoryBody-10)}} { // no room for the whole text: refused as before
+		w := same
+		if ShortenMemorySummary(&w) || w.Summary != same.Summary || w.Body != same.Body {
+			t.Fatalf("changed %q", w.Summary)
+		}
+	}
+}

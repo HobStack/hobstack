@@ -2,6 +2,7 @@ package team
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -425,5 +426,47 @@ func TestRunTurnCodeNotes(t *testing.T) {
 	spec := startCard(t, f, f.vera, roundFor(t, f, tp, f.vera))
 	if strings.Contains(spec.Prompt, "Code notes") {
 		t.Fatalf("brainstorm turn: %s", spec.Prompt)
+	}
+}
+
+func TestRememberLongSummary(t *testing.T) {
+	f := setup(t)
+	in := mcp.RememberInput{Key: "ui.dates", Summary: strings.Repeat("dates are shown as day month year ", 8), Text: "why"}
+	out, err := f.tm.Remember(f.workerCaller(f.rook, 0), in)
+	if err != nil || !strings.HasPrefix(out, "Saved ui.dates.") || !strings.Contains(out, "shortened") {
+		t.Fatalf("%q %v", out, err)
+	}
+	m, err := f.st.GetMemoryByKey(f.p.ID, "ui.dates")
+	if err != nil || !strings.HasSuffix(m.Summary, "…") || !strings.HasPrefix(m.Body, strings.TrimSpace(in.Summary)) || !strings.HasSuffix(m.Body, "why") {
+		t.Fatalf("%+v %v", m, err)
+	}
+	// the same write again changes nothing
+	if out, err := f.tm.Remember(f.workerCaller(f.rook, 0), in); err != nil || !strings.Contains(out, "already saved") {
+		t.Fatalf("%q %v", out, err)
+	}
+}
+
+// A task's turn has the text of the note on the file it names, and in a full index the rule that matches it.
+func TestRunTurnMemoryForTask(t *testing.T) {
+	f := setup(t)
+	codeFile(t, f, "src/cart.go")
+	f.tm.Remember(f.workerCaller(f.rook, 0), mcp.RememberInput{Key: "web.checkout", Summary: "how totals work", Text: "NOTE-BODY", Kind: "code", Paths: []string{"src/cart.go"}})
+	f.st.CreateMemory(f.p.ID, store.MemoryWrite{Key: "invoice.rounding", Summary: "round per line", AuthorName: "You"}, false)
+	for i := 0; i < 45; i++ {
+		f.st.CreateMemory(f.p.ID, store.MemoryWrite{Key: fmt.Sprintf("misc.%d", i), Summary: "other", AuthorName: "You"}, false)
+	}
+	task := store.Task{ProjectID: f.p.ID, Title: "Fix invoice rounding", Description: "In src/cart.go.", AssigneeID: f.rook.ID, CreatorID: &f.lead.ID}
+	if err := f.st.CreateTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.tm.UserMessage(f.lead.ID, "why is the invoice rounding wrong?", nil); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, f)
+	if p := f.fs.last(t, f.rook).Prompt; !strings.Contains(p, "NOTE-BODY") || !strings.Contains(p, "- invoice.rounding:") {
+		t.Fatalf("task turn: %s", p)
+	}
+	if p := f.fs.last(t, f.lead).Prompt; strings.Contains(p, "NOTE-BODY") || !strings.Contains(p, "- invoice.rounding:") {
+		t.Fatalf("chat turn: %s", p)
 	}
 }

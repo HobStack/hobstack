@@ -57,7 +57,7 @@ func forgotText(v store.MemoryVersion) string {
 }
 
 // Remember creates or replaces an entry. task = optional "T-N"; defaults to the run's task.
-func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
+func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (reply string, err error) {
 	key, task := in.Key, in.Task
 	t.work.Lock()
 	defer t.work.Unlock()
@@ -66,6 +66,13 @@ func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 		return "", err
 	}
 	w := store.MemoryWrite{Key: key, Summary: in.Summary, Body: in.Text, AuthorAgentID: a.ID, AuthorName: a.Name, TaskID: c.TaskID, TTLDays: in.ExpiresInDays, Kind: in.Kind}
+	if store.ShortenMemorySummary(&w) {
+		defer func() {
+			if err == nil {
+				reply += store.MemoryShortenedNote
+			}
+		}()
+	}
 	var onTask *store.Task
 	if strings.TrimSpace(task) != "" {
 		tk, err := t.findTask(c.ProjectID, task)
@@ -332,14 +339,14 @@ func (t *Team) memoryEvent(task store.Task, actor, text, body string) {
 	t.emit(task.ProjectID, "task", task)
 }
 
-// memoryTurn: the "Project memory" block for the turn; empty without memory or on error (the run goes on anyway).
-func (t *Team) memoryTurn(projectID int64, withTools bool, agentName string) string {
+// memoryTurn: the "Project memory" block for the turn (about = what the run is on, for a full index); empty without memory or on error (the run goes on anyway).
+func (t *Team) memoryTurn(projectID int64, withTools bool, agentName, about string) string {
 	list, err := t.st.ListMemory(projectID, false)
 	if err != nil {
 		log.Printf("project %d: memory index: %v", projectID, err)
 		return ""
 	}
-	return prompt.MemoryIndex(list, withTools, agentName)
+	return prompt.MemoryIndex(list, withTools, agentName, about)
 }
 
 // codeNoteTurn: the code notes' areas line, and on a task the notes that may help with it; "" on error or without notes.
@@ -376,6 +383,19 @@ func (t *Team) codeNoteTurn(p store.Project, taskID int64) string {
 		out += "\n\n" + block
 	}
 	return out
+}
+
+// memoryAbout: what a run is on, in words: its task, else what the user wrote.
+func (t *Team) memoryAbout(taskID int64, asks []string) string {
+	if taskID == 0 {
+		return strings.Join(asks, "\n")
+	}
+	task, err := t.st.GetTask(taskID)
+	if err != nil {
+		log.Printf("task %d: memory index: %v", taskID, err)
+		return ""
+	}
+	return task.Title + "\n" + task.Description
 }
 
 // expireMemory: on tick, deletes the entries past their deadline (author HobStack, reason "expired") and notifies the affected projects.

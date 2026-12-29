@@ -9,7 +9,7 @@ import (
 )
 
 func TestMemoryIndexEmpty(t *testing.T) {
-	if got := MemoryIndex(nil, true, ""); got != "" {
+	if got := MemoryIndex(nil, true, "", ""); got != "" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -19,14 +19,14 @@ func TestMemoryIndexLines(t *testing.T) {
 		{Key: "api.auth", Summary: "tokens live in Redis", Locked: true, AuthorName: "You"},
 		{Key: "ui.dates", Summary: "show dates as DD.MM.YYYY", AuthorName: "Backend Bob", TaskRef: "T-212"},
 	}
-	got := MemoryIndex(list, true, "")
+	got := MemoryIndex(list, true, "", "")
 	want := "Project memory (decisions and facts saved by the team; read the full text with mcp__team__recall):\n" +
 		"- api.auth: tokens live in Redis (locked, You)\n" +
 		"- ui.dates: show dates as DD.MM.YYYY (Backend Bob, T-212)"
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
-	if got := MemoryIndex(list, false, ""); !strings.HasPrefix(got, "Project memory (decisions and facts saved by the team):\n") ||
+	if got := MemoryIndex(list, false, "", ""); !strings.HasPrefix(got, "Project memory (decisions and facts saved by the team):\n") ||
 		strings.Contains(got, "recall") {
 		t.Fatalf("no tools: %s", got)
 	}
@@ -37,7 +37,7 @@ func TestMemoryIndexLimits(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		list = append(list, store.Memory{Key: fmt.Sprintf("k%d", i), Summary: "short", AuthorName: "A"})
 	}
-	got := MemoryIndex(list, true, "")
+	got := MemoryIndex(list, true, "", "")
 	lines := strings.Split(got, "\n")
 	if len(lines) != 1+40+1 || lines[41] != "- ... 10 more: search with mcp__team__search_memory" {
 		t.Fatalf("%d lines, last %q", len(lines), lines[len(lines)-1])
@@ -47,7 +47,7 @@ func TestMemoryIndexLimits(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		list = append(list, store.Memory{Key: fmt.Sprintf("k%d", i), Summary: strings.Repeat("ș", 140), AuthorName: "A"})
 	}
-	got = MemoryIndex(list, false, "")
+	got = MemoryIndex(list, false, "", "")
 	if n := len([]rune(got)); n > 3000 {
 		t.Fatalf("%d characters", n)
 	}
@@ -86,7 +86,7 @@ func TestMemoryIndexShown(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		list = append(list, store.Memory{Key: fmt.Sprintf("k%d", i), Summary: strings.Repeat("ș", 140), AuthorName: "A"})
 	}
-	lines := strings.Split(MemoryIndex(list, true, ""), "\n")
+	lines := strings.Split(MemoryIndex(list, true, "", ""), "\n")
 	if n := MemoryIndexShown(list); n != len(lines)-2 || n >= 40 {
 		t.Fatalf("shown %d, index lines %d", n, len(lines)-2)
 	}
@@ -116,12 +116,12 @@ func TestMemoryIndexOwnLessonsFirst(t *testing.T) {
 		{Key: "lessons.forge.tests", Summary: "c", AuthorName: "Forge"},
 		{Key: "lessons.rook.x", Summary: "d", AuthorName: "Rook"},
 	}
-	got := MemoryIndex(list, true, "Forge")
+	got := MemoryIndex(list, true, "Forge", "")
 	i := func(k string) int { return strings.Index(got, k+":") }
 	if !(i("api.auth") < i("lessons.forge.tests") && i("lessons.forge.tests") < i("ui.dates") && i("ui.dates") < i("lessons.rook.x")) {
 		t.Fatalf("order:\n%s", got)
 	}
-	if MemoryIndex(list, true, "") != MemoryIndex(list, true, "Nobody") {
+	if MemoryIndex(list, true, "", "") != MemoryIndex(list, true, "Nobody", "") {
 		t.Fatal("no own lessons = original order")
 	}
 }
@@ -151,11 +151,11 @@ func TestMemoryIndexSkipsCode(t *testing.T) {
 		"- api.auth: tokens live in Redis (locked, You)\n" +
 		"- lessons.bob.x: run tests first (Bob)\n" +
 		"- ui.dates: show dates as DD.MM.YYYY (Backend Bob, T-212)"
-	if got := MemoryIndex(rules, true, "Bob"); got != golden {
+	if got := MemoryIndex(rules, true, "Bob", ""); got != golden {
 		t.Fatalf("rules only changed:\n%s", got)
 	}
 	mixed := []store.Memory{rules[0], {Key: "billing.flow", Summary: "invoice flow", Kind: store.MemoryKindCode, AuthorName: "Bob"}, rules[1], rules[2]}
-	got := MemoryIndex(mixed, true, "Bob")
+	got := MemoryIndex(mixed, true, "Bob", "")
 	if got != golden || strings.Contains(got, "billing") {
 		t.Fatalf("code note in the index:\n%s", got)
 	}
@@ -163,7 +163,7 @@ func TestMemoryIndexSkipsCode(t *testing.T) {
 		t.Fatalf("shown = %d", n)
 	}
 	onlyCode := mixed[1:2]
-	if got := MemoryIndex(onlyCode, true, ""); got != "" {
+	if got := MemoryIndex(onlyCode, true, "", ""); got != "" {
 		t.Fatalf("only code notes: %q", got)
 	}
 }
@@ -242,5 +242,88 @@ func TestCodeNotesForTask(t *testing.T) {
 	got = CodeNotesForTask(many, nil, []store.NotePath{f("app/billing/a.go")}, "t", "")
 	if n := strings.Count(got, "\n- "); n != 5 || strings.Contains(got, "r.rule") {
 		t.Fatalf("got %d lines:\n%s", n, got)
+	}
+}
+
+// A full index lists first the rules that match the work; the locked ones and the agent's lessons stay in front.
+func TestMemoryIndexFullMatchesWork(t *testing.T) {
+	list := []store.Memory{
+		{Key: "api.auth", Summary: "locked rule", Locked: true, AuthorName: "You"},
+		{Key: "lessons.rook.tests", Summary: "own lesson", AuthorName: "Rook"},
+	}
+	for i := 0; i < 50; i++ {
+		list = append(list, store.Memory{Key: fmt.Sprintf("misc.%02d", i), Summary: "something about pages", AuthorName: "X"})
+	}
+	list = append(list,
+		store.Memory{Key: "misc.old", Summary: "nothing here", Body: "refunds need a manager", AuthorName: "X"},
+		store.Memory{Key: "invoice.totals", Summary: "rounded per line", AuthorName: "X"})
+	got := MemoryIndex(list, true, "Rook", "Fix the invoice totals and the refunds pages")
+	i := func(k string) int { return strings.Index(got, "- "+k+":") }
+	if i("misc.old") < 0 || !(i("api.auth") < i("lessons.rook.tests") && i("lessons.rook.tests") < i("invoice.totals") &&
+		i("invoice.totals") < i("misc.old") && i("misc.old") < i("misc.00") && i("misc.00") < i("misc.01")) {
+		t.Fatalf("order:\n%s", got)
+	}
+	if got := MemoryIndex(list, true, "Rook", ""); strings.Contains(got, "invoice.totals") {
+		t.Fatalf("no work given, the order changed:\n%s", got)
+	}
+	// everything fits: the order stays
+	few := append(append([]store.Memory{}, list[:5]...), list[len(list)-1])
+	if MemoryIndex(few, true, "Rook", "invoice totals") != MemoryIndex(few, true, "Rook", "") {
+		t.Fatal("an index that fits was reordered")
+	}
+}
+
+// The notes on the files a task changed or names come with their text.
+func TestCodeNotesForTaskFullText(t *testing.T) {
+	f := func(p string) store.NotePath { return store.NotePath{Folder: 1, Path: p} }
+	note := func(id int64, key, body string, paths ...store.NotePath) store.Memory {
+		m := codeNote(key, paths...)
+		m.ID, m.Body = id, body
+		return m
+	}
+	touched := note(1, "billing.flow", "BODY-TOUCHED", f("app/billing"))
+	named := note(2, "cart.sum", "BODY-NAMED", f("src/cart.go"))
+	word := note(3, "misc.words", "BODY-WORDS", f("x.go"))
+	word.Summary = "invoice export pipeline"
+	got := CodeNotesForTask([]store.Memory{word, named, touched}, map[int64]bool{1: true},
+		[]store.NotePath{f("app/billing/pdf.go")}, "Fix the invoice export", "The bug is in Shop/src/cart.go:42.")
+	want := "Code notes on this task's files, in full (rely on them instead of re-reading the code; check one marked possibly stale first):\n\n" +
+		"cart.sum: summary of cart.sum\nBODY-NAMED\n\n" +
+		"billing.flow: summary of billing.flow (possibly stale)\nBODY-TOUCHED\n\n" +
+		"Code notes that may help with this task (read with mcp__team__recall):\n" +
+		"- misc.words: invoice export pipeline"
+	if got != want {
+		t.Fatalf("got:\n%s", got)
+	}
+	// at most 3 in full and 5000 characters of text; one that does not fit stays a line, a smaller one still goes in
+	big := strings.Repeat("a", 3000)
+	many := []store.Memory{note(1, "k.a", big, f("a.go")), note(2, "k.b", big, f("a.go")), note(3, "k.c", "small", f("a.go")),
+		note(4, "k.d", "small", f("a.go")), note(5, "k.e", "small", f("a.go"))}
+	got = CodeNotesForTask(many, nil, []store.NotePath{f("a.go")}, "t", "")
+	if strings.Count(got, big) != 1 || strings.Count(got, "\nsmall") != 2 || !strings.Contains(got, "\n- k.b:") || !strings.Contains(got, "\n- k.e:") {
+		t.Fatalf("limits:\n%s", got)
+	}
+}
+
+func TestNoteNamed(t *testing.T) {
+	for _, c := range []struct {
+		note, text string
+		want       bool
+	}{
+		{"src/cart.go", "see `src/cart.go`", true},
+		{"src/cart.go", "@/Users/x/shop/src/cart.go:42-50 is wrong", true},
+		{"src/cart.go", "src/cart.go.bak", false},
+		{"src/cart.go", "mysrc/cart.go", false},
+		{"app/billing", "look in app/billing/pdf.go", true},
+		{"app/billing", "Shop/app/billing", true},
+		{"app", "app/x.go", true},
+		{"app", "the app is slow", false}, // a word, not a path
+		{"app", "other/app/x.go", false},  // too short to tell which one
+		{"main.go", "fix main.go", true},
+		{"", "anything/at.all", false},
+	} {
+		if got := noteNamed(c.note, pathWords(c.text)); got != c.want {
+			t.Errorf("%q in %q = %v", c.note, c.text, got)
+		}
 	}
 }

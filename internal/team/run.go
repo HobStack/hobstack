@@ -130,7 +130,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		}
 	}
 	// the project's memory: also in the turn; brainstorming sees it, but has no memory tools
-	if idx := t.memoryTurn(p.ID, card == nil, a.Name); idx != "" {
+	if idx := t.memoryTurn(p.ID, card == nil, a.Name, t.memoryAbout(taskID, o.Asks)); idx != "" {
 		turn += "\n\n" + idx
 	}
 	if card == nil { // brainstorming has no memory tools

@@ -39,7 +39,9 @@ const howCodeNotes = `Code notes in the memory (kind "code") explain how parts o
 const (
 	codeAreasChars = 300
 	codeHintsMax   = 5
-	moreAreasRoom  = 20 // room kept for "+N more areas"
+	codeFullMax    = 3    // notes on the task's own files that come with their text
+	codeFullChars  = 5000 // and how much text in all
+	moreAreasRoom  = 20   // room kept for "+N more areas"
 )
 
 // LessonsPrefix: the prefix of an agent's lessons keys (from feedback): "lessons.<normalized name, max 20>.".
@@ -85,16 +87,67 @@ func ownLessonsFirst(entries []store.Memory, agentName string) []store.Memory {
 	return append(append(locked, own...), rest...)
 }
 
+// matchingFirst: locked entries and the agent's lessons as they are, then the rest by how well they match the words of
+// about. A word many rules have counts less; one in the key or the summary counts double. Ties keep their order.
+func matchingFirst(entries []store.Memory, agentName, about string) []store.Memory {
+	prefix := LessonsPrefix(agentName)
+	var front, rest []store.Memory
+	for _, m := range entries {
+		if m.Locked || agentName != "" && strings.HasPrefix(m.Key, prefix) {
+			front = append(front, m)
+		} else {
+			rest = append(rest, m)
+		}
+	}
+	ask := words(about)
+	hits := make([]map[string]float64, len(rest))
+	seen := map[string]float64{} // in how many rules a word is
+	for i, m := range rest {
+		hits[i] = map[string]float64{}
+		title, body := words(m.Key+" "+m.Summary), words(m.Body)
+		for w := range ask {
+			if title[w] {
+				hits[i][w] = 2
+			} else if body[w] {
+				hits[i][w] = 1
+			} else {
+				continue
+			}
+			seen[w]++
+		}
+	}
+	type scored struct {
+		m     store.Memory
+		score float64
+	}
+	list := make([]scored, len(rest))
+	for i, m := range rest {
+		list[i].m = m
+		for w, n := range hits[i] {
+			list[i].score += n / seen[w]
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
+	for _, s := range list {
+		front = append(front, s.m)
+	}
+	return front
+}
+
 // MemoryIndex: the "Project memory" block in the turn, in the order received (store.ListMemory: locked, then recent),
 // with the agent's lessons (LessonsPrefix) right after the locked ones.
+// When they do not all fit, the rules that match about (the task, or the user's message) go right after those.
 // withTools = false for runs without the memory tools (brainstorming). Empty = "".
-func MemoryIndex(entries []store.Memory, withTools bool, agentName string) string {
+func MemoryIndex(entries []store.Memory, withTools bool, agentName, about string) string {
 	entries = rulesOnly(entries)
 	if len(entries) == 0 {
 		return ""
 	}
 	entries = ownLessonsFirst(entries, agentName)
 	head, lines := memoryIndexLines(entries, withTools)
+	if len(lines) < len(entries) && about != "" {
+		head, lines = memoryIndexLines(matchingFirst(entries, agentName, about), withTools)
+	}
 	var b strings.Builder
 	b.WriteString(head)
 	for _, l := range lines {
@@ -110,7 +163,7 @@ func MemoryIndex(entries []store.Memory, withTools bool, agentName string) strin
 }
 
 // MemoryIndexShown: how many entries (the first ones, in the order received) go into the index in the turn of a run with tools.
-// The Memory tab marks the others (agents find them only by searching).
+// The Memory tab marks the others (agents see them only when they match the task, or by searching).
 func MemoryIndexShown(entries []store.Memory) int {
 	_, lines := memoryIndexLines(rulesOnly(entries), true)
 	return len(lines)
@@ -223,13 +276,44 @@ func words(s string) map[string]bool {
 	return out
 }
 
-// CodeNotesForTask: the code notes that may help with a task, as "key: summary" lines (no bodies). touched = the files
-// changed by the task, its parent and its thread; stale = the ids of the notes that may be out of date. "" when nothing qualifies.
+// pathWords: the words of a text that look like a path (with a "/" or a "."), without quotes, "@", ":42" or the dot at the end.
+func pathWords(text string) []string {
+	var out []string
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("`\"'()[]{}<>,;*|", r) }) {
+		w, _, _ = strings.Cut(strings.TrimPrefix(w, "@"), ":")
+		w = strings.TrimRight(w, "./!?")
+		if strings.ContainsAny(w, "/.") {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// noteNamed: one of the paths is the note's file or folder, or a file in it. A path may start above the note's folder
+// (absolute, or with the project folder's name), but then a note on one short name ("app") does not say which one.
+func noteNamed(note string, paths []string) bool {
+	if note == "" {
+		return false
+	}
+	for _, p := range paths {
+		if p == note || strings.HasPrefix(p, note+"/") || strings.HasSuffix(p, "/"+note) && strings.ContainsAny(note, "/.") ||
+			strings.Contains(note, "/") && strings.Contains(p, "/"+note+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// CodeNotesForTask: the code notes that may help with a task. Those on its files (changed so far, or named in its title or
+// description) come with their text, within codeFullMax / codeFullChars; the others as "key: summary" lines. touched = the
+// files changed by the task, its parent and its thread; stale = the ids of the notes that may be out of date. "" when nothing qualifies.
 func CodeNotesForTask(notes []store.Memory, stale map[int64]bool, touched []store.NotePath, title, description string) string {
 	taskWords := words(title + " " + description)
+	named := pathWords(title + " " + description)
 	type scored struct {
 		m     store.Memory
 		score int
+		own   bool // on the task's files
 	}
 	var hits []scored
 	for _, m := range notes {
@@ -243,6 +327,11 @@ func CodeNotesForTask(notes []store.Memory, stale map[int64]bool, touched []stor
 					covered++
 					break
 				}
+			}
+		}
+		for _, p := range m.Paths {
+			if noteNamed(p.Path, named) {
+				covered++
 			}
 		}
 		text := m.Key + " " + m.Summary
@@ -259,7 +348,7 @@ func CodeNotesForTask(notes []store.Memory, stale map[int64]bool, touched []stor
 		if covered == 0 && matched < 2 {
 			continue
 		}
-		hits = append(hits, scored{m, covered*10 + matched})
+		hits = append(hits, scored{m, covered*10 + matched, covered > 0})
 	}
 	if len(hits) == 0 {
 		return ""
@@ -273,13 +362,27 @@ func CodeNotesForTask(notes []store.Memory, stale map[int64]bool, touched []stor
 	if len(hits) > codeHintsMax {
 		hits = hits[:codeHintsMax]
 	}
-	var b strings.Builder
-	b.WriteString("Code notes that may help with this task (read with mcp__team__recall):")
+	var full, lines strings.Builder
+	n, size := 0, 0
 	for _, h := range hits {
-		fmt.Fprintf(&b, "\n- %s: %s", h.m.Key, h.m.Summary)
+		line := h.m.Key + ": " + h.m.Summary
 		if stale[h.m.ID] {
-			b.WriteString(" (possibly stale)")
+			line += " (possibly stale)"
 		}
+		body := len([]rune(h.m.Body))
+		if h.own && body > 0 && n < codeFullMax && size+body <= codeFullChars {
+			full.WriteString("\n\n" + line + "\n" + h.m.Body)
+			n, size = n+1, size+body
+			continue
+		}
+		lines.WriteString("\n- " + line)
 	}
-	return b.String()
+	var out []string
+	if full.Len() > 0 {
+		out = append(out, "Code notes on this task's files, in full (rely on them instead of re-reading the code; check one marked possibly stale first):"+full.String())
+	}
+	if lines.Len() > 0 {
+		out = append(out, "Code notes that may help with this task (read with mcp__team__recall):"+lines.String())
+	}
+	return strings.Join(out, "\n\n")
 }
