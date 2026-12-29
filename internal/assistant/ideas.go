@@ -389,7 +389,7 @@ func (m *Manager) rememberTool(args map[string]any) (string, error) {
 	} else if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Kept (fact %d). The user sees the list in Settings → Assistant.", f.ID), nil
+	return fmt.Sprintf("Kept (fact %d). The user sees the list in Assistant settings.", f.ID), nil
 }
 
 func (m *Manager) forgetTool(args map[string]any) (string, error) {

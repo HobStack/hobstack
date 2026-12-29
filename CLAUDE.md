@@ -1053,10 +1053,10 @@ the token / secret / password / key fields dropped, cut at 20 KB), read_help / s
 open_page (only routes from the route map) and draft_bug_report (opens Report a bug prefilled; the user sends it). One run at a time: messages sent
 meanwhile wait and all go into the next run's turn (also after a failed or stopped run); a run is stopped after 10 min (RunTimeout, "The answer took
 too long"). --resume of the saved session only while its system_hash matches the current system prompt; the mode goes in the turn ("The user is on:
-<route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Settings → Assistant; a sign-in
+<route> (<project> › <section> › T-N…)", "Mode: …"), so changing it keeps the session. The account's env comes from Assistant settings; a sign-in
 failure or a missing claude becomes an event row and status.error with the way to fix it, nothing else pauses. The cost goes only into the assistant's
 spend (never a project's Total cost). Context limit: app.json assistant.contextLimit (0 = 150K, appprefs.DefaultAssistantContext; -1 = never;
-else 10000..1000000), Settings → Assistant "Start a fresh session after"; finish checks the run's init event (runner Outcome.Init: claude_code_version, tools, each MCP server's status): a run that got no mcp__team__ tool and called none (assistant.toolsMissing; seen with claude 2.1.318 on Windows, server connected, zero tools) adds the event row "Kai's HobStack tools did not load in this run (Claude Code <v>; tools server: <status>)..." and a log line; assistant_state.context_tokens (migration 063) keeps the last
+else 10000..1000000), Assistant settings "Start a fresh session after"; finish checks the run's init event (runner Outcome.Init: claude_code_version, tools, each MCP server's status): a run that got no mcp__team__ tool and called none (assistant.toolsMissing; seen with claude 2.1.318 on Windows, server connected, zero tools) adds the event row "Kai's HobStack tools did not load in this run (Claude Code <v>; tools server: <status>)..." and a log line; assistant_state.context_tokens (migration 063) keeps the last
 run's runner ContextTokens; past the limit finish drops the session and adds the event row "Context reached NK tokens; the next message
 starts a fresh session.", and a run that does not resume gets a recap of the last 6 visible messages (400 characters each) before its
 turn (Manager.recap); Status has context / contextLimit, drawn as a quiet ring in the panel's head (assistant.js drawContext: muted, amber from 80%, red at the limit; the numbers in its tooltip). Routes: GET /api/assistant {status, mode, prefs, spend, messages since chat_from}, POST /api/assistant/messages
@@ -1066,8 +1066,8 @@ so every open tab follows). The app event "assistant" on /api/events: message, s
 includeLog, clientId}; navigate and bug_report act only in the tab whose clientId (sessionStorage "hobstack-client-id") sent the run's own last
 message (run.clientID), not a message queued behind it. finish saves the answer, session and spend before it drops the run; cmd/hobstack calls
 Manager.Close before the runner's Shutdown on every exit / restart (no queued message starts a run after it). A deleted account chosen in
-Settings → Assistant gives the row "...was deleted; choose another: #/settings/assistant", and the select shows "(deleted account)". Phase 1 has
-no change tools: the first-use card and Settings → Assistant add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the amber "✦ Ask Kai" pill .hs-assistant-button, round under 760 px with a red dot for an unread answer, and the floating panel
+Assistant settings gives the row "...was deleted; choose another: #/kai/settings", and the select shows "(deleted account)". Phase 1 has
+no change tools: the first-use card and Assistant settings add "For now I guide you and open pages; making changes for you comes in a later version." UI: assistant.js (the amber "✦ Ask Kai" pill .hs-assistant-button, round under 760 px with a red dot for an unread answer, and the floating panel
 .hs-assistant-panel, both stable theme hooks in docs/themes.md, Expand / Minimize kept in localStorage "hobstack-assistant", --hsa-right keeps
 them clear of the agent panel; markdown answers with the routes they name as links, "working…" + Stop, New chat, the first-use mode card), Settings
 → Assistant (app-settings.js assistantSettings: mode, model, effort, account, the button switch, spend, New chat). ⌘K: assistant-logic.js
@@ -1105,7 +1105,7 @@ project on the right (GET /api/work + the bell's data; `chats` = the agents at w
 (kai-task.js: reads the project and its stream; task-actions.js = the window's actions, shared with workspace.js). The project filter is agent-picker.js with
 what = "project" (picker-logic.js matchChoices, tested). While it works: a bubble with dots, last in the
 list, and Stop by the field; the text a run writes before a tool call is read from its stream and saved at once as role "aside" (assistant/aside.go, max 4, not in
-woken runs, not in the recap). (2) Persona: app.json assistant name / persona / avatar (Settings -> Assistant -> Persona; persona.js;
+woken runs, not in the recap). (2) Persona: app.json assistant name / persona / avatar (Assistant settings -> Persona; persona.js;
 promptFor puts it before the rules, a new prompt hash = a fresh session). It never changes what Kai may do. (3) Work tools (assistant/changes_work.go):
 create_project / delete_project (always Proposed), message_agent, answer_question, comment_task, decide_task, move_task, stop_task, resume_task, delete_task,
 get_task, get_agent_chat; op.Before = the state the card was proposed on, checked again at Apply; `then` on every change tool: after the user's Apply a run
@@ -1119,6 +1119,7 @@ per follow until the user writes or applies; the rest Proposed in every mode; op
 does not start (Manager.held), the news are plain rows and stay undelivered. News no longer true are dropped (lookResult.gone), a quit during a woken run keeps them, and a woken
 run cannot call follow_work / stop_following (its mandate hangs on its follows). Its own effect is absorbed (applyFollowed holds followMu). start_team without
 user_asked is always Proposed. Settings: assistant.followOff, notifyKai; GET /api/assistant follows, DELETE /api/assistant/follows/{id}, app event "follows".
+Done (the assistant's settings on its page): #/kai/settings = a window over Kai's page (assistant-window.js, app-settings.js assistantSettings), opened from the menu under its name, the mode chip and the panel's ⋯; no section in Settings any more, #/settings/assistant leads there.
 Done (assistant layout, spec in docs/superpowers/specs/2026-12-28-hobstack-assistant-layout-design.md): app.json workLayout "assistant" | "board"
 ("" = not chosen, shown as the board), read / written through /api/appearance (event "appearance"); work-layout.js holds it in the page
 (html[data-work="assistant"]; always the board inside another machine's frame), themes cannot set it. Chosen in the setup's first step
@@ -1137,7 +1138,7 @@ Done (agent avatars): agents.avatar (migration 073; "" = the letter) = "bot:<sha
 static/agent-shapes.svg (symbols bot-<name>, body currentColor, eyes --bot-eyes; the server checks shapes against it) + SHAPES in bot-logic.js (tested
 equal). bot.js botMark puts the sprite in the page once; ui.js agentAvatar(agent, size) draws the avatar or the letter: use it wherever an agent
 object is at hand (places with only a name, like Memory or Library "Made by", keep the letter). avatar-picker.js pickAvatar / pickAgentAvatar =
-the window, opened from the chat's head, the agent's settings and Settings → Assistant → Persona. A lead's tab shows its avatar, else the project's mark.
+the window, opened from the chat's head, the agent's settings and Assistant settings → Persona. A lead's tab shows its avatar, else the project's mark.
 Done (own avatar shapes): (1) the root leads of a new project get an avatar in the creation transaction (store/avatar_shapes.go leadAvatars from CreateProject /
 CreateProjectWithTeam; avatars.ForLead: a shape and a color the other agents have the least); existing agents are left alone. (2) The user's own shapes: table avatar_shapes
 (migration 074; id my-<12 hex of the content's sha256>, max 100), package internal/avatars (Builtin, Shape, Clean = the only validator: path characters, 6 numbers, #rrggbb, limits;
@@ -1171,7 +1172,7 @@ messages (shortWords: words that come back in short messages, across projects, b
 change (ProjectChanged / a finished run, one-shot timers, no polling), only when the user wrote or gave tasks since the last one and has ever written to the assistant; a run of its own (run.look: no session, never resumed nor saved; change tools refused by the server, no WebFetch), stopped as soon as the
 user writes (makeRoom) and tried again after an hour; quiet when it leaves no card; not in tests (Deps.Ideas). Tools: get_habits, suggest_idea, ask_question (one a day), remember_fact, forget_fact; suggest_idea also for root leads (team/suggest.go -> SuggestFrom, "What <lead> noticed"). A card is an
 assistant batch with a no-op op (opIdea / opQuestion); after Apply the run goes on with its `then` (goOn) through the usual change tools and their approvals. mayAsk refuses what was refused for good (POST .../never), is open, was said yes to, or was put off (Drop = "Not now") under 14 days ago, and more
-than app.json assistant.ideasMax a day (0 = 5; ideasOff turns it all off). POST .../answer keeps the answer as a fact. Facts go in the first turn of every session (knownText); the user edits them in Settings → Assistant (facts-settings.js, /api/assistant/facts, app event "facts"); POST /api/assistant/ideas/look = Look now.
+than app.json assistant.ideasMax a day (0 = 5; ideasOff turns it all off). POST .../answer keeps the answer as a fact. Facts go in the first turn of every session (knownText); the user edits them in Assistant settings (facts-settings.js, /api/assistant/facts, app event "facts"); POST /api/assistant/ideas/look = Look now.
 Done (named links): [name](address) in agents' texts shows only the name (md-link-logic.js LINK / linkTarget, tested; md.js linkNode): http(s) / mailto = <a target=_blank>, file:// and paths = a .path-cand that
 paths.js makes clickable (chat: link; the task window: linkNamed, only these); app routes and anything else stay as written. A bare http(s) address is a link too, also in the user's messages (splitWeb / webAddress; not in `code`).
 Done (no bell; needs on the tabs): the Needs you bell and its panel are gone (needs-bell*.js -> needs.js = one read of GET /api/needs + the machines' for the whole page, watchNeeds / refreshNeeds, the toast with Show;

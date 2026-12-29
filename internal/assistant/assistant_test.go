@@ -583,7 +583,7 @@ func TestDeletedAccountIsAPlainMessage(t *testing.T) {
 	e.m.Send("hi", Page{})
 	msgs := e.messages(t)
 	last := msgs[len(msgs)-1]
-	want := "The Claude account chosen in Settings → Assistant was deleted; choose another: #/settings/assistant"
+	want := "The Claude account chosen in Assistant settings was deleted; choose another: #/kai/settings"
 	if last.Role != "event" || last.Text != want || e.m.Status().Error != want {
 		t.Fatalf("event: %+v, status %+v", last, e.m.Status())
 	}

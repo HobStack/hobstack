@@ -76,7 +76,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
   Starting a team that you did not ask to start waits for your Apply too.
 - On its page (`#/kai`), **Following** lists what it follows and how it stands ("waiting for Start team", "in review"...); **×**
   stops following. A follow ends by itself with its work; a followed project stays until you stop it. New chat keeps them.
-- Settings → Assistant → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Kai's
+- Its settings → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Kai's
   reports** (`#/settings/notifications`) is the system notification when it reported while you were not looking at its chat.
 - When it cannot start (the daily limit, no Claude), the news show in the chat as plain rows, and it gets them with your next message.
   News that stopped being true meanwhile (you answered, you sent the task back) are dropped.
@@ -90,7 +90,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
   weeks, if it still happens) and **Don't suggest this again** (never comes back). Nothing starts before Apply.
 - What only you know it asks, at most once a day, with answers to choose from or your own words; **Don't ask again** ends it.
 - A project's root lead can suggest things too: the card says who noticed it.
-- Settings → Assistant (`#/settings/assistant`) → **Suggestions**: **Suggest things by itself** (on / off), **Suggestions a day** (5
+- Its settings (`#/kai/settings`) → **Suggestions**: **Suggest things by itself** (on / off), **Suggestions a day** (5
   unless you change it) and **Look now**. A look uses your Claude account, and gives way at once when you write.
 - **What Kai knows about you**, under it, is the list of your answers and of the rules you told it ("never push without asking me"): **Edit**, **Delete**,
   **Add**, everywhere or for one project. It uses the list in every conversation. You can also just tell it, or ask "what could be better?".
@@ -113,7 +113,7 @@ Leads can do the same in their chats.
 
 ## How freely it acts
 At first use a card above the input asks how it should work (the input works before you choose); change it later in
-Settings → Assistant (`#/settings/assistant`):
+its settings (`#/kai/settings`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
 - **Mixed**: what you ask for happens directly; what Kai thinks of itself is proposed, except new tasks, messages, comments and
   starting / stopping (a team or a task), which happen directly too.
@@ -125,7 +125,7 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 
 ## More
 - On its page (`#/kai`) the button with its picture and name, in the middle above the messages, opens a menu: New chat, the mode, the
-  context, and Name, picture, personality….
+  context, and **Settings…** (`#/kai/settings`: a window over the page with the name, picture, personality and everything else about it).
 - **New chat** starts a fresh conversation; earlier messages stay saved.
 - On the desktop (macOS, with the Floating button on the desktop, Settings → General) a right click on its icon opens a menu: **Quick Chat**,
   **Open HobStack**, the agents running and what waits on you (a click opens it), **Quiet for 1 Hour** (no bubbles, except reminders you asked for), **Settings…** and
@@ -133,21 +133,21 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 - **Quick Chat** is a small window with the same
   chat: write, get the answer and Apply changes there, without leaving the app you are in. It stays open while you work elsewhere; Esc, × or
   Close Quick Chat in the menu closes it, and what you typed is kept. Drag it by its top, or drag the icon: they move together. Drag an edge or a corner to resize it; the size is kept. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.
-- Settings → Assistant → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
+- Its settings → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
   beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
-- Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
+- Its settings → **Persona** (`#/kai/settings`) changes who answers: **Picture** (Choose an avatar… = one of 36
   shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes, a white flower until you choose; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first),
   then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere
   at once; the personality applies from the next message, in a fresh session with a short recap. It never changes what the
   assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Kai.
-- Settings → Assistant also has Model, Effort, Claude account, Start a fresh session after, Show the floating button (off:
+- Its settings also have Model, Effort, Claude account, Start a fresh session after, Show the floating button (off:
   its page and ⌘K still open it), Spend (this month / all time) and New chat.
 - **Start a fresh session after** (50K, 100K, 150K by default, 200K tokens or Never): a small ring in the panel's head
   (next to ⋯) fills as the conversation grows; hover it for the numbers. It turns amber near the limit, red at it. Past the limit, the next message starts a fresh Claude session that gets a short
   recap of the last messages; the chat in the panel stays. A smaller context is cheaper and faster.
   Its cost is not counted in any project's Total cost.
 - If it cannot start (Claude not installed or not signed in), see Claude accounts.
-- If the Claude account chosen in Settings → Assistant was deleted, it says so: choose another account there.
+- If the Claude account chosen in its settings was deleted, it says so: choose another account there.
 - If a run did not get its HobStack tools (Claude Code connected the tools server but loaded none of them), a row in the
   chat says "Kai's HobStack tools did not load in this run" with the Claude Code version: run `claude update`, and check
   ~/.claude/settings.json for rules that block MCP tools. The same line goes to the app log.

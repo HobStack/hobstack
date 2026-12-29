@@ -90,6 +90,9 @@ export function kaiTaskOf(hash) {
   return m ? { projectId: Number(m[1]), taskId: Number(m[2]) } : null;
 }
 
+// kaiSettingsOf: the page's address asks for the assistant's settings over it
+export const kaiSettingsOf = (hash) => /^#\/kai\/settings\/?$/.test(hash || "");
+
 // followTone: the color of a follow's state
 export function followTone(state) {
   if (state === "blocked") return "bad";

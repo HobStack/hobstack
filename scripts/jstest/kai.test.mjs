@@ -1,7 +1,7 @@
 // Tests for the work column of Kai's page. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { taskOverKai, kaiTaskOf, followTone, workSections, visibleRows, taskState, remoteNeeds, waitingRows, waitBarView, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
+import { taskOverKai, kaiTaskOf, kaiSettingsOf, followTone, workSections, visibleRows, taskState, remoteNeeds, waitingRows, waitBarView, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
 
 const task = (id, group, extra) => ({ id, projectId: 1, ref: "T-" + id, title: "Task " + id, status: group, group, stage: "", agentName: "Nico", ...extra });
 const work = (tasks) => ({ projects: [{ id: 1, name: "Fernly", avatar: "" }, { id: 2, name: "Tansy", avatar: "" }], tasks });
@@ -165,4 +165,10 @@ test("work followed on another machine: its own row, with the page there; not in
   assert.deepEqual(rows.map((r) => [r.project.name, r.machine, r.href, r.agentId]), [["HobStack", "Desktop", "#/m/ab/p/1/chat/2", 0], ["HobStack", "Desktop", "#/m/ab/p/1/tasks/8", 0]]);
   assert.equal(by(workSections(work([]), needs([]), 1, follows), "following"), undefined);
   assert.equal(followTone("not connected"), "wait");
+});
+
+test("the assistant's settings have an address over its page", () => {
+  assert.ok(kaiSettingsOf("#/kai/settings"));
+  assert.ok(!kaiSettingsOf("#/kai"));
+  assert.ok(!kaiSettingsOf("#/settings/assistant"));
 });

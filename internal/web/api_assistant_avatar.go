@@ -8,7 +8,7 @@ import (
 	"hobstack/internal/appprefs"
 )
 
-// api_assistant_avatar.go: the assistant's picture (Settings → Assistant → Persona), with the same checks as a project's
+// api_assistant_avatar.go: the assistant's picture (Assistant settings → Persona), with the same checks as a project's
 // avatar (api_avatar.go). The file is in <data>/assistant-avatar, outside the folder its runs work in; its name is in
 // app.json (assistant.avatar).
 

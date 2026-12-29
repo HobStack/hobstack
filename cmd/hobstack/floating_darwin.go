@@ -248,7 +248,7 @@ static HSFloatPanel *hsFloat;
 - (void)menuWillOpen:(NSMenu *)menu { goFloatMenuOpened((NSProcessInfo.processInfo.systemUptime - pressedAt) * 1000); }
 - (void)chat:(id)sender { hsQuickToggle(); }
 - (void)openApp:(id)sender { goFloatClick(0); }
-- (void)settings:(id)sender { goFloatOpen("#/settings/assistant"); }
+- (void)settings:(id)sender { goFloatOpen("#/kai/settings"); }
 - (void)closeIcon:(id)sender { goFloatClose(); }
 - (void)quiet:(id)sender {
 	if (hsIsQuiet()) hsQuiet = nil;

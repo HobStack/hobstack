@@ -132,7 +132,7 @@ Rules:
 - Answer in the user's language. Keep answers short: the answer first, then numbered steps when there are steps.
   Use markdown.`
 
-// promptFor: the system prompt with the user's persona (Settings → Assistant → Persona). Without one it is exactly
+// promptFor: the system prompt with the user's persona (Assistant settings → Persona). Without one it is exactly
 // systemPrompt. The persona stands before the tools and the rules, which win on any conflict; what the assistant may do is
 // enforced by the run's settings and by mustAsk, never by this text.
 func promptFor(p appprefs.Assistant) string {

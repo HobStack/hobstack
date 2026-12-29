@@ -96,7 +96,7 @@ export function splitRoutes(text) {
   return out;
 }
 
-// isRoute: the whole text is one app route ("`#/settings/assistant`" in an answer becomes a link).
+// isRoute: the whole text is one app route ("`#/kai/settings`" in an answer becomes a link).
 export function isRoute(text) {
   const parts = splitRoutes(String(text || "").trim());
   return parts.length === 1 && typeof parts[0] === "object" && !parts[0].label;

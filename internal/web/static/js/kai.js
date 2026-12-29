@@ -6,14 +6,15 @@ import { attachChat, focusChat, newChat, onFollows } from "./assistant.js";
 import { personaName, personaMark, onPersona } from "./persona.js";
 import { workColumn } from "./kai-work.js";
 import { kaiTask } from "./kai-task.js";
-import { taskOverKai, kaiTaskOf } from "./kai-logic.js";
+import { assistantWindow } from "./assistant-window.js";
+import { taskOverKai, kaiTaskOf, kaiSettingsOf } from "./kai-logic.js";
 
 let retry = null; // the open page's takeChat, or null
 
 // retryKaiChat: the app stream came back or a project changed (app.js): the chat is asked again while Kai is not available
 export function retryKaiChat() { retry?.(); }
 
-// hash: the page's address; it may hold a task, whose window opens over the page
+// hash: the page's address; it may hold a task, whose window opens over the page, or the assistant's settings
 export async function kaiView(root, hash) {
   let follows = [], closed = false, detach = null, attaching = false;
 
@@ -24,12 +25,12 @@ export async function kaiView(root, hash) {
   // no bar above the chat: a small button in the middle, its picture and name; the rest is its menu
   const face = el("span", { class: "kai-face" });
   const title = el("h1", {});
-  const whoBtn = el("summary", { class: "chat-who-btn", title: "New chat, mode, persona" }, face, title, el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾"));
+  const whoBtn = el("summary", { class: "chat-who-btn", title: "New chat, mode, settings" }, face, title, el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾"));
   const who = el("details", { class: "chat-who" }, whoBtn,
     el("div", { class: "menu-panel chat-who-panel" },
       el("div", { class: "chat-who-facts" }, state, tools),
       el("div", { class: "chat-who-actions" }, newBtn,
-        el("a", { class: "btn ghost small", href: "#/settings/assistant" }, "Name, picture, personality…"))));
+        el("a", { class: "btn ghost small", href: "#/kai/settings", onclick: () => { who.open = false; } }, "Settings…"))));
   who.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !who.open) return;
     e.stopPropagation();
@@ -73,6 +74,7 @@ export async function kaiView(root, hash) {
   // Shift or the middle button the link opens the project as usual
   let returnTo = ""; // the row that takes the focus back
   const task = kaiTask({ onClose: () => { location.hash = "#/kai"; } });
+  const settings = assistantWindow({ onClose: () => { location.hash = "#/kai"; } });
   const onLink = (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
@@ -85,6 +87,7 @@ export async function kaiView(root, hash) {
   document.addEventListener("click", onLink);
   function showTask(address) {
     const target = kaiTaskOf(address);
+    settings.show(kaiSettingsOf(address));
     task.show(target);
     if (target || !returnTo) return;
     column.focusRow(returnTo);
@@ -126,6 +129,7 @@ export async function kaiView(root, hash) {
     document.removeEventListener("click", onLink);
     document.removeEventListener("pointerdown", closeWho);
     task.destroy();
+    settings.destroy();
     column.destroy();
     column.bar.remove();
     if (retry === takeChat) retry = null;

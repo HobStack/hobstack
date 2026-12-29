@@ -16,7 +16,7 @@ const tell = (what) => window.webkit?.messageHandlers?.float?.postMessage(what);
 const draw = () => who.replaceChildren(personaMark("float-mark", "float"));
 
 let notices = []; // what the leads told the user (notify_user), the newest first: before anything of the assistant's own
-let status = {}, bubble = ""; // bubble: Settings → Assistant ("" ready-made phrases, "ai" its own, "off")
+let status = {}, bubble = ""; // bubble: Assistant settings ("" ready-made phrases, "ai" its own, "off")
 function show(next, stopped = false) {
   status = { ...status, ...next };
   const unread = !!status.unread || notices.length > 0;

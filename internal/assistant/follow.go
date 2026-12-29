@@ -426,7 +426,7 @@ func (m *Manager) followTask(t store.Task) (bool, error) {
 // followWork is the follow_work tool: a task, or the whole project when no task is given.
 func (m *Manager) followWork(args map[string]any) (string, error) {
 	if m.prefs().FollowOff {
-		return "", errors.New("following work is turned off in Settings → Assistant (" + SettingsRoute + "); tell the user")
+		return "", errors.New("following work is turned off in Assistant settings (" + SettingsRoute + "); tell the user")
 	}
 	p, err := m.findProject(args["project"])
 	if err != nil {
@@ -488,7 +488,7 @@ func (m *Manager) offNote() string {
 	if !m.prefs().FollowOff {
 		return ""
 	}
-	return " Following work is off in Settings → Assistant (" + SettingsRoute + "): you will not hear back by yourself. Tell the user."
+	return " Following work is off in Assistant settings (" + SettingsRoute + "): you will not hear back by yourself. Tell the user."
 }
 
 // StopFollowing: the user's × or the stop_following tool.

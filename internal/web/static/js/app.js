@@ -121,8 +121,8 @@ function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s;
 
 const routes = [
   { pattern: /^#\/?$/, view: (root) => projectsView(root) },
-  // Kai's page; #/kai/p/3/tasks/12 opens task 12's window over it
-  { pattern: /^#\/kai(?:\/p\/\d+\/tasks\/\d+)?\/?$/, key: () => "kai", view: (root, m) => kaiView(root, m[0]), update: (current, m) => current.update(m[0]) },
+  // Kai's page; #/kai/p/3/tasks/12 opens task 12's window over it, #/kai/settings the assistant's settings
+  { pattern: /^#\/kai(?:\/settings|\/p\/\d+\/tasks\/\d+)?\/?$/, key: () => "kai", view: (root, m) => kaiView(root, m[0]), update: (current, m) => current.update(m[0]) },
   { pattern: /^#\/setup\/folder\/(\d+)\/(\d+)$/, view: (root, m) => setupView(root, null, { projectId: Number(m[1]), folderId: Number(m[2]) }) },
   { pattern: /^#\/setup(?:\/([0-9a-f]+))?$/, view: (root, m) => setupView(root, m[1] || null) },
   { pattern: /^#\/library\/mcp\/add(?:\?project=(\d+))?$/, view: (root, m) => mcpAddView(root, m[1] ? Number(m[1]) : null) },
@@ -134,6 +134,8 @@ const routes = [
   { pattern: /^#\/(?:mods|gallery)\/?(?:\?tab=\w+)?$/, view: (root) => galleryView(root) },
   // a mod's own page: #/mod/<slug>.<id>[/rest] (mods.js)
   { pattern: /^#\/mod\/([a-z0-9-]+)\.([^/.]+)(?:\/(.*))?$/, view: (root, m) => modPageView(root, { slug: m[1], id: m[2], rest: m[3] || "" }) },
+  // the assistant's settings were a section here before
+  { pattern: /^#\/settings\/assistant\/?$/, view: () => { location.replace("#/kai/settings"); } },
   { pattern: /^#\/settings(?:\/(\w+))?\/?$/, view: (root, m) => settingsView(root, m[1]) },
   { pattern: /^#\/new$/, view: (root) => newProjectView(root) },
   // the team canvas moved from the project page to Settings → Team: the old addresses (team, team/<agent>, agent/<agent>) go there

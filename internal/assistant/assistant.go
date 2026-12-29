@@ -33,7 +33,7 @@ import (
 	"hobstack/internal/store"
 )
 
-// DefaultModel: the model when Settings → Assistant has none.
+// DefaultModel: the model when Assistant settings has none.
 const DefaultModel = "sonnet"
 
 // RunTimeout: a run that takes longer is stopped, so it does not hold the messages behind it (a var: tests shorten it).
@@ -45,11 +45,11 @@ const TimeoutAnswer = "The answer took too long and was stopped. Ask again."
 // AccountsRoute: where the user fixes a Claude account.
 const AccountsRoute = "#/settings/accounts"
 
-// SettingsRoute: Settings → Assistant.
-const SettingsRoute = "#/settings/assistant"
+// SettingsRoute: the assistant's settings, over its page.
+const SettingsRoute = "#/kai/settings"
 
-// DeletedAccountText: the event row when the account chosen in Settings → Assistant no longer exists.
-const DeletedAccountText = "The Claude account chosen in Settings → Assistant was deleted; choose another: " + SettingsRoute
+// DeletedAccountText: the event row when the account chosen in Assistant settings no longer exists.
+const DeletedAccountText = "The Claude account chosen in Assistant settings was deleted; choose another: " + SettingsRoute
 
 // ErrWorking: NewChat while a run works.
 var ErrWorking = errors.New("the assistant is working. Stop it first")
@@ -91,7 +91,7 @@ type Deps struct {
 }
 
 // Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),
-// "settings" (appprefs.Assistant, after Settings → Assistant changed), "navigate" ({route, clientId}) or "bug_report" ({title, body, includeLog, clientId}).
+// "settings" (appprefs.Assistant, after Assistant settings changed), "navigate" ({route, clientId}) or "bug_report" ({title, body, includeLog, clientId}).
 type Event struct {
 	Kind string `json:"kind"`
 	Data any    `json:"data"`
@@ -349,7 +349,7 @@ func (m *Manager) start(r *run) error {
 		if env, err = m.d.AccountEnv(p.AccountID); errors.Is(err, store.ErrNotFound) || errors.Is(err, sql.ErrNoRows) {
 			return errDeletedAccount
 		} else if err != nil {
-			return fmt.Errorf("the Claude account chosen in Settings → Assistant cannot be used: %w", err)
+			return fmt.Errorf("the Claude account chosen in Assistant settings cannot be used: %w", err)
 		}
 	}
 	state, err := m.d.DB.AssistantState()
@@ -687,7 +687,7 @@ func (m *Manager) NewChat() error {
 	return m.d.DB.AssistantNewChat()
 }
 
-// SettingsChanged tells the open pages that Settings → Assistant changed (mode, hidden button...), with the new prefs.
+// SettingsChanged tells the open pages that Assistant settings changed (mode, hidden button...), with the new prefs.
 func (m *Manager) SettingsChanged(p appprefs.Assistant) {
 	m.publish("settings", p)
 	m.mu.Lock()

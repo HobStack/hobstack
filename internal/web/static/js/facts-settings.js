@@ -3,7 +3,7 @@ import { el, toast } from "./ui.js";
 import { personaName } from "./persona.js";
 import { cachedProjects } from "./project-cache.js";
 
-// facts-settings.js: Settings → Assistant → "What it knows about you": what the user told the assistant or it found out
+// facts-settings.js: Assistant settings → "What it knows about you": what the user told the assistant or it found out
 // (GET /api/assistant/facts). Each line can be corrected or deleted; new ones added. Built once, so a text not saved yet stays.
 export function factsSettings() {
   const list = el("ul", { class: "facts" });

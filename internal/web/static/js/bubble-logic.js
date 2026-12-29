@@ -54,7 +54,7 @@ export function phrasesFor(nudge, stage, now) {
   return stage === 1 ? PHRASES.wait : PHRASES.long;
 }
 
-// lineFor: what it says now. own = the lines the assistant wrote itself come first (Settings → Assistant); recent = the last
+// lineFor: what it says now. own = the lines the assistant wrote itself come first (Assistant settings); recent = the last
 // lines shown, which are not said again while there are others.
 export function lineFor(nudge, stage, { own = false, now = new Date(), recent = [], random = Math.random } = {}) {
   const mine = own ? nudge.lines?.[Math.max(0, stage)] : "";

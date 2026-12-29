@@ -133,10 +133,10 @@ func (a Assistant) DisplayName() string {
 	return a.Name
 }
 
-// DefaultAssistantContext: the context limit when Settings → Assistant has none.
+// DefaultAssistantContext: the context limit when Assistant settings has none.
 const DefaultAssistantContext = 150_000
 
-// DefaultIdeas: how many suggestions a day when Settings → Assistant has no number.
+// DefaultIdeas: how many suggestions a day when Assistant settings has no number.
 const DefaultIdeas = 5
 
 func (a Assistant) IdeasADay() int {

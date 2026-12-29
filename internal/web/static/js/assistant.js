@@ -30,13 +30,13 @@ import { personaName, personaMark, setPersona, onPersona } from "./persona.js";
 const STORE_KEY = "hobstack-assistant"; // {open, expanded}
 const CLIENT_KEY = "hobstack-client-id"; // this tab's id: open_page / draft_bug_report act only in the tab that asked
 
-// MODES: the three ways the assistant may act; the texts are the spec's, shared with Settings → Assistant
+// MODES: the three ways the assistant may act; the texts are the spec's, shared with Assistant settings
 export const MODES = [
   ["ask", "Ask me every time", "Every change is proposed first; nothing changes until you Apply."],
   ["mixed", "Mixed", "What you ask for happens directly; what I think of myself is proposed first."],
   ["direct", "Direct", "What you ask happens directly."],
 ];
-// MODES_NOW: the line under the modes (first-use card, Settings → Assistant): what Kai can change, and what always asks
+// MODES_NOW: the line under the modes (first-use card, Assistant settings): what Kai can change, and what always asks
 export const MODES_NOW = "I can change projects' settings, agents, columns, recurring tasks, folders, Library items (and add new " +
   "MCP servers and skills), create projects, work on tasks, write to agents, answer their questions and start / stop teams. Full autonomy, new " +
   "or turned-on Library items, folders and creating or deleting a project always wait for your Apply; keys, Claude accounts and " +
@@ -190,7 +190,7 @@ function setMessages(d) {
   s.pager.start({ messages: list, more: d.more });
 }
 
-// refreshAssistant: Settings → Assistant changed something (mode, button, new chat): read it again and redraw
+// refreshAssistant: Assistant settings changed something (mode, button, new chat): read it again and redraw
 export async function refreshAssistant() {
   if (!s.mounted) { await mountAssistant(); return; }
   const was = s.available;
@@ -243,7 +243,7 @@ export function assistantEvent(ev) {
     s.status = { ...s.status, ...d };
     render();
   } else if (ev.kind === "settings") {
-    // Settings → Assistant changed (maybe in another tab): the mode chip, the first-use card, the floating button
+    // Assistant settings changed (maybe in another tab): the mode chip, the first-use card, the floating button
     s.prefs = d;
     setPersona(d);
     s.status = { ...s.status, mode: d.mode || "" };
@@ -281,13 +281,13 @@ function build() {
   const working = el("div", { class: "hsa-said", role: "status" }); // the same for a screen reader
   const modeCard = el("div", { class: "hsa-modes", hidden: true });
   const ctx = el("span", { class: "hsa-context" });
-  const chip = el("button", { type: "button", class: "hsa-chip", title: "How freely it acts · Settings → Assistant",
-    onclick: () => { location.hash = "#/settings/assistant"; } });
+  const chip = el("button", { type: "button", class: "hsa-chip", title: "How freely it acts · Assistant settings",
+    onclick: () => { location.hash = "#/kai/settings"; } });
   const menu = el("details", { class: "hsa-menu" },
     el("summary", { class: "hsa-icon-btn", "aria-label": "More", title: "More" }, "⋯"),
     el("div", { class: "hsa-menu-panel" },
       el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
-      el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/settings/assistant"; } }, "Settings")));
+      el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/kai/settings"; } }, "Settings")));
   const tools = el("div", { class: "hsa-tools" }, chip, ctx);
   const compose = el("div", { class: "hsa-compose" }, chips, clip, picker, input, stopBtn, sendBtn);
   const body = el("div", { class: "hsa-body" }, list, working, modeCard, compose);
@@ -485,8 +485,8 @@ function drawContext(box, used, limit) {
   const R = 6, C = 2 * Math.PI * R;
   box.className = "hsa-context" + (f >= 1 ? " bad" : f >= 0.8 ? " warn" : "");
   box.title = limit > 0
-    ? `Context ${k(used)} of ${k(limit)} tokens. Past it, the next message starts a fresh session with a short recap (Settings → Assistant).`
-    : `Context ${k(used)} tokens (no limit set in Settings → Assistant).`;
+    ? `Context ${k(used)} of ${k(limit)} tokens. Past it, the next message starts a fresh session with a short recap (Assistant settings).`
+    : `Context ${k(used)} tokens (no limit set in Assistant settings).`;
   box.setAttribute("aria-label", box.title);
   box.replaceChildren(svg("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
     svg("circle", { class: "hsa-ctx-track", cx: 8, cy: 8, r: R }),
@@ -519,7 +519,7 @@ function messageNode(m) {
   }
   if (m.role === "event") {
     const span = el("span", {}, m.text || "");
-    linkRoutes(span); // e.g. the deleted account's row names #/settings/assistant
+    linkRoutes(span); // e.g. the deleted account's row names #/kai/settings
     const linked = !!span.querySelector("a");
     const needsAccount = !linked && !(m.text || "").startsWith("Going on after #") && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
     return el("div", { class: "hsa-msg hsa-event" }, span,
@@ -646,7 +646,7 @@ function drawModes(box) {
   box.hidden = false;
   box.replaceChildren(
     el("p", { class: "hsa-modes-title" }, "How should I work?"),
-    el("p", { class: "hint" }, "Until you choose, every change is proposed. You can change it in Settings → Assistant."),
+    el("p", { class: "hint" }, "Until you choose, every change is proposed. You can change it in Assistant settings."),
     el("div", { class: "hsa-mode-list" }, MODES.map(([key, title, text]) =>
       el("button", { type: "button", class: "hsa-mode", onclick: () => chooseMode(key) },
         el("strong", {}, title), el("span", {}, text)))),

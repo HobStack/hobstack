@@ -1,4 +1,4 @@
-// persona.js: the assistant's name and picture, as the user chose them (Settings → Assistant → Persona). Everything that
+// persona.js: the assistant's name and picture, as the user chose them (Assistant settings → Persona). Everything that
 // names it reads them here, and onPersona tells when they change (assistant.js calls setPersona with the server's prefs).
 // The last ones are kept in localStorage, so the first menu of a page load already has the right name.
 import { el } from "./ui.js";

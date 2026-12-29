@@ -1,4 +1,4 @@
-// persona-settings.js: Settings → Assistant → Persona: the assistant's picture (saved at once), and its name and personality
+// persona-settings.js: Assistant settings → Persona: the assistant's picture (saved at once), and its name and personality
 // (saved with Save). The text is only for how it talks: what it may do stays with the mode and the server.
 import { api, upload } from "./api.js";
 import { el, toast } from "./ui.js";
@@ -121,5 +121,6 @@ export function personaSettings(prefs, onSaved) {
     draw();
     onSaved(now);
   });
+  root.isDirty = () => !!Object.keys(changes()).length;
   return root;
 }

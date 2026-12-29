@@ -172,7 +172,8 @@ export function notificationSettings() {
   return box;
 }
 
-// assistantSettings: Settings → Assistant (HobStack's own assistant; app.json assistant, PUT /api/assistant/settings)
+// assistantSettings: the assistant's settings (app.json assistant, PUT /api/assistant/settings), drawn in the window over its
+// page (assistant-window.js). Returns { el, isDirty() } (a name or personality typed and not saved).
 export function assistantSettings() {
   const box = el("section", { class: "section set-section" });
   let d = null, app = {}, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
@@ -202,7 +203,7 @@ export function assistantSettings() {
 
   function draw() {
     if (!d) {
-      fill(box, sectionHead("Assistant"), el("p", { class: "hint" }, failed ? `The assistant is not available: ${failed}` : "Loading…"));
+      fill(box, el("p", { class: "hint" }, failed ? `The assistant is not available: ${failed}` : "Loading…"));
       return;
     }
     const p = d.prefs || {};
@@ -256,7 +257,6 @@ export function assistantSettings() {
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
     fill(box,
-      sectionHead("Assistant", `${personaName()}, HobStack's own helper: its page in the main menu, the Ask ${personaName()} button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, makes changes, and explains why something does not work.`),
       persona,
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
@@ -302,5 +302,5 @@ export function assistantSettings() {
   }
   draw();
   load();
-  return box;
+  return { el: box, isDirty: () => !!persona?.isDirty() };
 }
