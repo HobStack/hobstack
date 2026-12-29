@@ -103,6 +103,8 @@ the routes ignore them in silence) and Wait: "" = as the mode says, unlessAsked 
 = the refused routes with what to use instead (a tool of its own, a file, a key, its own cards). A new route must be added to one of the two (TestAssistantKnowsEveryRoute). The card names what the ids are (target: the command, the hook's text) and
 Apply is refused when that changed since. No Undo. start_debate {project, title, question, participants, rounds} = a Brainstorm topic (Undo deletes it). update_agent takes tools / folder, update_project account_id / task_sessions / context_limit.
 The desktop icon's menu: allowsContextMenuPlugIns off, built once in advance, and the eyes rest while it is open (HSFloatView choosing); over 100 ms to open = a line in the log.
+Done (the desktop icon can be thrown): let go while the hand moves over 900 pt/s (the last ~60 ms of the drag; a hand that stopped = a plain drop), it flies straight to the edge of its screen, two small bounces, and stays there: floating_logic.go floatThrow (pure, tested) gives the whole way,
+floating_darwin.go throwAt plays it (a press catches it; Reduce motion = it is there at once), the page rolls and squashes it (hsFloatButton.fly -> bot-motion.js flyMotion).
 Done (work threads): create_task takes continues ("T-85"); tasks.thread_id (display only) links follow-ups to the task that started the work; on the board only Done groups (tree + thread, only finished members); in the other columns each task has its own card
 (label "↳ T-3" / "follow-up of T-3"), and "working" comes from the active run (agentView.workingTaskId).
 Done (the packages tool): "Install packages" per agent takes npm install / composer require / pip install / go get

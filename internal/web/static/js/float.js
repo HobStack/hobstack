@@ -5,7 +5,7 @@ import { api } from "./api.js";
 import { openStream } from "./sse.js";
 import { personaMark, personaName, setPersona, onPersona } from "./persona.js";
 import { loadShapes } from "./bot.js";
-import { setBotState, feedCursor, spinned } from "./bot-live.js";
+import { setBotState, feedCursor, spinned, thrown } from "./bot-live.js";
 import { assistantState, spinBy } from "./bot-motion.js";
 import { stageAt, nextIn, lineFor, noticeLine } from "./bubble-logic.js";
 
@@ -114,5 +114,6 @@ window.hsFloatButton = {
   back: () => { if (line) tell({ bubble: line, lead: told && byLead, asked: told && asked }); }, // the icon is on screen again, or its small window closed
   drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
   drop: () => { spin = {}; },
+  fly: (dir, ms, wall) => { spin = {}; clearTimeout(rest); feedCursor(null); thrown("kai", { dir, ms, wall }); }, // let go in a throw
   press: () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
 };

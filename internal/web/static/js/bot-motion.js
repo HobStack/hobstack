@@ -5,13 +5,13 @@
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
-// dizzy (dragged around in circles), touched (the desktop icon under the cursor itself: a hop and happy eyes).
+// dizzy (dragged around in circles), fly (the desktop icon thrown: it rolls over once and squashes on the edge), touched (the desktop icon under the cursor itself: a hop and happy eyes).
 
 const EYES = { x: 7, y: 6 }; // how far the eyes go
 const BODY = 0.3;            // the body goes this much of it
 export const LEAN = 6;       // degrees, at rest, when it has no rest of its own
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
-const DIZZY = 3800, REFUSE = 420;
+const DIZZY = 3800, REFUSE = 420, LAND = 800;
 export const MAD = 5000;                      // ms it stays mad
 const MAD_CLICKS = 5, MAD_WITHIN = 2500;      // this many clicks in this time
 const BLEND = 380;                            // from one movement into the next
@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 export function newMotion(seed, now, rest = { tilt: LEAN, x: 0, y: 0 }) {
   const m = { seed, rest, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
     eyes: [rest.x, rest.y, 0, 0], body: [0, 0, 0, 0], tilt: [rest.tilt, 0], size: [1, 0], blinks: [], hover: false,
-    clicks: [], mad: -Infinity, refuse: -Infinity, dizzy: -Infinity, touched: false, greet: -Infinity,
+    clicks: [], mad: -Infinity, refuse: -Infinity, dizzy: -Infinity, fly: null, touched: false, greet: -Infinity,
     doing: "", last: null, from: null, blend: -Infinity };
   m.phase = random(m) * TAU;
   return m;
@@ -65,6 +65,8 @@ export function clickMotion(m, now) {
 }
 
 export function dizzyMotion(m, now) { m.dizzy = now; }
+// flyMotion: dir = 1 to the right, -1 to the left; ms until it hits the edge; wall = a side one, not the top or the bottom
+export function flyMotion(m, now, { dir, ms, wall }) { m.fly = { at: now, dir, ms, wall }; }
 
 // spinBy: the way it is dragged. s = {} at the start of a drag; true once it went around, nearly a whole turn, within 4 s: the turns of its
 // path add up, one way minus the other. A sharp turn back is no part of a
@@ -125,8 +127,8 @@ const spring1 = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
 export function stepMotion(m, now, aim, hover, touched = false) {
   const pose = poseAt(m, now, aim, hover, touched);
   // nothing jumps: when what it does changes, the new movement starts from where the old one left it, and the difference melts away
-  const doing = [m.state, m.moment?.kind, m.click, m.refuse, isMad(m, now), since(now, m.dizzy, DIZZY) >= 0, m.greet].join();
-  if (m.last && doing !== m.doing) { m.blend = now; m.from = SMOOTH.map((k) => m.last[k] - pose[k]); }
+  const doing = [m.state, m.moment?.kind, m.click, m.refuse, isMad(m, now), since(now, m.dizzy, DIZZY) >= 0, m.greet, m.fly?.at].join();
+  if (m.last && doing !== m.doing) { m.blend = now; m.from = SMOOTH.map((k) => m.last[k] - pose[k]); m.from[2] -= Math.round(m.from[2] / 360) * 360; }
   m.doing = doing;
   const u = since(now, m.blend, BLEND);
   if (u >= 0) { const left = (1 - u) ** 2 * (1 + 2 * u); SMOOTH.forEach((k, i) => { pose[k] += m.from[i] * left; }); }
@@ -189,6 +191,14 @@ function poseAt(m, now, aim, hover, touched) {
   }
   const refuse = since(now, m.refuse, REFUSE);
   if (refuse >= 0) { x += Math.sin(refuse * TAU * 2.5) * 6 * (1 - refuse); rot += Math.sin(refuse * TAU * 2.5) * 5 * (1 - refuse); }
+  const { fly } = m, air = fly ? since(now, fly.at, fly.ms) : -1, land = fly ? since(now, fly.at + fly.ms, LAND) : -1;
+  if (air >= 0) { // one roll the way it goes, all of it done as it hits the edge
+    rot += fly.dir * 360 * air;
+    const j = 0.1 * Math.sin(air * Math.PI); sx *= 1 - j; sy *= 1 - j;
+  } else if (land >= 0) {
+    const j = jelly(land) * 0.24, a = 1 - j, b = 1 + j * 0.7;
+    sx *= fly.wall ? a : b; sy *= fly.wall ? b : a;
+  } else m.fly = null;
   let ex = m.eyes[0], ey = m.eyes[1];
   if (dizzy >= 0) { // it goes round by itself, less and less
     const k = Math.min(1, (1 - dizzy) * 1.6), a = (now / 1000) * TAU * 1.15;
@@ -199,7 +209,7 @@ function poseAt(m, now, aim, hover, touched) {
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
   if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (hover) nextBlink(m, now); else m.blinks = []; }
-  return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 ? "happy" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : touched ? "happy" : asleep ? "shut" : "eyes" };
+  return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 || air >= 0 || land >= 0 ? "happy" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : touched ? "happy" : asleep ? "shut" : "eyes" };
 }
 
 // pace: how long the next frame may wait, in ms; Infinity = nothing moves until something happens
@@ -209,7 +219,7 @@ export function pace(m, now) {
   return calm > 0 ? Math.min(calm + 10, paceOf(m, now)) : paceOf(m, now);
 }
 function paceOf(m, now) {
-  if (m.moment || now - m.click < CLICK || (hops(m) && now - m.since < HOP + 100)) return 0;
+  if (m.moment || m.fly || now - m.click < CLICK || (hops(m) && now - m.since < HOP + 100)) return 0;
   if ((m.state === "working" || m.state === "thinking") && !m.hover) return now - m.since > 600 ? 28 : 0;
   const speed = [m.eyes[2], m.eyes[3], m.body[2], m.body[3], m.tilt[1], m.size[1] * 20].reduce((a, v) => a + Math.abs(v), 0);
   if (speed > 0.1 || m.blinks.some((at) => now > at - 60 && now <= at + BLINK)) return 0;

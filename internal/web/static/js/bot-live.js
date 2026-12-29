@@ -4,7 +4,7 @@
 import { el, svg } from "./ui.js";
 import { needSprite, botColors, edged } from "./bot.js";
 import { restOf } from "./bot-logic.js";
-import { newMotion, setMotion, clickMotion, dizzyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
+import { newMotion, setMotion, clickMotion, dizzyMotion, flyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -119,6 +119,13 @@ export function feedCursor(at) {
 export function spinned(id) {
   if (still.matches) return;
   for (const own of motions.values()) if (own.id === id) dizzyMotion(own.m, performance.now());
+  wake();
+}
+
+// thrown: it flies to the edge of the screen (float.js)
+export function thrown(id, how) {
+  if (still.matches) return;
+  for (const own of motions.values()) if (own.id === id) flyMotion(own.m, performance.now(), how);
   wake();
 }
 

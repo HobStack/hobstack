@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, LEAN, MAD, isMad, dizzyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -225,5 +225,25 @@ test("whatever changes, nothing jumps: the pose goes on from where it was", () =
     const now = stepMotion(m, t, null, false);
     for (const [k, most] of Object.entries({ x: 0.6, y: 0.6, rot: 1, ex: 0.6, ey: 0.6, sx: 0.03, sy: 0.03 })) assert.ok(Math.abs(now[k] - was[k]) <= most, `step ${i}: ${k} ${was[k]} -> ${now[k]}`);
     was = now;
+  }
+});
+
+test("thrown: it rolls over once, squashes on the edge and rests with no jump", () => {
+  for (const [dir, wall] of [[1, true], [-1, false]]) {
+    const m = newMotion(1, 0);
+    for (let t = 0; t < 500; t += 16) stepMotion(m, t, null, false);
+    flyMotion(m, 500, { dir, ms: 400, wall });
+    let last = stepMotion(m, 500, null, false), far = 0, squash = 1;
+    for (let t = 508; t < 3000; t += 8) {
+      const p = stepMotion(m, t, null, false);
+      const turn = ((p.rot - last.rot + 540) % 360) - 180; // a whole turn is the same picture
+      assert.ok(Math.abs(turn) < 25 && Math.abs(p.sx - last.sx) < 0.09, `a jump at ${t}: ${turn}`);
+      if (t < 880) { assert.equal(p.face, "happy"); assert.equal(pace(m, t), 0); far = Math.max(far, p.rot * dir); }
+      else squash = Math.min(squash, wall ? p.sx : p.sy);
+      last = p;
+    }
+    assert.ok(far > 280, "it does not roll");
+    assert.ok(squash < 0.9, "no squash");
+    assert.ok(Math.abs(last.rot - LEAN) < 1 && last.face === "eyes" && pace(m, 3000) === Infinity);
   }
 });

@@ -9,7 +9,8 @@ package main
 // to it (without an assistant it opens HobStack). A right click opens its menu (HSFloatView menu): Quick chat (the small window
 // beside the button, HSQuickPanel, /quick.html), HobStack, what works and what waits, Quiet, Close (until the next start; the menu bar's
 // menu brings it back). A longer press drags the panel and saves its origin when released (goFloatMoved). The exported
-// functions are in floating_exports_darwin.go; where the button goes is decided by floatOrigin (floating_logic.go).
+// functions are in floating_exports_darwin.go. Let go while the hand moves fast it is thrown: it flies to the edge it was aimed at
+// (floatThrow; fly), and a press catches it; where the button goes is decided by floatOrigin (floating_logic.go).
 // While HobStack itself is the active app (its window in front) the button is hidden: it is there to reach HobStack
 // from the other apps. It comes back when another app becomes active.
 
@@ -24,6 +25,7 @@ extern void goFloatClick(int);
 extern void goFloatOpen(char *route); // HobStack on a page, "" = as it was left
 extern void goFloatMoved(double x, double y);
 extern void goFloatSized(double w, double h);
+extern int goFloatThrow(double x, double y, double vx, double vy, double *out, int max, double *ms);
 extern void goFloatClose(void);
 extern void goFloatMenuOpened(double ms);
 extern void hsAddWork(NSMenu *menu); // menubar_darwin.go: RUNNING and WAITING ON YOU
@@ -32,6 +34,8 @@ extern void hsSetFloatClosed(int closed); // menubar_darwin.go
 
 #define HS_FLOAT_SIZE 90.0 // floatSize in floating_logic.go
 #define HS_FLOAT_ICON 60.0 // HobStack's own icon, in the middle
+#define HS_FLOAT_RATE 120.0 // floatRate in floating_logic.go
+#define HS_FLOAT_STEPS 240 // the longest throw takes 135
 #define HS_FLOAT_CLICK 4.0 // a press that moves less than this is a click, not a drag
 
 @interface HSFloatPanel : NSPanel
@@ -116,6 +120,10 @@ static HSFloatPanel *hsFloat;
 	BOOL pressed;        // not a Ctrl + click
 	NSTimeInterval pressedAt; // the right click
 	BOOL dragging;
+	NSPoint hand[4];            // the last places of the drag and when, the newest first: the speed it is let go with
+	NSTimeInterval handAt[4];
+	NSTimer *flight;            // it was thrown
+	BOOL caught;                // pressed in flight: it stays here
 }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; } // the first click works without activating HobStack
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]]; }
@@ -259,7 +267,10 @@ static HSFloatPanel *hsFloat;
 - (void)mouseDown:(NSEvent *)e {
 	pressed = !(e.modifierFlags & NSEventModifierFlagControl);
 	if (!pressed) { [self rightMouseDown:e]; return; }
+	caught = flight.valid;
+	[flight invalidate];
 	startMouse = [NSEvent mouseLocation];
+	for (int i = 0; i < 4; i++) { hand[i] = startMouse; handAt[i] = e.timestamp; }
 	startOrigin = self.window.frame.origin;
 	dragging = NO;
 }
@@ -269,6 +280,11 @@ static HSFloatPanel *hsFloat;
 	CGFloat dx = p.x - startMouse.x, dy = p.y - startMouse.y;
 	if (!dragging && hypot(dx, dy) < HS_FLOAT_CLICK) return;
 	dragging = YES;
+	if (e.timestamp - handAt[0] > 0.015) { // 4 of them: the last 60 ms or so
+		for (int i = 3; i > 0; i--) { hand[i] = hand[i - 1]; handAt[i] = handAt[i - 1]; }
+		hand[0] = p;
+		handAt[0] = e.timestamp;
+	}
 	[self.window setFrameOrigin:NSMakePoint(startOrigin.x + dx, startOrigin.y + dy)];
 	hsBubblePlace();
 	hsQuickPlace();
@@ -277,14 +293,51 @@ static HSFloatPanel *hsFloat;
 - (void)mouseUp:(NSEvent *)e {
 	if (!pressed) return;
 	if (!dragging) {
+		if (caught) goFloatMoved(self.window.frame.origin.x, self.window.frame.origin.y);
 		if (self.live) [self tell:@"hsFloatButton.press()"];
 		else goFloatClick(0);
 		return;
 	}
 	dragging = NO;
 	[self tell:@"hsFloatButton.drop()"];
+	if ([self throwAt:e.timestamp]) return;
 	NSPoint o = self.window.frame.origin;
 	goFloatMoved(o.x, o.y);
+}
+// throwAt: let go while the hand moves fast, it flies on, to the edge of the screen; NO = a plain drop (also when the hand
+// had stopped)
+- (BOOL)throwAt:(NSTimeInterval)now {
+	NSTimeInterval took = now - handAt[3];
+	if (now - handAt[0] > 0.06 || took < 0.01) return NO;
+	NSPoint p = NSEvent.mouseLocation, o = self.window.frame.origin;
+	CGFloat vx = (p.x - hand[3].x) / took, vy = (p.y - hand[3].y) / took;
+	NSMutableData *way = [NSMutableData dataWithLength:HS_FLOAT_STEPS * 2 * sizeof(double)];
+	double ms = 0;
+	int n = goFloatThrow(o.x, o.y, vx, vy, way.mutableBytes, HS_FLOAT_STEPS, &ms);
+	if (n == 0) return NO;
+	const double *at = way.bytes;
+	NSPoint end = NSMakePoint(at[2 * n - 2], at[2 * n - 1]);
+	if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) { [self goTo:end]; goFloatMoved(end.x, end.y); return YES; }
+	BOOL wall = end.x <= NSMinX(self.window.screen.visibleFrame) + 1 || end.x + HS_FLOAT_SIZE >= NSMaxX(self.window.screen.visibleFrame) - 1;
+	[self tell:[NSString stringWithFormat:@"hsFloatButton.fly(%d, %.0f, %@)", vx < 0 ? -1 : 1, ms, wall ? @"true" : @"false"]];
+	NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
+	__weak HSFloatView *me = self;
+	flight = [NSTimer timerWithTimeInterval:1 / HS_FLOAT_RATE repeats:YES block:^(NSTimer *t) {
+		int i = (int)((NSProcessInfo.processInfo.systemUptime - start) * HS_FLOAT_RATE);
+		const double *step = way.bytes;
+		i = MIN(i, n - 1);
+		[me goTo:NSMakePoint(step[2 * i], step[2 * i + 1])];
+		if (i < n - 1 && me != nil) return;
+		[t invalidate];
+		if (me != nil) goFloatMoved(end.x, end.y); // its place is kept
+	}];
+	[[NSRunLoop mainRunLoop] addTimer:flight forMode:NSRunLoopCommonModes];
+	return YES;
+}
+- (void)goTo:(NSPoint)o {
+	[self.window setFrameOrigin:o];
+	hsBubblePlace();
+	hsQuickPlace();
 }
 @end
 

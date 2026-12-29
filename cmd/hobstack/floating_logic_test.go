@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"testing"
 
 	"hobstack/internal/appprefs"
@@ -72,5 +73,54 @@ func TestQuickSize(t *testing.T) {
 		if got := quickSize(c.in); got != c.want {
 			t.Errorf("%+v = %+v, want %+v", c.in, got, c.want)
 		}
+	}
+}
+
+func TestFloatThrow(t *testing.T) {
+	screens := []rect{{0, 0, 1440, 875}}
+	from := appprefs.Point{X: 600, Y: 400}
+	for _, c := range []struct {
+		name   string
+		vx, vy float64
+		want   appprefs.Point
+	}{
+		{"to the right", 2000, 0, appprefs.Point{X: 1350, Y: 400}},
+		{"to the left", -2000, 0, appprefs.Point{X: 0, Y: 400}},
+		{"up", 0, 1500, appprefs.Point{X: 600, Y: 785}},
+		{"down, aside: where it is aimed", 1000, -2000, appprefs.Point{X: 800, Y: 0}},
+	} {
+		path, ms := floatThrow(from, c.vx, c.vy, screens)
+		if len(path) == 0 {
+			t.Fatalf("%s: it does not fly", c.name)
+		}
+		if got := path[len(path)-1]; math.Hypot(got.X-c.want.X, got.Y-c.want.Y) > 0.01 {
+			t.Errorf("%s: lands at %v, want %v", c.name, got, c.want)
+		}
+		if ms < 180 || ms > 700 || len(path) > 200 {
+			t.Errorf("%s: %v ms, %d steps", c.name, ms, len(path))
+		}
+		prev, hit := from, int(ms*floatRate/1000)
+		for i, p := range path {
+			if p != floatClamp(p, screens) {
+				t.Fatalf("%s: step %d is outside the screen: %v", c.name, i, p)
+			}
+			if d := math.Hypot(p.X-prev.X, p.Y-prev.Y); d > 60 {
+				t.Fatalf("%s: step %d jumps %v", c.name, i, d)
+			}
+			prev = p
+		}
+		// it bounces off the edge before it stays there
+		if b := path[hit+15]; math.Hypot(b.X-c.want.X, b.Y-c.want.Y) < 10 {
+			t.Errorf("%s: no bounce", c.name)
+		}
+	}
+	if p, _ := floatThrow(from, 500, 300, screens); p != nil {
+		t.Error("a slow release is not a throw")
+	}
+	if p, _ := floatThrow(appprefs.Point{X: 1345, Y: 400}, 3000, 0, screens); p != nil {
+		t.Error("already at that edge")
+	}
+	if p, _ := floatThrow(from, 3000, 0, nil); p != nil {
+		t.Error("no screens")
 	}
 }
