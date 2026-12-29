@@ -15,7 +15,7 @@ func TestCommandSettingsAPI(t *testing.T) {
 	code, raw := e.do(t, "GET", "/api/settings/commands", nil)
 	var global []store.CommandRule
 	json.Unmarshal(raw, &global)
-	if code != http.StatusOK || len(global) != 4 {
+	if code != http.StatusOK || len(global) != len(store.DefaultCommandRules) {
 		t.Fatalf("%d %s", code, raw)
 	}
 	for _, bad := range []any{
@@ -45,7 +45,7 @@ func TestCommandSettingsAPI(t *testing.T) {
 		Warnings  []string            `json:"warnings"`
 	}
 	json.Unmarshal(raw, &d)
-	if len(d.Effective) != 6 || len(d.Warnings) != 1 {
+	if len(d.Effective) != len(store.DefaultCommandRules)+2 || len(d.Warnings) != 2 { // git status and the default git push, both under git on Block
 		t.Fatalf("%s", raw)
 	}
 	// empty list and null clear the level; unknown project = 404
@@ -66,6 +66,7 @@ func TestAccessCommandActionsAPI(t *testing.T) {
 	w := e.addWorker(t, p.ID, "Rook")
 	w.Tools = []string{"shell"}
 	e.st.UpdateAgent(w)
+	e.st.SetCommandRules(0, []store.CommandRule{{Prefix: "git push", Mode: store.CmdAsk}, {Prefix: "sudo", Mode: store.CmdBlock}})
 	e.st.RecordAccessDenial(p.ID, w.ID, nil, "Bash", "git push origin main", "git push")
 	e.st.RecordAccessDenial(p.ID, w.ID, nil, "Bash", "ls", "")
 	reqs, _ := e.st.ListOpenAccessRequests(p.ID)

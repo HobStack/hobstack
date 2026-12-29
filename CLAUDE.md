@@ -156,6 +156,12 @@ Bash commands, MCP by mcp__<name>__*, only runs on a task).
 Done (command rules, spec in docs/superpowers/specs/2026-10-08-foreman-command-rules-design.md): command_rules
 (global + per-project override, migration 023), Allow / Ask / Block on prefixes for agents with Shell, the Settings page;
 denials on Ask reach Needs you with Allow once (command_grants) / Allow in this project / Block.
+Done (rules by meaning): a command rule covers what a command does, however it is written (package internal/cmdmatch, pure, tested; on gitcmd.Commands, the quote / heredoc aware tokenizer): rm -r = rm -rf, git -C x push -f =
+"git push --force" (also --force-with-lease, +ref), docker compose options, sail / docker exec artisan, wrappers (env, xargs, sudo, bash -c, find -exec, $(...)). prompt.Decision{Rules, Granted, Unblocked, Roots}.Decide: per simple command Block
+wins, then the longest rule. An Ask rule has exceptions (cmdmatch.HasExceptions): an rm whose targets can all be made again (node_modules, dist, build, caches, scratch / temp, inside Roots or the temp folder), a local rsync, git clean -n,
+migrate:fresh --env=testing; a Block has none. Enforced by a PreToolUse hook on Bash in every run: `hobstack command-check || exit 2` (prompt/command_check.go; the Decision as JSON in HOBSTACK_COMMAND_RULES through Spec.HookEnv; unreadable =
+refused); a hook's denial comes in permission_denials like a deny rule's (verified with claude 2.1.358), so recordDenials makes the same cards. Claude's deny list stays under it (BackstopPrefixes: Block, and Ask without exceptions). Defaults
+(migration 084): git push allowed; the forced push and what loses work or reaches another computer (ssh, scp, rsync) on Ask.
 Done (grants per task, spec in docs/superpowers/specs/2026-10-09-foreman-task-grants-design.md): a grant from Needs you
 (command_grants.task_id, migration 029) holds for all the agent's runs on the task (NULL = chat, until New chat) and goes into
 --settings as Bash(prefix:*) in allow ("Allow once" became "Allow "<prefix>" on T-N"); agents without Shell get requests on

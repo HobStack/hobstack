@@ -23,7 +23,8 @@ type Invocation struct {
 func Parse(command, cwd string) []Invocation {
 	var out []Invocation
 	dir := cwd
-	for _, words := range simpleCommands(command) {
+	cmds, _ := simpleCommands(command)
+	for _, words := range cmds {
 		// leading NAME=value assignments
 		for len(words) > 0 && isAssignment(words[0]) {
 			words = words[1:]
@@ -99,8 +100,8 @@ func gitInvocation(words []string, dir string) (Invocation, bool) {
 // simpleCommands splits a command line into simple commands (on unquoted && || ; | &, ( ) and new lines)
 // and each one into words, with quotes and backslashes removed. Redirections (> >> < 2> &> 2>&1 ...) and their
 // targets are dropped, the words { and } of a group too, and a heredoc's body (<<EOF ... EOF) is skipped.
-func simpleCommands(s string) [][]string {
-	var cmds [][]string
+// nested: the command lines inside "$(...)" and backticks (an unquoted $(...) is already split at its parentheses).
+func simpleCommands(s string) (cmds [][]string, nested []string) {
 	var words []string
 	var cur strings.Builder
 	inWord := false
@@ -191,9 +192,21 @@ func simpleCommands(s string) [][]string {
 			for i++; i < len(rs) && rs[i] != '"'; i++ {
 				if rs[i] == '\\' && i+1 < len(rs) && strings.ContainsRune(`"\$`+"`", rs[i+1]) {
 					i++
+				} else if in, end, ok := substitution(rs, i); ok {
+					nested = append(nested, in)
+					cur.WriteString(string(rs[i:end]))
+					i = end
 				}
 				cur.WriteRune(rs[i])
 			}
+		case r == '`':
+			inWord = true
+			if in, end, ok := substitution(rs, i); ok {
+				nested = append(nested, in)
+				cur.WriteString(string(rs[i:end]))
+				i = end
+			}
+			cur.WriteRune(rs[i])
 		case r == '\\':
 			if i+1 < len(rs) {
 				i++
@@ -242,7 +255,47 @@ func simpleCommands(s string) [][]string {
 		}
 	}
 	endCmd()
+	return cmds, nested
+}
+
+// Commands returns the simple commands of a Bash command line as words, those inside "$(...)" and backticks too.
+func Commands(command string) [][]string {
+	cmds, nested := simpleCommands(command)
+	for _, n := range nested {
+		cmds = append(cmds, Commands(n)...)
+	}
 	return cmds
+}
+
+// substitution: at rs[i] a $( or a backtick: the command line inside it and the index of its closing character.
+func substitution(rs []rune, i int) (inside string, end int, ok bool) {
+	if rs[i] == '`' {
+		for j := i + 1; j < len(rs); j++ {
+			if rs[j] == '\\' {
+				j++
+			} else if rs[j] == '`' {
+				return string(rs[i+1 : j]), j, true
+			}
+		}
+		return "", 0, false
+	}
+	if rs[i] != '$' || i+1 >= len(rs) || rs[i+1] != '(' {
+		return "", 0, false
+	}
+	depth := 0
+	for j := i + 1; j < len(rs); j++ {
+		switch rs[j] {
+		case '\\':
+			j++
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return string(rs[i+2 : j]), j, true
+			}
+		}
+	}
+	return "", 0, false
 }
 
 type heredoc struct {

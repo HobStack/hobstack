@@ -1,6 +1,7 @@
 package team
 
 import (
+	"encoding/json"
 	"log"
 	"strconv"
 
@@ -49,4 +50,31 @@ func (t *Team) claudeHooks(p store.Project, a store.Agent, taskID int64) ([]prom
 		}
 	}
 	return cmds, env
+}
+
+// commandCheck: the hook that checks each Bash command of a run against the command rules, and the environment it reads
+// them from. A check that cannot run refuses the command (|| exit 2). ok = false without the binary's path (tests).
+func (t *Team) commandCheck(d prompt.Decision) (hook prompt.HookCmd, env string, ok bool) {
+	if t.hookExe == "" {
+		return prompt.HookCmd{}, "", false
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		log.Printf("command rules: %v", err)
+		return prompt.HookCmd{}, "", false
+	}
+	return prompt.HookCmd{Event: store.HookPreToolUse, Matcher: "Bash", Command: hooks.QuoteExe(t.hookExe) + " command-check || exit 2"},
+		prompt.CommandRulesEnv + "=" + string(raw), true
+}
+
+// commandRoots: the project's folders and its files folder, as the command rules see them.
+func commandRoots(p store.Project, files string) []string {
+	var roots []string
+	for _, f := range p.Folders {
+		roots = append(roots, f.Path)
+	}
+	if files != "" {
+		roots = append(roots, files)
+	}
+	return roots
 }

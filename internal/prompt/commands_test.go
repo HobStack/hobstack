@@ -49,7 +49,7 @@ func TestEffectiveAndMatch(t *testing.T) {
 		{"git status", "allow", "git"},
 		{"git pushx", "allow", "git"},             // whole words: "git push" does not catch "git pushx"
 		{"echo ok && sudo rm x", "block", "sudo"}, // chained command: the second piece
-		{"ls ; rm -rf build", "ask", "rm -rf"},
+		{"ls ; rm -rf src", "ask", "rm -rf"},
 		{"docker ps | grep x", "block", "docker"},
 		{"ls -la", "", ""},
 	}
@@ -107,7 +107,7 @@ func TestEffectiveMode(t *testing.T) {
 		cmd, mode string
 		ok        bool
 	}{
-		{"sudo apt install", "ask", true}, // the longest prefix
+		{"sudo apt install", "block", true}, // Block wins over a longer rule
 		{"sudo rm", "block", true},
 		{"sudoers", "", false}, // whole words only
 		{"curl", "", false},
@@ -120,7 +120,7 @@ func TestEffectiveMode(t *testing.T) {
 
 func TestDenyingRule(t *testing.T) {
 	r := rules("git", store.CmdAsk, "git status", store.CmdAllow, "docker", store.CmdBlock, "git push", store.CmdAsk)
-	if m, p := DenyingRule("git status", r); m != store.CmdAsk || p != "git" {
+	if m, p := DenyingRule("git status", r); m != "" { // the longer Allow decides
 		t.Fatalf("%s %s", m, p)
 	}
 	if m, p := DenyingRule("git push && docker ps", r); m != store.CmdBlock || p != "docker" {
@@ -144,8 +144,8 @@ func TestGrantDoesNotLiftBlock(t *testing.T) {
 
 func TestAlwaysDeniedBashAnyDeny(t *testing.T) {
 	rules := []store.CommandRule{{Prefix: "git", Mode: store.CmdAsk}, {Prefix: "git status", Mode: store.CmdAllow}}
-	if !AlwaysDeniedBash("git status", []string{"shell"}, rules) {
-		t.Fatal("git status is refused by git (Ask), even if git status is Allow")
+	if AlwaysDeniedBash("git status", []string{"shell"}, rules) || !AlwaysDeniedBash("git log", []string{"shell"}, rules) {
+		t.Fatal("git status is allowed under git (Ask), the rest of git is not")
 	}
 }
 

@@ -80,6 +80,9 @@ func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))
 	}
+	if len(os.Args) == 2 && os.Args[1] == "command-check" {
+		os.Exit(commandCheck())
+	}
 	// ssh runs this binary as SSH_ASKPASS while Settings > Machines sets up access with a password (remote.Pair):
 	// print the password and exit, nothing else starts
 	if remote.IsAskPass() {

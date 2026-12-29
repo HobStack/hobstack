@@ -116,3 +116,6 @@ func quoteFor(goos, s string) string {
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+// QuoteExe quotes a program's path for the shell claude runs hooks with.
+func QuoteExe(path string) string { return quoteFor(runtime.GOOS, path) }

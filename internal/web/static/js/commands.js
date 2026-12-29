@@ -35,7 +35,7 @@ export function globalCommands() {
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
     box.replaceChildren(
       el("h2", {}, "Commands"),
-      el("p", { class: "hint" }, "Rules for terminal commands of agents with Shell. Allow runs it, Ask refuses it and asks you in Needs you, Block refuses it. Rules match how a command starts, so an agent with Shell can get around them (for example with bash -c): they are a safety net, not a sandbox."),
+      el("p", { class: "hint" }, "Rules for terminal commands of agents with Shell. Allow runs it, Ask refuses it and asks you in Needs you, Block refuses it. A rule covers what a command does, however it is written: rm -rf also covers rm -r, git push --force also covers -f. The most specific rule decides, and Block always wins. Files that can be made again (node_modules, dist, build, scratch and temporary files) are deleted without asking. An agent can still get around a rule with a script: they are a safety net, not a sandbox."),
       el("div", { class: "cmd-table" }, rules.map((r) => el("div", { class: "cmd-row" },
         el("code", { class: "cmd-prefix" }, r.prefix),
         modeSwitch(r.mode, (m) => save(rules.map((x) => x.prefix === r.prefix ? { ...x, mode: m } : x)), { disabled: busy }),

@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"hobstack/internal/hooks"
+	"hobstack/internal/prompt"
 )
 
 // hookRun is `hobstack hook-run <rule file>`: the command claude runs for a project's Claude Code
@@ -16,4 +17,9 @@ func hookRun(args []string) int {
 		return 1
 	}
 	return hooks.RunWrapper(args[0], os.Stdin, os.Stdout, os.Stderr, os.Environ())
+}
+
+// commandCheck is `hobstack command-check`: what claude runs before each Bash command of an agent (prompt.CheckCommand).
+func commandCheck() int {
+	return prompt.CheckCommand(os.Getenv(prompt.CommandRulesEnv), os.Stdin, os.Stderr)
 }

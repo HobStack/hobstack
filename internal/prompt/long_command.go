@@ -44,8 +44,9 @@ func LongCommandProblem(command string, tools []string, rules []store.CommandRul
 	for _, p := range DenyPrefixes(rules, granted, unblocked...) {
 		denied = append(denied, "Bash("+p+":*)")
 	}
+	d := Decision{Rules: rules, Granted: granted, Unblocked: unblocked}
 	for _, c := range []string{command, plain} {
-		if bashMatches(c, denied) {
+		if mode, _ := d.Decide(c); mode == store.CmdAsk || mode == store.CmdBlock || bashMatches(c, denied) {
 			return "a command rule of this project (Ask or Block) covers it" + yourself + ", so the user can decide"
 		}
 		if bashMatches(c, denyFor(tools)) {

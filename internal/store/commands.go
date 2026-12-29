@@ -17,10 +17,21 @@ type CommandRule struct {
 	Mode   string `json:"mode"`
 }
 
-// DefaultCommandRules: what used to be blocked outright; three can be approved from Needs you.
+// DefaultCommandRules: a plain push is allowed; what can lose work or reach another computer asks. A rule covers what
+// a command does, however it is written (package cmdmatch).
 var DefaultCommandRules = []CommandRule{
-	{Prefix: "git push", Mode: CmdAsk},
+	{Prefix: "git push", Mode: CmdAllow},
+	{Prefix: "git push --force", Mode: CmdAsk},
+	{Prefix: "git reset --hard", Mode: CmdAsk},
+	{Prefix: "git clean", Mode: CmdAsk},
 	{Prefix: "rm -rf", Mode: CmdAsk},
+	{Prefix: "docker compose down -v", Mode: CmdAsk},
+	{Prefix: "docker volume rm", Mode: CmdAsk},
+	{Prefix: "php artisan migrate:fresh", Mode: CmdAsk},
+	{Prefix: "php artisan db:wipe", Mode: CmdAsk},
+	{Prefix: "ssh", Mode: CmdAsk},
+	{Prefix: "scp", Mode: CmdAsk},
+	{Prefix: "rsync", Mode: CmdAsk},
 	{Prefix: "brew install", Mode: CmdAsk},
 	{Prefix: "sudo", Mode: CmdBlock},
 }

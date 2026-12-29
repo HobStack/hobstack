@@ -301,6 +301,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		log.Printf("agent %d: unblock grants: %v", a.ID, err)
 		unblocked = nil
 	}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Roots: commandRoots(p, t.filesDir(p.ID))}
 	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
@@ -308,6 +309,11 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	var hookEnv []string
 	if card == nil {
 		hookCmds, hookEnv = t.claudeHooks(p, a, taskID)
+	}
+	// HobStack checks every command against the rules by what it does; claude's own deny list stays under it
+	if check, env, ok := t.commandCheck(decision); ok {
+		hookCmds, hookEnv = append(hookCmds, check), append(hookEnv, env)
+		cmdDeny = decision.BackstopPrefixes()
 	}
 
 	runAgent := a // the run's permissions; the system prompt above comes from the full tools
@@ -773,10 +779,16 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 	if err != nil {
 		log.Printf("agent %d: command grants: %v", a.ID, err)
 	}
+	unblocked, err := t.st.UnblockGrants(a.ID, ar.taskID)
+	if err != nil {
+		log.Printf("agent %d: unblock grants: %v", a.ID, err)
+	}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked}
 	home := ""
 	if folders, err := t.st.ListFolders(ar.projectID); err != nil {
 		log.Printf("agent %d: folders: %v", a.ID, err)
 	} else {
+		decision.Roots = commandRoots(store.Project{Folders: folders}, t.filesDir(ar.projectID))
 		home = store.HomeFolder(a, folders).Path
 	}
 	seen := map[string]bool{}
@@ -815,10 +827,12 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 			}
 			if hasShell {
 				// agent with shell: the rules decide (block = no request, ask = request on prefix)
-				mode, pfx := prompt.MatchCommand(cmd, rules)
+				mode, pfx := decision.Decide(cmd)
 				if mode != store.CmdBlock && mode != store.CmdAsk {
-					// claude refused although the deciding rule is Allow (or missing): we look for the deny that applied
-					mode, pfx = prompt.DenyingRule(cmd, rules)
+					// refused, then allowed while the run went on: the rule that stopped it
+					bare := decision
+					bare.Granted, bare.Unblocked = nil, nil
+					mode, pfx = bare.Decide(cmd)
 				}
 				if mode == store.CmdBlock {
 					t.denialEvent(task, a, d)
@@ -826,7 +840,7 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 				}
 				if mode == store.CmdAsk {
 					reqs = []prompt.Request{{Prefix: pfx, Kind: store.AccessAsk}}
-				} else if !prompt.AlwaysDeniedBash(cmd, a.Tools, rules) {
+				} else if !prompt.AlwaysDeniedBash(cmd, a.Tools, nil) {
 					// no rule refused it: Claude Code itself could not verify the command (e.g. `rm` together with
 					// `bash -c` / `$(...)`) and in dontAsk mode that is a denial. The user has nothing to approve.
 					t.denialEvent(task, a, d)
@@ -931,9 +945,6 @@ func (t *Team) unverifiedRequeues(taskID int64) (int, error) {
 // blockedCommand: the deciding rule for the command is Block (then not even its own files are deleted automatically).
 func blockedCommand(cmd string, rules []store.CommandRule) bool {
 	mode, _ := prompt.MatchCommand(cmd, rules)
-	if mode != store.CmdBlock && mode != store.CmdAsk {
-		mode, _ = prompt.DenyingRule(cmd, rules)
-	}
 	return mode == store.CmdBlock
 }
 

@@ -98,7 +98,7 @@ func TestChatRunWriteDenialsMakeNoRequest(t *testing.T) {
 
 // with shell, chat runs commands through rules: Ask makes a chat request, and the approval enters the next chat run
 func TestChatRunShellFollowsRules(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	f.tm.work.Lock()

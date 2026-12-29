@@ -68,7 +68,6 @@ func AlwaysDeniedBash(command string, tools []string, rules []store.CommandRule)
 	if bashMatches(command, denyFor(tools)) {
 		return true
 	}
-	// claude refuses on any matching deny, even if a longer Allow also matches
 	mode, _ := DenyingRule(command, rules)
 	return mode != ""
 }
@@ -121,7 +120,7 @@ func bashMatches(command string, rules []string) bool {
 // the project files); with none, it writes anywhere.
 // extraAllow: the MCP servers from Library; only "mcp__<server>" is accepted (the whole server),
 // nothing with a wildcard, parentheses or a specific tool, so Library cannot widen the permissions.
-// cmdDeny: the denied command prefixes (from DenyPrefixes), put in deny as Bash(prefix:*).
+// cmdDeny: the denied command prefixes (from BackstopPrefixes), put in deny as Bash(prefix:*).
 // granted: the prefixes approved from "Needs you" for this run, put in allow as Bash(prefix:*)
 // (also for agents without Shell). A deny (Block, fixed denial) still wins.
 // hooks: the project's Claude Code hooks (group A rules), each pointing at the hobstack hook-run wrapper.
