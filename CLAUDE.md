@@ -349,10 +349,10 @@ changes only in a run started from a user message (requestOf; Full autonomy does
 themselves, the direct team or the first stage (root), and only on the tasks in their zone. The occurrences go as for the
 user's tasks. recurring_tasks.created_by (migration 032), "Created by <agent>" in the Recurring panel; the trim and the limits of the
 title / description are in team (RecurringInput.clean), shared with the UI.
-Done (steps for the user only when really needed): user_steps (report_done) are only what the agent could not do and
-maybe only a human can (visual check, account, device); the commands, tests and checks it runs by itself and says so in the
-report (howLeftForUser, the description of user_steps). With Full autonomy the prompt adds howAutoSteps, and the steps (task_todos kind
-step) no longer go into "need you" (store.ListFillIns(pid, withSteps=!autonomy)); they stay on the task, in Your steps.
+Done (steps for the user only when really needed): user_steps (report_done) are only what the delivered work cannot run without, in this project, and the agent
+cannot do (sign in, add a key); asking other people, a deploy or check for later, looking at or trying the work and advice are never steps: one line in the summary when it matters,
+not_done for what was not checked (howLeftForUser, the description of user_steps). With Full autonomy the steps (task_todos kind step) also do not go into "need you"
+(store.ListFillIns(pid, withSteps=!autonomy)); they stay on the task, in Your steps.
 Done (shell for code agents): the wizard (setup.safeTools = write, shell, git) proposes shell to agents that write or test
 code, so they can run their tests and the build; web stays only with the user (and in the wizard's chat). The new agent from the
 canvas starts with write + shell, like the New agent form.

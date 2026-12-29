@@ -200,7 +200,7 @@ var reportTool = Tool{
 		"user_steps": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},
-			"description": "Optional: up to 10 things only a person can do and you could not (a visual check, signing in to an account, a physical device). Never commands, tests or checks you can run yourself, and not a guide to try the work. They appear as a checklist for the user.",
+			"description": "Almost always left out. Only what the delivered work cannot run without, in this project, and you cannot do (signing in to an account, adding a key). Never: asking other people or companies for something, a deploy or a check for later, looking at or trying the work, advice; if one of those matters, one line in the summary. They appear as a checklist the user has to do.",
 		},
 		"files": map[string]any{
 			"type":        "array",

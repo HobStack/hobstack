@@ -393,19 +393,17 @@ func TestSystemEditsOnlyWithEditWrite(t *testing.T) {
 	}
 }
 
-// user_steps: only what the agent could not do; with Full autonomy, once more, stricter
+// user_steps: only what the work cannot run without; nothing outside the project, no checks for later. The same with Full autonomy
 func TestSystemUserSteps(t *testing.T) {
 	a := store.Agent{Name: "A", Role: "Dev"}
-	const only = "user_steps are only for what you could not do yourself"
-	const auto = "With full autonomy, run every command and check yourself"
-	normal := System(proj, a, Links{BossName: "Boss"})
-	if !strings.Contains(normal, only) || strings.Contains(normal, auto) || strings.Contains(normal, "steps only the user can do") {
-		t.Fatalf("normal:\n%s", normal)
-	}
 	p := proj
-	p.Autonomy = true
-	if got := System(p, a, Links{BossName: "Boss"}); !strings.Contains(got, only) || !strings.Contains(got, auto) {
-		t.Fatalf("autonomy:\n%s", got)
+	for _, p.Autonomy = range []bool{false, true} {
+		got := System(p, a, Links{BossName: "Boss"})
+		for _, want := range []string{"the delivered work cannot run without", "asking other people or companies", "a check for later"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("autonomy %v, no %q:\n%s", p.Autonomy, want, got)
+			}
+		}
 	}
 }
 

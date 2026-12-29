@@ -91,9 +91,6 @@ const howAskWait = `Do not call report_done while you wait for the answer.`
 // howAuto replaces howAsk / howAskWait when the project is in full autonomy mode.
 const howAuto = `Full autonomy is on: the user will not answer questions. Make reasonable decisions yourself and state your assumptions in your report.`
 
-// howAutoSteps: with Full autonomy, user_steps only for what no agent can do
-const howAutoSteps = `With full autonomy, run every command and check yourself; leave user_steps only for what no agent can do (for example looking at the screen).`
-
 const howLead = `You are a lead: you have a direct team, listed in the turn message. Break the work into small, clear, verifiable tasks ` +
 	`and create them with mcp__team__create_task, only for agents on your direct team, choosing by each one's "Takes" field. ` +
 	`Do not do their work yourself. When you receive results, check them (you can read the changed files) and call ` +
@@ -136,9 +133,11 @@ const howLeftForUser = `If the work needs values only the user can give (a compa
 	`The user answers in the task's comments; then fill them in through a follow-up task (mcp__team__start_task with ` +
 	`continues set to that task), tick them with mcp__team__tick_left_for_user and reply with mcp__team__comment_task. ` +
 	`If you have a question for the user at the end, put it in decisions when you call report_done, not in the summary text. ` +
-	`user_steps are only for what you could not do yourself and only a person can (a visual check, signing in to an ` +
-	`account, a physical device). Run commands, tests and checks yourself and do not list them as steps or as a guide ` +
-	`to try the work; say in the summary what you ran and the result.`
+	`Leave user_steps out of almost every report: when the task is done, the user has nothing left to do. A step is only ` +
+	`something in this project that the delivered work cannot run without, and that you cannot do (signing in to an account, ` +
+	`adding a key). Never a step: asking other people or companies for something, a deploy or a check for later, looking at ` +
+	`or trying the work, advice, a next idea. When one of those really matters, say it in one line of the summary. Run ` +
+	`commands, tests and checks yourself; what you could not check goes in not_done.`
 
 const howFiles = `When the task asks for a file as its result (a document, an image, an export), save it in your folder ` +
 	`(or in the project files folder, with its absolute path) and list its path in files when you call report_done, ` +
@@ -286,9 +285,6 @@ func System(p store.Project, a store.Agent, l Links) string {
 	case p.Autonomy:
 		// agents do not ask questions: they decide on their own and state their assumptions
 		how = append(how, howAuto)
-		if slices.Contains(how, howLeftForUser) {
-			how = append(how, howAutoSteps)
-		}
 	case isRoot:
 		how = append(how, howAsk)
 	default:
