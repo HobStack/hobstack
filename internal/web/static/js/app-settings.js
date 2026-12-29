@@ -9,6 +9,7 @@ import { MODES, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
 import { personaSettings } from "./persona-settings.js";
 import { factsSettings } from "./facts-settings.js";
+import { ownTools } from "./own-tools.js";
 import { personaName, setPersona } from "./persona.js";
 import { SETTINGS_TABS } from "./kai-logic.js";
 
@@ -182,6 +183,7 @@ export function assistantSettings() {
   const box = el("section", { class: "section set-section" }, note, Object.values(panes));
   let d = null, app = {}, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
   const facts = factsSettings();
+  let tools = null; // read when its tab is first opened
   let persona = null; // the Persona group: built once, so a text not saved yet survives the redraws below
 
   async function load() {
@@ -308,6 +310,6 @@ export function assistantSettings() {
   }
   draw();
   load();
-  const show = (tab) => { for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== tab; };
+  const show = (tab) => { if (tab === "tools" && !tools) fill(panes.tools, tools = ownTools()); for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== tab; };
   return { el: box, show, isDirty: () => !!persona?.isDirty() };
 }

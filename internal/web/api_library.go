@@ -438,6 +438,7 @@ type libraryCreate struct {
 	Files       []library.TextFile `json:"files"`
 	// SecretValues: the values given in the form, kept as the item's global keys (never sent back)
 	SecretValues map[string]string `json:"secretValues"`
+	Assistant    bool              `json:"assistant"` // only for the assistant: the keys are its own
 }
 
 // maxCreateBody: the maximum JSON body at POST /api/library (a 10 MB skill with escapes).
@@ -542,7 +543,7 @@ func (s *Server) createLibraryItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for name, val := range in.SecretValues {
-		if val == "" {
+		if val == "" || in.Assistant {
 			continue
 		}
 		if err := s.st.SetDefaultSecret(it.ID, name, val); err != nil {
@@ -559,7 +560,18 @@ func (s *Server) createLibraryItem(w http.ResponseWriter, r *http.Request) {
 		libraryErr(w, err)
 		return
 	}
+	if in.Assistant {
+		if err := s.giveToAssistant(it, in.SecretValues); err != nil {
+			_ = s.st.DeleteLibraryItem(it.ID)
+			fail(w, err)
+			return
+		}
+	}
 	s.markOAuth(&it) // a remote server that asks for a sign-in becomes "oauth"
+	if in.Assistant {
+		s.readOwnTools(it)
+		s.assistantLibraryChanged()
+	}
 	cur, err := s.st.GetLibraryItem(it.ID)
 	if err != nil {
 		fail(w, err)
@@ -856,7 +868,7 @@ func (s *Server) putProjectLibrary(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case wantInstalled:
 		// only published items are installed; "Keep in <project>" stays only in the source project
-		allowed := it.Status == store.ItemPublished || (it.Status == store.ItemDeclined && it.SourceProjectID == pid) || cur != nil
+		allowed := it.Status == store.ItemPublished && !it.AssistantOnly || (it.Status == store.ItemDeclined && it.SourceProjectID == pid) || cur != nil
 		if !allowed {
 			writeErr(w, http.StatusConflict, "only published items can be installed")
 			return

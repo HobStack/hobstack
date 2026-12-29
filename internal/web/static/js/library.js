@@ -690,7 +690,8 @@ export async function libraryItemView(root, id, tab) {
 const groupField = (label, node, hint) => el("div", { class: "field" },
   el("span", { class: "label" }, label), node, hint && el("span", { class: "hint" }, hint));
 
-export function newForm(kind, onCreated) {
+// mine = only for the assistant.
+export function newForm(kind, onCreated, mine = false) {
   const cfg = KINDS[kind];
   const title = cfg.form || cfg.add.replace("+ ", "");
   const name = el("input", { type: "text", placeholder: kind === "skill" ? "romanian-ui-copy" : "pdf-offer", autocomplete: "off" });
@@ -718,13 +719,14 @@ export function newForm(kind, onCreated) {
     groupField("Headers", headers.node, "Only if the server asks for a key. Sent exactly as written (add \"Bearer \" yourself if the server wants it). The value is kept on this machine as a global key; leave it empty to set it per project."));
   const localBox = el("div", { class: "field-stack", hidden: true }, field("Command", command, "The program to start. Paste a whole command line here to fill the arguments too."), groupField("Arguments", args.node, "One per field. Paste a whole command line to fill them all."));
   mode.addEventListener("change", () => { remoteBox.hidden = mode.value !== "remote"; localBox.hidden = mode.value !== "local"; });
-  const secretsBox = kind === "skill" ? null : groupField("Secrets", secrets.node, "Names only; the values are set per project (or as global keys)." + (kind === "mcp" ? " The server gets each one as an environment variable." : ""));
+  const secretsBox = kind === "skill" ? null : groupField("Secrets", secrets.node, (mine ? "Names only; the values are set in its settings." : "Names only; the values are set per project (or as global keys).") + (kind === "mcp" ? " The server gets each one as an environment variable." : ""));
   if (kind === "mcp") localBox.append(secretsBox);
 
   const create = el("button", { class: "btn primary", type: "button" }, "Create and publish");
   const close = () => overlay.remove();
   create.addEventListener("click", async () => {
     const body = { kind, name: name.value.trim(), description: desc.value.trim() };
+    if (mine) body.assistant = true;
     if (kind === "skill") body.content = content.value;
     if (kind === "tool") {
       body.content = content.value;

@@ -37,7 +37,7 @@ const (
 // themselves, or themselves followed by "/" or "?".
 var apiPrefixes = []string{"/api/projects", "/api/tasks/", "/api/agents/", "/api/library", "/api/needs", "/api/update",
 	"/api/info", "/api/accounts", "/api/hooks", "/api/recurring/", "/api/memory", "/api/brainstorm/", "/api/work", "/api/settings",
-	"/api/machines", "/api/mods", "/api/themes", "/api/appearance", "/api/gallery", "/api/app", "/api/avatar-shapes", "/api/notices", "/api/claude", "/api/setup"}
+	"/api/machines", "/api/mods", "/api/themes", "/api/appearance", "/api/gallery", "/api/app", "/api/avatar-shapes", "/api/notices", "/api/claude", "/api/setup", "/api/assistant/library"}
 
 // Wrap puts the assistant's tools in front of the app's MCP backend; it must be the outermost wrapper, so the MCP
 // server finds AssistantTool on it.

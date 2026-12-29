@@ -128,7 +128,9 @@ func (t *Team) prepareMCPRequest(c mcp.Caller, v mcp.LibraryInput, reason string
 		r.Transport = "remote"
 	}
 	// a server with the same name already exists in Library: the request enables that one, with its command
-	if it, err := t.st.FindLibraryItem(store.KindMCP, v.Name); err == nil {
+	if it, err := t.st.FindLibraryItem(store.KindMCP, v.Name); err == nil && it.AssistantOnly {
+		return r, "", false, fmt.Errorf("the name %q is taken; use another one", v.Name)
+	} else if err == nil {
 		installs, err := t.st.EffectiveInstalls(c.ProjectID) // and the default items
 		if err != nil {
 			return r, "", false, err

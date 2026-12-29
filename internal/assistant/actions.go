@@ -167,6 +167,11 @@ var actionGroups = []actionGroup{
 		{"POST /api/library/items/{item}/source/check", "Check a skill for updates", "", ""},
 		{"POST /api/library/registry/sync", "Update the MCP catalog", "", ""},
 	}},
+	{"Your own skills and MCP servers (GET /api/assistant/library lists what you have and can have; adding a new one: open #/kai/settings/tools)", []action{
+		{"PUT /api/assistant/library/{item}", "Turn a skill or MCP server on or off for yourself, and which of its changing tools you may use", "on: true / false; allowed: the names of the changing tools, the whole list", guard},
+		{"DELETE /api/assistant/library/{item}", "Remove a skill or MCP server that is only yours", "", unlessAsked},
+		{"POST /api/assistant/library/{item}/check", "Read an MCP server's tools again", "", ""},
+	}},
 	{"Look and app", []action{
 		{"PUT /api/appearance", "Theme and layout (GET /api/themes lists the themes)", "theme: slug, \"\" = Default; overrides: {nav, board, chat, card, density, projects, brand, menu}, the whole object; workLayout: assistant | board", ""},
 		{"POST /api/themes", "Import a theme from GitHub", "url: owner/repo/folder or its address", ""},
@@ -259,6 +264,8 @@ var elsewhere = map[string]string{
 	"PUT /api/accounts/{id}":                             needsKey,
 	"POST /api/projects/{id}/library/{item}/oauth/start": "the user signs in: open the project's Settings → MCP servers",
 	"DELETE /api/projects/{id}/library/{item}/oauth":     "the user signs out: open the project's Settings → MCP servers",
+	"POST /api/assistant/library/{item}/oauth/start":     "the user signs in: open #/kai/settings/tools",
+	"DELETE /api/assistant/library/{item}/oauth":         "the user signs out: open #/kai/settings/tools",
 	"POST /api/claude/install":                           "the user does it on HobStack's own page about Claude Code",
 	"POST /api/claude/login":                             "the user signs in",
 	"POST /api/claude/path":                              "the user does it on HobStack's own page about Claude Code",

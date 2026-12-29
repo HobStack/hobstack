@@ -585,9 +585,14 @@ func (s *Server) installSkill(w http.ResponseWriter, r *http.Request) {
 		Name        string `json:"name"`
 		Description string `json:"description"` // optional; defaults to the description from SKILL.md
 		ProjectID   int64  `json:"projectId"`
+		Assistant   bool   `json:"assistant"` // only for the assistant
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
+		return
+	}
+	if in.Assistant && in.ProjectID != 0 {
+		fail(w, badRequest("either for a project or for the assistant"))
 		return
 	}
 	pr, ok := s.preps.get(in.Token, s.now(), false)
@@ -683,6 +688,14 @@ func (s *Server) installSkill(w http.ResponseWriter, r *http.Request) {
 		undo()
 		fail(w, err)
 		return
+	}
+	if in.Assistant {
+		if err := s.giveToAssistant(it, nil); err != nil {
+			undo()
+			fail(w, err)
+			return
+		}
+		s.assistantLibraryChanged()
 	}
 	installs := 0
 	if in.ProjectID != 0 {

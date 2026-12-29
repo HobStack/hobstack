@@ -95,6 +95,17 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 - **What Kai knows about you**, in the tab **About you**, is the list of your answers and of the rules you told it ("never push without asking me"): **Edit**, **Delete**,
   **Add**, everywhere or for one project. It uses the list in every conversation. You can also just tell it, or ask "what could be better?".
 
+## Its own skills and MCP servers
+Its settings → **Skills & MCP** (`#/kai/settings/tools`). It has none until you turn them on there; this has nothing to do with what projects use.
+- The list has what is in the Library: a switch gives it to the assistant. **+ Add** (next to MCP servers or Skills) installs one that is
+  only its own: projects do not see it; **Remove** deletes it with its keys.
+- A server it borrows works with the Library's global keys and with the sign-in of the assistant's Claude account, when there are any; keys typed here and a
+  sign-in made here (**Connect**) are only the assistant's.
+- It only reads. The tools that change something (or do not say what they do) are under **Let it change things**, each off until you turn it on.
+  Jira is always only read: there is nothing to turn on.
+- When it reports by itself, without a message from you, it only reads there, whatever is on.
+- You can ask it in chat to turn one on or off: it always waits for your Apply. Library tools (scripts) are not for it: it has no shell.
+
 ## Messages from leads you have not read
 When a lead writes in its chat and you are not reading it, its avatar in the tabs smiles with the head tilted (a dot without an avatar), and its tab
 opens if it was closed. Once its whole team has finished, the bubble next to the desktop icon says who wrote and the first line for a few seconds (or a system
@@ -125,7 +136,7 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 
 ## More
 - On its page (`#/kai`) the button with its picture and name, in the middle above the messages, opens a menu: New chat, the mode, the
-  context, and **Settings…** (`#/kai/settings`: a window over the page with the tabs **Persona**, **Behavior**, **About you**, **Model** and **Display**).
+  context, and **Settings…** (`#/kai/settings`: a window over the page with the tabs **Persona**, **Behavior**, **About you**, **Skills & MCP**, **Model** and **Display**).
 - **New chat** starts a fresh conversation; earlier messages stay saved.
 - On the desktop (macOS, with the Floating button on the desktop, Settings → General) a right click on its icon opens a menu: **Quick Chat**,
   **Open HobStack**, the agents running and what waits on you (a click opens it), **Quiet for 1 Hour** (no bubbles, except reminders you asked for), **Settings…** and

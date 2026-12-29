@@ -237,6 +237,8 @@ export function assistantEvent(ev) {
     render();
   } else if (ev.kind === "facts") {
     window.dispatchEvent(new Event("hobstack-facts")); // facts-settings.js
+  } else if (ev.kind === "library") {
+    window.dispatchEvent(new Event("hobstack-own-tools")); // own-tools.js
   } else if (ev.kind === "follows") {
     setFollows(ev.data);
   } else if (ev.kind === "status") {

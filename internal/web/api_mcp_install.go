@@ -196,7 +196,8 @@ type mcpInstall struct {
 	Secrets     []string `json:"secrets"`
 	SkipTest    bool     `json:"skipTest"`  // "Install without test", after the user's confirmation
 	ProjectID   int64    `json:"projectId"` // 0 = only in Library; otherwise installed and enabled in the project
-	// SecretValues: the secret values for the project (only with projectId). They go into the probe's environment and are saved
+	Assistant   bool     `json:"assistant"` // only for the assistant: turned on there, not offered to projects
+	// SecretValues: the secret values for the project or the assistant (only with one of them). They go into the probe's environment and are saved
 	// as the project's secrets; they never appear in a response.
 	SecretValues map[string]string `json:"secretValues"`
 	// AgentID / AgentName: a lead's direct install_mcp (installForAgent); the item appears "made by" it.
@@ -300,7 +301,10 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 	if (in.Kind == "remote") != (v.URL != "") {
 		return bad("an mcp needs command (local) or url (remote)")
 	}
-	if len(in.SecretValues) > 0 && in.ProjectID == 0 {
+	if in.Assistant && in.ProjectID != 0 {
+		return bad("either for a project or for the assistant")
+	}
+	if len(in.SecretValues) > 0 && in.ProjectID == 0 && !in.Assistant {
 		return bad("secretValues need projectId: secret values are kept per project")
 	}
 	if err := checkSecretValues(in.Kind == "remote", v.Secrets, in.SecretValues, nil); err != nil {
@@ -394,6 +398,12 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 		}
 		s.hub.Publish(in.ProjectID, "project", map[string]int64{"id": in.ProjectID})
 	}
+	if in.Assistant {
+		if err := s.giveToAssistant(it, in.SecretValues); err != nil {
+			undo()
+			return store.LibraryItem{}, &mcpFail{err: err}
+		}
+	}
 	if in.OAuth {
 		if err := s.st.SetLibraryItemAuth(it.ID, store.AuthOAuth); err != nil {
 			undo()
@@ -405,6 +415,9 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 	cur, err := s.st.GetLibraryItem(it.ID)
 	if err != nil {
 		return store.LibraryItem{}, &mcpFail{err: err}
+	}
+	if in.Assistant {
+		s.readOwnTools(cur)
 	}
 	return cur, nil
 }

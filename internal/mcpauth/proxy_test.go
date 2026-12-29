@@ -579,3 +579,34 @@ func TestStartFinishAccount(t *testing.T) {
 	}
 	_ = f
 }
+
+// The assistant's address (project 0) uses its own sign-in, else its Claude account's; never a project's.
+func TestProxyForAssistant(t *testing.T) {
+	got := make(chan string, 1)
+	m, _, id, _, p := proxySetup(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got <- r.Header.Get("Authorization") }))
+	m.AssistantAccount(func() int64 { return 7 })
+	status := func() int {
+		resp, err := http.Get(proxyPath(m, p, 0, "atlas"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if s := status(); s != http.StatusUnauthorized {
+		t.Fatalf("without a sign-in: %d", s)
+	}
+	exp := time.Now().Add(time.Hour)
+	for _, c := range []store.MCPOAuth{{Scope: store.ScopeAccount, ScopeID: 7, AccessToken: "account"}, {Scope: store.ScopeAssistant, AccessToken: "own"}} {
+		c.ItemID, c.ExpiresAt = id, &exp
+		if err := m.st.SaveMCPOAuth(c); err != nil {
+			t.Fatal(err)
+		}
+		if s := status(); s != http.StatusOK {
+			t.Fatalf("status %d", s)
+		}
+		if a := <-got; a != "Bearer "+c.AccessToken {
+			t.Errorf("%q, want %s", a, c.AccessToken)
+		}
+	}
+}

@@ -3390,6 +3390,27 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .facts-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; }
 .facts-add > input { flex: 1 1 260px; min-width: 0; }
 .facts-add > select { max-width: 200px; }
+/* the assistant's own skills and MCP servers (own-tools.js) */
+.own-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.own-head .set-sub { margin: 0; }
+.own-head + .set-group { margin-top: 8px; }
+* + .own-head { margin-top: 18px; }
+.own-item { border-bottom: 1px solid var(--line); padding: 12px 14px; display: grid; gap: 8px; }
+.own-item:last-child { border-bottom: 0; }
+.own-top { display: flex; align-items: center; gap: 12px; }
+.own-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13.5px; }
+.own-text .hint { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.own-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.own-tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+.own-state { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.own-state.wait { color: var(--amber); }
+.own-state.bad { color: var(--red); }
+.own-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.own-line > .own-state { flex: 1; min-width: 0; }
+.own-key { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.own-key > input { flex: 1; min-width: 0; max-width: 320px; }
+.own-tools > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.own-tool { display: flex; align-items: center; gap: 12px; padding: 6px 0; font-size: 13px; }
 
 /* the agent picker in the chat panel's head (workspace.js renderStrip) */
 .agent-pick { position: relative; min-width: 0; }

@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { el, toast, topbar } from "./ui.js";
 import { newForm } from "./library.js";
+import { personaName } from "./persona.js";
 
 // The "Add MCP server" page (#/library/mcp/add, optional ?project=<id>): search in the MCP registry,
 // the servers from the user's Claude configurations and the Install window.
@@ -52,7 +53,8 @@ async function postInstall(body) {
   return data;
 }
 
-export async function mcpAddView(root, projectId) {
+// mine = for the assistant only (#/library/mcp/add?for=assistant): turned on for it, not offered to projects.
+export async function mcpAddView(root, projectId, mine = false) {
   let project = null;
   if (projectId) {
     project = await api(`/api/projects/${projectId}`).catch(() => null);
@@ -289,7 +291,7 @@ export async function mcpAddView(root, projectId) {
           v.description ? el("span", { class: "hint" }, v.description) : null))),
         el("p", { class: "hint" }, "Optional \u2014 not stored; set it in your environment if needed."),
       ] : [];
-      if (enable?.checked) {
+      if (mine || enable?.checked) {
         envBox.replaceChildren(el("span", { class: "label" }, "Environment variables"),
           ...stored.map((v) => {
             let input = values.get(v.name);
@@ -301,7 +303,7 @@ export async function mcpAddView(root, projectId) {
             let warn = missing.get(v.name);
             if (!warn) {
               warn = el("span", { class: "hint bad", role: "alert", hidden: true },
-                `Required \u2014 fill it in or uncheck Enable in ${project.name}.`);
+                mine ? "Required." : `Required \u2014 fill it in or uncheck Enable in ${project.name}.`);
               missing.set(v.name, warn);
               input.addEventListener("input", () => { if (input.value) warn.hidden = true; });
             }
@@ -311,7 +313,7 @@ export async function mcpAddView(root, projectId) {
               v.required ? warn : null,
               v.description ? el("span", { class: "hint" }, v.description) : null);
           }),
-          ...(stored.length ? [el("p", { class: "hint" }, `Saved as ${project.name}'s secrets on this machine and used for the test. Never shown again.`)] : []),
+          ...(stored.length ? [el("p", { class: "hint" }, `Saved as ${mine ? personaName() : project.name}'s secrets on this machine and used for the test. Never shown again.`)] : []),
           ...optionalBlock());
       } else {
         envBox.replaceChildren(el("span", { class: "label" }, "Environment variables"),
@@ -398,14 +400,14 @@ export async function mcpAddView(root, projectId) {
     }
 
     async function send(button, skipTest) {
-      const withProject = !!enable?.checked;
+      const withProject = mine || !!enable?.checked;
       const payload = {
         name: name.value.trim(), description: s.description, kind: local ? "local" : "remote",
         command: local ? s.command : "", args: local ? s.args : [], url: local ? "" : s.url,
         secrets: stored.map((v) => v.name), skipTest,
       };
       if (withProject) {
-        payload.projectId = project.id;
+        if (mine) payload.assistant = true; else payload.projectId = project.id;
         const secretValues = {};
         for (const [k, input] of values) if (input.value) secretValues[k] = input.value;
         if (Object.keys(secretValues).length) payload.secretValues = secretValues;
@@ -418,11 +420,11 @@ export async function mcpAddView(root, projectId) {
       try {
         const it = await postInstall(payload);
         busy = false;
-        toast(withProject ? `${it.name} installed in ${project.name}` : `${it.name} is in the library`, "ok");
+        toast(mine ? `${personaName()} has ${it.name}` : withProject ? `${it.name} installed in ${project.name}` : `${it.name} is in the library`, "ok");
         // page left in the meantime (Back in the browser): only the toast, no navigation
         if (closed) return;
         close();
-        location.hash = `#/library/item/${it.id}`;
+        location.hash = mine ? "#/kai/settings/tools" : `#/library/item/${it.id}`;
       } catch (err) {
         busy = false;
         if (closed) { toast(err.message); return; }
@@ -445,19 +447,19 @@ export async function mcpAddView(root, projectId) {
   const dialogs = new Set();
 
   const manual = el("a", { href: "#", class: "mcp-manual" }, "Add manually");
-  manual.addEventListener("click", (e) => { e.preventDefault(); newForm("mcp", () => { location.hash = "#/library/mcp"; }); });
+  manual.addEventListener("click", (e) => { e.preventDefault(); newForm("mcp", () => { location.hash = mine ? "#/kai/settings/tools" : "#/library/mcp"; }, mine); });
 
   root.append(
     topbar("library"),
     el("div", { class: "page lib-page mcp-add" },
       el("div", { class: "mcp-head" },
         el("nav", { class: "lib-crumbs", "aria-label": "Breadcrumb" },
-          el("a", { href: "#/library/mcp" }, "MCP"), el("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"),
+          mine ? el("a", { href: "#/kai/settings/tools" }, personaName()) : el("a", { href: "#/library/mcp" }, "MCP"), el("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"),
           el("span", { class: "current" }, "Add server")),
         el("div", { class: "mcp-head-row" },
           el("h1", { class: "mcp-h1" }, "Add MCP server"),
           manual),
-        el("p", { class: "lib-sub" }, project
+        el("p", { class: "lib-sub" }, mine ? `Only ${personaName()} gets it, not the projects.` : project
           ? `Search the official MCP registry or install a server you already use in Claude. Installs into the Library and ${project.name}.`
           : "Search the official MCP registry or install a server you already use in Claude.")),
       el("section", { class: "mcp-section" }, search, catalogRow, status, list, more),

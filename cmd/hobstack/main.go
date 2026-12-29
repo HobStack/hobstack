@@ -80,6 +80,9 @@ func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))
 	}
+	if len(os.Args) == 2 && os.Args[1] == "skill-check" {
+		os.Exit(skillCheck())
+	}
 	if len(os.Args) == 2 && os.Args[1] == "command-check" {
 		os.Exit(commandCheck())
 	}
@@ -352,9 +355,11 @@ func start(args []string) error {
 	}
 	tm.SetFilesRoot(paths.Projects)
 	// the project's Claude Code hooks call this binary (hobstack hook-run); a failure only means no hooks
+	hookExe := ""
 	if exe, err := os.Executable(); err != nil {
 		log.Printf("project hooks need the binary's path: %v", err)
 	} else {
+		hookExe = exe
 		tm.SetHookExe(exe)
 	}
 	// project hooks: their runs from before the restart become interrupted first, then the team starts
@@ -399,6 +404,8 @@ func start(args []string) error {
 	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	am := assistant.New(assistant.Deps{
 		Machines: machines,
+		Library:  lib,
+		HookExe:  hookExe,
 		Ideas:    true,
 		Starter:  mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
 		Prefs: func() appprefs.Assistant { // read at every run, so Settings changes apply at the next one
@@ -457,6 +464,12 @@ func start(args []string) error {
 	// Connect / Disconnect, /oauth/callback and /mcp-proxy/; it also hooks the connect / disconnect
 	// callbacks (team.MCPConnected / MCPDisconnected + the "mcp_auth" event)
 	webSrv.SetMCPAuth(ma)
+	ma.AssistantAccount(func() int64 { // whose sign-ins it may use, besides its own
+		if a := appprefs.Load(paths.Root).Assistant; a != nil {
+			return a.AccountID
+		}
+		return 0
+	})
 	go ma.RefreshLoop(ctx)
 	// the local MCP registry catalog: the search in Add MCP server no longer depends on the registry.
 	// If it cannot be opened, the search stays directly on the registry (we do not stop the app).

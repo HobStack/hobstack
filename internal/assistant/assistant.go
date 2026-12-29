@@ -25,6 +25,8 @@ import (
 	"time"
 
 	"hobstack/internal/appprefs"
+	"hobstack/internal/hooks"
+	"hobstack/internal/library"
 	"hobstack/internal/notify"
 	"hobstack/internal/prompt"
 	"hobstack/internal/redact"
@@ -86,8 +88,10 @@ type Deps struct {
 	Viewing  func() bool                                    // the user has its chat before their eyes (web.ViewingKai)
 	Now      func() time.Time                               // nil = the clock (as After: the tests have their own)
 	After    func(d time.Duration, f func())
-	Ideas    bool     // it looks for ways to help by itself, once a day (ideas.go); off in tests
-	Machines Machines // the other computers (far.go); nil = none
+	Ideas    bool         // it looks for ways to help by itself, once a day (ideas.go); off in tests
+	Library  *library.Lib // its own skills and MCP servers (own.go); nil = none
+	HookExe  string       // the hobstack binary, for the check before a skill; empty = no skills (tests)
+	Machines Machines     // the other computers (far.go); nil = none
 }
 
 // Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),
@@ -393,10 +397,17 @@ func (m *Manager) start(r *run) error {
 			t = recap + "\n\n" + t
 		}
 	}
-	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state), Prompt: t, Env: env}
+	own := m.ownThings(r, p)
+	if own.turn != "" {
+		t = own.turn + "\n\n" + t
+	}
+	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state, own), Prompt: t, Env: env}
 	live, err := m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
 	if err == nil && live != nil {
 		go m.listen(r, live)
+	}
+	if err != nil && own.config != "" {
+		m.d.Library.RemoveMCPConfig(r.id)
 	}
 	return err
 }
@@ -418,7 +429,7 @@ func withFiles(msgs []store.AssistantMessage, dir string) []store.AssistantMessa
 	return out
 }
 
-func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState) []string {
+func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState, own ownThings) []string {
 	var allow []string
 	for _, n := range slices.Concat(toolNames, habitTools, changeTools) {
 		allow = append(allow, "mcp__team__"+n)
@@ -428,7 +439,11 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	// instead (Agent, denied), so both are allowed (verified with claude 2.1.353).
 	allow = append(allow, "ToolSearch")
 	deny := []string{"Glob", "Grep", "LS", "Write", "Edit", "MultiEdit", "NotebookEdit", "Bash",
-		"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Skill"}
+		"WebSearch", "Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"}
+	allow, deny = append(allow, own.allow...), append(deny, own.deny...)
+	if own.plugin == "" { // never in allow: a skill that gives itself tools would pass the permissions
+		deny = append(deny, "Skill")
+	}
 	if r.look { // it has read a lot of what the user wrote: no address leaves this computer
 		deny = append(deny, "WebFetch")
 	} else {
@@ -438,10 +453,14 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	// attached to this conversation (dontAsk refuses every other path)
 	if has, err := m.d.DB.AssistantHasFiles(state.ChatFrom); err == nil && has {
 		allow = append(allow, prompt.ReadRule(m.FilesDir()))
-	} else {
+	} else if own.plugin == "" {
 		deny = append(deny, "Read")
 	}
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": allow, "deny": deny}})
+	set := map[string]any{"permissions": map[string]any{"allow": allow, "deny": deny}}
+	if own.plugin != "" { // without it the user's own Claude Code skills would load too
+		set["hooks"] = prompt.HooksJSON(prompt.HookCmd{Event: store.HookPreToolUse, Matcher: "Skill", Command: hooks.QuoteExe(m.d.HookExe) + " skill-check || exit 2"})
+	}
+	settings, _ := json.Marshal(set)
 	model := p.Model
 	if model == "" {
 		model = DefaultModel
@@ -457,12 +476,19 @@ func (m *Manager) args(r *run, p appprefs.Assistant, state store.AssistantState)
 	if resumes(state, promptHash(p)) {
 		out = append(out, "--resume", state.SessionID)
 	}
+	config := own.config
+	if config == "" {
+		config = prompt.MCPConfig(m.d.BaseURL+"/mcp/"+r.token, nil)
+	}
+	if own.plugin != "" {
+		out = append(out, "--plugin-dir", own.plugin)
+	}
 	return append(out,
 		"--append-system-prompt", promptFor(p),
 		"--setting-sources", "user",
 		"--permission-mode", "dontAsk",
 		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.d.BaseURL+"/mcp/"+r.token, nil),
+		"--mcp-config", config,
 		"--strict-mcp-config",
 	)
 }
@@ -531,6 +557,9 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 		return
 	}
 	r.finishing = true
+	if m.d.Library != nil {
+		m.d.Library.RemoveMCPConfig(r.id) // it holds keys
+	}
 	timedOut := r.timedOut
 	if r.timer != nil {
 		r.timer.Stop()

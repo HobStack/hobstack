@@ -36,7 +36,7 @@ func TestHelperMCP(t *testing.T) {
 		case "initialize":
 			r = map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "t", "version": "1"}}
 		case "tools/list":
-			tools := []any{map[string]any{"name": "list_vehicles"}, map[string]any{"name": "get_vehicle"}}
+			tools := []any{map[string]any{"name": "list_vehicles", "description": "Lists\n them", "annotations": map[string]any{"readOnlyHint": true}}, map[string]any{"name": "get_vehicle"}}
 			if os.Getenv("HOBSTACK_TEST_SECRET") != "" { // the HobStack environment must not reach the server
 				tools = append(tools, map[string]any{"name": "leaked_secret"})
 			}

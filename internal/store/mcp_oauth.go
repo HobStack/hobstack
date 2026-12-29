@@ -179,8 +179,11 @@ func itemOnArgs(itemID int64) []any { return []any{itemID, itemID, itemID, itemI
 // a disconnect): a project's connection serves only that project; an account's serves the projects on that
 // account that have the item on and no connected row of their own. Ordered by id.
 func (s *Store) MCPOAuthUsers(k MCPOAuthKey) ([]int64, error) {
-	if k.Scope == ScopeProject {
+	switch k.Scope {
+	case ScopeProject:
 		return []int64{k.ScopeID}, nil
+	case ScopeAssistant:
+		return nil, nil
 	}
 	args := append([]any{k.ScopeID, k.ItemID}, itemOnArgs(k.ItemID)...)
 	rows, err := s.db.Query(`SELECT p.id FROM projects p

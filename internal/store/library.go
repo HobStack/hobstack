@@ -38,11 +38,12 @@ type LibraryItem struct {
 	URL             string     `json:"url"`
 	Command         string     `json:"command"`
 	Args            []string   `json:"args"`
-	Entry           string     `json:"entry"`      // tool: the file that gets run
-	ToolNames       []string   `json:"toolNames"`  // mcp: the exposed tools (from probes)
-	IsDefault       bool       `json:"isDefault"`  // on in all projects (while published), except those that turned it off
-	AlwaysLoad      bool       `json:"alwaysLoad"` // skill: agents load it on every run (the project may choose otherwise)
-	Auth            string     `json:"auth"`       // mcp remote: "" or AuthOAuth (sign-in through OAuth)
+	Entry           string     `json:"entry"`         // tool: the file that gets run
+	ToolNames       []string   `json:"toolNames"`     // mcp: the exposed tools (from probes)
+	IsDefault       bool       `json:"isDefault"`     // on in all projects (while published), except those that turned it off
+	AlwaysLoad      bool       `json:"alwaysLoad"`    // skill: agents load it on every run (the project may choose otherwise)
+	Auth            string     `json:"auth"`          // mcp remote: "" or AuthOAuth (sign-in through OAuth)
+	AssistantOnly   bool       `json:"assistantOnly"` // only the assistant has it; projects are not offered it
 	CreatedAt       time.Time  `json:"createdAt"`
 	PublishedAt     *time.Time `json:"publishedAt"`
 }
@@ -81,7 +82,7 @@ type LibraryUse struct {
 }
 
 const libraryItemCols = `id, kind, name, description, status, source_project_id, source_task_id, made_by_agent_id, made_by,
-	needs, secrets, transport, url, command, args, entry, tool_names, created_at, published_at, is_default, always_load, auth`
+	needs, secrets, transport, url, command, args, entry, tool_names, created_at, published_at, is_default, always_load, auth, assistant_only`
 
 // jsonList serializes a list; nil becomes [].
 func jsonList(l []string) string {
@@ -108,7 +109,7 @@ func scanLibraryItem(sc scanner) (LibraryItem, error) {
 	var needs, secrets, args, tools, created string
 	var published sql.NullString
 	err := sc.Scan(&it.ID, &it.Kind, &it.Name, &it.Description, &it.Status, &src, &task, &agent, &it.MadeBy,
-		&needs, &secrets, &it.Transport, &it.URL, &it.Command, &args, &it.Entry, &tools, &created, &published, &it.IsDefault, &it.AlwaysLoad, &it.Auth)
+		&needs, &secrets, &it.Transport, &it.URL, &it.Command, &args, &it.Entry, &tools, &created, &published, &it.IsDefault, &it.AlwaysLoad, &it.Auth, &it.AssistantOnly)
 	if err == sql.ErrNoRows {
 		return it, ErrNotFound
 	}
@@ -183,10 +184,10 @@ func (s *Store) ListLibraryItemsAnyStatus(kind string) ([]LibraryItem, error) {
 	return out, rows.Err()
 }
 
-// ListLibraryItems: kind "" = all; without declined and unpublished (they disappear from Library); proposals first, then by name.
+// ListLibraryItems: kind "" = all; without declined and unpublished (they disappear from Library) and the ones that are only the assistant's; proposals first, then by name.
 func (s *Store) ListLibraryItems(kind string) ([]LibraryItem, error) {
 	rows, err := s.db.Query(`SELECT `+libraryItemCols+` FROM library_items
-		WHERE status NOT IN ('declined', 'unpublished') AND (? = '' OR kind = ?)
+		WHERE status NOT IN ('declined', 'unpublished') AND assistant_only = 0 AND (? = '' OR kind = ?)
 		ORDER BY status = 'proposed' DESC, name COLLATE NOCASE, id`, kind, kind)
 	if err != nil {
 		return nil, err

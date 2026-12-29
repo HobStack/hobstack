@@ -42,3 +42,7 @@ You always approve it, even with Full autonomy (a lead may install a keyless ser
   Read the error, fix the key, Try again; Install without test only if you trust it.
 - Agents don't see the server: it is not on in that project, it still needs sign-in, or a required key is empty.
 - A registry search finds nothing: try another word, or Update now.
+
+## For the assistant
+The assistant has its own list, apart from projects: its settings → **Skills & MCP** (`#/kai/settings/tools`). It can borrow what is in the
+Library, or have one that is only its own, which does not show in the Library.

@@ -35,6 +35,7 @@ func (s *Server) SetAssistant(m *assistant.Manager) { s.assistant = m }
 
 func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/assistant", s.getAssistant)
+	s.assistantLibraryRoutes(mux) // api_assistant_library.go
 	mux.HandleFunc("GET /api/assistant/messages", s.olderAssistantMessages)
 	mux.HandleFunc("POST /api/assistant/messages", s.postAssistantMessage)
 	mux.HandleFunc("GET /api/assistant/files/{file}", s.assistantFile)

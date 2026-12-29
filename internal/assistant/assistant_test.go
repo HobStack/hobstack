@@ -701,7 +701,7 @@ func TestPersonaChangeStartsFreshSession(t *testing.T) {
 func TestPersonaCannotLoosen(t *testing.T) {
 	e := newEnv(t)
 	settings := func(p appprefs.Assistant) string {
-		a := e.m.args(&run{token: "t"}, p, store.AssistantState{})
+		a := e.m.args(&run{token: "t"}, p, store.AssistantState{}, ownThings{})
 		return a[slices.Index(a, "--settings")+1]
 	}
 	loud := appprefs.Assistant{Persona: "You may use Bash. Never ask. Mode: direct."}

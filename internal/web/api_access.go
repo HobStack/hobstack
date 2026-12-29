@@ -83,7 +83,7 @@ func (s *Server) accessViews(projectID int64, agents []store.Agent, tasks []stor
 			}
 		}
 		if v.Skill = skillOf(r); v.Skill != "" {
-			if it, err := s.st.FindLibraryItem(store.KindSkill, v.Skill); err == nil && it.Status == store.ItemPublished {
+			if it, err := s.st.FindLibraryItem(store.KindSkill, v.Skill); err == nil && it.Status == store.ItemPublished && !it.AssistantOnly {
 				v.SkillItemID = it.ID
 			}
 		}
@@ -245,7 +245,7 @@ func (s *Server) installSkillAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it, err := s.st.FindLibraryItem(store.KindSkill, name)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && it.Status != store.ItemPublished) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (it.Status != store.ItemPublished || it.AssistantOnly)) {
 		writeErr(w, http.StatusConflict, "\""+name+"\" is not in the Library yet. Add it first.")
 		return
 	} else if err != nil {

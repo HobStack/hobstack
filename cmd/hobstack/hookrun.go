@@ -19,6 +19,9 @@ func hookRun(args []string) int {
 	return hooks.RunWrapper(args[0], os.Stdin, os.Stdout, os.Stderr, os.Environ())
 }
 
+// skillCheck is `hobstack skill-check`: what claude runs before each skill of the assistant (prompt.CheckSkill).
+func skillCheck() int { return prompt.CheckSkill(os.Stdin, os.Stderr) }
+
 // commandCheck is `hobstack command-check`: what claude runs before each Bash command of an agent (prompt.CheckCommand).
 func commandCheck() int {
 	return prompt.CheckCommand(os.Getenv(prompt.CommandRulesEnv), os.Stdin, os.Stderr)

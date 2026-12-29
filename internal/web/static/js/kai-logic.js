@@ -91,7 +91,7 @@ export function kaiTaskOf(hash) {
 }
 
 // SETTINGS_TABS: the tabs of the assistant's settings, #/kai/settings/<tab>
-export const SETTINGS_TABS = [["persona", "Persona"], ["behavior", "Behavior"], ["about", "About you"], ["model", "Model"], ["display", "Display"]];
+export const SETTINGS_TABS = [["persona", "Persona"], ["behavior", "Behavior"], ["about", "About you"], ["tools", "Skills & MCP"], ["model", "Model"], ["display", "Display"]];
 
 // kaiSettingsOf: the tab of the assistant's settings the page's address asks for ("" = none; no or an unknown tab = the first)
 export function kaiSettingsOf(hash) {

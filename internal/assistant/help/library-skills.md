@@ -28,3 +28,7 @@ In an agent's chat, type `/` as the first character to pick a skill turned on in
   the Library, or opens Add skill when it is not in the Library.
 - Skills bundled with Claude Code (not from the Library) are refused for agents: add a Library copy instead.
 - A skill never seems to load: turn on Always load, or ask for it with `/` in chat.
+
+## For the assistant
+The assistant has its own list, apart from projects: its settings → **Skills & MCP** (`#/kai/settings/tools`). It can borrow what is in the
+Library, or have one that is only its own, which does not show in the Library.
