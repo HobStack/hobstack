@@ -241,9 +241,7 @@ func (m *Manager) applyFar(o *op) error {
 		return err
 	}
 	o.CreatedID = idOf(out)
-	if p.Paused {
-		o.Result = strings.TrimPrefix(o.Result+"; the project's team there is stopped: agents answer messages, but no task starts until Start team", "; ")
-	}
+	o.Result = strings.TrimPrefix(o.Result+"; on that computer:"+strings.TrimSuffix(teamNote(p.Paused, true), "."), "; ")
 	if !follow || o.CreatedID == 0 {
 		return nil
 	}

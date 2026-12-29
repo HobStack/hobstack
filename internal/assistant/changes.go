@@ -162,6 +162,10 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	}
 	m.publish("message", msg)
 	m.publishBatch(b.ID)
+	team := ""
+	if k := p.ops[0].Kind; k == opMessage || k == opTask || k == opComment {
+		team = m.teamNote(p.project, k != opTask)
+	}
 	if mustAsk(m.prefs().Mode, p) {
 		why := ""
 		if p.always != "" {
@@ -172,7 +176,7 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 			after = "Do not ask them to do it by hand. After their Apply you are started again to go on with: " + then
 		}
 		return fmt.Sprintf("Proposed to the user as #%d: %s%s. Nothing changed yet: it waits for their Apply on the card "+
-			"in the chat. %s", b.ID, p.title, why, after), nil
+			"in the chat. %s%s", b.ID, p.title, why, after, team), nil
 	}
 	v, err := m.applyBatch(b.ID, false, nil)
 	if err != nil {
@@ -189,9 +193,7 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	if v.result != "" {
 		made = " (" + v.result + ")"
 	}
-	if k := p.ops[0].Kind; k == opMessage || k == opTask || k == opComment {
-		undo += m.stoppedNote(p.project)
-	}
+	undo += team
 	if p.ops[0].Follow {
 		undo += m.offNote()
 	}

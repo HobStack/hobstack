@@ -447,7 +447,7 @@ func (m *Manager) followWork(args map[string]any) (string, error) {
 		} else if !added {
 			return alreadyFollowed, nil
 		}
-		return fmt.Sprintf("You follow %s now: you are started again when it is done, waits for the user, is stuck or needs them.", t.Ref()) + m.stoppedNote(p.ID), nil
+		return fmt.Sprintf("You follow %s now: you are started again when it is done, waits for the user, is stuck or needs them.", t.Ref()) + m.teamNote(p.ID, false), nil
 	}
 	open, err := m.d.DB.OpenFollows(p.ID)
 	if err != nil {
@@ -459,15 +459,27 @@ func (m *Manager) followWork(args map[string]any) (string, error) {
 	if err := m.addFollow(&store.Follow{ProjectID: p.ID, Kind: store.FollowProject, About: "the whole project"}, "", 0); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("You follow the whole project %s now: you are started again when its team stops working or something needs the user, until they stop it.", p.Name) + m.stoppedNote(p.ID), nil
+	return fmt.Sprintf("You follow the whole project %s now: you are started again when its team stops working or something needs the user, until they stop it.", p.Name) + m.teamNote(p.ID, false), nil
 }
 
-// stoppedNote: what the assistant must know when it gives or follows work in a project whose team is stopped.
-func (m *Manager) stoppedNote(projectID int64) string {
-	if p, err := m.d.DB.GetProject(projectID); err != nil || !p.Paused {
+// teamNote: whether the team works, said each time the assistant gives or follows work: without it, it tells the user "if the
+// team is stopped...". message = what it gave is a message, which the agent answers also with the team stopped.
+func (m *Manager) teamNote(projectID int64, message bool) string {
+	p, err := m.d.DB.GetProject(projectID)
+	if err != nil {
 		return ""
 	}
-	return " The project's team is stopped: agents answer messages, but no task starts until Start team. Tell the user, and propose start_team."
+	return teamNote(p.Paused, message)
+}
+
+func teamNote(stopped, message bool) string {
+	switch {
+	case !stopped:
+		return " The project's team is running: do not mention Start team."
+	case message:
+		return " The project's team is stopped: the agent answers this message all the same, but a task it leads to starts only after Start team. Tell the user so, as a fact."
+	}
+	return " The project's team is stopped: no task starts until Start team. Tell the user so, as a fact, and propose start_team."
 }
 
 // offNote: following is off, so it must not promise to come back.

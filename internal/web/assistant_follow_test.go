@@ -133,7 +133,14 @@ func TestMessageIsFollowed(t *testing.T) {
 		t.Fatal("follow: false was followed")
 	}
 	e.must(t, run, "message_agent", map[string]any{"text": "add search"}, "The project's team is stopped")
-	e.must(t, run, "message_agent", map[string]any{"text": "and filters"}, "Done")
+	// it is told which one it is, so it never says "if the team is stopped"
+	if err := e.env.st.SetPaused(e.p.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	e.must(t, run, "message_agent", map[string]any{"text": "and filters"}, "The project's team is running")
+	if err := e.env.st.SetPaused(e.p.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	if f := e.follows(t); len(f) != 1 || f[0].Kind != "message" || f[0].AgentID != e.lead.ID || f[0].State != "waiting for an answer" {
 		t.Fatalf("%+v", f)
 	}
