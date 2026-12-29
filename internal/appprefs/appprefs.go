@@ -30,7 +30,8 @@ type Frame struct {
 type Prefs struct {
 	OpenIn string  `json:"openIn"`
 	Frame  *Frame  `json:"window,omitempty"`
-	Zoom   float64 `json:"zoom,omitempty"` // 0 = 1.0
+	Full   bool    `json:"fullScreen,omitempty"` // macOS: it was in full screen; Frame is then the one it comes back to
+	Zoom   float64 `json:"zoom,omitempty"`       // 0 = 1.0
 	// system notifications (Settings > App); nil = on
 	NotifyDone  *bool `json:"notifyDone,omitempty"`
 	NotifyNeeds *bool `json:"notifyNeeds,omitempty"`

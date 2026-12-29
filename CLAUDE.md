@@ -562,6 +562,8 @@ executable file (Mission Control, Cmd+Tab; setProcessName and an embedded __info
 scripts/build.sh on macOS writes the local build as ./HobStack (removing the old file first: a rename over "hobstack" keeps
 the lowercase name; ./hobstack still runs it, the file system ignores case). The UI knows about the window through window.hobstackApp: a[download]
 goes through POST /api/app/download (the server calls its handler, ~/Downloads, "name (2).ext") + /api/app/reveal.
+In full screen the window keeps app.json fullScreen, never its frame there (window = the one it comes back to); a start opens it in full screen again. It is shown only a cycle after the switch to a regular app, FullScreenPrimary: earlier it lay over another
+app's full screen as a guest. Closed in full screen, it leaves that first (windowDidExitFullScreen -> hide).
 Done (own window on Windows, plan in docs/superpowers/plans/2026-11-19-hobstack-app-window-windows.md): a Win32
 window + WebView2 through github.com/wailsapp/go-webview2 (pure Go, the release stays CGO_ENABLED=0; cmd/hobstack/window_windows.go),
 on its own thread (LockOSThread, COM STA, per-monitor DPI), the WebView2 data in <data>/webview2. Without the WebView2 Runtime

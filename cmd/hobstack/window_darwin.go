@@ -18,7 +18,7 @@ package main
 #import <WebKit/WebKit.h>
 #include <stdlib.h>
 
-extern void goWindowState(double x, double y, double w, double h, double zoom);
+extern void goWindowState(double x, double y, double w, double h, double zoom, int full);
 extern void goWindowReopen(void);
 extern void goAppTerminate(void);
 extern void goMenuQuit(void);
@@ -31,6 +31,8 @@ static int hsTerminating;      // applicationShouldTerminate returned NSTerminat
 @property (strong) WKWebView *web;
 @property (copy) NSString *origin;
 @property (copy) NSString *terminalKey;
+@property BOOL full;    // in full screen, or on its way in or out: the frame is not one to keep
+@property BOOL closing; // it leaves full screen to be hidden
 @end
 
 static NSString *hsOriginOf(NSURL *u) {
@@ -117,6 +119,7 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 	self.window.title = @"HobStack";
 	self.window.minSize = NSMakeSize(480, 360);
 	self.window.delegate = self;
+	self.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary; // never a guest over another app's full screen
 	[self.window setFrame:frame display:NO];
 
 	WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
@@ -137,19 +140,23 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 	[self buildMenu];
 }
 
-- (void)showURL:(NSString *)url frame:(NSRect)frame zoom:(double)zoom {
-	if (self.window == nil) {
+- (void)showURL:(NSString *)url frame:(NSRect)frame zoom:(double)zoom full:(BOOL)full {
+	BOOL fresh = self.window == nil;
+	if (fresh) {
 		[self createWithFrame:frame zoom:zoom];
 		[self.web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];
 	}
-	// the Accessory -> Regular switch only applies on the next cycle: we do the activation and "key" (keyboard in the window)
-	// afterwards; otherwise the window appears in front, but Cmd+W / Cmd+C / Cmd+K do not reach it until a click
+	// the Accessory -> Regular switch only applies on the next cycle: the window comes on screen, active and with the keyboard,
+	// afterwards. Shown before it, Cmd+W / Cmd+C / Cmd+K do not reach it until a click, and with another app in full screen it
+	// lies over that app: an accessory's windows are guests there, a regular app's take the user to their own desktop
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
-	[self.window orderFrontRegardless];
 	hsVisible = 1;
+	self.closing = NO;
 	dispatch_async(dispatch_get_main_queue(), ^{
+		if (!hsVisible) return; // closed in the meantime
 		[NSApp activateIgnoringOtherApps:YES];
 		[self.window makeKeyAndOrderFront:nil];
+		if (fresh && full && !self.full) [self.window toggleFullScreen:nil]; // as it was left
 	});
 }
 
@@ -168,17 +175,35 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 // // so they stay even when the app stops with the window open (Cmd+Q, update, logout)
 - (void)saveState {
 	NSRect f = self.window.frame;
-	goWindowState(f.origin.x, f.origin.y, f.size.width, f.size.height, self.web.pageZoom);
+	goWindowState(f.origin.x, f.origin.y, f.size.width, f.size.height, self.web.pageZoom, self.full);
+}
+- (void)windowWillEnterFullScreen:(NSNotification *)n { self.full = YES; }
+- (void)windowDidEnterFullScreen:(NSNotification *)n { [self saveState]; }
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)w { self.full = NO; }
+- (void)windowDidExitFullScreen:(NSNotification *)n {
+	self.full = NO;
+	[self saveState];
+	if (self.closing) [self hide];
 }
 - (void)windowDidEndLiveResize:(NSNotification *)n { [self saveState]; }
 - (void)windowDidMove:(NSNotification *)n { [self saveState]; }
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
+	if (self.full) { // hidden while in full screen it would leave an empty black screen: out of it first (windowDidExitFullScreen)
+		if (self.closing) return NO;
+		self.closing = YES;
+		[self.window toggleFullScreen:nil];
+		return NO;
+	}
 	[self saveState];
+	[self hide];
+	return NO;
+}
+- (void)hide {
+	self.closing = NO;
 	[self.window orderOut:nil];
 	hsVisible = 0;
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-	return NO;
 }
 
 - (void)openSettings:(id)sender {
@@ -317,7 +342,7 @@ static void hsSetDockIcon(const void *data, int n) {
 }
 
 // // hash: the fragment to open in the already loaded window ("#/p/3", checked in Go by windowHash; "" = nothing)
-static void hsShowWindow(const char *url, const char *origin, const char *hash, const char *termKey, double x, double y, double w, double h, double zoom) {
+static void hsShowWindow(const char *url, const char *origin, const char *hash, const char *termKey, double x, double y, double w, double h, double zoom, int full) {
 	NSString *u = [NSString stringWithUTF8String:url]; // copies, before dispatch (C.free after the call)
 	NSString *o = [NSString stringWithUTF8String:origin];
 	NSString *hs = [NSString stringWithUTF8String:hash];
@@ -328,7 +353,7 @@ static void hsShowWindow(const char *url, const char *origin, const char *hash, 
 		hsCtl.origin = o;
 		hsCtl.terminalKey = key;
 		NSRect frame = [hsCtl initialFrameX:x y:y w:w h:h];
-		[hsCtl showURL:u frame:frame zoom:zoom];
+		[hsCtl showURL:u frame:frame zoom:zoom full:full != 0];
 		if (loaded && hs.length > 0) {
 			[hsCtl.web evaluateJavaScript:[NSString stringWithFormat:@"location.hash='%@'", hs] completionHandler:nil];
 		}
@@ -398,7 +423,11 @@ func showWindow(rawURL string) {
 	defer C.free(unsafe.Pointer(cu))
 	defer C.free(unsafe.Pointer(co))
 	defer C.free(unsafe.Pointer(ch))
-	C.hsShowWindow(cu, co, ch, ck, C.double(x), C.double(y), C.double(w), C.double(h), C.double(clampZoom(p.Zoom)))
+	full := C.int(0)
+	if p.Full {
+		full = 1
+	}
+	C.hsShowWindow(cu, co, ch, ck, C.double(x), C.double(y), C.double(w), C.double(h), C.double(clampZoom(p.Zoom)), full)
 }
 
 // // windowOpen: the window is on screen (for the restart after an update: we reopen it).
