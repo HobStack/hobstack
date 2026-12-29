@@ -748,6 +748,7 @@ func (l *Lib) build(o owner) (Build, error) {
 	}
 
 	var toolLines, always []string
+	workSkills := map[string]bool{}
 	pluginItems := 0
 	for _, in := range installs {
 		if !in.Enabled {
@@ -789,6 +790,8 @@ func (l *Lib) build(o owner) (Build, error) {
 			out.Skills = append(out.Skills, SkillInfo{Name: it.Name, Description: it.Description})
 			if store.AlwaysLoadIn(it, o.always) {
 				always = append(always, PluginName+":"+it.Name)
+			} else if it.MadeBy == WorkSkillsBy {
+				workSkills[it.Name] = true
 			}
 		case store.KindTool:
 			if !dirExists(ver.Dir) {
@@ -826,6 +829,9 @@ func (l *Lib) build(o owner) (Build, error) {
 	}
 	if len(toolLines) > 0 {
 		out.TurnLines = append(append([]string{"Library tools (run them with Bash):"}, toolLines...), out.TurnLines...)
+	}
+	if line := workSkillsLine(workSkills); line != "" {
+		out.TurnLines = append([]string{line}, out.TurnLines...)
 	}
 	if len(always) > 0 {
 		out.TurnLines = append([]string{AlwaysLoadLine(always)}, out.TurnLines...)

@@ -10,8 +10,8 @@ The switch at the top: **Rules (N)** are facts and decisions (key like area.topi
   its history, and Edit, Lock / Unlock, Delete.
 - **+ Add** writes an entry yourself.
 - **Lock** ("Locked: agents cannot change it"): agents cannot change or delete it.
-- "When it matches": the memory index is full ("The memory index is full."), so agents get first the entries that match
-  their task and find the others by searching.
+- "When it matches": not all facts fit in every turn, so agents get first the ones that match their task and
+  find the others by searching. **Tidy up** (above the table) asks the root lead to merge, shorten and delete the outdated ones.
 - Deleted entries can be restored from the deleted list.
 - Temporary entries expire by themselves.
 

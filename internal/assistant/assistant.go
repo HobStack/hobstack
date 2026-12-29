@@ -401,6 +401,7 @@ func (m *Manager) start(r *run) error {
 	if own.turn != "" {
 		t = own.turn + "\n\n" + t
 	}
+	t += own.asked
 	spec := runner.Spec{ID: r.id, Key: "assistant", Dir: m.d.Dir, Args: m.args(r, p, state, own), Prompt: t, Env: env}
 	live, err := m.d.Starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) })
 	if err == nil && live != nil {

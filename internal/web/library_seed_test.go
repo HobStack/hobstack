@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -93,15 +94,6 @@ func TestSeedAtlassianExistingProxy(t *testing.T) {
 	}
 }
 
-func seededModsSkill(t *testing.T, e *libEnv) []store.LibraryItem {
-	t.Helper()
-	items, err := e.st.ListLibraryItemsAnyStatus(store.KindSkill)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return items
-}
-
 func TestSeedModsSkillOnce(t *testing.T) {
 	e := setupLib(t)
 	for range 2 {
@@ -109,11 +101,10 @@ func TestSeedModsSkillOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	items := seededModsSkill(t, e)
-	if len(items) != 1 {
-		t.Fatalf("items: %d", len(items))
+	it, err := e.st.FindLibraryItem(store.KindSkill, "hobstack-mods")
+	if err != nil {
+		t.Fatal(err)
 	}
-	it := items[0]
 	if it.Name != "hobstack-mods" || it.Status != store.ItemPublished || it.IsDefault || it.MadeBy != "You" ||
 		it.Description != "Write HobStack mods: tabs, panels, commands and automations for the HobStack UI" {
 		t.Fatalf("%+v", it)
@@ -137,8 +128,8 @@ func TestSeedModsSkillOnce(t *testing.T) {
 	if err := e.srv.SeedLibrary(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(seededModsSkill(t, e)); n != 0 {
-		t.Fatalf("re-added after delete: %d", n)
+	if _, err := e.st.FindLibraryItem(store.KindSkill, "hobstack-mods"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("re-added after delete: %v", err)
 	}
 }
 
@@ -151,5 +142,51 @@ func TestModsSkillMatchesDocs(t *testing.T) {
 	_, body, _ := strings.Cut(string(doc), "\n")
 	if !strings.HasSuffix(string(modsSkillMD), strings.TrimLeft(body, "\n")) {
 		t.Fatal("internal/web/seed/hobstack-mods/SKILL.md is out of date: regenerate it from docs/mods.md")
+	}
+}
+
+func TestSeedWorkSkills(t *testing.T) {
+	e := setupLib(t)
+	p := e.project(t)
+	own := store.LibraryItem{Kind: store.KindSkill, Name: "verify", Description: "mine", Status: store.ItemUnpublished, MadeBy: "You"}
+	if err := e.st.AddLibraryItem(&own); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := e.srv.SeedLibrary(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := e.lib.Build(p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"planning", "debugging", "test-first"} {
+		it, err := e.st.FindLibraryItem(store.KindSkill, name)
+		if err != nil || it.Status != store.ItemPublished || !it.IsDefault || it.AlwaysLoad || it.MadeBy != "HobStack" ||
+			!strings.HasPrefix(it.Description, "Use ") || strings.Contains(it.Description, "\n") {
+			t.Fatalf("%s: %+v %v", name, it, err)
+		}
+		// the project's plugin has the skill with its license
+		for _, f := range []string{"SKILL.md", "LICENSE"} {
+			if _, err := os.Stat(filepath.Join(b.PluginDir, "skills", name, f)); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	// the user's own skill of the same name stays as it is
+	if it, err := e.st.FindLibraryItem(store.KindSkill, "verify"); err != nil || it.ID != own.ID || it.IsDefault {
+		t.Fatalf("%+v %v", it, err)
+	}
+	// deleted by the user: not added again
+	it, _ := e.st.FindLibraryItem(store.KindSkill, "planning")
+	if err := e.st.DeleteLibraryItem(it.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.srv.SeedLibrary(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.FindLibraryItem(store.KindSkill, "planning"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("re-added: %v", err)
 	}
 }

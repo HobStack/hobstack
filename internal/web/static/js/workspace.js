@@ -439,7 +439,7 @@ export async function workspaceView(root, projectId, route) {
     newTask: (draft) => openTaskForm(draft), // "Make a task from the selection"
   }) : { el: el("div", { hidden: true }), open() {}, refresh() {}, destroy() {} }; // off: no requests, no badge
   // the Memory tab: loads on first entry, then on "memory" events
-  const memory = memoryView(projectId, { onCode: (start) => toggleExplorer(start) });
+  const memory = memoryView(projectId, { lead: () => state.project?.agents.find((a) => a.isRoot && !a.detached) || null, onCode: (start) => toggleExplorer(start) });
   // the Map tab: the project map's diagrams; a node with a file opens the code explorer (toggleExplorer is hoisted)
   const map = mapView(projectId, { onCode: (start) => toggleExplorer(start) });
   // the Hooks tab: the project's hook rules; built (and loaded) on first entry, then re-read on "hooks" events

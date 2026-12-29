@@ -6,7 +6,8 @@
 import { api } from "./api.js";
 import { el, avatar, toast, toneOf } from "./ui.js";
 import { renderMarkdown } from "./md.js";
-import { byKind, kindCounts, pathSummary, staleText, mapSummary } from "./memory-logic.js";
+import { byKind, kindCounts, pathSummary, staleText, mapSummary, tidyText } from "./memory-logic.js";
+import { confirmDialog } from "./dialog.js";
 
 const fold = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -31,8 +32,9 @@ const ACTIONS = { set: "saved", forget: "deleted", restore: "restored", lock: "l
 const areaOf = (key) => String(key || "").split(".")[0];
 
 // memoryView(projectId, { onCode }): { el, enter(id), refresh, destroy }
+// lead() = the root lead who tidies up a full list (null = none)
 // onCode({ folder, path }) opens the code explorer on a file / folder (the Covers list of a code note)
-export function memoryView(projectId, { onCode } = {}) {
+export function memoryView(projectId, { onCode, lead = () => null } = {}) {
   const kindKey = `hobstack-memory-kind-${projectId}`;
   let savedKind = "rule";
   try { if (localStorage.getItem(kindKey) === "code") savedKind = "code"; } catch {}
@@ -41,6 +43,7 @@ export function memoryView(projectId, { onCode } = {}) {
     folders: [], tasks: [], // the project's folders (path rows) and tasks (T-refs of a stale note)
     map: null, // GET /memory/map: { status, last }
     mapBusy: false,
+    tidy: null, // the lead asked to tidy up, while this page is open
     list: [], deleted: [], loaded: false, query: "", area: "", showDeleted: false,
     selectedId: null, // the entry in the inspector
     mode: "view", // view | edit | add
@@ -242,10 +245,25 @@ export function memoryView(projectId, { onCode } = {}) {
     const out = byKind(state.list, "rule").filter((m) => m.inIndex === false).length;
     fullNote.hidden = state.showDeleted || state.kind !== "rule" || !out;
     if (fullNote.hidden) return;
+    const total = byKind(state.list, "rule").length;
+    const by = state.tidy || lead();
     fullNote.replaceChildren(
-      el("strong", {}, "The memory index is full. "),
-      `${out} of ${byKind(state.list, "rule").length} entries don't fit in the list agents get in each turn. They get first the ones that match their task, and find the others by searching. ` +
-      "Delete outdated entries, shorten long summaries, or lock the ones every agent must see (locked entries come first).");
+      el("p", {}, el("strong", {}, `${total - out} of ${total} facts fit in every turn. `),
+        "Agents get first the ones that match their task and can search the rest."),
+      !by ? null : state.tidy
+        ? el("a", { class: "btn small", href: `#/p/${projectId}/chat/${by.id}` }, `${by.name} is on it: open chat`)
+        : el("button", { type: "button", class: "btn small", onclick: () => tidyUp(by, total, total - out) }, "Tidy up"));
+  }
+
+  async function tidyUp(by, total, fits) {
+    const ok = await confirmDialog(`${by.name} merges the facts that say the same thing, shortens long ones and deletes the outdated ones. ` +
+      "Locked ones stay as they are, and you can restore anything from Deleted.", { title: "Tidy up the memory?", ok: "Tidy up" });
+    if (!ok) return;
+    try {
+      await api(`/api/agents/${by.id}/messages`, { method: "POST", body: { text: tidyText(total, fits) } });
+      state.tidy = by;
+      paintFull();
+    } catch (err) { toast(err.message); }
   }
 
   // paintKinds: the Rules (N) | Code (N) switch, counted on the active entries

@@ -149,16 +149,18 @@ export function filterSkills(skills, query) {
 }
 
 // attachSkills: "/" at the start of the message opens the project's skills.
-// load() -> Promise<[{ name, description }]>; picking writes "/name ". Returns { close() }.
-export function attachSkills(input, anchor, load) {
+// load() -> Promise<[{ name, description, note? }]> (note = a label after the name); picking writes "/name " and calls onPick(skill).
+// Returns { close() }.
+export function attachSkills(input, anchor, load, { none = "No skills in this project", onPick = () => {} } = {}) {
   return attachPicker(input, anchor, {
     find: slashAt,
     search: async (q) => filterSkills(await load(), q),
-    insert: (s) => "/" + s.name + " ",
-    row: (s) => [el("span", { class: "mention-name" }, s.name),
+    insert: (s) => { onPick(s); return "/" + s.name + " "; },
+    row: (s) => [el("span", { class: "mention-name whole" }, s.name),
+      s.note ? el("span", { class: "mention-note" }, s.note) : null,
       el("span", { class: "mention-dir" }, s.description || "")],
-    empty: (q) => (q ? "No matching skill" : "No skills in this project"),
-    label: "Project skills",
+    empty: (q) => (q ? "No matching skill" : none),
+    label: "Skills",
     idPrefix: "skill",
   });
 }

@@ -266,11 +266,43 @@ func (t *Team) closestKeys(projectID int64, k string) (string, error) {
 	return "No memory " + k + ". Closest keys: " + strings.Join(keys, ", "), nil
 }
 
-// SearchMemory searches the active entries (max 10).
+// allRules: every active rule with what tells whether it is still needed; for "Tidy up" on the Memory tab (search "*").
+func (t *Team) allRules(projectID int64) (string, error) {
+	list, err := t.st.ListMemory(projectID, false)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, m := range list {
+		if m.Kind == store.MemoryKindCode {
+			continue
+		}
+		fmt.Fprintf(&b, "- %s: %s (%s, %s", m.Key, m.Summary, m.AuthorName, m.UpdatedAt.Local().Format(memoryDate))
+		if m.TaskRef != "" {
+			b.WriteString(", " + m.TaskRef)
+		}
+		if m.Body != "" {
+			b.WriteString(", has more text")
+		}
+		if m.Locked {
+			b.WriteString(", locked by the user")
+		}
+		b.WriteString(")\n")
+	}
+	if b.Len() == 0 {
+		return "The project memory has no rules.", nil
+	}
+	return strings.TrimRight(b.String(), "\n"), nil
+}
+
+// SearchMemory searches the active entries (max 10); "*" = every rule.
 func (t *Team) SearchMemory(c mcp.Caller, query string) (string, error) {
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return "", errors.New("query is empty")
+	}
+	if q == "*" {
+		return t.allRules(c.ProjectID)
 	}
 	res, err := t.st.SearchMemory(c.ProjectID, q, 10)
 	if err != nil {

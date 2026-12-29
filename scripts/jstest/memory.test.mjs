@@ -1,7 +1,7 @@
 // Tests for the Memory tab's pure logic (memory-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { byKind, kindCounts, pathSummary, staleText, mapSummary } from "../../internal/web/static/js/memory-logic.js";
+import { byKind, kindCounts, pathSummary, staleText, mapSummary, tidyText } from "../../internal/web/static/js/memory-logic.js";
 
 const rows = [{ id: 1, kind: "rule" }, { id: 2, kind: "code" }, { id: 3 }, { id: 4, kind: "code" }];
 
@@ -35,4 +35,11 @@ test("staleText", () => {
 
 test("mapSummary", () => {
   assert.equal(mapSummary({ added: 3, updated: 1, forgotten: 0, costUsd: 0.1234 }), "$0.12 · 3 added, 1 updated, 0 removed");
+});
+
+test("tidyText: the numbers, how to list them all and what stays", () => {
+  const t = tidyText(44, 16);
+  assert.match(t, /44 rules and only about 16 fit/);
+  assert.match(t, /search_memory and the query "\*"/);
+  assert.match(t, /locked entries and code notes alone/);
 });

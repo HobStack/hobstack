@@ -127,8 +127,11 @@ func TestRunHasItsOwnSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = e.st.SetAssistantItem(it.ID, true)
-	_, _ = e.m.Send("hi", Page{})
+	_, _ = e.m.Send("/notes buy milk", Page{})
 	r := readRun(t, e.f.specs[0])
+	if !strings.HasSuffix(r.turn, library.RequestedLine([]string{"hobstack-library:notes"})) {
+		t.Errorf("the skill called with / is not asked for: %s", r.turn)
+	}
 	if !strings.Contains(strings.Join(e.f.specs[0].Args, " "), "skill-check || exit 2") {
 		t.Error("the user's own Claude Code skills are not kept out")
 	}
@@ -139,5 +142,11 @@ func TestRunHasItsOwnSkills(t *testing.T) {
 		return strings.HasPrefix(a, "Read(") && strings.Contains(a, filepath.ToSlash(filepath.Base(r.plugin)))
 	}) {
 		t.Errorf("it cannot read the skill's own files: %v", r.allow)
+	}
+	// "/" on something that is not a skill of its own is only text
+	e.f.done[e.f.specs[0].ID](runner.Outcome{})
+	_, _ = e.m.Send("/other hi", Page{})
+	if r := readRun(t, e.f.specs[len(e.f.specs)-1]); strings.Contains(r.turn, "The user asked for these skills") {
+		t.Errorf("%s", r.turn)
 	}
 }

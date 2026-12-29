@@ -7,7 +7,7 @@ import { openImage } from "./image-viewer.js";
 import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
 import { cachedProjects, loadProjects, projectsStale } from "./project-cache.js";
-import { attachProjectMentions } from "./mentions.js";
+import { attachProjectMentions, attachSkills } from "./mentions.js";
 import { sentence } from "./live.js";
 import { doingText } from "./live-logic.js";
 import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
@@ -298,6 +298,22 @@ function build() {
     const fresh = projectsStale() ? loadProjects() : null;
     fresh?.catch(() => {});
     return cachedProjects() || await fresh;
+  });
+  // "/" at the start calls a skill: the assistant's own first, then the Library's others, which picking turns on for it
+  let skills = null;
+  attachSkills(input, compose, async () => {
+    if (!skills || Date.now() - skills.at > 30000) {
+      const all = (await api("/api/assistant/library")).filter((s) => s.kind === "skill");
+      skills = { at: Date.now(), list: [...all.filter((s) => s.on), ...all.filter((s) => !s.on).map((s) => ({ ...s, note: "off" }))] };
+    }
+    return skills.list;
+  }, {
+    none: "No skills in the Library yet",
+    onPick: (s) => {
+      if (s.on) return;
+      skills = null;
+      turningOn = api(`/api/assistant/library/${s.id}`, { method: "PUT", body: { on: true } }).catch((err) => toast(err.message));
+    },
   });
   onPasteFiles(input, addFiles);
   dropZone(body, addFiles);
@@ -664,6 +680,8 @@ async function chooseMode(mode) {
   } catch (err) { toast(err.message); }
 }
 
+let turningOn = null; // a skill picked with "/" being turned on: its message waits for it
+
 async function submit() {
   const text = s.ui.input.value.trim(), files = s.files;
   if ((!text && !files.length) || s.sending) return;
@@ -682,6 +700,7 @@ async function submit() {
 
 async function send(text, files = []) {
   try {
+    await turningOn;
     let d;
     if (files.length) {
       const form = new FormData();

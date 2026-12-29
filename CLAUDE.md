@@ -265,6 +265,7 @@ Done (@ in chat): in the chat with an agent, @ opens the list of the project's c
 git ls-files with .gitignore, otherwise a walk without node_modules/vendor/dist/build/hidden folders; max 20000 per folder,
 cache 30 s; GET /api/projects/{id}/code-files?q=&agent=); choosing writes @path (relative to the agent's folder, absolute
 in the others), the agent reads the file by itself. UI: static/js/mentions.js.
+In the assistant's chat / lists skills: its own, then the Library's others marked "off", which picking turns on for it (the message waits for that); library.RequestedSkills is shared with the agents' chat.
 In the assistant's chat (its page, the panel, the small window) @ lists the projects (attachProjectMentions); the turn then says which ones were named, with their ids (assistant/named.go).
 @ also works in the comment on a task: ?task= puts first the files modified by the task and by sub-tasks (label
 "changed", the most recent first, no duplicates), with paths relative to the folder of the agent that receives the comment.
@@ -702,6 +703,9 @@ area or inside it. The init turn lists the areas with their notes and asks for e
 per main flow over 60 files). The areas live only in the turn: the UI shows no coverage, only the notes the run wrote. A project just created
 (POST /api/projects, the wizard / package create) whose folders have at least one code area starts the init run by itself
 (web.autoMapCode, in the background; an empty folder starts nothing).
+Done (working skills): planning, debugging, test-first, verify come with HobStack (internal/web/seed/skills, adapted from Superpowers by Jesse Vincent, MIT, each with its LICENSE; seedWorkSkills, once each, made_by "HobStack", default for all projects).
+A description alone hardly ever makes an agent load a skill, so Build adds the "Working skills:" line (library/work_skills.go: when to load which) for those that are on and not always loaded. A user's own skill of the same name is left alone and gets no line.
+The Memory tab's note on a full list has Tidy up: a message to the root lead (memory-logic.js tidyText), which lists every rule with search_memory "*" (team.allRules).
 Done (skills from chat, spec in docs/superpowers/specs/2026-11-28-hobstack-chat-skills-design.md): in the chat with an agent,
 `/` as the first character opens the list of the skills turned on in the project (GET /api/projects/{id}/skills, from library.Build.Skills:
 exactly what goes into the plugin; held 30 s in workspace.js). Choosing writes "/<name> ". When the run starts, team.requestedSkills

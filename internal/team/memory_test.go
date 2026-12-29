@@ -470,3 +470,21 @@ func TestRunTurnMemoryForTask(t *testing.T) {
 		t.Fatalf("chat turn: %s", p)
 	}
 }
+
+func TestSearchMemoryAll(t *testing.T) {
+	f := setup(t)
+	codeFile(t, f, "a.go")
+	c := f.workerCaller(f.rook, 0)
+	for i := 0; i < 15; i++ {
+		if _, err := f.tm.Remember(c, mcp.RememberInput{Key: fmt.Sprintf("ui.r%02d", i), Summary: "rule", Text: "why"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.tm.Remember(c, mcp.RememberInput{Key: "web.flow", Summary: "s", Kind: "code", Paths: []string{"a.go"}})
+	f.st.CreateMemory(f.p.ID, store.MemoryWrite{Key: "api.auth", Summary: "tokens", AuthorName: "You"}, true)
+	out, err := f.tm.SearchMemory(c, "*")
+	if err != nil || strings.Count(out, "\n") != 15 || strings.Contains(out, "web.flow") ||
+		!strings.Contains(out, "locked by the user)") || !strings.Contains(out, "- ui.r00: rule ("+f.rook.Name+", ") || !strings.Contains(out, ", has more text)") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}

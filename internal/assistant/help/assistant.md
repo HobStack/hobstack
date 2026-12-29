@@ -97,6 +97,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 
 ## Its own skills and MCP servers
 Its settings → **Skills & MCP** (`#/kai/settings/tools`). It has none until you turn them on there; this has nothing to do with what projects use.
+- `/` at the start of a message lists the skills: pick one to use it for that message. One marked "off" is turned on for the assistant when you pick it.
 - The list has what is in the Library: a switch gives it to the assistant. **+ Add** (next to MCP servers or Skills) installs one that is
   only its own: projects do not see it; **Remove** deletes it with its keys.
 - A server it borrows works with the Library's global keys and with the sign-in of the assistant's Claude account, when there are any; keys typed here and a

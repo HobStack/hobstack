@@ -212,7 +212,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 			asks = append(asks, req)
 		}
 	}
-	if names := requestedSkills(asks, libBuild.Skills); len(names) > 0 {
+	if names := library.RequestedSkills(asks, libBuild.Skills); len(names) > 0 {
 		turn += "\n\n" + library.RequestedLine(names)
 	}
 	// brainstorming does not write to chat; an old task session is replaced without a note

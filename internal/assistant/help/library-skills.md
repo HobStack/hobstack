@@ -15,6 +15,12 @@ Install shows the source, "Name in Library", the Description ("Agents load the s
 description.") and the files (click one to preview); warnings appear for scripts and sensitive content. From a project
 you also get "Enable in <project>". "Update available" on a skill from a source shows the diff before updating.
 
+## The skills that come with HobStack
+On in every project from the start, loaded only when they fit: **planning** (split work into tasks, or make a plan), **debugging**
+(find the cause before the fix), **test-first** (the test before the code), **verify** (check before saying it is done).
+Turn one off in a project's Settings → Skills, or for all on the skill's page. Ask for one in chat with `/planning`.
+Adapted from Superpowers by Jesse Vincent (MIT license).
+
 ## In a project
 Project Settings → Skills: tick a skill on or off, **Always load** (agents load it at the start of every run, not only
 when its description fits; Reset follows the skill's global setting), **Add skill**.
