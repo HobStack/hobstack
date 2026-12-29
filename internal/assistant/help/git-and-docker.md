@@ -6,12 +6,16 @@ With several folders, each folder has its own segment, labeled with the folder's
 
 ## The bar
 - The branch (click = the Git panel), then "↑3 ↓0 vs main" (commits ahead / behind the base branch: main, master or the remote's default),
-  an amber "N files changed" (uncommitted), and the remote: "↑1 to push", "↓2 on origin", "nothing on remote" (no upstream yet).
+  an amber "N files changed" (uncommitted), and the remote: "↑1 to push", "↓2 on origin", "nothing on remote" (no upstream yet), "no remote" (the repository has none).
+  "2 worktrees" = the repository's other worktrees (click = their tab in the Git panel).
 - "Docker <profile> ● running": the active profile and whether the project is up: running (green), "1 of 2 running" (amber), stopped (red) or not started (grey). Instead of that:
   "Docker not running", "Docker not installed", "Docker Compose v2 needed" or "Compose error".
 - It refreshes every 20 s, when the window gets focus and after every action; on entering a project it shows the last known state at once.
 
 ## Git panel
+- A repository with no remote shows **Put it on GitHub or another git server**: make an empty repository there (no README), paste its address, **Connect and push**. "Commit the N changed files first" puts the
+  uncommitted work in it too (ticked at first). If it does not work the panel says why, and the address can be changed.
+- **Worktrees** (only when there are some): each one's branch, folder, last commit and how many files are changed there; a click copies its path.
 - The branch "from <base>" and the worktree. Two tabs: **Local** (each local branch; the current one with ↑ / ↓ against the base, or its upstream when it is the base; who committed last and when, and the task
   (T-N) of the agent's latest run on it) and **Remote** (the remote's branches as of the last fetch, who and when, and
   "local: <branch>" or "not local"). The panel opens at once with what it showed last (also after a reload), then refreshes in the background and redraws only when something changed.

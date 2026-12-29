@@ -583,6 +583,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	if err := os.RemoveAll(filepath.Join(s.dirs.Projects, strconv.FormatInt(p.ID, 10))); err != nil {
 		log.Printf("cleaning up old project folder %d: %v", p.ID, err)
 	}
+	s.startGit(p)
 	s.autoMapCode(p)
 	writeJSON(w, http.StatusCreated, p)
 }

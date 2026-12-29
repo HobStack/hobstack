@@ -540,6 +540,9 @@ password prompts) answers one JSON object per line ({progress} ..., then {path, 
 setupId, so not for projects the assistant makes) asks what to start with; no run is started for it. The folder mode (agents for a folder of a project) keeps its own step 1.
 The chat beside the proposal (step 3, hobstack-chat.js) is the assistant's: its name, picture and personality (setup.Manager.Persona, set by web.SetSetup; chatTurn puts them in the turn, so the analyst's session and its system
 prompt stay), a conversation of its own, not the one of #/kai; the Ask Kai button hides while it is on the page.
+Done (git from the start): a new project's empty folders become repositories (web.startGit, on only through SetStartRepos in main; devstate.StartRepo: init.defaultBranch or main, .gitignore, "First commit"; not inside another repository, a folder with files is left alone;
+setup.EmptyDir counts .git + .gitignore as empty). A repository with no remote (GitState.hasRemote) has the address form in the Git panel: POST /git/{folder}/connect {url, commit} (commit of the changed files, remote add origin, pushWithHooks; a push not made takes the remote out
+again; devstate.ConnectError says why). Worktrees: devstate/worktrees.go, "N worktrees" in the bar and a tab in the Git panel (branch, folder, changed files, last commit; read only).
 Done (folder used by another project): GET /api/folder-overlap?path=&project= (web/folder_overlap.go, tested: the other
 projects whose folder is the same, holds the path or sits in it; ~ expanded, relative paths ignored) and folder-overlap.js
 overlapNote(input, exceptId): an amber note under a folder path in the wizard's step 1 and the project form's Folders

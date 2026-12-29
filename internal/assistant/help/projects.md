@@ -18,6 +18,7 @@ The **New project** button at the top right (`#/setup`) asks where the project s
 - **A git repository**: its address (`https://…`, `git@…` or `owner/repo` for GitHub) and where to put it (`~/HobStack/<name>` unless
   changed), then **Clone and analyze**. It uses the git access this computer already has; Cancel stops the clone and leaves nothing behind.
 - **From scratch**: say what you want to build, then **Propose the team**. The folder is made when you create the project.
+A project started in an empty folder or from scratch is a git repository from the beginning (branch main, a .gitignore, a first commit), ready to be put on GitHub from the Git panel later (see Git and Docker bar). A folder with files in it is left as it is.
 The model of the analysis and the Claude account are under **Options**. An AI analyst reads the folders (read-only) and proposes the
 project, its context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with
 Watch, Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,

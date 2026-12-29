@@ -186,10 +186,12 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 	return m.snapshot(s), nil
 }
 
-// EmptyDir: the folder has nothing to read: no files, or only a new repository's .git.
+// EmptyDir: the folder has nothing to read: no files, or only a new repository's .git and .gitignore.
 func EmptyDir(dir string) bool {
 	entries, err := os.ReadDir(dir)
-	return err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() != ".git" && e.Name() != ".DS_Store" })
+	return err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+		return e.Name() != ".git" && e.Name() != ".gitignore" && e.Name() != ".DS_Store"
+	})
 }
 
 // cleanWorkdirs checks the folders chosen at step 1 (absolute, existing; ~ expanded) and drops the

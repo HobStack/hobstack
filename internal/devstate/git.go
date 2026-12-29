@@ -34,14 +34,16 @@ type GitState struct {
 	Detached    bool   `json:"detached"`
 	Upstream    string `json:"upstream"` // e.g. origin/main; "" = nothing on remote
 	HasUpstream bool   `json:"hasUpstream"`
-	Ahead       int    `json:"ahead"` // vs the upstream
+	HasRemote   bool   `json:"hasRemote"` // false = the repository has no remote at all
+	Ahead       int    `json:"ahead"`     // vs the upstream
 	Behind      int    `json:"behind"`
 	Base        string `json:"base"` // origin/HEAD's branch, else main, else master; "" = none
 	BaseAhead   int    `json:"baseAhead"`
 	BaseBehind  int    `json:"baseBehind"`
-	Worktree    string `json:"worktree"` // "main worktree" | "worktree of <path>"
-	Changed     int    `json:"changed"`  // changed files (all of them, not capped)
-	Added       int    `json:"added"`    // + lines of the changed files
+	Worktree    string `json:"worktree"`  // "main worktree" | "worktree of <path>"
+	Worktrees   int    `json:"worktrees"` // the repository's other worktrees
+	Changed     int    `json:"changed"`   // changed files (all of them, not capped)
+	Added       int    `json:"added"`     // + lines of the changed files
 	Deleted     int    `json:"deleted"`
 	Err         string `json:"error,omitempty"`
 }
@@ -157,6 +159,11 @@ func ReadGit(ctx context.Context, dir string) GitState {
 		s.Upstream, s.HasUpstream = up, true
 		s.Ahead, s.Behind, _ = counts(ctx, dir, "HEAD", "@{u}")
 	}
+	s.HasRemote = s.HasUpstream
+	if !s.HasRemote {
+		names, err := git(ctx, dir, "remote")
+		s.HasRemote = err != nil || names != ""
+	}
 	s.Base = baseBranch(ctx, dir)
 	switch {
 	case s.Base == "":
@@ -166,6 +173,13 @@ func ReadGit(ctx context.Context, dir string) GitState {
 		s.BaseAhead, s.BaseBehind, _ = counts(ctx, dir, "HEAD", s.Base)
 	}
 	s.Worktree = worktreeLabel(ctx, dir)
+	if list, err := listWorktrees(ctx, dir); err == nil {
+		for _, w := range list {
+			if !w.Missing && !samePath(w.Path, s.Toplevel) {
+				s.Worktrees++
+			}
+		}
+	}
 	files, total, err := changes(ctx, dir, -1)
 	if err != nil {
 		s.Err = err.Error()

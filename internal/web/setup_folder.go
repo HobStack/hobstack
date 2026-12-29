@@ -112,6 +112,25 @@ func (s *Server) setupClone(w http.ResponseWriter, r *http.Request) {
 	say(map[string]any{"path": dir, "empty": wizard.EmptyDir(dir)})
 }
 
+// SetStartRepos: a new project's empty folders become git repositories (on in the app, off in tests).
+func (s *Server) SetStartRepos(on bool) { s.startRepos = on }
+
+// startGit makes the new project's empty folders git repositories, ready for a remote (the Git panel connects one). A folder
+// with files in it is the user's: untouched. A failure is only logged, the project works without git.
+func (s *Server) startGit(p store.Project) {
+	if !s.startRepos {
+		return
+	}
+	for _, f := range p.Folders {
+		if !wizard.EmptyDir(f.Path) {
+			continue
+		}
+		if err := devstate.StartRepo(context.Background(), f.Path); err != nil {
+			log.Printf("project %d: git in %s: %v", p.ID, f.Path, err)
+		}
+	}
+}
+
 // Lead's first message in a project the wizard made: the talk goes on there.
 const (
 	helloCode    = "The team is ready, and we know the project from the analysis. What do we start with?"

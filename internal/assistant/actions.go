@@ -150,7 +150,7 @@ var actionGroups = []actionGroup{
 		{"PUT /api/projects/{project}/dangers", "What is risky, in a project", "[]key: key; text: the description; mode: allow | ask | block; own: true for the user's; commands: list", guard},
 	}},
 	{"Git and Docker ({folder} = the folder's id, from GET /api/projects/{id}/devstate)", []action{
-		{"POST /api/projects/{project}/git/{folder}/{action}", "Git: fetch, pull, push, switch or delete-branch", "branch: switch, delete-branch; remote: true = a remote branch; force: delete-branch of an unmerged one", unlessAsked},
+		{"POST /api/projects/{project}/git/{folder}/{action}", "Git: fetch, pull, push, switch, delete-branch, or connect (a repository with no remote: adds the address as origin and pushes)", "url, commit (true = commit the changed files first): connect; branch: switch, delete-branch; remote: true = a remote branch; force: delete-branch of an unmerged one", unlessAsked},
 		{"POST /api/projects/{project}/git/{folder}/push/stop", "Stop a push", "", ""},
 		{"POST /api/projects/{project}/docker/{folder}/{action}", "Docker: up, stop, restart or stop-unchecked", "profileId: a saved profile; files: list; composeProfiles: list; services: list, empty = all", unlessAsked},
 		{"PUT /api/projects/{project}/docker/{folder}/active", "Choose the Docker profile", "profileId: id, null = Default", ""},

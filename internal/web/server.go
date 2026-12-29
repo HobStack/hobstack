@@ -58,6 +58,7 @@ type Dirs struct {
 }
 
 type Server struct {
+	startRepos  bool // SetStartRepos
 	st          *store.Store
 	team        *team.Team
 	runs        *runner.Manager

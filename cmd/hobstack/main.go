@@ -433,6 +433,7 @@ func start(args []string) error {
 	})
 	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(avm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm)))))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
+	webSrv.SetStartRepos(true)
 	webSrv.SetSetup(sm)
 	webSrv.SetAssistant(am)
 	webSrv.SetMachines(machines)

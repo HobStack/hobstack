@@ -249,6 +249,7 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	if s.wizard != nil && in.SetupID != "" {
 		s.wizard.Dismiss(in.SetupID) // the session may have expired; it does not matter
 	}
+	s.startGit(p)
 	if in.SetupID != "" { // from the page, which goes to the lead's chat
 		s.leadHello(p, team)
 	}
