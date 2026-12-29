@@ -110,6 +110,7 @@ window.hsFloatButton = {
     clearTimeout(rest);
     rest = setTimeout(() => feedCursor(null), REST_MS);
   },
+  rest: () => { clearTimeout(rest); feedCursor(null); }, // its menu is open
   back: () => { if (line) tell({ bubble: line, lead: told && byLead, asked: told && asked }); }, // the icon is on screen again, or its small window closed
   drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
   drop: () => { spin = {}; },

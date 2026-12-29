@@ -25,6 +25,7 @@ extern void goFloatOpen(char *route); // HobStack on a page, "" = as it was left
 extern void goFloatMoved(double x, double y);
 extern void goFloatSized(double w, double h);
 extern void goFloatClose(void);
+extern void goFloatMenuOpened(double ms);
 extern void hsAddWork(NSMenu *menu); // menubar_darwin.go: RUNNING and WAITING ON YOU
 
 extern void hsSetFloatClosed(int closed); // menubar_darwin.go
@@ -88,7 +89,8 @@ static void hsQuickPlace(void);
 
 static HSFloatPanel *hsFloat;
 
-@interface HSFloatView : NSView <WKNavigationDelegate, WKScriptMessageHandler>
+@interface HSFloatView : NSView <WKNavigationDelegate, WKScriptMessageHandler, NSMenuDelegate>
+@property BOOL choosing;        // its menu is open: the eyes rest, so nothing is drawn beside the menu while the cursor moves in it
 @property (strong) NSImage *image;
 @property (strong) NSURL *page;
 @property (strong) WKWebView *web;
@@ -112,6 +114,7 @@ static HSFloatPanel *hsFloat;
 	NSPoint startMouse;  // screen coordinates of the press
 	NSPoint startOrigin; // the panel's origin at the press
 	BOOL pressed;        // not a Ctrl + click
+	NSTimeInterval pressedAt; // the right click
 	BOOL dragging;
 }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; } // the first click works without activating HobStack
@@ -147,6 +150,9 @@ static HSFloatPanel *hsFloat;
 		return;
 	}
 	self.live = [m.body isEqual:@"ready"];
+	// the first menu of a process takes a moment to build (its fonts): done now, not at the first right click
+	static dispatch_once_t once;
+	if (self.live) dispatch_once(&once, ^{ (void)[self menuForEvent:[NSEvent new]].size; });
 }
 - (void)retry {
 	self.live = NO;
@@ -161,12 +167,13 @@ static HSFloatPanel *hsFloat;
 // (the tracking area) or over the other apps (hsFloatFollow's monitor); it then looks 30 times a second until the cursor
 // has not moved for a second: the system does not report every move, and the last one is the one that counts.
 - (void)follow {
-	if (self.following || !self.live || !self.window.visible) return;
+	if (self.choosing || self.following || !self.live || !self.window.visible) return;
 	self.following = YES;
 	self.moved = NSProcessInfo.processInfo.systemUptime;
 	[self look];
 }
 - (void)look {
+	if (self.choosing) { self.following = NO; return; }
 	NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
 	NSPoint p = NSEvent.mouseLocation;
 	if (!NSEqualPoints(p, self.cursor)) {
@@ -200,6 +207,8 @@ static HSFloatPanel *hsFloat;
 // the menu of a right click (or Ctrl + click)
 - (NSMenu *)menuForEvent:(NSEvent *)e {
 	NSMenu *menu = [NSMenu new];
+	menu.allowsContextMenuPlugIns = NO; // the system would look for the other apps' extensions first
+	menu.delegate = self;
 	NSMenuItem *(^add)(NSString *, SEL) = ^(NSString *title, SEL what) {
 		NSMenuItem *it = [menu addItemWithTitle:title action:what keyEquivalent:@""];
 		it.target = self;
@@ -220,7 +229,15 @@ static HSFloatPanel *hsFloat;
 	add(@"Close until Next Start", @selector(closeIcon:));
 	return menu;
 }
-- (void)rightMouseDown:(NSEvent *)e { [NSMenu popUpContextMenu:[self menuForEvent:e] withEvent:e forView:self]; }
+- (void)rightMouseDown:(NSEvent *)e {
+	pressedAt = e.timestamp;
+	self.choosing = YES;
+	[self tell:@"hsFloatButton.rest()"];
+	[[self menuForEvent:e] popUpMenuPositioningItem:nil atLocation:NSEvent.mouseLocation inView:nil]; // returns once it is closed
+	self.choosing = NO;
+	[self follow];
+}
+- (void)menuWillOpen:(NSMenu *)menu { goFloatMenuOpened((NSProcessInfo.processInfo.systemUptime - pressedAt) * 1000); }
 - (void)chat:(id)sender { hsQuickToggle(); }
 - (void)openApp:(id)sender { goFloatClick(0); }
 - (void)settings:(id)sender { goFloatOpen("#/settings/assistant"); }
