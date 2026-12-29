@@ -21,11 +21,11 @@ let open = true;
 setFocus(() => open);
 
 const mark = el("span", {}), title = el("h1", {});
-const notices = el("div", { class: "quick-notices" });
-const host = el("div", { class: "quick-chat" });
+const notices = el("div", { class: "deskchat-notices" });
+const host = el("div", { class: "deskchat-chat" });
 const iconBtn = (text, label, onclick) => el("button", { type: "button", class: "hsa-icon-btn", "aria-label": label, title: label, onclick }, text);
 document.getElementById("quick").append(
-  el("header", { class: "quick-head" }, mark, title, iconBtn("↗", "Open HobStack", () => tell({ open: "" })), iconBtn("×", "Close", () => tell("close"))),
+  el("header", { class: "deskchat-head" }, mark, title, iconBtn("↗", "Open HobStack", () => tell({ open: "" })), iconBtn("×", "Close", () => tell("close"))),
   notices, host);
 
 function drawPersona() {
@@ -35,7 +35,7 @@ function drawPersona() {
 onPersona(drawPersona);
 
 let detach = null, taking = false;
-const off = el("div", { class: "quick-off" }, el("p", {}, "The assistant is not available right now."),
+const off = el("div", { class: "deskchat-off" }, el("p", {}, "The assistant is not available right now."),
   el("button", { type: "button", class: "btn small", onclick: takeChat }, "Try again"));
 async function takeChat() {
   if (detach || taking) return;
@@ -50,7 +50,7 @@ async function takeChat() {
 async function drawNotices() {
   try {
     notices.replaceChildren(...(await api("/api/notices")).map((n) =>
-      el("button", { type: "button", class: "quick-notice", title: `Open ${n.agentName}'s chat`, onclick: () => openInApp(`#/p/${n.projectId}/chat/${n.agentId}`) },
+      el("button", { type: "button", class: "deskchat-notice", title: `Open ${n.agentName}'s chat`, onclick: () => openInApp(`#/p/${n.projectId}/chat/${n.agentId}`) },
         el("strong", {}, `${n.agentName}: `), n.text)));
   } catch { /* the next event reads them again */ }
 }

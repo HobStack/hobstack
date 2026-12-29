@@ -267,16 +267,18 @@ function statusLine(p) {
 }
 
 // teamStack: the team's avatars, overlapping; over 4 the first 3 and "+N"
-function teamStack(p) {
-  const shown = p.team.slice(0, 3);
-  return p.team.length > 4
+function teamStack(team) {
+  const shown = team.slice(0, 3);
+  return team.length > 4
     ? el("span", { class: "avatars" }, el("span", { class: "stack" }, shown.map((m) => agentAvatar(m, 28)),
-      el("span", { class: "avatar more", style: "--size:28px" }, `+${p.team.length - shown.length}`)))
-    : el("span", { class: "stack" }, p.team.map((m) => agentAvatar(m, 28)));
+      el("span", { class: "avatar more", style: "--size:28px" }, `+${team.length - shown.length}`)))
+    : el("span", { class: "stack" }, team.map((m) => agentAvatar(m, 28)));
 }
 
 // leadOf: the root lead (talks to the user), else the first agent
 const leadOf = (p) => p.team.find((m) => m.isRoot) || p.team[0];
+// restOf: the team where the lead is already shown by its name
+const restOf = (p) => p.team.filter((m) => m !== leadOf(p));
 
 // progressBar: done / total tasks as a bar and a count
 function progressBar(p) {
@@ -334,7 +336,7 @@ function projectRow(p, peak, onCategory) {
         categoryLabel(p, onCategory)),
       statusLine(p))),
     el("td", { class: "hide-xs" }, lead ? el("span", { class: "p-lead" }, agentAvatar(lead, 30), lead.name) : el("span", { class: "hint" }, "—")),
-    el("td", { class: "hide-sm" }, teamStack(p)),
+    el("td", { class: "hide-sm" }, p.team.length > 1 ? teamStack(restOf(p)) : el("span", { class: "hint" }, "—")),
     el("td", {}, progressBar(p)),
     el("td", { class: "hide-md" }, activityBars(p, peak)),
     el("td", { class: "hide-md" }, el("span", { class: "p-links" + (p.links ? " has" : ""), title: p.links ? `${p.links} linked ${p.links === 1 ? "project" : "projects"}` : "No linked projects" }, `↔ ${p.links || 0}`)),
@@ -356,7 +358,7 @@ function projectCard(p, peak, onCategory) {
     statusLine(p),
     el("div", { class: "pc-team" },
       lead ? el("span", { class: "p-lead" }, agentAvatar(lead, 26), lead.name) : el("span", { class: "hint" }, "No lead"),
-      p.team.length > 1 ? teamStack(p) : null),
+      p.team.length > 1 ? teamStack(restOf(p)) : null),
     progressBar(p),
     el("div", { class: "pc-foot" }, activityBars(p, peak), costBlock(p)));
 }
@@ -374,7 +376,7 @@ function projectListRow(p, peak, onCategory) {
         projectBadges(p, asks),
         categoryLabel(p, onCategory)),
       statusLine(p)),
-    teamStack(p),
+    teamStack(p.team),
     progressBar(p),
     el("div", { class: "pr-cost" }, costBlock(p)));
 }

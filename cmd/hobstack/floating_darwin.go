@@ -298,6 +298,42 @@ static BOOL hsQuickPicking; // choosing files makes HobStack active for a moment
 @end
 static HSQuickPanel *hsQuick;
 static void hsQuickClose(void);
+static BOOL hsQuickLeft; // it is at the button's left
+
+// HSQuickGrip: the window's top (the page's head, without its two buttons): it drags the window and the button together,
+// as one piece that stays inside the screen the cursor is on
+@interface HSQuickGrip : NSView
+@end
+@implementation HSQuickGrip {
+	NSPoint start; // the cursor at the press
+	NSRect chat, icon;
+	BOOL dragging;
+}
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
+- (void)mouseDown:(NSEvent *)e {
+	start = NSEvent.mouseLocation;
+	chat = self.window.frame;
+	icon = hsFloat.frame;
+	dragging = NO;
+}
+- (void)mouseDragged:(NSEvent *)e {
+	NSPoint p = NSEvent.mouseLocation;
+	CGFloat dx = p.x - start.x, dy = p.y - start.y;
+	if (!dragging && hypot(dx, dy) < HS_FLOAT_CLICK) return;
+	dragging = YES;
+	NSRect s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame, both = NSUnionRect(chat, icon);
+	for (NSScreen *one in [NSScreen screens]) if (NSPointInRect(p, one.frame)) s = one.visibleFrame;
+	dx = MAX(MIN(dx, NSMaxX(s) - NSMaxX(both)), NSMinX(s) - NSMinX(both));
+	dy = MAX(MIN(dy, NSMaxY(s) - NSMaxY(both)), NSMinY(s) - NSMinY(both));
+	[self.window setFrameOrigin:NSMakePoint(chat.origin.x + dx, chat.origin.y + dy)];
+	[hsFloat setFrameOrigin:NSMakePoint(icon.origin.x + dx, icon.origin.y + dy)];
+}
+- (void)mouseUp:(NSEvent *)e {
+	if (!dragging) return;
+	dragging = NO;
+	goFloatMoved(hsFloat.frame.origin.x, hsFloat.frame.origin.y); // the place is kept, as after a drag of the button
+}
+@end
 
 @implementation HSQuickPanel
 - (BOOL)canBecomeKeyWindow { return YES; }
@@ -374,12 +410,17 @@ static void hsQuickClose(void);
 
 static BOOL hsQuickShown(void) { return hsQuick != nil && hsQuick.visible; }
 
-// hsQuickPlace: beside the button, on the side with more room, its bottom at the button's, inside the screen
+// hsQuickPlace: beside the button, its bottom at the button's, inside the screen: on the side with more room as it opens, then on
+// the same side while it fits there
 static void hsQuickPlace(void) {
 	if (hsQuick == nil || hsFloat == nil) return;
 	NSRect f = hsFloat.frame, s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
 	CGFloat h = MIN(HS_QUICK_H, s.size.height - 16);
-	CGFloat x = NSMidX(f) > NSMidX(s) ? NSMinX(f) - HS_QUICK_W + 4 : NSMaxX(f) - 4;
+	CGFloat atLeft = NSMinX(f) - HS_QUICK_W + 4, atRight = NSMaxX(f) - 4;
+	if (!hsQuick.visible) hsQuickLeft = NSMidX(f) > NSMidX(s);
+	else if (hsQuickLeft && atLeft < NSMinX(s)) hsQuickLeft = NO;
+	else if (!hsQuickLeft && atRight + HS_QUICK_W > NSMaxX(s)) hsQuickLeft = YES;
+	CGFloat x = hsQuickLeft ? atLeft : atRight;
 	x = MIN(MAX(x, NSMinX(s) + 8), NSMaxX(s) - HS_QUICK_W - 8);
 	CGFloat y = MIN(MAX(NSMinY(f) + 8, NSMinY(s) + 8), NSMaxY(s) - h - 8);
 	[hsQuick setFrame:NSMakeRect(x, y, HS_QUICK_W, h) display:YES];
@@ -418,6 +459,10 @@ static void hsQuickToggle(void) {
 		if (@available(macOS 13.3, *)) web.inspectable = YES;
 		hsQuick.web = web;
 		[hsQuick.contentView addSubview:web];
+		// over quick.html's .deskchat-head, up to its buttons
+		HSQuickGrip *grip = [[HSQuickGrip alloc] initWithFrame:NSMakeRect(12, HS_QUICK_H - 52, HS_QUICK_W - 12 - 96, 46)];
+		grip.autoresizingMask = NSViewMinYMargin;
+		[hsQuick.contentView addSubview:grip];
 		[hsQuick load];
 	}
 	hsQuickPlace();

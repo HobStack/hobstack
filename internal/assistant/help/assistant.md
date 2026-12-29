@@ -100,7 +100,7 @@ deleting a project, and starting a team you did not ask to start; keys and token
 - **New chat** starts a fresh conversation; earlier messages stay saved.
 - On the desktop (macOS, with the Floating button on the desktop, Settings → General) a click on its icon opens a small window with the same
   chat: write, get the answer and Apply changes there, without leaving the app you are in. It stays open while you work elsewhere; Esc, × or
-  another click on the icon closes it, and what you typed is kept. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.
+  another click on the icon closes it, and what you typed is kept. Drag it by its top, or drag the icon: they move together. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.
 - Settings → Assistant → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
   beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Settings → Assistant → **Persona** (`#/settings/assistant`) changes who answers: **Picture** (Choose an avatar… = one of 36
