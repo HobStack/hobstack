@@ -2,7 +2,7 @@
 Everything the agents are waiting on you for: questions, approvals, decisions, blocked tasks and access requests.
 
 Where: the first column of the board (`#/p/{project}/tasks`), the "N need you" badge on projects, and the tabs (on the top
-bar, or in the sidebar): a project's tab shows how many things wait, a lead's shows "!" at its avatar. A project with no tab
+bar, or in the sidebar): a project's tab shows how many things wait, a lead's shows "!" at its avatar ("?" when only questions wait). A project with no tab
 gets one by itself while something waits there, and it leaves once that is settled; closed with ×, it stays away until something
 new waits. The assistant's page (`#/kai`) lists them all, from every project.
 

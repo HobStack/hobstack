@@ -7,7 +7,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   next to the title shows the mode. When an agent's panel is open, the button sits to its left.
 - **Kai**, the first entry of the main menu (`#/kai`), is a page only for the assistant: the same conversation in the
   center (a text you started in the panel is still there) and, on the right, the work of every project on this computer:
-  **Needs you**, **In progress** (your own columns and blocked tasks too, and an agent answering a message, with no task: "in chat"), **Review** (amber when a task there waits for your decision), **Queued** and **Done** (the last
+  **Needs you**, **Queued**, **In progress** (your own columns and blocked tasks too, and an agent answering a message, with no task: "in chat"), **Review** (amber when a task there waits for your decision) and **Done** (the last
   7 days). A click on a task opens its window right there, over the page (Cmd / Ctrl+click opens it in the project); other rows open the project; a click on a section's name folds it; the list on top (All projects,
   with a search field) keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
   floating button is hidden on this page and on an agent's chat page.
@@ -99,6 +99,11 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 When a lead writes in its chat and you are not reading it, its avatar in the tabs smiles with the head tilted (a dot without an avatar), and its tab
 opens if it was closed. Once its whole team has finished, the bubble next to the desktop icon says who wrote and the first line (or a system
 notification, with HobStack not in front). Opening the lead's chat clears it.
+
+## The signs on the avatars
+One at a time, the most urgent, at the avatar in the tabs (the assistant's also on the desktop): **!** something waits for you; **?** only questions wait;
+a **plaster** and a sad face: its last run failed; a smile: a message you have not read; a **light bulb** (the assistant): a suggestion for you; **z z**, eyes
+shut: the team is stopped, or its Claude account waits for its usage limit to reset.
 
 ## Reminders
 "Notify me in 10 seconds", "remind me at 17:00 to call Ana": it sends the words at that time. They pop up in the bubble next to the desktop

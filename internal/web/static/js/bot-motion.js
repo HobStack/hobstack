@@ -3,7 +3,8 @@
 //
 // It stands still, the head leaning and the eyes aside, each its own way (rest, bot-logic.js restOf), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
-// needs (one hop, then the head stays tilted, with a surprised face), paused (eyes shut). Under the cursor (hover) any of them looks at it and blinks.
+// idea (as news: the assistant has a suggestion), needs (one hop, then the head stays tilted, with a surprised face), asks (the same, one brow up:
+// a question), hurt (its last run failed: sad, with a plaster), paused (eyes shut). Some have a sign at the top left (SIGN). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
 // dizzy (dragged around in circles), fly (the desktop icon thrown: it rolls over once and squashes on the edge), touched (the desktop icon under the cursor itself: a hop and happy eyes).
 
@@ -16,6 +17,11 @@ export const MAD = 5000;                      // ms it stays mad
 const MAD_CLICKS = 5, MAD_WITHIN = 2500;      // this many clicks in this time
 const BLEND = 380;                            // from one movement into the next
 const TAU = Math.PI * 2;
+
+// FACE: a state's own face; SIGN: its sign, only with that face, so never while it is mad, dizzy or just done
+export const FACE = { needs: "wow", asks: "ask", news: "hey", idea: "hey", hurt: "hurt", paused: "shut" };
+const SIGN = { needs: "bang", asks: "query", idea: "bulb", paused: "sleep" };
+export const signOf = (state, face) => (FACE[state] === face && SIGN[state]) || "";
 
 // newMotion: seed = any number, so two bots never move together
 export function newMotion(seed, now, rest = { tilt: LEAN, x: 0, y: 0 }) {
@@ -47,7 +53,7 @@ export function setMotion(m, state, now, last = "") {
   m.since = now;
   if (busy && state !== "working" && state !== "thinking") {
     if (last === "failed") m.moment = { kind: "error", at: now };
-    else if (last === "done" && state !== "needs") m.moment = { kind: "done", at: now };
+    else if (last === "done" && !waits(state)) m.moment = { kind: "done", at: now };
   }
 }
 
@@ -116,13 +122,14 @@ function spring(s, i, half, to, k, c, dt) {
 
 const since = (now, at, len) => { const u = (now - at) / len; return u >= 0 && u < 1 ? u : -1; };
 // hops: a state that starts with a hop; after its work it is the happy jump of "done" instead
-const hops = (m) => m.state === "needs" || (m.state === "news" && m.moment?.kind !== "done");
+const waits = (state) => state === "needs" || state === "asks", tells = (state) => state === "news" || state === "idea";
+const hops = (m) => waits(m.state) || (tells(m.state) && m.moment?.kind !== "done");
 // jelly: a squash that springs back, 0..1 in, around 0 out; it goes in over the first moment
 const IN = 0.09;
 const jelly = (u) => (u < IN ? Math.sin((u / IN) * Math.PI / 2) : spring1((u - IN) / (1 - IN)));
 const spring1 = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
 
-// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow | hey | mad | dizzy}
+// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow | ask | hey | hurt | mad | dizzy}
 // touched: the cursor is on the bot itself (only the desktop icon says it)
 export function stepMotion(m, now, aim, hover, touched = false) {
   const pose = poseAt(m, now, aim, hover, touched);
@@ -156,13 +163,13 @@ function poseAt(m, now, aim, hover, touched) {
   if (hover && aim) look = aim;
   else if (m.state === "thinking") look = { x: 0.6 + Math.sin(t * 0.9) * 0.25, y: -0.85 };
   else if (m.state === "working") look = { x: Math.sin(t * 4.2) * 0.95, y: 0.3 };
-  const { rest } = m, resting = !hover && !m.moment && (m.state === "idle" || m.state === "paused"), side = Math.sign(rest.tilt) || 1;
+  const { rest } = m, resting = !hover && !m.moment && (m.state === "idle" || m.state === "paused" || m.state === "hurt"), side = Math.sign(rest.tilt) || 1;
   spring(m.eyes, 0, 2, resting ? rest.x : look.x * EYES.x, 210, 24, dt);
   spring(m.eyes, 1, 2, resting ? rest.y : look.y * EYES.y, 210, 24, dt);
   const follow = m.state === "working" && !hover ? 0.1 : BODY; // reading moves the eyes, not the whole body
   spring(m.body, 0, 2, look.x * EYES.x * follow, 70, 9, dt);
   spring(m.body, 1, 2, look.y * EYES.y * follow, 70, 9, dt);
-  spring(m.tilt, 0, 1, (m.state === "needs" ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : m.state === "news" ? -rest.tilt - side * 2 : rest.tilt) + look.x * (hover ? 9 : 4), 90, 10, dt);
+  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + look.x * (hover ? 9 : 4), 90, 10, dt);
   spring(m.size, 0, 1, hover ? 1.05 : 1, 160, 14, dt);
 
   let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = m.size[0], sy = m.size[0];
@@ -209,7 +216,7 @@ function poseAt(m, now, aim, hover, touched) {
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
   if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (hover) nextBlink(m, now); else m.blinks = []; }
-  return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 || air >= 0 || land >= 0 ? "happy" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : touched ? "happy" : asleep ? "shut" : "eyes" };
+  return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 || air >= 0 || land >= 0 ? "happy" : m.state !== "paused" && FACE[m.state] ? FACE[m.state] : touched ? "happy" : asleep ? "shut" : "eyes" };
 }
 
 // pace: how long the next frame may wait, in ms; Infinity = nothing moves until something happens
@@ -228,12 +235,26 @@ function paceOf(m, now) {
 
 // leadState: an agent as its project's card says (GET /api/projects: status, each member's doing); needs = what waits on the
 // user. Work shows first; a root lead works also while anyone of its project's team does: the task is with them, the work is its own.
-// news = it wrote and the user has not read it.
+// One sign at a time, the most urgent: what needs the user, a failed run, a message not read, a stopped team.
 export function leadState(project, member, needs) {
   if (member?.doing) return member.doing === "task" ? "working" : "thinking";
   if (member?.isRoot && project?.team?.some((a) => a.doing)) return "working";
-  if (needs > 0) return "needs";
+  const wait = waitKind(project, needs);
+  if (wait) return wait === "limit" ? "paused" : wait;
+  if (member?.lastRun === "failed") return "hurt";
   if (member?.unread) return "news";
   return project?.status === "Paused" ? "paused" : "idle";
 }
-export const assistantState = (status) => (status?.working ? "thinking" : status?.unread ? "news" : "idle");
+// waitKind: "asks" = only questions wait, "limit" = only the account's usage limit, which ends by itself; "needs" = anything else; "" = nothing
+export function waitKind(project, needs) {
+  if (!(needs > 0)) return "";
+  if (needs === project?.openQuestions) return "asks";
+  return needs === 1 && project?.usage?.waiting ? "limit" : "needs";
+}
+// assistantState: of what the user has not read, a question of its own comes first, then a suggestion
+export function assistantState(status) {
+  if (status?.working) return "thinking";
+  if (status?.error) return "hurt";
+  if (!status?.unread) return "idle";
+  return status.nudge?.question ? "asks" : status.nudge?.idea ? "idea" : "news";
+}

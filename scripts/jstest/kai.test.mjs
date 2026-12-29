@@ -10,8 +10,8 @@ const by = (list, key) => list.find((x) => x.key === key);
 
 test("the sections, in order, with what starts folded", () => {
   const out = workSections(work([]), needs([]), 0);
-  assert.deepEqual(out.map((x) => [x.key, x.label, x.folded]), [["needs", "Needs you", false], ["in_progress", "In progress", false],
-    ["review", "Review", false], ["queued", "Queued", true], ["done", "Done", true]]);
+  assert.deepEqual(out.map((x) => [x.key, x.label, x.folded]), [["needs", "Needs you", false], ["queued", "Queued", true],
+    ["in_progress", "In progress", false], ["review", "Review", false], ["done", "Done", true]]);
   assert.ok(out.every((x) => x.rows.length === 0));
 });
 
@@ -85,7 +85,7 @@ test("Following comes after Needs you, only while something is followed", () => 
     { id: 2, kind: "message", projectId: 2, agentId: 3, title: "add search", state: "waiting for an answer" },
     { id: 3, kind: "project", projectId: 1, title: "Fernly", state: "waiting for Start team" }];
   const out = workSections(work([]), needs([]), 0, follows);
-  assert.deepEqual(out.map((x) => x.key).slice(0, 3), ["needs", "following", "in_progress"]);
+  assert.deepEqual(out.map((x) => x.key).slice(0, 3), ["needs", "following", "queued"]);
   const rows = by(out, "following").rows;
   assert.deepEqual(rows.map((r) => [r.key, r.text, r.state, r.href, r.agentId]), [
     ["f1", "T-7 Search", "in review", "#/p/1/tasks/7", 0],

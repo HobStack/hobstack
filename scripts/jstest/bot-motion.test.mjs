@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, signOf, waitKind, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -249,4 +249,26 @@ test("thrown: it rolls over once, squashes on the edge and rests with no jump", 
     assert.ok(squash < 0.9, "no squash");
     assert.ok(Math.abs(last.rot - LEAN) < 1 && last.face === "eyes" && pace(m, 3000) === Infinity);
   }
+});
+
+test("one sign at a time, the most urgent, with its own face", () => {
+  const root = { isRoot: true, lastRun: "failed", unread: "Done" };
+  assert.equal(leadState({ openQuestions: 2 }, root, 2), "asks");
+  assert.equal(leadState({ openQuestions: 2 }, root, 3), "needs", "something else waits too");
+  assert.equal(leadState({ status: "Paused", usage: { waiting: true } }, root, 1), "paused", "the limit ends by itself");
+  assert.equal(leadState({ status: "Paused" }, root, 0), "hurt");
+  assert.equal(leadState({}, { ...root, doing: "task" }, 0), "working", "it tries again");
+  assert.equal(waitKind({ openQuestions: 0 }, 0), "");
+  assert.equal(signOf("asks", "ask"), "query");
+  assert.equal(signOf("asks", "mad"), "");
+  assert.equal(signOf("paused", "eyes"), "", "awake under the cursor");
+  assert.equal(signOf("news", "hey"), "");
+});
+
+test("the assistant: a question before a suggestion before plain news", () => {
+  assert.equal(assistantState({ unread: true, nudge: { idea: true, question: true } }), "asks");
+  assert.equal(assistantState({ unread: true, nudge: { idea: true } }), "idea");
+  assert.equal(assistantState({ unread: true, nudge: null }), "news");
+  assert.equal(assistantState({ unread: true, error: "x" }), "hurt");
+  assert.equal(assistantState({ working: true, error: "x" }), "thinking");
 });

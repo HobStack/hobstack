@@ -166,13 +166,19 @@ a.crumb:hover { color: var(--text); }
 .bot-mark.bot-mark.bot-live { background: none; overflow: visible; box-shadow: none; }
 .bot-live svg { width: 100%; height: 100%; overflow: visible; }
 .bot-edge svg { filter: drop-shadow(0 0 .7px var(--text)) drop-shadow(0 0 .7px var(--text)); }
-.bot-bang { fill: var(--amber); stroke: #14171c; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.bot-sign { fill: var(--amber); stroke: #14171c; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.bot-sign .bot-line, .bot-sign .bot-line-back { fill: none; stroke-linecap: round; }
+.bot-sign .bot-line { stroke: var(--amber); }
+.bot-sign .bot-line-back { stroke-width: 10; }
+.bot-sleep { fill: #aeb7c6; }
+.bot-bulb { fill: #f1d98a; }
+.bot-sign .bot-cap { fill: #aeb7c6; }
 .bot-live { transition: color .4s; }
 /* one face into another: the old one narrows and fades, the new one opens */
-.bot-face, .bot-bang { transform-box: fill-box; transform-origin: center; transition: opacity .2s ease .06s, transform .26s ease .06s, visibility 0s; }
-:is(.bot-face, .bot-bang).off { opacity: 0; visibility: hidden; transform: scaleY(.15); transition: opacity .16s ease, transform .16s ease, visibility 0s .16s; }
-.bot-bang.off { transform: scale(.3); }
-@media (prefers-reduced-motion: reduce) { .bot-live, .bot-face, .bot-bang { transition: none !important; } }
+.bot-face, .bot-sign { transform-box: fill-box; transform-origin: center; transition: opacity .2s ease .06s, transform .26s ease .06s, visibility 0s; }
+:is(.bot-face, .bot-sign).off { opacity: 0; visibility: hidden; transform: scaleY(.15); transition: opacity .16s ease, transform .16s ease, visibility 0s .16s; }
+.bot-sign.off { transform: scale(.3); }
+@media (prefers-reduced-motion: reduce) { .bot-live, .bot-face, .bot-sign { transition: none !important; } }
 .bot-mark.bot-mark.bot-mad { color: color-mix(in srgb, var(--bot-body) 18%, #ee5a56); }
 .bot-lid { transform-box: fill-box; transform-origin: center; }
 .avatar-edit { flex: none; display: inline-flex; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
@@ -2624,8 +2630,8 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .lead-plus .picker-option .ptab-ini { width: 36px; height: 36px; flex: none; border-radius: 9px; font-size: 15px; }
 .picker-foot { display: block; margin-top: 4px; padding: 9px 10px; border-top: 1px solid var(--line); color: var(--amber); font-size: 13.5px; text-decoration: none; }
 .picker-foot:hover { text-decoration: underline; }
-/* a lead who waits on the user keeps the "!" also while its team works (bot-live.js draws it otherwise) */
-.ptab.waits .bot-bang { opacity: 1; visibility: visible; transform: none; }
+/* a lead who waits on the user keeps the "!" or the "?" also while its team works (bot-live.js draws it otherwise) */
+:is(.ptab.waits .bot-bang, .ptab.asks .bot-query) { opacity: 1; visibility: visible; transform: none; }
 .ptab-needs { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--amber); color: var(--amber-ink);
   font: 700 11px/18px var(--sans); text-align: center; flex: none; }
 .ptab-news { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); flex: none; }

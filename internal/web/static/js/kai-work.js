@@ -1,4 +1,4 @@
-// kai-work.js: the work column: Needs you (needs.js), In progress, Review, Queued, Done, from GET /api/work. Kai's page
+// kai-work.js: the work column: Needs you (needs.js), Queued, In progress, Review, Done, from GET /api/work. Kai's page
 // shows it for every project, with a list to pick one (kai.js); a lead's page only for its project (workspace.js). The sections
 // and the rows come from kai-logic.js (tested). Stable theme hook: .kai-work.
 import { api } from "./api.js";

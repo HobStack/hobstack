@@ -1,5 +1,5 @@
 [
-  {"route": "#/kai", "page": "Kai", "what": "The assistant's own page: the conversation, and the work of every project on the right (Needs you, In progress, Review, Queued, Done)."},
+  {"route": "#/kai", "page": "Kai", "what": "The assistant's own page: the conversation, and the work of every project on the right (Needs you, Queued, In progress, Review, Done)."},
   {"route": "#/kai/p/{project}/tasks/{task}", "page": "Kai", "what": "One task's modal over the assistant's own page. {task} is the task's id, not its T-number."},
   {"route": "#/", "page": "Projects", "what": "The list of projects: status, lead, team, progress, activity, total cost; the New project button (the AI wizard)."},
   {"route": "#/new", "page": "New project", "what": "The hand-filled project form (not linked from Projects anymore): name, goal, folders, shared context, files, how the team works."},

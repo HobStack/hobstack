@@ -41,6 +41,24 @@ export function madPath(at, half) {
     + `M${line([mid(0) - 5, mid(1) + 15])}q5 -6 10 0`;
 }
 
+// askPath: the raised brow over the right eye, of the one who has a question; the other brow stays low. Lines. half = an eye's half width
+export function askPath(at, half) {
+  const [x, y] = at.at(-1), [x0, y0] = at[0], v = (n) => n.toFixed(1);
+  return `M${v(x - half)} ${v(y - 14)}q${v(half)} -7 ${v(2 * half)} -1` + (at.length > 1 ? `M${v(x0 - half)} ${v(y0 - 11.5)}h${v(2 * half)}` : "");
+}
+
+// hurtPath: its last run failed: sad eyes, the corners of the mouth down. Lines
+export function hurtPath(at, half) {
+  const mid = (i) => at.reduce((s, e) => s + e[i], 0) / at.length;
+  const line = (a) => a.map((v) => v.toFixed(1)).join(" ");
+  return at.map(([x, y]) => { const d = x <= mid(0) ? -3 : 3; return `M${line([x - half, y - d])}L${line([x + half, y + d])}`; }).join("")
+    + `M${line([mid(0) - 4.5, mid(1) + 14])}q4.5 -5 9 0`;
+}
+
+// plaster: the sticking plaster over its right eye: where it goes, and its parts [path, color]
+export const plasterAt = (at) => `translate(${(at.at(-1)[0] - 1).toFixed(1)} ${(at.at(-1)[1] - 18).toFixed(1)}) rotate(-20)`;
+export const PLASTER = [["M-8 -4.5h16a4.5 4.5 0 0 1 0 9h-16a4.5 4.5 0 0 1 0 -9z", "#f8efdc"], ["M-3.5 -4.5h7v9h-7z", "#d9b48a"]];
+
 // dizzyPath: spun around: spirals for eyes, a wavy mouth
 export function dizzyPath(at) {
   const gap = at.length > 1 ? Math.min(...at.slice(1).map((e, i) => Math.abs(e[0] - at[i][0]))) : 24;

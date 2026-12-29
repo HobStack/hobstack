@@ -1,6 +1,6 @@
 // bot.js: draws an avatar of bot-logic.js. The shapes are one sprite put in the page once, so a redraw never loads anything;
 // a mark drawn before the sprite arrives fills in by itself.
-import { wowPath, heyPath, madPath, dizzyPath, restOf, faint, rgbOf } from "./bot-logic.js";
+import { wowPath, heyPath, madPath, dizzyPath, askPath, hurtPath, plasterAt, PLASTER, restOf, faint, rgbOf } from "./bot-logic.js";
 import { el, svg } from "./ui.js";
 
 let sprite = null;
@@ -36,7 +36,7 @@ export function loadShapes(again = false) {
   return loading;
 }
 
-// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy-, shut-, wow- (surprised), hey- (it has news), mad- and dizzy- faces
+// putShape makes (or makes again) the symbols of a shape: bot- the body and the details, eyes-, and the drawn happy-, shut-, wow- (surprised), hey- (it has news), mad-, dizzy-, ask- and hurt- faces
 export function putShape(shape) {
   if (!ownSprite) { ownSprite = hide(svg("svg", {})); document.body.append(ownSprite); }
   const path = (p) => {
@@ -57,6 +57,8 @@ export function putShape(shape) {
     wow: at.length ? [svg("path", { style: "fill:var(--bot-eyes)", d: wowPath(at) })] : [],
     mad: at.length ? [lines(4.6, madPath(at, half))] : [],
     dizzy: at.length ? [lines(2.6, dizzyPath(at))] : [],
+    ask: [svg("use", { href: `#eyes-${shape.id}` }), ...(at.length ? [lines(3.6, askPath(at, half))] : [])],
+    hurt: at.length ? [lines(4.6, hurtPath(at, half)), svg("g", { transform: plasterAt(at) }, PLASTER.map(([d, c]) => svg("path", { d, style: `fill:${c};stroke:#14171c;stroke-width:2.5;paint-order:stroke` })))] : [],
   };
   for (const [kind, nodes] of Object.entries(kinds)) {
     const id = `${kind}-${shape.id}`, symbol = svg("symbol", { id, viewBox: "0 0 100 100" }, nodes);

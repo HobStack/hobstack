@@ -14,7 +14,7 @@ import { refreshTip } from "./rail-tip.js";
 import { parseBot, isOwn } from "./bot-logic.js";
 import { botMark } from "./bot.js";
 import { liveMark, setBotState } from "./bot-live.js";
-import { leadState } from "./bot-motion.js";
+import { leadState, waitKind } from "./bot-motion.js";
 import { personaName, personaMark, personaKey } from "./persona.js";
 
 // project-tabs.js: tabs with the projects, on the top bar's first row (ui.topbar), as in a browser. An open project
@@ -279,10 +279,10 @@ function draw(strip, projects) {
     const label = [lead?.name, p.name, p.remote?.machine ? `on ${p.remote.machine}` : "", p.status, p.category, told || (needs ? `${needs} need you` : unread || ""),
       state === "connecting" ? `connecting to ${where}\u2026` : state === "offline" ? `${where} is not connected` : ""]
       .filter(Boolean).join(" \u00b7 ");
-    const node = keep(tab, on, JSON.stringify([label, i, lead?.id, lead?.avatar, p.avatar, state, look, pinned]), () => {
+    const node = keep(tab, on, JSON.stringify([label, waitKind(p, needs), i, lead?.id, lead?.avatar, p.avatar, state, look, pinned]), () => {
       const mark = leadMark(p, lead, true);
       return el("a", {
-        class: "ptab" + (lead && needs ? " waits" : "") + (p.remote ? " remote" : "") + (pinned ? " pinned" : "") + (state ? " " + state : ""),
+        class: "ptab" + (lead ? { needs: " waits", asks: " asks" }[waitKind(p, needs)] || "" : "") + (p.remote ? " remote" : "") + (pinned ? " pinned" : "") + (state ? " " + state : ""),
         "aria-busy": state === "connecting" ? "true" : null,
         title: i < 9 ? `${label} \u00b7 ${KEY_HINT}${i + 1}` : label,
         "data-tip": lead?.name || p.name, "data-tip-sub": lead ? p.name : p.remote?.machine ? `on ${p.remote.machine}` : null,
@@ -301,7 +301,7 @@ function draw(strip, projects) {
       state === "connecting" ? el("span", { class: "hook-spin ptab-spin", "aria-hidden": "true" }) : null,
       p.status === "Running" ? el("span", { class: "dot working", title: "Working" }) : null,
       // a lead's avatar has its own "!" (bot-live.js); one without an avatar gets it here; a project shows how many
-      needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? "!" : String(needs)) : null,
+      needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-needs", title: `${needs} need you` }, lead ? (waitKind(p, needs) === "asks" ? "?" : "!") : String(needs)) : null,
       // an unread message: the avatar smiles about it; without one, a dot
       unread && !needs && !(lead && mark.classList.contains("bot-live")) ? el("span", { class: "ptab-news", title: "A message you have not read" }) : null,
       pinned ? el("button", { type: "button", class: "ptab-x ptab-pin", title: "Unpin", "aria-label": `Unpin ${lead ? `${lead.name} (${p.name})` : p.name}`,

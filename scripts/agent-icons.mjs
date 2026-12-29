@@ -1,9 +1,10 @@
 // agent-icons.mjs: builds the agents' avatar shapes from assets/agents-icons/NN-name.svg into one sprite,
 // internal/web/static/agent-shapes.svg. Per icon: <symbol id="bot-name"> the body in currentColor, "eyes-name" the eyes (cut out
-// of the body by a mask in the source) in --bot-eyes, and six faces drawn where the eyes are: "happy-name" (^ ^),
-// "shut-name" (- -), "wow-name" (surprised), "hey-name" (happy eyes, open smile: it has news), "mad-name" and "dizzy-name". Run after adding an icon: node scripts/agent-icons.mjs, and add its name to SHAPES in
+// of the body by a mask in the source) in --bot-eyes, and eight faces drawn where the eyes are: "happy-name" (^ ^),
+// "shut-name" (- -), "wow-name" (surprised), "hey-name" (happy eyes, open smile: it has news), "mad-name", "dizzy-name",
+// "ask-name" (its eyes, one brow up) and "hurt-name" (sad, with a plaster). Run after adding an icon: node scripts/agent-icons.mjs, and add its name to SHAPES in
 // internal/web/static/js/bot-logic.js (a test compares them).
-import { wowPath, heyPath, madPath, dizzyPath } from "../internal/web/static/js/bot-logic.js";
+import { wowPath, heyPath, madPath, dizzyPath, askPath, hurtPath, plasterAt, PLASTER } from "../internal/web/static/js/bot-logic.js";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dir = new URL("../assets/agents-icons/", import.meta.url);
@@ -51,7 +52,9 @@ const symbols = readdirSync(dir).filter((f) => /^\d+-[a-z-]+\.svg$/.test(f)).sor
     symbol(`wow-${name}`, `<path style="fill:var(--bot-eyes)" d="${wowPath(at)}"/>`),
     symbol(`hey-${name}`, face(at, half, (x, y, h) => `M${x - h} ${+y + 3}q${h} -9 ${2 * h} 0`) + `<path style="fill:var(--bot-eyes);stroke:var(--bot-eyes)" stroke-width="2.5" stroke-linejoin="round" d="${heyPath(at)}"/>`),
     symbol(`mad-${name}`, lines(4.6, madPath(at, +half))),
-    symbol(`dizzy-${name}`, lines(2.6, dizzyPath(at)))].join("\n");
+    symbol(`dizzy-${name}`, lines(2.6, dizzyPath(at))),
+    symbol(`ask-${name}`, `<use href="#eyes-${name}"/>` + lines(3.6, askPath(at, +half))),
+    symbol(`hurt-${name}`, lines(4.6, hurtPath(at, +half)) + `<g transform="${plasterAt(at)}">${PLASTER.map(([d, c]) => `<path style="fill:${c};stroke:#14171c;stroke-width:2.5;paint-order:stroke" d="${d}"/>`).join("")}</g>`)].join("\n");
 });
 writeFileSync(new URL("../internal/web/static/agent-shapes.svg", import.meta.url),
   `<svg xmlns="http://www.w3.org/2000/svg">\n${symbols.join("\n")}\n</svg>\n`);

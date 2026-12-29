@@ -5,8 +5,8 @@ import { needRows, projectLink } from "./needs-logic.js";
 export const ROWS_SHOWN = 20; // a section's rows before "Show all"
 
 // SECTIONS: [key, label, starts folded]
-const SECTIONS = [["needs", "Needs you", false], ["in_progress", "In progress", false], ["review", "Review", false],
-  ["queued", "Queued", true], ["done", "Done", true]];
+const SECTIONS = [["needs", "Needs you", false], ["queued", "Queued", true], ["in_progress", "In progress", false],
+  ["review", "Review", false], ["done", "Done", true]];
 
 // workSections: -> [{key, label, folded, rows}]. A Needs you row is {key, project, text, href}, an agent at work
 // with no task {key, project, chat, text} (in In progress), the others {key, project,
@@ -65,7 +65,8 @@ export function waitingRows(work, needs, projectId, skip = new Set()) {
       out.push({ key: r.key, project: r.project, href: r.href, wait, line: r.task ? `${r.task.ref} waits for your ${wait}: ${r.task.title}` : r.text });
     }
   }
-  return out;
+  const order = ["needs", "decision", "OK"];
+  return out.sort((a, b) => order.indexOf(a.wait) - order.indexOf(b.wait));
 }
 
 // waitBarView: the rows not put away (away = their keys) and the title over several: how many in Needs you, how many tasks elsewhere

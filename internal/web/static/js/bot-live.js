@@ -4,13 +4,22 @@
 import { el, svg } from "./ui.js";
 import { needSprite, botColors, edged } from "./bot.js";
 import { restOf } from "./bot-logic.js";
-import { newMotion, setMotion, clickMotion, dizzyMotion, flyMotion, isMad, stepMotion, aimAt, pace } from "./bot-motion.js";
+import { newMotion, setMotion, clickMotion, dizzyMotion, flyMotion, isMad, stepMotion, aimAt, pace, FACE, signOf } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motions = new Map(); // "place id" -> {id, m, seen}
+// SIGNS: beside the head at the top left (a tab's number may be on the right); [path, class] over a dark line around
+const Z = (x, y, s, t) => `M${x} ${y}h${s}v${t}l${-(s - 1.5 * t)} ${s - 2 * t}h${s - 1.5 * t}v${t}h${-s}v${-t}l${s - 1.5 * t} ${-(s - 2 * t)}h${-(s - 1.5 * t)}z`;
+const QUERY = "M2 -1.5a6.6 6.6 0 1 1 10.4 5.4c-2.6 1.8 -3.4 2.8 -3.4 5.6", BULB = "M11 -7a10 10 0 0 0 -5.5 18.4q1.5 1.2 1.5 3.1h8q0 -1.9 1.5 -3.1a10 10 0 0 0 -5.5 -18.4z";
+const SIGNS = {
+  bang: [["M6 -8L16 -10L15 13L10 14zM12.5 19a4.6 4.6 0 1 0 .1 0z", ""]],
+  query: [[QUERY, "bot-line-back"], ["M9 16.5a3.6 3.6 0 1 0 .1 0z", ""], [QUERY, "bot-line"]],
+  sleep: [[Z(2, 3, 16, 4), ""], [Z(-9, -11, 11, 3), ""]],
+  bulb: [[BULB, ""], ["M7.5 17h7v2.6q0 2.4 -3.5 2.4t-3.5 -2.4z", "bot-cap"]],
+};
 const states = new Map();  // id -> {state, last}
-const marks = new Set();   // {key, node, move, look, lid, faces, bang, face, born}
+const marks = new Set();   // {key, node, move, look, lid, faces, signs, face, born}
 const mouse = { x: 0, y: 0, at: -Infinity, fed: false }; // fed: told by feedCursor, not seen by the page
 let over = false; // the cursor is on the place of one of them
 let frame = 0, timer = 0, seeds = 0;
@@ -28,14 +37,13 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
   // another avatar stands another way; in the avatar window only another shape does, or it would sway while a color is chosen
   if (place !== "picker" || own.shape !== bot.shape) { own.shape = bot.shape; own.m.rest = restOf(bot); }
   const use = (kind) => svg("g", { class: `bot-face bot-${kind}` }, svg("use", { href: `#${kind}-${bot.shape}` }));
-  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow"), hey: use("hey"), mad: use("mad"), dizzy: use("dizzy") };
+  const faces = { eyes: use("eyes"), happy: use("happy"), shut: use("shut"), wow: use("wow"), hey: use("hey"), mad: use("mad"), dizzy: use("dizzy"), ask: use("ask"), hurt: use("hurt") };
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
-  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow, faces.hey, faces.mad, faces.dizzy);
-  // with the surprised face: something waits on the user (top left: a tab's number may be on the right)
-  const bang = svg("path", { class: "bot-bang", d: "M6 -8L16 -10L15 13L10 14zM12.5 19a4.6 4.6 0 1 0 .1 0z" });
-  const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, bang);
+  const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow, faces.hey, faces.mad, faces.dizzy, faces.ask, faces.hurt);
+  const signs = Object.fromEntries(Object.entries(SIGNS).map(([kind, parts]) => [kind, svg("g", { class: `bot-sign bot-${kind} off` }, parts.map(([d, c]) => svg("path", { d, class: c || null })))]));
+  const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, Object.values(signs));
   const node = edged(el("span", { class: `${cls} bot-mark bot-live`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move)), bot.body);
-  const mark = { key, node, move, look, lid, faces, bang, face: "", born: now };
+  const mark = { key, node, move, look, lid, faces, signs, face: "", born: now };
   marks.add(mark);
   paint(mark, still.matches ? stillPose(own.m) : stepMotion(own.m, now, null, false));
   wake();
@@ -51,11 +59,16 @@ export function setBotState(id, state, last = "") {
   if (still.matches) drawStill(); else wake();
 }
 
-const stillPose = (m) => ({ x: 0, y: 0, rot: m.rest.tilt, sx: 1, sy: 1, ex: m.rest.x, ey: m.rest.y, lid: 1, face: m.state === "paused" ? "shut" : m.state === "needs" ? "wow" : m.state === "news" ? "hey" : "eyes" });
+const stillPose = (m) => ({ x: 0, y: 0, rot: m.rest.tilt, sx: 1, sy: 1, ex: m.rest.x, ey: m.rest.y, lid: 1, face: FACE[m.state] || "eyes" });
 function drawStill() { for (const k of marks) { const own = motions.get(k.key); if (own) paint(k, stillPose(own.m)); } }
 
 const n = (v) => Math.round(v * 50) / 50; // finer than a screen shows
 function paint(k, p) {
+  const sign = signOf(motions.get(k.key)?.m.state, p.face);
+  if (k.sign !== sign) {
+    k.sign = sign;
+    for (const [kind, g] of Object.entries(k.signs)) g.classList.toggle("off", kind !== sign);
+  }
   const at = `${n(p.x)} ${n(p.y)} ${n(p.rot)} ${n(p.sx)} ${n(p.sy)} ${n(p.ex)} ${n(p.ey)} ${n(p.lid)} ${p.face}`;
   if (k.at === at) return;
   k.at = at;
@@ -68,7 +81,6 @@ function paint(k, p) {
     k.face = p.face;
     for (const [name, g] of Object.entries(k.faces)) g.classList.toggle("off", name !== p.face); // app.css fades one into the other
     k.node.classList.toggle("bot-mad", p.face === "mad");
-    k.bang.classList.toggle("off", p.face !== "wow");
   }
 }
 

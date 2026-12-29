@@ -16,7 +16,8 @@ func newIdeasEnv(t *testing.T) *followEnv {
 	t.Helper()
 	e := newFollowEnv(t)
 	n := time.Now()
-	e.at = time.Date(n.Year(), n.Month(), n.Day(), 12, 0, 0, 0, time.Local)
+	// noon of the next day: after the messages, which are saved at the real time
+	e.at = time.Date(n.Year(), n.Month(), n.Day()+1, 12, 0, 0, 0, time.Local)
 	e.m.d.Ideas = true
 	if err := e.st.AddAssistantMessage(&store.AssistantMessage{Role: "user", Text: "hi"}); err != nil {
 		t.Fatal(err)

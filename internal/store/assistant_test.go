@@ -208,4 +208,14 @@ func TestAssistantNudge(t *testing.T) {
 	if n := get(); n != nil {
 		t.Errorf("seen: %+v", n)
 	}
+	for _, tool := range []string{"suggest_idea", "ask_question"} {
+		b := AssistantBatch{Status: BatchProposed, Tool: tool, Title: "x", Ops: "[]", Changes: "[]"}
+		if err := s.AddAssistantBatch(&b); err != nil {
+			t.Fatal(err)
+		}
+		add(AssistantMessage{Role: "batch", BatchID: b.ID})
+		if n := get(); n == nil || !n.Idea || n.Question != (tool == "ask_question") {
+			t.Errorf("%s: %+v", tool, n)
+		}
+	}
 }
