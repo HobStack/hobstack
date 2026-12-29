@@ -1,15 +1,12 @@
 package store
 
-import (
-	"slices"
-	"testing"
-)
+import "testing"
 
 func TestCommandRulesAndGrants(t *testing.T) {
 	s := newStore(t)
 	p, lead := newProject(t, s)
 	global, err := s.CommandRules(0)
-	if err != nil || len(global) != len(DefaultCommandRules) {
+	if err != nil || len(global) != 0 {
 		t.Fatalf("default rules: %+v %v", global, err)
 	}
 	if err := s.SetCommandRules(p.ID, []CommandRule{{"git push", CmdAllow}, {"docker", CmdBlock}}); err != nil {
@@ -29,7 +26,7 @@ func TestCommandRulesAndGrants(t *testing.T) {
 		t.Fatalf("%+v", g)
 	}
 	s.ResetGlobalCommandRules()
-	if g, _ := s.CommandRules(0); len(g) != len(DefaultCommandRules) {
+	if g, _ := s.CommandRules(0); len(g) != 0 {
 		t.Fatalf("reset: %+v", g)
 	}
 	// grants: on a task or on chat (task 0), without consumption, no duplicates
@@ -107,7 +104,7 @@ func TestDeleteProjectKeepsGlobalRules(t *testing.T) {
 	if err := s.DeleteProject(0); err != ErrNotFound {
 		t.Fatalf("err = %v", err)
 	}
-	if g, _ := s.CommandRules(0); len(g) != len(DefaultCommandRules) {
+	if g, _ := s.CommandRules(0); len(g) != 0 {
 		t.Fatalf("the global rules were lost: %+v", g)
 	}
 	if err := s.DeleteProject(p.ID); err != nil {
@@ -119,21 +116,10 @@ func TestDeleteProjectKeepsGlobalRules(t *testing.T) {
 	if r, _ := s.CommandRules(q.ID); len(r) != 1 {
 		t.Fatalf("another project's rules: %+v", r)
 	}
-	if g, _ := s.CommandRules(0); len(g) != len(DefaultCommandRules) {
+	if g, _ := s.CommandRules(0); len(g) != 0 {
 		t.Fatalf("%+v", g)
 	}
 	if err := s.DeleteProject(99999); err != ErrNotFound {
 		t.Fatalf("err = %v", err)
-	}
-}
-
-// the migrations leave the same rules as Reset to defaults
-func TestMigratedRulesAreTheDefaults(t *testing.T) {
-	s := newStore(t)
-	migrated, _ := s.CommandRules(0)
-	s.ResetGlobalCommandRules()
-	reset, _ := s.CommandRules(0)
-	if !slices.Equal(migrated, reset) {
-		t.Fatalf("migrated %+v\nreset %+v", migrated, reset)
 	}
 }

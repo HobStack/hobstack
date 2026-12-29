@@ -131,7 +131,7 @@ func TestDeniedRmOfOwnFilesDeletesWithoutAsking(t *testing.T) {
 	f.tm.work.Lock()
 	f.tm.recordDenials(ar, f.rook, []runner.Denial{{Tool: "Bash", Detail: "rm -rf keep.txt"}})
 	f.tm.work.Unlock()
-	if reqs, _ := f.st.ListOpenAccessRequests(f.p.ID); len(reqs) != 1 || reqs[0].Prefix != "rm -rf" {
+	if reqs, _ := f.st.ListOpenAccessRequests(f.p.ID); len(reqs) != 1 || reqs[0].Detail != "rm -rf keep.txt" {
 		t.Fatalf("foreign file: %+v", reqs)
 	}
 	if _, err := os.Stat(filepath.Join(f.p.Workdir, "keep.txt")); err != nil {

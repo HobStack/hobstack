@@ -229,9 +229,11 @@ func (s *Store) DeleteProject(id int64) error {
 	if err := mustAffect(tx.Exec(`DELETE FROM projects WHERE id = ?`, id)); err != nil {
 		return err
 	}
-	// command_rules has no FK to projects, so we delete them explicitly, only after the project exists
-	if _, err := tx.Exec(`DELETE FROM command_rules WHERE project_id = ?`, id); err != nil {
-		return err
+	// command_rules and danger_rules have no FK to projects, so we delete them explicitly, only after the project exists
+	for _, table := range []string{"command_rules", "danger_rules"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE project_id = ?`, id); err != nil {
+			return err
+		}
 	}
 	// mcp_oauth.scope_id has no FK either (it points at a project or at an account): the project's own sign-ins go here
 	if _, err := tx.Exec(`DELETE FROM mcp_oauth WHERE scope = ? AND scope_id = ?`, ScopeProject, id); err != nil {

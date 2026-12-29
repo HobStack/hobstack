@@ -34,6 +34,8 @@ type accessView struct {
 	CanAllowWeb bool   `json:"canAllowWeb"`
 	Kind        string `json:"kind"`             // "" (tool) / "ask" / "command" / "blocked" (need_command)
 	Reason      string `json:"reason,omitempty"` // blocked: why the task needs the command
+	Danger      string `json:"danger,omitempty"` // danger: the description the command fits
+	Effect      string `json:"effect,omitempty"` // danger: what the command does, in the agent's words
 	HasShell    bool   `json:"hasShell"`         // without Shell, "Allow in this project" has no effect
 	// Skill: the name of the denied skill (without the plugin prefix), if it can be solved by installing;
 	// empty for skills from the Library (hobstack-library:x denied = skill with allowed-tools, installing does not help)
@@ -63,9 +65,16 @@ func (s *Server) accessViews(projectID int64, agents []store.Agent, tasks []stor
 		return nil, err
 	}
 	out := make([]accessView, 0, len(reqs))
+	dangers, err := s.st.ProjectDangers(projectID)
+	if err != nil {
+		return nil, err
+	}
 	account := "" // the project's Claude account name, read once for the sign-in cards
 	for _, r := range reqs {
-		v := accessView{ID: r.ID, AgentID: r.AgentID, TaskID: r.TaskID, Tool: r.Tool, Detail: r.Detail, Prefix: r.Prefix, Kind: r.Kind, Reason: r.Reason, Count: r.Count, UpdatedAt: r.UpdatedAt}
+		v := accessView{ID: r.ID, AgentID: r.AgentID, TaskID: r.TaskID, Tool: r.Tool, Detail: r.Detail, Prefix: r.Prefix, Kind: r.Kind, Reason: r.Reason, Effect: r.Effect, Count: r.Count, UpdatedAt: r.UpdatedAt}
+		if r.Kind == store.AccessDanger {
+			v.Danger = dangerText(dangers, r.Prefix)
+		}
 		for _, a := range agents {
 			if a.ID == r.AgentID {
 				v.AgentName, v.HasShell = a.Name, slices.Contains(a.Tools, "shell")
@@ -125,6 +134,16 @@ func mcpAuthName(detail string) string {
 	return d.Server
 }
 
+// dangerText: a description by its key; a deleted one of the user's leaves the plain words.
+func dangerText(list []store.Danger, key string) string {
+	for _, d := range list {
+		if d.Key == key {
+			return d.Text
+		}
+	}
+	return "Does something you marked as risky"
+}
+
 // getAccess looks up the request; a missing one is reported as 404.
 func (s *Server) getAccess(r *http.Request) (store.AccessRequest, error) {
 	id, err := pathID(r)
@@ -144,8 +163,8 @@ func (s *Server) dismissAccess(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if req.Kind == store.AccessBlocked {
-		// a need_command card: the task waits on it, so dismissing = keeping the command blocked and waking the agent
+	if req.Kind == store.AccessBlocked || req.Kind == store.AccessDanger {
+		// the task waits on a need_command / ask_permission card, so dismissing = no, and waking the agent
 		if err := s.team.KeepBlocked(req.ID); err != nil {
 			if errors.Is(err, team.ErrRequestClosed) {
 				writeErr(w, http.StatusConflict, err.Error())

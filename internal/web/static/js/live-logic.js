@@ -6,7 +6,7 @@ const TEAM = {
   accept_task: "Accepting the work", send_back: "Asking for changes", list_tasks: "Looking at the tasks", get_task: "Looking at a task",
   review_approve: "Approving the work", review_reject: "Asking for changes", ask_user: "Writing a question for you", notify_user: "Letting you know", remind_user: "Setting a reminder", cancel_reminder: "Cancelling a reminder", run_long_command: "Starting a long command", stop_long_command: "Stopping a long command",
   comment_task: "Writing a comment", attach_files: "Attaching files", delete_files: "Deleting its own files",
-  tick_left_for_user: "Updating what is left for you", need_command: "Asking for a command it needs",
+  tick_left_for_user: "Updating what is left for you", need_command: "Asking for a command it needs", ask_permission: "Asking for your OK",
   remember: "Saving it to the project's memory", recall: "Checking the project's memory", search_memory: "Checking the project's memory",
   forget: "Tidying the project's memory", add_agent: "Adding an agent", remove_agent: "Removing an agent",
   list_linked_projects: "Looking at the linked projects", ask_project: "Asking another project", reply_to_project: "Answering another project",

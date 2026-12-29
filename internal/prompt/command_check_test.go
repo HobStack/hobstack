@@ -12,7 +12,7 @@ import (
 func TestDecide(t *testing.T) {
 	d := Decision{Rules: store.DefaultCommandRules, Roots: []string{"/w/app"}}
 	for cmd, want := range map[string]string{
-		"git push origin main": "allow git push", "git push -f": "ask git push --force", "git push && ssh host": "ask ssh",
+		"git push origin main": " ", "git push -f": "ask git push --force", "git push && ssh host": "ask ssh",
 		"rm -r src": "ask rm -rf", "rm -rf node_modules": " ", "sudo rm -rf dist": "block sudo", "ls": " ",
 	} {
 		if mode, prefix := d.Decide(cmd); mode+" "+prefix != want {
@@ -50,6 +50,25 @@ func TestBackstopPrefixes(t *testing.T) {
 		if slices.Contains(got, p) != want {
 			t.Errorf("%s in %v: want %v", p, got, want)
 		}
+	}
+}
+
+// what the user allowed is one exact command, also against claude's own deny list
+func TestApprovedCommand(t *testing.T) {
+	d := Decision{Rules: store.DefaultCommandRules, Approved: []string{"sudo ls /root", "ssh box uptime"}}
+	for cmd, want := range map[string]string{"sudo ls /root": "allow", " ssh box uptime\n": "allow", "ssh box reboot": "ask", "ssh box uptime && ssh box reboot": "ask", "sudo rm x": "block"} {
+		if mode, _ := d.Decide(cmd); mode != want {
+			t.Errorf("%q = %s, want %s", cmd, mode, want)
+		}
+	}
+	if got := d.BackstopPrefixes(); slices.Contains(got, "sudo") || slices.Contains(got, "ssh") || !slices.Contains(got, "scp") {
+		t.Errorf("%v", got)
+	}
+	if p := LongCommandProblem("terraform apply", nil, store.DefaultCommandRules, nil, nil); p == "" {
+		t.Error("terraform apply without the user's OK")
+	}
+	if p := LongCommandProblem("terraform apply", nil, store.DefaultCommandRules, nil, nil, "terraform apply"); p != "" {
+		t.Error(p)
 	}
 }
 

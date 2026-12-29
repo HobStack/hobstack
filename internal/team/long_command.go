@@ -135,7 +135,11 @@ func (t *Team) longProblem(a store.Agent, task store.Task, command string) (stri
 	if err != nil {
 		return "", err
 	}
-	return prompt.LongCommandProblem(command, a.Tools, rules, granted, unblocked), nil
+	approved, err := t.st.ApprovedCommands(a.ID, task.ID)
+	if err != nil {
+		return "", err
+	}
+	return prompt.LongCommandProblem(command, a.Tools, rules, granted, unblocked, approved...), nil
 }
 
 // waitLong waits for the end (the system says when: longrun.Wait) and wakes the agent. After longAskAfter the user is

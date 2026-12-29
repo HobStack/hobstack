@@ -52,7 +52,7 @@ func TestCommandRulesInRun(t *testing.T) {
 	}
 	spec := f.fs.last(t, f.rook)
 	settings := argAfter(spec.Args, "--settings")
-	if strings.Contains(settings, "git push") || !strings.Contains(settings, "Bash(docker:*)") || !strings.Contains(settings, "Bash(rm -rf:*)") {
+	if strings.Contains(settings, "Bash(git push:*)") || !strings.Contains(settings, "Bash(docker:*)") || !strings.Contains(settings, "Bash(rm -rf:*)") {
 		t.Fatalf("settings = %s", settings)
 	}
 	if !strings.Contains(argAfter(spec.Args, "--append-system-prompt"), "do not try them: docker, sudo.") {

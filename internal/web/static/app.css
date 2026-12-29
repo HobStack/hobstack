@@ -1604,6 +1604,15 @@ button.lib-title { background: none; border: 0; padding: 0; font-family: inherit
 .seg-btn:disabled { opacity: .5; cursor: default; }
 .cmd-add { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .cmd-add input { max-width: 260px; }
+.danger-text { flex: 1 1 260px; min-width: 0; display: grid; gap: 2px; }
+.danger-known { font-size: 12px; color: var(--muted); }
+.danger-add input { flex: 1 1 260px; max-width: 420px; }
+.cmd-exact > summary { cursor: pointer; color: var(--soft); font-size: 14px; }
+.cmd-exact[open] > summary { margin-bottom: 8px; }
+.cmd-exact .cmd-add { margin-top: 10px; }
+.cmd-reset { display: flex; justify-content: flex-end; }
+.question.access .danger-effect { color: var(--text); }
+.danger-command { margin: 0; padding: 8px 10px; background: var(--dip); border-radius: 6px; max-height: 140px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmd-warnings { color: var(--amber); font-size: 13px; margin: 0; padding-left: 18px; }
 .link-btn.danger { color: var(--red); }
 

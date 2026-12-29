@@ -26,8 +26,8 @@ var longRefused = []string{"env", "xargs", "eval", "exec", "sudo", "su", "doas",
 var longInterpreters = []string{"bash", "sh", "zsh", "fish", "dash", "python", "python3", "node", "perl", "ruby", "php"}
 
 // LongCommandProblem says why HobStack cannot run the command by itself ("" = it can). granted / unblocked: the
-// prefixes the user allowed on the task.
-func LongCommandProblem(command string, tools []string, rules []store.CommandRule, granted, unblocked []string) string {
+// prefixes the user allowed on the task; approved: the exact commands.
+func LongCommandProblem(command string, tools []string, rules []store.CommandRule, granted, unblocked []string, approved ...string) string {
 	const yourself = "; run it yourself with Bash"
 	for _, s := range []string{"`", "$(", "<(", ">(", "<<", "\n", "\r"} {
 		if strings.Contains(command, s) {
@@ -44,7 +44,11 @@ func LongCommandProblem(command string, tools []string, rules []store.CommandRul
 	for _, p := range DenyPrefixes(rules, granted, unblocked...) {
 		denied = append(denied, "Bash("+p+":*)")
 	}
-	d := Decision{Rules: rules, Granted: granted, Unblocked: unblocked}
+	d := Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved}
+	if d.approved(command) {
+		denied = nil
+		plain = command
+	}
 	for _, c := range []string{command, plain} {
 		if mode, _ := d.Decide(c); mode == store.CmdAsk || mode == store.CmdBlock || bashMatches(c, denied) {
 			return "a command rule of this project (Ask or Block) covers it" + yourself + ", so the user can decide"

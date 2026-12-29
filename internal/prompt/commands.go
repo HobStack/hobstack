@@ -73,6 +73,7 @@ type Decision struct {
 	Rules     []store.CommandRule `json:"rules"`
 	Granted   []string            `json:"granted,omitempty"`   // Ask rules allowed for this task or chat
 	Unblocked []string            `json:"unblocked,omitempty"` // Block rules lifted on this task
+	Approved  []string            `json:"approved,omitempty"`  // exact commands the user allowed for this task or chat
 	Roots     []string            `json:"roots,omitempty"`     // the project's folders: where files that can be made again may be deleted
 }
 
@@ -80,6 +81,9 @@ type Decision struct {
 // command does, however it is written (package cmdmatch). For each simple command in it a Block wins, then the
 // longest rule; over the whole line Block > Ask > Allow.
 func (d Decision) Decide(command string) (mode, prefix string) {
+	if d.approved(command) {
+		return store.CmdAllow, ""
+	}
 	rank := map[string]int{store.CmdAllow: 1, store.CmdAsk: 2, store.CmdBlock: 3}
 	for _, c := range cmdmatch.Split(command, d.Roots) {
 		m, p := "", ""
@@ -100,6 +104,11 @@ func (d Decision) Decide(command string) (mode, prefix string) {
 		}
 	}
 	return mode, prefix
+}
+
+// approved: the user allowed exactly this command.
+func (d Decision) approved(command string) bool {
+	return slices.Contains(d.Approved, strings.TrimSpace(command))
 }
 
 // EffectiveMode: the mode of the rule that decides a command; matched = false when no rule applies.
@@ -135,10 +144,17 @@ func DenyPrefixes(rules []store.CommandRule, granted []string, unblocked ...stri
 }
 
 // BackstopPrefixes: the DenyPrefixes that also go in claude's own deny list, under HobStack's check of every command
-// (command_check.go). An Ask rule stays out when a plain prefix would refuse too much: it has exceptions, or a longer
+// (command_check.go). What an approved command needs stays out; so does an Ask rule when a plain prefix would refuse too much: it has exceptions, or a longer
 // rule under it is allowed.
 func (d Decision) BackstopPrefixes() []string {
+	var approved []cmdmatch.Cmd
+	for _, c := range d.Approved {
+		approved = append(approved, cmdmatch.Split(c, d.Roots)...)
+	}
 	return slices.DeleteFunc(DenyPrefixes(d.Rules, d.Granted, d.Unblocked...), func(p string) bool {
+		if slices.ContainsFunc(approved, func(c cmdmatch.Cmd) bool { return c.Matches(p, true) }) {
+			return true
+		}
 		if slices.Contains(d.Rules, store.CommandRule{Prefix: p, Mode: store.CmdBlock}) {
 			return false
 		}

@@ -279,6 +279,7 @@ type Backend interface {
 	TickLeftForUser(c Caller, task string, items []int) (string, error)
 	DeleteFiles(c Caller, paths []string) (string, error)
 	NeedCommand(c Caller, command, why string) (string, error)
+	AskPermission(c Caller, command, danger, effect, why string) (string, error)
 	NotifyUser(c Caller, text string) (string, error)
 	NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error)
 	RunLongCommand(c Caller, command, label, then string) (string, error)
@@ -547,6 +548,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		default:
 			text, err = s.backend.AttachToChat(c, paths, arg("note"))
 		}
+	case "ask_permission":
+		text, err = s.backend.AskPermission(c, arg("command"), arg("danger"), arg("effect"), arg("why"))
 	case "need_command":
 		text, err = s.backend.NeedCommand(c, arg("command"), arg("why"))
 	case "run_long_command":

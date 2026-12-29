@@ -10,6 +10,7 @@ const (
 	AccessTool    = ""        // a denied tool (Bash without Shell, WebFetch...): Enable Shell / packages
 	AccessAsk     = "ask"     // a command on an Ask rule: the rule's prefix
 	AccessCommand = "command" // a command outside the tools of an agent without Shell: computed prefix
+	AccessDanger  = "danger"  // one exact command (detail) that does something described as risky: the description's key as prefix
 	AccessBlocked = "blocked" // the agent says its task cannot go on without a command on Block (need_command): the Block rule's prefix
 )
 
@@ -25,18 +26,19 @@ type AccessRequest struct {
 	Prefix    string    `json:"prefix"` // the Ask rule's prefix (or the computed one); "" = tool request
 	Kind      string    `json:"kind"`   // AccessTool / AccessAsk / AccessCommand / AccessBlocked
 	Reason    string    `json:"reason"` // AccessBlocked: why the task needs the command (the agent's words)
+	Effect    string    `json:"effect"` // AccessDanger: what the command does, in the agent's words
 	Count     int       `json:"count"`
 	Dismissed bool      `json:"dismissed"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-const accessCols = `id, project_id, agent_id, task_id, tool, detail, prefix, kind, reason, count, dismissed, created_at, updated_at`
+const accessCols = `id, project_id, agent_id, task_id, tool, detail, prefix, kind, reason, effect, count, dismissed, created_at, updated_at`
 
 func scanAccessRequest(sc scanner) (AccessRequest, error) {
 	var r AccessRequest
 	var created, updated string
-	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &r.TaskID, &r.Tool, &r.Detail, &r.Prefix, &r.Kind, &r.Reason, &r.Count, &r.Dismissed, &created, &updated)
+	err := sc.Scan(&r.ID, &r.ProjectID, &r.AgentID, &r.TaskID, &r.Tool, &r.Detail, &r.Prefix, &r.Kind, &r.Reason, &r.Effect, &r.Count, &r.Dismissed, &created, &updated)
 	if err != nil {
 		return AccessRequest{}, err
 	}

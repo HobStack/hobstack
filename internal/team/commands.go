@@ -27,7 +27,9 @@ func (e ruleChangedError) Error() string {
 }
 func (e ruleChangedError) Unwrap() error { return ErrRuleChanged }
 
-// EffectiveCommandRules: the global rules with the project's overrides.
+// EffectiveCommandRules: what HobStack stops by itself in a project. The later ones win: the known commands of the global
+// descriptions, the exact commands for all projects, the known commands of the descriptions the project changed, its
+// exact commands.
 func (t *Team) EffectiveCommandRules(projectID int64) ([]store.CommandRule, error) {
 	global, err := t.st.CommandRules(0)
 	if err != nil {
@@ -37,7 +39,26 @@ func (t *Team) EffectiveCommandRules(projectID int64) ([]store.CommandRule, erro
 	if err != nil {
 		return nil, err
 	}
-	return prompt.EffectiveRules(global, project), nil
+	base, err := t.st.GlobalDangers()
+	if err != nil {
+		return nil, err
+	}
+	here, err := t.st.ProjectDangers(projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := t.st.DangerRows(projectID)
+	if err != nil {
+		return nil, err
+	}
+	changed := slices.DeleteFunc(here, func(d store.Danger) bool {
+		return !slices.ContainsFunc(rows, func(r store.Danger) bool { return r.Key == d.Key })
+	})
+	rules := store.DangerCommands(base)
+	for _, level := range [][]store.CommandRule{global, store.DangerCommands(changed), project} {
+		rules = prompt.EffectiveRules(rules, level)
+	}
+	return rules, nil
 }
 
 // AllowCommandForTask allows the agent's prefix on the request's task (without a task: in chat, until New chat).
@@ -50,10 +71,16 @@ func (t *Team) AllowCommandForTask(accessID int64) error {
 				return "", err
 			}
 			how = "allowed on " + task.Ref()
+			if r.Kind == store.AccessDanger {
+				return how, t.st.ApproveCommand(r.ProjectID, r.AgentID, r.TaskID, r.Detail)
+			}
 			if r.Kind == store.AccessBlocked {
 				// a need_command card: the grant lifts the Block rule, only on this task
 				return how, t.st.AddUnblockGrant(r.ProjectID, r.AgentID, *r.TaskID, r.Prefix)
 			}
+		}
+		if r.Kind == store.AccessDanger {
+			return how, t.st.ApproveCommand(r.ProjectID, r.AgentID, nil, r.Detail)
 		}
 		return how, t.st.AddCommandGrant(r.ProjectID, r.AgentID, r.TaskID, r.Prefix)
 	}, true, false)
@@ -61,6 +88,9 @@ func (t *Team) AllowCommandForTask(accessID int64) error {
 
 func (t *Team) AllowCommandInProject(accessID int64) error {
 	return t.decideCommand(accessID, func(r store.AccessRequest) (string, error) {
+		if r.Kind == store.AccessDanger {
+			return "allowed in this project", t.st.SetDangerMode(r.ProjectID, r.Prefix, store.CmdAllow)
+		}
 		return "allowed in this project", t.setProjectRule(r.ProjectID, r.Prefix, store.CmdAllow)
 	}, true, true)
 }
@@ -104,7 +134,7 @@ func (t *Team) decideCommand(accessID int64, apply func(store.AccessRequest) (st
 		t.work.Unlock()
 		return ErrNotCommandRequest
 	}
-	if project && r.Kind != store.AccessAsk && r.Kind != store.AccessBlocked {
+	if project && !(r.Kind == store.AccessAsk || r.Kind == store.AccessBlocked || allow && r.Kind == store.AccessDanger) {
 		t.work.Unlock()
 		return ErrNoProjectRule
 	}
@@ -126,7 +156,7 @@ func (t *Team) decideCommand(accessID int64, apply func(store.AccessRequest) (st
 			return err
 		}
 		ok := slices.Contains(rules, store.CommandRule{Prefix: r.Prefix, Mode: store.CmdAsk})
-		if r.Kind == store.AccessBlocked {
+		if r.Kind == store.AccessBlocked || r.Kind == store.AccessDanger {
 			// the user lifts a Block on purpose (need_command); whatever the rule is now, the grant is theirs to give
 			ok = true
 		}
@@ -168,7 +198,8 @@ func (t *Team) decideCommand(accessID int64, apply func(store.AccessRequest) (st
 			return err
 		}
 		for _, o := range open {
-			if o.ID == r.ID || o.Prefix != r.Prefix || (o.Kind != store.AccessAsk && o.Kind != store.AccessBlocked) {
+			if o.ID == r.ID || o.Prefix != r.Prefix || (o.Kind != store.AccessAsk && o.Kind != store.AccessBlocked && o.Kind != store.AccessDanger) ||
+				(o.Kind == store.AccessDanger) != (r.Kind == store.AccessDanger) {
 				continue
 			}
 			if allow {
@@ -355,6 +386,9 @@ func (t *Team) wakeForCommand(r store.AccessRequest, how string) error {
 		return err
 	}
 	msg := fmt.Sprintf("You may now run commands starting with %q (%s by the user). Run your command again if you still need it.", r.Prefix, how)
+	if r.Kind == store.AccessDanger {
+		msg = fmt.Sprintf("Your command is %s by the user. If you still need it, run it exactly as you sent it:\n%s", how, r.Detail)
+	}
 	if r.Kind == store.AccessBlocked {
 		msg += " The block listed in your instructions no longer applies to it here."
 	}

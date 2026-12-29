@@ -21,6 +21,7 @@ function accessText(r) {
   if (r.kind === "mcp_auth" && r.server) return `${r.server} needs you to sign in`;
   if (r.skill) return `${name} wanted the skill "${r.skill}"`;
   if (r.kind === "blocked") return `${name} can't go on without ${clip(r.prefix, 60)} (blocked)`;
+  if (r.kind === "danger") return `${name} wants your OK: ${clip(r.effect || r.danger, 90)}`;
   if (r.prefix) return `${name} wants to run ${clip(r.prefix, 60)}`;
   return `${name} was denied ${r.tool || "a tool"}`;
 }

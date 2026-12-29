@@ -217,6 +217,10 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 	if err != nil {
 		return snap, err
 	}
+	dangers, err := s.st.ProjectDangers(p.ID)
+	if err != nil {
+		return snap, err
+	}
 	for _, r := range access {
 		line := name(r.AgentID) + " was denied " + r.Tool
 		switch {
@@ -226,6 +230,12 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 			line = fmt.Sprintf("%s wanted the skill %q", name(r.AgentID), skillOf(r))
 		case r.Kind == store.AccessBlocked:
 			line = name(r.AgentID) + " can't go on without " + clip(r.Prefix, 60) + " (blocked)"
+		case r.Kind == store.AccessDanger:
+			what := r.Effect
+			if what == "" {
+				what = dangerText(dangers, r.Prefix)
+			}
+			line = name(r.AgentID) + " wants your OK: " + clip(what, 90)
 		case r.Prefix != "":
 			line = name(r.AgentID) + " wants to run " + clip(r.Prefix, 60)
 		}

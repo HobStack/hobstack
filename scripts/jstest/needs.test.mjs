@@ -11,6 +11,7 @@ const stuck = (...ids) => ({ stuck: ids.map((id) => ({ taskId: id, ref: `T-${id}
 test("one line per item; the ones about a task open its window", () => {
   assert.deepEqual(line({ workRequests: [{ id: 7, fromProject: "Billing", title: "Add /export" }] }), ["w:7", "Billing asks for work: Add /export", undefined]);
   assert.deepEqual(line({ access: [{ id: 4, agentName: "Atlas", prefix: "git push", kind: "ask", taskId: 9 }] }), ["a:4", "Atlas wants to run git push", "#/p/2/tasks/9"]);
+  assert.deepEqual(line({ access: [{ id: 5, agentName: "Atlas", prefix: "data", kind: "danger", danger: "Resets a database", effect: "Empties shop", taskId: 9 }] }), ["a:5", "Atlas wants your OK: Empties shop", "#/p/2/tasks/9"]);
   assert.deepEqual(line({ access: [{ id: 6, agentName: "Atlas", prefix: "docker", kind: "blocked", taskId: 9 }] }), ["a:6", "Atlas can't go on without docker (blocked)", "#/p/2/tasks/9"]);
   assert.deepEqual(line({ access: [{ id: 5, agentName: "Atlas", tool: "WebFetch" }] }), ["a:5", "Atlas was denied WebFetch", undefined]);
   assert.deepEqual(line({ questions: [{ id: 11, agentId: 1, text: "Which DB?" }] }), ["q:11", "Atlas asks: Which DB?", undefined]);

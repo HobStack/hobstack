@@ -68,7 +68,7 @@ func (t *Team) NeedCommand(c mcp.Caller, command, why string) (string, error) {
 		"you will get a note with their decision.", task.Ref(), prefix), nil
 }
 
-// KeepBlocked closes a need_command card without lifting the Block and tells the agent to go on without the command.
+// KeepBlocked closes a need_command or an ask_permission card without lifting the Block and tells the agent to go on without the command.
 func (t *Team) KeepBlocked(accessID int64) error {
 	t.work.Lock()
 	r, err := t.st.GetAccessRequest(accessID)
@@ -76,7 +76,7 @@ func (t *Team) KeepBlocked(accessID int64) error {
 		t.work.Unlock()
 		return store.ErrNotFound
 	}
-	if r.Kind != store.AccessBlocked {
+	if r.Kind != store.AccessBlocked && r.Kind != store.AccessDanger {
 		t.work.Unlock()
 		return ErrNotCommandRequest
 	}
@@ -90,6 +90,9 @@ func (t *Team) KeepBlocked(accessID int64) error {
 	}
 	msg := fmt.Sprintf("The user keeps %q blocked in this project. Finish the task without it if you can; otherwise call "+
 		"report_done and say in not_done what is left because of it.", r.Prefix)
+	if r.Kind == store.AccessDanger {
+		msg = "The user did not allow this command: " + r.Detail + "\nDo not run it, or the same thing in another form. Find another way if there is one; otherwise say what is left because of it."
+	}
 	if waiting, err := t.st.HasOpenAccessRequest(r.AgentID, derefID(r.TaskID)); err == nil && !waiting {
 		if err := t.wakeAgent(r, msg); err != nil {
 			t.work.Unlock()

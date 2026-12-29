@@ -1,33 +1,33 @@
 # Command rules
-Allow / Ask / Block rules for the terminal commands agents run, for all projects and per project.
+What agents must ask about before they run it, described in words, for all projects and per project.
 
-Open them: Settings → Commands for all projects (`#/settings/commands`); a project's own overrides in its Settings →
+Open them: Settings → Commands for all projects (`#/settings/commands`); a project's own answers in its Settings →
 Commands (`#/p/{project}/edit?tab=commands`).
 
 ## How they work
-- A rule covers what a command does, however it is written: `rm -rf` also covers `rm -r` and `bash -c "rm -rf x"`,
-  `git push --force` covers `-f` and `--force-with-lease`, `docker compose down -v` covers `docker-compose -f x.yml down
-  --volumes`. The most specific rule decides; Block always wins.
-- By default a plain `git push` runs. These ask: a forced push, `git reset --hard`, `git clean`, `rm -rf`,
-  `docker compose down -v`, `docker volume rm`, `ssh`, `scp`, `rsync` to
-  another computer, `brew install`. `sudo` is blocked.
-- An Ask rule lets through what loses nothing: deleting what can be made again (node_modules, dist, build, caches,
-  scratch and temporary files, inside the project or the temporary folder), a local rsync, `git clean --dry-run`. A Block rule has no exceptions.
-- **Allow** runs it; **Ask** refuses it and asks you in Needs you; **Block** refuses it. When a task cannot be finished
-  without a blocked command, the agent says so and the task waits for you in Needs you (Allow on T-N, Allow in this
-  project, Keep blocked).
-- Rules are a safety net, not a sandbox: an agent could get around them (for example with a script).
-- Some commands are always refused (e.g. package installs unless the agent has the "Install packages" tool).
-- Global page: + Add command, the Allow / Ask / Block switch, Remove, Reset to defaults.
-- Project page: "Defaults come from Settings. Override them here for this project, or add commands only this project
-  has. Changes save immediately."
+- The list describes what is risky, not commands: deletes files that cannot be made again; deletes, empties or resets a database;
+  loses uncommitted git work or rewrites the history on the server; connects to another computer; publishes or changes production;
+  installs programs on the computer; runs as administrator. **+ Add** takes your own, e.g. "Sends emails to customers".
+- Agents get the list with each run and judge every command against it, in any language or framework.
+- **Ask**: the agent explains what the command does and waits for your OK. **Block**: it does not run it (when a task cannot
+  be finished without it, it may still ask you). **Allow**: it runs.
+- Under a description is what HobStack itself stops, even when the agent does not ask, however it is written (`rm -r`
+  counts as `rm -rf`, `git push -f` as `git push --force`).
+- No question for a plain `git push`, for what can be made again (node_modules, build output, caches, temporary
+  files) and for what the agent created itself on the task.
+- It is a safety net, not a sandbox: a command the agent misjudges, or a script that hides one, can still run.
+- **Exact commands** (folded, under the list): a rule for one command, e.g. `docker`. It wins over the descriptions; of two the
+  longer decides, and Block always wins.
+- Some commands are always refused (package installs unless the agent has the "Install packages" tool).
+- A project's page: Inherit, or its own answer, and descriptions only this project has. Changes save immediately.
 
-## When an agent hits an Ask rule
-A COMMAND card in Needs you shows the command and:
-- **Allow "<prefix>" on T-N** (for that task; "in this chat" for a chat): allowed for all the agent's runs on it.
-- **Allow "<prefix>" in this project**: a project rule.
-- **Block**: a project rule that refuses it. **Dismiss**: nothing changes.
-The agent wakes and continues after you allow.
+## When an agent wants your OK
+A card in Needs you, on the task or above the lead's chat, says what the command does and shows it exactly:
+- **Allow**: only that command, on that task (or in that chat).
+- **Don't allow**: the agent is told, and looks for another way or says what is left.
+- **Allow in this project**: no more questions here about that description.
+The agent stops while it waits and goes on by itself after your answer. For an exact command on Ask the card has Allow "<command>"
+on T-N / in this project, Block and Dismiss; for one on Block, Allow or Keep blocked.
 
 ## Common problems
 - Package installs (npm install, composer require, pip install, go get) are refused: turn on the agent's

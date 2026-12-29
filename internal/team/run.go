@@ -123,6 +123,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 			turn += "\n\n" + line
 		}
 	}
+	// what is risky here, in words, and how to ask for it (brainstorming runs no commands)
+	if card == nil && slices.Contains(a.Tools, "shell") {
+		if block := t.dangerTurn(p.ID, a.ID, taskID); block != "" {
+			turn += "\n\n" + block
+		}
+	}
 	// the project's memory: also in the turn; brainstorming sees it, but has no memory tools
 	if idx := t.memoryTurn(p.ID, card == nil, a.Name); idx != "" {
 		turn += "\n\n" + idx
@@ -301,7 +307,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		log.Printf("agent %d: unblock grants: %v", a.ID, err)
 		unblocked = nil
 	}
-	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Roots: commandRoots(p, t.filesDir(p.ID))}
+	approved, err := t.st.ApprovedCommands(a.ID, taskID)
+	if err != nil {
+		log.Printf("agent %d: approved commands: %v", a.ID, err)
+		approved = nil
+	}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved, Roots: commandRoots(p, t.filesDir(p.ID))}
 	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
@@ -783,7 +794,11 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 	if err != nil {
 		log.Printf("agent %d: unblock grants: %v", a.ID, err)
 	}
-	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked}
+	approved, err := t.st.ApprovedCommands(a.ID, ar.taskID)
+	if err != nil {
+		log.Printf("agent %d: approved commands: %v", a.ID, err)
+	}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved}
 	home := ""
 	if folders, err := t.st.ListFolders(ar.projectID); err != nil {
 		log.Printf("agent %d: folders: %v", a.ID, err)
@@ -836,6 +851,13 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 				}
 				if mode == store.CmdBlock {
 					t.denialEvent(task, a, d)
+					continue
+				}
+				if danger, ok := t.dangerOf(ar.projectID, pfx); ok && mode == store.CmdAsk && len([]rune(cmd)) <= maxDangerCommand {
+					t.denialEvent(task, a, d)
+					if err := t.recordDanger(ar.projectID, a, task, strings.TrimSpace(cmd), danger, "", ""); err != nil {
+						log.Printf("agent %d: access denial: %v", a.ID, err)
+					}
 					continue
 				}
 				if mode == store.CmdAsk {

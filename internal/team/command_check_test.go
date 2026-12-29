@@ -29,7 +29,7 @@ func TestCommandCheckInRuns(t *testing.T) {
 	}
 }
 
-// the card names the rule that covers the command, not how the command starts
+// the card names what the command does, not how it starts, and holds the exact command
 func TestDenialByMeaningMakesItsCard(t *testing.T) {
 	f := setup(t)
 	task := f.task(t, "X", f.rook, store.StatusInProgress)
@@ -43,7 +43,7 @@ func TestDenialByMeaningMakesItsCard(t *testing.T) {
 		got = append(got, r.Prefix)
 	}
 	slices.Sort(got)
-	if strings.Join(got, ", ") != "docker compose down -v, git push --force, rm -rf" {
+	if strings.Join(got, ", ") != "data, files, git" {
 		t.Fatalf("%v", got)
 	}
 }

@@ -1006,6 +1006,19 @@ var needCommandTool = Tool{
 	}),
 }
 
+var askPermissionTool = Tool{
+	Name: "ask_permission",
+	Description: "Asks the user for their OK to run one command that does something listed under \"Risky commands\" in your turn. " +
+		"Call it before running the command, not after a refusal. The user sees the command and your explanation and allows exactly that command, or not. " +
+		"After calling it, end your run without report_done: you are woken with the answer.",
+	InputSchema: schema([]string{"command", "danger", "effect", "why"}, map[string]any{
+		"command": str("The exact command you will run, complete (at most 4000 characters)"),
+		"danger":  str("The name in front of the description it fits, e.g. \"data\""),
+		"effect":  str("In plain words, for someone who does not read commands: what it does and what is lost or changed, with the name of the thing (at most 200 characters)"),
+		"why":     str("One or two sentences: what you need it for"),
+	}),
+}
+
 // memoryTools: the project memory, for all the team's agents (and in chat: it is not a file).
 var memoryTools = []Tool{
 	{
@@ -1349,6 +1362,7 @@ func toolsFor(c Caller) []Tool {
 			out = append(out, deleteFilesTool)
 		}
 	}
+	out = append(out, askPermissionTool)
 	// on a task: a command blocked in the project that the task cannot do without goes to the user
 	if c.TaskID != 0 {
 		out = append(out, needCommandTool)

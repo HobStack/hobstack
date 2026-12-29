@@ -17,23 +17,6 @@ type CommandRule struct {
 	Mode   string `json:"mode"`
 }
 
-// DefaultCommandRules: a plain push is allowed; what can lose work or reach another computer asks. A rule covers what
-// a command does, however it is written (package cmdmatch).
-var DefaultCommandRules = []CommandRule{
-	{Prefix: "git push", Mode: CmdAllow},
-	{Prefix: "git push --force", Mode: CmdAsk},
-	{Prefix: "git reset --hard", Mode: CmdAsk},
-	{Prefix: "git clean", Mode: CmdAsk},
-	{Prefix: "rm -rf", Mode: CmdAsk},
-	{Prefix: "docker compose down -v", Mode: CmdAsk},
-	{Prefix: "docker volume rm", Mode: CmdAsk},
-	{Prefix: "ssh", Mode: CmdAsk},
-	{Prefix: "scp", Mode: CmdAsk},
-	{Prefix: "rsync", Mode: CmdAsk},
-	{Prefix: "brew install", Mode: CmdAsk},
-	{Prefix: "sudo", Mode: CmdBlock},
-}
-
 // CommandRules returns the rules of a level (0 = global), by prefix; the list is always non-nil.
 func (s *Store) CommandRules(projectID int64) ([]CommandRule, error) {
 	rows, err := s.db.Query(`SELECT prefix, mode FROM command_rules WHERE project_id = ? ORDER BY prefix`, projectID)
@@ -86,7 +69,13 @@ func upsertCommandRules(tx *sql.Tx, projectID int64, rules []CommandRule) error 
 	return nil
 }
 
-func (s *Store) ResetGlobalCommandRules() error { return s.SetCommandRules(0, DefaultCommandRules) }
+// ResetGlobalCommandRules: the built-in descriptions with their own modes, and no exact commands.
+func (s *Store) ResetGlobalCommandRules() error {
+	if err := s.SetDangers(0, nil); err != nil {
+		return err
+	}
+	return s.SetCommandRules(0, nil)
+}
 
 // AddCommandGrant allows the agent's prefix on a task (taskID nil = in chat, until New chat).
 // The same grant twice does not make a new row.
@@ -140,7 +129,7 @@ func (s *Store) CommandGrants(agentID, taskID int64) ([]string, error) {
 	if taskID != 0 {
 		tid = taskID
 	}
-	rows, err := s.db.Query(`SELECT DISTINCT prefix FROM command_grants WHERE agent_id = ? AND task_id IS ? AND prefix NOT LIKE 'tool:%' ORDER BY prefix`,
+	rows, err := s.db.Query(`SELECT DISTINCT prefix FROM command_grants WHERE agent_id = ? AND task_id IS ? AND prefix NOT LIKE 'tool:%' AND prefix NOT LIKE 'cmd:%' ORDER BY prefix`,
 		agentID, tid)
 	if err != nil {
 		return nil, err
