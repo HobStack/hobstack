@@ -35,7 +35,8 @@ const (
 // apiPrefixes: the read routes api_get may call. A prefix ending in "/" matches anything under it; the others match
 // themselves, or themselves followed by "/" or "?".
 var apiPrefixes = []string{"/api/projects", "/api/tasks/", "/api/agents/", "/api/library", "/api/needs", "/api/update",
-	"/api/info", "/api/accounts", "/api/hooks", "/api/recurring/", "/api/memory"}
+	"/api/info", "/api/accounts", "/api/hooks", "/api/recurring/", "/api/memory", "/api/brainstorm/", "/api/work", "/api/settings",
+	"/api/machines", "/api/mods", "/api/themes", "/api/appearance", "/api/gallery", "/api/app", "/api/avatar-shapes", "/api/notices", "/api/claude", "/api/setup"}
 
 // Wrap puts the assistant's tools in front of the app's MCP backend; it must be the outermost wrapper, so the MCP
 // server finds AssistantTool on it.
@@ -469,8 +470,16 @@ func refusedRoute(segs []string) string {
 		at(0) == "tasks" && at(2) == "file",
 		at(0) == "tasks" && at(2) == "changes", // the Edit / Write diffs carry whole file contents
 		at(0) == "library" && at(2) == "files",
+		at(0) == "brainstorm" && at(2) == "files" && len(segs) > 3,
+		at(0) == "themes" && at(2) == "export",
 		at(0) == "library" && at(1) == "skills" && at(2) == "prepare":
 		return "file contents are not readable through api_get"
+	case at(0) == "app" && len(segs) > 1:
+		return "only /api/app is readable"
+	case at(0) == "mods" && len(segs) > 1:
+		return "a mod's data and settings are its own; /api/mods lists the mods"
+	case at(0) == "machines" && at(2) == "api":
+		return "to read from another machine, give its name in machine"
 	case at(0) == "library" && at(1) == "registry" && len(segs) == 2,
 		at(0) == "library" && at(1) == "skills" && at(2) == "search":
 		return "searches on the internet are not available through api_get"
@@ -566,6 +575,9 @@ func dropSecretFields(body []byte) []byte {
 
 // readHelpWithRoutes: the page, then the route map entries it names
 func readHelpWithRoutes(topic string) (string, error) {
+	if strings.TrimSpace(topic) == "actions" { // written from the list itself (actions.go)
+		return ActionsHelp(), nil
+	}
 	text, err := ReadHelp(topic)
 	if err != nil {
 		return "", err

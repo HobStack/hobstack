@@ -47,9 +47,12 @@ Chosen in the first start's setup ("How do you want to work?"), changed any time
   - reads a task and an agent's last messages, to tell you how the work goes.
   Only deleting a task has Undo among these; the others say **Can't be undone** on the card. A card about something that
   changed since is refused, so an old Apply never decides on new work. A card may end with **Then**: what Kai goes on with
-  by itself after your Apply (Drop starts nothing). Hooks, the keys of items already installed, linked projects and
-  Claude accounts it does not change, and access, commands, hooks or MCP servers that agents
-  ask for it cannot approve: it opens the page and says what to press.
+  by itself after your Apply (Drop starts nothing).
+  - starts a debate in **Brainstorm** (the question, who takes part, how many rounds) and runs it with you: another round, the
+    verdict, Accept;
+  - does everything else you can do in HobStack, when you ask: memory and map, hooks, command rules, what agents ask approval for,
+    git and Docker, linked projects, the Claude account of a project, themes and layout, notifications, updates, machines. These
+    cards have no Undo. What stays with you: typing keys and passwords, signing in, uploading files and installing mods.
 - **Troubleshooter**: reads the app log, the project's pause reason and the latest failed runs, explains the cause and
   the fix, and can prepare a bug report (Report a bug), which you send yourself.
 - It knows which page you are on, so "this" means the open project, task or agent.
@@ -92,7 +95,8 @@ Settings → Assistant (`#/settings/assistant`):
 - **Direct**: what you ask happens directly.
 Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
 turning on a Library item in a project, adding a new MCP server or skill, adding, removing or moving a folder, and creating or
-deleting a project, and starting a team you did not ask to start; keys and tokens never pass through the assistant (you type them on the card or in Settings).
+deleting a project, starting a team you did not ask to start, allowing what an agent asks for (a command, the web, an MCP server), command rules, hooks, turning mods on,
+SSH and machines, updating or quitting HobStack; keys and tokens never pass through the assistant (you type them on the card or in Settings).
 
 ## More
 - On its page (`#/kai`) the button with its picture and name, in the middle above the messages, opens a menu: New chat, the mode, the

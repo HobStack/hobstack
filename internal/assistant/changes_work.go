@@ -36,7 +36,7 @@ const (
 )
 
 // noUndoOps: what cannot be taken back
-var noUndoOps = []string{opMessage, opFar, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel}
+var noUndoOps = []string{opMessage, opFar, opAnswer, opComment, opDecide, opMove, opStop, opResume, opProjDel, opAction}
 
 func noUndo(ops []op) bool {
 	return slices.ContainsFunc(ops, func(o op) bool { return slices.Contains(noUndoOps, o.Kind) })
@@ -620,7 +620,7 @@ func (m *Manager) planDeleteProject(p store.Project) (planned, error) {
 // ---- Apply / Undo ----
 
 func isWork(kind string) bool {
-	return kind == opTaskDel || kind == opProjAdd || slices.Contains(noUndoOps, kind)
+	return kind == opTaskDel || kind == opProjAdd || kind != opAction && slices.Contains(noUndoOps, kind)
 }
 
 func (m *Manager) applyWork(o *op) error {

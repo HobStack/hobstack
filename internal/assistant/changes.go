@@ -26,7 +26,7 @@ var changeTools = []string{"update_project", "add_agent", "update_agent", "remov
 	"create_task", "start_team", "stop_team", "set_stages", "create_recurring", "update_recurring", "delete_recurring",
 	"add_folder", "update_folder", "remove_folder", "install_mcp", "install_skill",
 	"create_project", "delete_project", "message_agent", "answer_question", "decide_task", "move_task", "comment_task",
-	"stop_task", "resume_task", "delete_task"}
+	"stop_task", "resume_task", "delete_task", "start_debate", "do_action"}
 
 // op kinds
 const (
@@ -46,7 +46,8 @@ type op struct {
 	AgentID   int64          `json:"agentId,omitempty"`
 	ItemID    int64          `json:"itemId,omitempty"` // a Library item, or the question of an answer
 	TaskID    int64          `json:"taskId,omitempty"`
-	Path      string         `json:"path,omitempty"` // add_project: the route
+	Path      string         `json:"path,omitempty"` // add_project: the route; action: "METHOD /api/path"
+	Send      any            `json:"send,omitempty"` // action: the body, an object or a list
 	Set       map[string]any `json:"set,omitempty"`  // project / agent: API field -> new value
 	Body      map[string]any `json:"body,omitempty"` // add_agent / task: the POST body
 	On        *bool          `json:"on,omitempty"`   // library: installed; team: running
@@ -203,6 +204,9 @@ func (m *Manager) plan(tool string, args map[string]any) (planned, error) {
 	if tool == "create_project" {
 		return m.planCreateProject(args)
 	}
+	if tool == "do_action" {
+		return m.planAction(args)
+	}
 	if tool == "message_agent" && argString(args, "machine") != "" {
 		return m.planFar(args)
 	}
@@ -213,6 +217,8 @@ func (m *Manager) plan(tool string, args map[string]any) (planned, error) {
 	switch tool {
 	case "delete_project", "message_agent", "answer_question", "decide_task", "move_task", "comment_task", "stop_task", "resume_task", "delete_task":
 		return m.planWork(p, tool, args)
+	case "start_debate":
+		return m.planDebate(p, args)
 	case "update_project":
 		return m.planProject(p, args)
 	case "add_agent":
@@ -259,12 +265,20 @@ var projectFields = []struct{ arg, api, label string }{
 	{"category", "category", "Category"},
 	{"max_parallel", "maxParallel", "Agents working at once"},
 	{"full_autonomy", "autonomy", "Full autonomy"},
+	{"account_id", "accountId", "Claude account"},
+	{"task_sessions", "taskSessions", "A new session for each task"},
+	{"context_limit", "contextLimit", "Fresh session after (tokens)"},
 }
 
 // projectBody: the fields PUT /api/projects/{id} replaces (the folders are left out: the route keeps them).
 func projectBody(p store.Project) map[string]any {
+	var account int64 // Default
+	if p.AccountID != nil {
+		account = *p.AccountID
+	}
 	return normalizeMap(map[string]any{"name": p.Name, "goal": p.Goal, "context": p.Context, "category": p.Category,
-		"maxParallel": p.MaxParallel, "budgetUsd": p.BudgetUSD, "autonomy": p.Autonomy})
+		"maxParallel": p.MaxParallel, "budgetUsd": p.BudgetUSD, "autonomy": p.Autonomy,
+		"accountId": account, "taskSessions": p.TaskSessions, "contextLimit": p.ContextLimit})
 }
 
 func (m *Manager) planProject(p store.Project, args map[string]any) (planned, error) {
@@ -282,6 +296,14 @@ func (m *Manager) planProject(p store.Project, args map[string]any) (planned, er
 			n, ok := v.(float64)
 			if !ok || n < 1 || n != float64(int(n)) {
 				return planned{}, errors.New("max_parallel must be a whole number, 1 or more")
+			}
+		case "accountId", "contextLimit":
+			if n, ok := v.(float64); !ok || n < 0 || n != float64(int64(n)) {
+				return planned{}, fmt.Errorf("%s must be a whole number, 0 or more", f.arg)
+			}
+		case "taskSessions":
+			if _, ok := v.(bool); !ok {
+				return planned{}, errors.New("task_sessions must be true or false")
 			}
 		case "autonomy":
 			on, ok := v.(bool)
@@ -308,8 +330,8 @@ func (m *Manager) planProject(p store.Project, args map[string]any) (planned, er
 		set[f.api] = v
 		changes = append(changes, Change{Label: f.label, From: show(cur[f.api]), To: show(v)})
 	}
-	if len(set) == 0 && !hasAny(args, "name", "goal", "context", "category", "max_parallel", "full_autonomy") {
-		return planned{}, errors.New("give at least one field to change: name, goal, context, category, max_parallel, full_autonomy")
+	if len(set) == 0 && !hasAny(args, "name", "goal", "context", "category", "max_parallel", "full_autonomy", "account_id", "task_sessions", "context_limit") {
+		return planned{}, errors.New("give at least one field to change: name, goal, context, category, max_parallel, full_autonomy, account_id, task_sessions, context_limit")
 	}
 	return planned{title: "Update " + p.Name, project: p.ID, always: always,
 		ops: []op{{Kind: opProject, ProjectID: p.ID, Set: set}}, changes: changes}, nil
@@ -327,6 +349,8 @@ var agentFields = []struct{ arg, api, label string }{
 	{"instructions", "instructions", "Extra instructions"},
 	{"background", "background", "Background"},
 	{"done_def", "doneDef", "Definition of done"},
+	{"tools", "tools", "Extra tools"},
+	{"folder", "folderId", "Folder"},
 }
 
 // agentBody: the fields PUT /api/agents/{id} replaces.
@@ -347,12 +371,29 @@ func noOne(s string) bool {
 }
 
 // agentValues turns the tool's fields into API values (names -> ids, checks); self = the agent being changed (0 = new).
-func (m *Manager) agentValues(agents []store.Agent, args map[string]any, self int64) (map[string]any, error) {
+func (m *Manager) agentValues(project int64, agents []store.Agent, args map[string]any, self int64) (map[string]any, error) {
 	out := map[string]any{}
 	var problems []string
 	for _, f := range agentFields {
 		v, ok := args[f.arg]
 		if !ok || v == nil {
+			continue
+		}
+		if f.api == "tools" {
+			list, isList := v.([]any)
+			tools := []string{}
+			for _, x := range list {
+				t, _ := x.(string)
+				if !slices.Contains(extraTools, t) {
+					isList = false
+				}
+				tools = append(tools, t)
+			}
+			if !isList {
+				problems = append(problems, "tools must be a list of: "+strings.Join(extraTools, ", "))
+				continue
+			}
+			out[f.api] = store.WithAlwaysTools(tools)
 			continue
 		}
 		s, isStr := v.(string)
@@ -380,6 +421,17 @@ func (m *Manager) agentValues(agents []store.Agent, args map[string]any, self in
 				continue
 			}
 			out[f.api] = float64(a.ID)
+		case "folderId":
+			folders, err := m.d.DB.ListFolders(project)
+			if err != nil {
+				return nil, err
+			}
+			i := slices.IndexFunc(folders, func(x store.Folder) bool { return strings.EqualFold(x.Name, s) || x.Path == s })
+			if i < 0 {
+				problems = append(problems, fmt.Sprintf("folder: the project has no folder %q", s))
+				continue
+			}
+			out[f.api] = float64(folders[i].ID)
 		case "model":
 			if !models.Valid(s) {
 				problems = append(problems, fmt.Sprintf("unknown model %q; use one of: %s", s, modelIDs()))
@@ -412,6 +464,9 @@ func (m *Manager) agentValues(agents []store.Agent, args map[string]any, self in
 	return out, nil
 }
 
+// extraTools: what an agent can get besides writing files and the shell, which every agent has
+var extraTools = []string{"git", "web", "packages"}
+
 func modelIDs() string {
 	ids := make([]string, len(models.All))
 	for i, m := range models.All {
@@ -430,8 +485,33 @@ func agentNamed(agents []store.Agent, name string) (store.Agent, bool) {
 }
 
 // showAgentField: a value of an agent field as the card shows it (ids -> names)
-func showAgentField(agents []store.Agent, api string, v any) string {
+func (m *Manager) showAgentField(agents []store.Agent, api string, v any) string {
 	switch api {
+	case "tools":
+		var out []string
+		list, _ := normalize(v).([]any)
+		for _, t := range list {
+			if s, _ := t.(string); slices.Contains(extraTools, s) {
+				out = append(out, s)
+			}
+		}
+		if len(out) == 0 {
+			return "none"
+		}
+		return strings.Join(out, ", ")
+	case "folderId":
+		if v == nil {
+			return "the project's first folder"
+		}
+		if len(agents) > 0 {
+			folders, _ := m.d.DB.ListFolders(agents[0].ProjectID)
+			for _, f := range folders {
+				if f.ID == int64(toFloat(v)) {
+					return f.Name
+				}
+			}
+		}
+		return "folder #" + show(v)
 	case "parentId":
 		if v == nil {
 			return "you (it is a root)"
@@ -466,7 +546,7 @@ func (m *Manager) planAgent(p store.Project, args map[string]any, remove bool) (
 	if remove {
 		// detach, like the canvas: it keeps its tasks and history and can be linked back
 		want = map[string]any{"parentId": nil, "detached": true}
-	} else if want, err = m.agentValues(agents, args, a.ID); err != nil {
+	} else if want, err = m.agentValues(p.ID, agents, args, a.ID); err != nil {
 		return planned{}, err
 	}
 	set := map[string]any{}
@@ -481,8 +561,8 @@ func (m *Manager) planAgent(p store.Project, args map[string]any, remove bool) (
 			continue
 		}
 		set[f.api] = v
-		changes = append(changes, Change{Label: a.Name + " · " + f.label, From: showAgentField(agents, f.api, cur[f.api]),
-			To: showAgentField(agents, f.api, v)})
+		changes = append(changes, Change{Label: a.Name + " · " + f.label, From: m.showAgentField(agents, f.api, cur[f.api]),
+			To: m.showAgentField(agents, f.api, v)})
 	}
 	if remove {
 		if a.Detached {
@@ -495,7 +575,7 @@ func (m *Manager) planAgent(p store.Project, args map[string]any, remove bool) (
 		changes = append(changes, Change{Label: a.Name, From: "detached", To: "in the team"})
 	}
 	if len(want) == 0 {
-		return planned{}, errors.New("give at least one field to change: name, role, model, effort, lead, reviewer, responsibilities, instructions, background, done_def")
+		return planned{}, errors.New("give at least one field to change: name, role, model, effort, lead, reviewer, responsibilities, instructions, background, done_def, tools, folder")
 	}
 	title := "Update " + a.Name
 	if remove {
@@ -521,7 +601,7 @@ func (m *Manager) planAddAgent(p store.Project, args map[string]any) (planned, e
 	if argString(args, "name") == "" || argString(args, "role") == "" {
 		return planned{}, errors.New("name and role are required")
 	}
-	vals, err := m.agentValues(agents, args, 0)
+	vals, err := m.agentValues(p.ID, agents, args, 0)
 	if err != nil {
 		return planned{}, err
 	}
@@ -539,7 +619,7 @@ func (m *Manager) planAddAgent(p store.Project, args map[string]any) (planned, e
 			if s, isStr := v.(string); isStr && s == "" {
 				continue
 			}
-			changes = append(changes, Change{Label: f.label, To: showAgentField(agents, f.api, v)})
+			changes = append(changes, Change{Label: f.label, To: m.showAgentField(agents, f.api, v)})
 		}
 	}
 	if _, ok := body["parentId"]; !ok {
@@ -819,6 +899,10 @@ func (m *Manager) api(method, path string, body any) ([]byte, error) {
 
 func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 	switch o.Kind {
+	case opAction:
+		return m.applyAction(o)
+	case opDebate:
+		return m.applyDebate(o)
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
 		if err != nil {
@@ -896,6 +980,11 @@ func (m *Manager) canUndo(o op) error {
 			return err
 		}
 		return sameSince(projectBody(p), o.After, "the project")
+	case opDebate:
+		if _, err := m.d.DB.GetTopic(o.CreatedID); err != nil {
+			return errors.New("the debate no longer exists")
+		}
+		return nil
 	case opAgent:
 		a, err := m.d.DB.GetAgent(o.AgentID)
 		if err != nil {
@@ -950,6 +1039,9 @@ func (m *Manager) canUndo(o op) error {
 
 func (m *Manager) undoOp(o op) error {
 	switch o.Kind {
+	case opDebate:
+		_, err := m.api("DELETE", fmt.Sprintf("/api/brainstorm/%d", o.CreatedID), nil)
+		return err
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
 		if err != nil {

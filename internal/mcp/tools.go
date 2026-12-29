@@ -343,6 +343,9 @@ var assistantTools = []Tool{
 			"category":      str("Category (\"\" = none)"),
 			"max_parallel":  map[string]any{"type": "integer", "minimum": 1, "description": "How many agents work at once"},
 			"full_autonomy": map[string]any{"type": "boolean", "description": "Full autonomy: agents do not ask, the root decides; turning it on always waits for Apply"},
+			"account_id":    map[string]any{"type": "integer", "description": "The Claude account it works on (id from get_overview), 0 = Default; the team must be stopped"},
+			"task_sessions": map[string]any{"type": "boolean", "description": "A new Claude session for each task"},
+			"context_limit": map[string]any{"type": "integer", "enum": []int{0, 100000, 200000, 300000, 500000}, "description": "Start a fresh session over this many tokens, 0 = never"},
 		}),
 	},
 	{
@@ -378,6 +381,8 @@ var assistantTools = []Tool{
 			"instructions":     str("Extra instructions"),
 			"background":       str("Who the agent is and what it knows"),
 			"done_def":         str("Definition of done"),
+			"tools":            extraToolsArg,
+			"folder":           str("The project folder it works in (name or path)"),
 		}),
 	},
 	{
@@ -674,7 +679,33 @@ var assistantTools = []Tool{
 			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
 		}),
 	},
+	{
+		Name: "start_debate",
+		Description: "Starts a debate in a project's Brainstorm: the agents you name answer the question, react to each other, and the user gets a consensus " +
+			"and then a verdict. It starts at once and costs a run per agent and round.",
+		InputSchema: schema([]string{"project", "title", "question", "participants"}, map[string]any{
+			"project":      str("The project's name or numeric id"),
+			"title":        str("Short title, max 60 characters"),
+			"question":     str("The whole question with what the agents must know, self-contained, max 4000 characters. Keep the user's own text when they gave one"),
+			"participants": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of agents of the project; 3 or 4 with different roles work best"},
+			"rounds":       map[string]any{"type": "integer", "minimum": 1, "maximum": 5, "description": "How many rounds it may go on by itself (default 3)"},
+		}),
+	},
+	{
+		Name: "do_action",
+		Description: "Does anything else the user can do in HobStack that has no tool of its own: debates, memory, map, hooks, command rules, approvals agents ask for, " +
+			"git and Docker, linked projects, themes and layout, notifications, updates, machines and more. Read the list first: read_help with topic \"actions\". Can't be undone.",
+		InputSchema: schema([]string{"method", "path"}, map[string]any{
+			"method": map[string]any{"type": "string", "enum": []string{"POST", "PUT", "PATCH", "DELETE"}},
+			"path":   str("The path from the list, with real ids, e.g. /api/projects/3/links"),
+			"body":   map[string]any{"description": "The fields the list gives for it: an object, or a list where it says so"},
+		}),
+	},
 }
+
+// extraToolsArg: the whole list replaces the one there
+var extraToolsArg = map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"git", "web", "packages"}},
+	"description": "All the extra tools it has: git (commit), web, packages (install packages); [] = none"}
 
 // assistantReads: the assistant's tools that change nothing in HobStack
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",

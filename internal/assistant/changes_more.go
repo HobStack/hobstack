@@ -141,7 +141,7 @@ func (m *Manager) planStages(pid int64, pname string, args map[string]any) (plan
 		}
 		var n []string
 		for _, id := range ids {
-			n = append(n, showAgentField(agents, "parentId", float64(id)))
+			n = append(n, m.showAgentField(agents, "parentId", float64(id)))
 		}
 		return strings.Join(n, ", ")
 	}
@@ -328,7 +328,7 @@ func (m *Manager) showRec(pid int64, api string, v any) string {
 			return "the first stage / nobody"
 		}
 		agents, _ := m.d.DB.ListAgents(pid)
-		return showAgentField(agents, "parentId", v)
+		return m.showAgentField(agents, "parentId", v)
 	case "schedule":
 		return showSchedule(v)
 	}

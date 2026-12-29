@@ -100,7 +100,7 @@ func ReadHelp(key string) (string, error) {
 	for _, t := range helpTopics {
 		keys = append(keys, t.Key)
 	}
-	return "", fmt.Errorf("unknown help topic %q; topics: %s", key, strings.Join(keys, ", "))
+	return "", fmt.Errorf("unknown help topic %q; topics: actions, %s", key, strings.Join(keys, ", "))
 }
 
 // foldMap: the common diacritics (Romanian and Latin) -> base letter, as in the store's memory search.

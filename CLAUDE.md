@@ -98,6 +98,11 @@ Done (linked projects, spec in docs/superpowers/specs/2026-10-06-foreman-project
 projects (no direction); agents ask the linked project's root questions (ask_project / reply_to_project, max 3 open,
 anti-loop) and leads request work (request_project_work: a task for the target root, approved in "Needs you" at the target,
 directly only at the user's request from chat); the report returns to Done (afterDone).
+Done (the assistant can do everything): internal/assistant/actions.go is one list (actionGroups) of the pages' own routes for the tool do_action {method, path, body}: what each does, the fields its body takes (an unknown one is refused:
+the routes ignore them in silence) and Wait: "" = as the mode says, unlessAsked = Apply unless the user asked, else always Apply and why (approvals, command rules, hooks, mods on, SSH, update / quit). The assistant reads the list with read_help "actions" (ActionsHelp). `elsewhere`
+= the refused routes with what to use instead (a tool of its own, a file, a key, its own cards). A new route must be added to one of the two (TestAssistantKnowsEveryRoute). The card names what the ids are (target: the command, the hook's text) and
+Apply is refused when that changed since. No Undo. start_debate {project, title, question, participants, rounds} = a Brainstorm topic (Undo deletes it). update_agent takes tools / folder, update_project account_id / task_sessions / context_limit.
+The desktop icon's menu: allowsContextMenuPlugIns off, built once in advance, and the eyes rest while it is open (HSFloatView choosing); over 100 ms to open = a line in the log.
 Done (work threads): create_task takes continues ("T-85"); tasks.thread_id (display only) links follow-ups to the task that started the work; on the board only Done groups (tree + thread, only finished members); in the other columns each task has its own card
 (label "↳ T-3" / "follow-up of T-3"), and "working" comes from the active run (agentView.workingTaskId).
 Done (the packages tool): "Install packages" per agent takes npm install / composer require / pip install / go get
