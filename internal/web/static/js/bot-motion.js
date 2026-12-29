@@ -4,12 +4,13 @@
 // It stands still, the head leaning and the eyes aside, each its own way (rest, bot-logic.js restOf), unless something happens. States: idle, thinking (looks up, from side to side, and sways), working (reads left and right, the whole body with it, and bounces),
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // idea (as news: the assistant has a suggestion), needs (one hop, then the head stays tilted, with a surprised face), asks (the same, one brow up:
-// a question), hurt (its last run failed: sad, with a plaster), paused (eyes shut). Some have a sign at the top left (SIGN). Under the cursor (hover) any of them looks at it and blinks.
+// a question), hurt (its last run failed: sad, with a plaster), paused (eyes shut). Some have a sign at the top left (SIGN). Under the cursor (hover) any of them holds its head straight and
+// its eyes slide after it, as far as the shape lets them (m.room, bot-logic.js roomOf), narrower near the edge as on a ball; it blinks.
 // Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
 // dizzy (dragged around in circles), fly (the desktop icon thrown: it rolls over once and squashes on the edge), touched (the desktop icon under the cursor itself: a hop and happy eyes).
 
-const EYES = { x: 8, y: 7 }; // how far the eyes go; more, and they leave the narrow shapes (chick, octopus)
-const BODY = 0.7;            // the body goes this much of it, softer, so it swings a little past and back
+const FACE_ROOM = 8;         // how far a drawn face goes (it is wider than the eyes), and the eyes until their shape's room is known
+const BODY = 0.1, BUSY = 0.3; // the body stays in its place, the eyes do the moving: it goes only this much of their way
 export const LEAN = 6;       // degrees, at rest, when it has no rest of its own
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
 const DIZZY = 3800, REFUSE = 420, LAND = 800;
@@ -26,7 +27,7 @@ export const signOf = (state, face) => (FACE[state] === face && SIGN[state]) || 
 // newMotion: seed = any number, so two bots never move together
 export function newMotion(seed, now, rest = { tilt: LEAN, x: 0, y: 0 }) {
   const m = { seed, rest, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
-    eyes: [rest.x, rest.y, 0, 0], body: [0, 0, 0, 0], tilt: [rest.tilt, 0], size: [1, 0], blinks: [], hover: false, awake: false,
+    eyes: [rest.x, rest.y, 0, 0], body: [0, 0, 0, 0], tilt: [rest.tilt, 0], room: null, blinks: [], hover: false, awake: false,
     clicks: [], mad: -Infinity, refuse: -Infinity, dizzy: -Infinity, fly: null, touched: false, greet: -Infinity,
     doing: "", last: null, from: null, blend: -Infinity };
   m.phase = random(m) * TAU;
@@ -111,6 +112,13 @@ export function aimAt(cx, cy, x, y, reach = 120) {
   return { x: dx * k, y: dy * k };
 }
 
+// roomAt: how far the eyes may go toward x, y; room = the distances around, from the right clockwise (bot-logic.js roomOf)
+export function roomAt(room, x, y) {
+  if (!room?.length || (!x && !y)) return FACE_ROOM;
+  const at = ((Math.atan2(y, x) / TAU + 1) % 1) * room.length, i = Math.floor(at), k = at - i;
+  return room[i % room.length] * (1 - k) + room[(i + 1) % room.length] * k;
+}
+
 // spring: s = [position, velocity] at i / i + half toward to, in small steps so a slow frame stays stable
 function spring(s, i, half, to, k, c, dt) {
   for (let left = dt; left > 0; left -= 1 / 120) {
@@ -129,7 +137,7 @@ const IN = 0.09;
 const jelly = (u) => (u < IN ? Math.sin((u / IN) * Math.PI / 2) : spring1((u - IN) / (1 - IN)));
 const spring1 = (u) => Math.exp(-5 * u) * Math.cos(u * TAU * 2.2) * (1 - u);
 
-// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, lid (1 = open): the eyes; face: eyes | happy | shut | wow | ask | hey | hurt | mad | dizzy}
+// stepMotion: aim = where the cursor is while it is over the bot's place (hover), else null. -> {x, y, rot, sx, sy: the body; ex, ey, ew, eh (their size), lid (1 = open): the eyes; face: eyes | happy | shut | wow | ask | hey | hurt | mad | dizzy}
 // touched: the cursor is on the bot itself (only the desktop icon says it)
 export function stepMotion(m, now, aim, hover, touched = false) {
   const pose = poseAt(m, now, aim, hover, touched);
@@ -163,19 +171,20 @@ function poseAt(m, now, aim, hover, touched) {
   // where it looks
   let look = { x: 0, y: 0 };
   if (hover && aim) look = aim;
-  else if (m.state === "thinking") look = { x: Math.sin(t * 1.3) * 0.9, y: -0.75 + Math.cos(t * 2.6) * 0.2 };
-  else if (m.state === "working") look = { x: Math.sin(t * 3.6), y: 0.35 + Math.sin(t * 1.8) * 0.25 };
+  else if (m.state === "thinking") look = { x: Math.sin(t * 1.2) * 0.85, y: -0.6 + Math.cos(t * 2.4) * 0.2 };
+  else if (m.state === "working") look = { x: Math.sin(t * 2.8) * 0.92, y: 0.3 + Math.sin(t * 1.4) * 0.2 };
   const { rest } = m, resting = !hover && !m.moment && (m.state === "idle" || m.state === "paused" || m.state === "hurt"), side = Math.sign(rest.tilt) || 1;
-  spring(m.eyes, 0, 2, resting ? rest.x : look.x * EYES.x, 260, 25, dt);
-  spring(m.eyes, 1, 2, resting ? rest.y : look.y * EYES.y, 260, 25, dt);
-  spring(m.body, 0, 2, look.x * EYES.x * BODY, 85, 9, dt);
-  spring(m.body, 1, 2, look.y * EYES.y * BODY, 85, 9, dt);
-  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + look.x * (hover ? 15 : 7), 90, 10, dt);
-  spring(m.size, 0, 1, hover ? 1.07 : 1, 160, 14, dt);
+  const drawn = touched || m.moment?.kind === "done" || (FACE[m.state] && m.state !== "paused"), far = roomAt(m.room, look.x, look.y);
+  const go = drawn ? Math.min(far, FACE_ROOM) : far, follow = hover ? BODY : BUSY;
+  // no spring back at the end: they arrive softly and stay
+  spring(m.eyes, 0, 2, resting ? rest.x : look.x * go, 270, 32, dt);
+  spring(m.eyes, 1, 2, resting ? rest.y : look.y * go, 270, 32, dt);
+  spring(m.body, 0, 2, look.x * go * follow, 120, 20, dt);
+  spring(m.body, 1, 2, look.y * go * follow, 120, 20, dt);
+  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + (hover ? 0 : look.x * 5), 190, 26, dt);
 
-  let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = m.size[0], sy = m.size[0];
+  let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = 1, sy = 1;
   const stretch = (by) => { sy *= 1 + by; sx *= 1 - by; };
-  stretch(-Math.min(0.08, m.body[2] ** 2 / 45000)); // longer the way it goes
   if (m.state === "thinking") { rot += Math.sin(t * TAU / 3) * 6; y -= (1 - Math.cos(t * TAU / 1.5)) * 1.5; stretch(Math.sin(t * TAU / 1.5) * 0.025); }
   if (m.state === "working") { // a soft bounce: lower and wider at the bottom, taller at the top
     const up = (1 - Math.cos(t * TAU / 0.95)) / 2;
@@ -219,10 +228,13 @@ function poseAt(m, now, aim, hover, touched) {
     ex = Math.cos(a * 1.4) * 4 * k; ey = Math.sin(a * 1.4) * 3 * k;
   }
 
+  // on a ball: near the edge they are narrower and closer together
+  const thin = (v) => 1 - 0.22 * Math.min(1, Math.abs(v) / 18) ** 2, ew = thin(ex), eh = thin(ey * 0.8);
+
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
   if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (awake) nextBlink(m, now); else m.blinks = []; }
-  return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 || air >= 0 || land >= 0 ? "happy" : m.state !== "paused" && FACE[m.state] ? FACE[m.state] : touched ? "happy" : asleep ? "shut" : "eyes" };
+  return { x, y, rot, sx, sy, ex, ey, ew, eh, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 || air >= 0 || land >= 0 ? "happy" : m.state !== "paused" && FACE[m.state] ? FACE[m.state] : touched ? "happy" : asleep ? "shut" : "eyes" };
 }
 
 // pace: how long the next frame may wait, in ms; Infinity = nothing moves until something happens
@@ -234,7 +246,7 @@ export function pace(m, now) {
 function paceOf(m, now) {
   if (m.moment || m.fly || now - m.click < CLICK || (hops(m) && now - m.since < HOP + 100)) return 0;
   if (m.state === "working" || m.state === "thinking") return 0; // every frame of the screen, or it looks jerky
-  const speed = [m.eyes[2], m.eyes[3], m.body[2], m.body[3], m.tilt[1], m.size[1] * 20].reduce((a, v) => a + Math.abs(v), 0);
+  const speed = [m.eyes[2], m.eyes[3], m.body[2], m.body[3], m.tilt[1]].reduce((a, v) => a + Math.abs(v), 0);
   if (speed > 0.1 || m.blinks.some((at) => now > at - 60 && now <= at + BLINK)) return 0;
   return m.hover ? 40 : Infinity;
 }

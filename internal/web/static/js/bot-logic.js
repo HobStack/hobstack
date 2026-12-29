@@ -95,6 +95,26 @@ export function faint(a, b) {
   const [x, y] = [light(a), light(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) < 1.7;
 }
+// roomOf: how far the eyes of a shape may go from their place and stay inside it with a little body around, in ROOMS directions,
+// from the right clockwise. body, eyes = (x, y) => is it there, over the shape's 100 x 100. null = it has no eyes
+const ROOMS = 32, ROOM_MAX = 18, ROOM_EDGE = 3;
+export function roomOf(body, eyes) {
+  const edge = [];
+  for (let y = 0; y < 100; y++) for (let x = 0; x < 100; x++)
+    if (eyes(x, y) && !(eyes(x - 1, y) && eyes(x + 1, y) && eyes(x, y - 1) && eyes(x, y + 1))) edge.push([x, y]);
+  if (!edge.length) return null;
+  const around = [[0, 0], ...Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4) * ROOM_EDGE, Math.sin(i * Math.PI / 4) * ROOM_EDGE])];
+  const fits = (dx, dy) => edge.every(([x, y]) => around.every(([a, b]) => body(Math.round(x + dx + a), Math.round(y + dy + b))));
+  const far = Array.from({ length: ROOMS }, (_, i) => {
+    const a = (i / ROOMS) * Math.PI * 2;
+    let r = 0;
+    while (r < ROOM_MAX && fits(Math.cos(a) * (r + 1), Math.sin(a) * (r + 1))) r++;
+    return Math.max(r, 4); // eyes at the very edge still move
+  });
+  // no sudden steps from one direction to the next
+  return far.map((r, i) => Math.min(r, (far.at(i - 1) + r + far[(i + 1) % ROOMS]) / 3 + 1));
+}
+
 // restOf: how an avatar stands when nothing happens, its own and always the same: the head leans to one side (tilt, degrees) and
 // the eyes look past you (x, y in the shape's 100 units), so a row of them does not look like copies
 export function restOf(bot) {

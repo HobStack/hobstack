@@ -2,7 +2,7 @@
 // it stops as soon as none of them moves, and when the window is hidden. The tabs are drawn
 // again every few seconds: the motion is kept by place and owner, so a new drawing goes on from where the old one was.
 import { el, svg } from "./ui.js";
-import { needSprite, botColors, edged } from "./bot.js";
+import { needSprite, eyeRoom, botColors, edged } from "./bot.js";
 import { restOf } from "./bot-logic.js";
 import { newMotion, setMotion, clickMotion, dizzyMotion, flyMotion, isMad, stepMotion, aimAt, pace, FACE, signOf } from "./bot-motion.js";
 
@@ -59,7 +59,7 @@ export function setBotState(id, state, last = "") {
   if (still.matches) drawStill(); else wake();
 }
 
-const stillPose = (m) => ({ x: 0, y: 0, rot: m.rest.tilt, sx: 1, sy: 1, ex: m.rest.x, ey: m.rest.y, lid: 1, face: FACE[m.state] || "eyes" });
+const stillPose = (m) => ({ x: 0, y: 0, rot: m.rest.tilt, sx: 1, sy: 1, ex: m.rest.x, ey: m.rest.y, ew: 1, eh: 1, lid: 1, face: FACE[m.state] || "eyes" });
 function drawStill() { for (const k of marks) { const own = motions.get(k.key); if (own) paint(k, stillPose(own.m)); } }
 
 const n = (v) => Math.round(v * 50) / 50; // finer than a screen shows
@@ -69,12 +69,13 @@ function paint(k, p) {
     k.sign = sign;
     for (const [kind, g] of Object.entries(k.signs)) g.classList.toggle("off", kind !== sign);
   }
-  const at = `${n(p.x)} ${n(p.y)} ${n(p.rot)} ${n(p.sx)} ${n(p.sy)} ${n(p.ex)} ${n(p.ey)} ${n(p.lid)} ${p.face}`;
-  if (k.at === at) return;
-  k.at = at;
+  const now = `${n(p.x)} ${n(p.y)} ${n(p.rot)} ${n(p.sx)} ${n(p.sy)} ${n(p.ex)} ${n(p.ey)} ${n(p.ew)} ${n(p.eh)} ${n(p.lid)} ${p.face}`;
+  if (k.at === now) return;
+  k.at = now;
   // around the feet for the squash, around the middle for the tilt
   k.move.setAttribute("transform", `translate(${n(p.x)} ${n(p.y)}) rotate(${n(p.rot)} 50 62) translate(50 90) scale(${n(p.sx)} ${n(p.sy)}) translate(-50 -90)`);
-  k.look.setAttribute("transform", `translate(${n(p.ex)} ${n(p.ey)})`);
+  const at = eyeRoom(motions.get(k.key)?.shape), cx = at?.cx ?? 50, cy = at?.cy ?? 50;
+  k.look.setAttribute("transform", `translate(${n(p.ex + cx)} ${n(p.ey + cy)}) scale(${n(p.ew)} ${n(p.eh)}) translate(${n(-cx)} ${n(-cy)})`);
   const lid = p.lid < 1 ? `scaleY(${n(p.lid)})` : "";
   if (k.lid.style.transform !== lid) k.lid.style.transform = lid;
   if (k.face !== p.face) {
@@ -104,7 +105,9 @@ function tick() {
   const seen = [...live].map(([key, list]) => {
     const node = list.at(-1).node, r = node.getBoundingClientRect(), place = host(node);
     const hover = mouse.at > 0 && r.width > 0 && (mouse.fed || place.matches(":hover"));
-    return { m: motions.get(key).m, list, r, hover, reach: hover ? Math.min(120, Math.max(place.offsetWidth, place.offsetHeight, 48) / 2) : 0 };
+    const own = motions.get(key);
+    own.m.room = eyeRoom(own.shape)?.room;
+    return { m: own.m, list, r, hover, reach: hover ? Math.min(120, Math.max(place.offsetWidth, place.offsetHeight, 48) / 2) : 0 };
   });
   let rest = Infinity;
   for (const { m, list, r, hover, reach } of seen) {

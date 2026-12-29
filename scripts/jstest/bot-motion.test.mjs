@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, signOf, waitKind, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, roomAt, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, signOf, waitKind, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -12,15 +12,21 @@ function run(m, a, b, { aim = null, hover = false } = {}) {
 const span = (poses, k) => Math.max(...poses.map((p) => p[k])) - Math.min(...poses.map((p) => p[k]));
 const max = (poses, k) => Math.max(...poses.map((p) => Math.abs(p[k])));
 
-test("under the cursor the eyes follow it, the body goes the same way, most of it, later", () => {
-  const m = newMotion(1, 0);
-  const p = run(m, 0, 2500, { aim: { x: 1, y: 0 }, hover: true });
-  const end = p.at(-1);
-  assert.ok(end.ex > 7 && end.ex < 8.5, `eyes ${end.ex}`);
-  assert.ok(end.x / end.ex > 0.6 && end.x / end.ex < 0.8, `body ${end.x} of ${end.ex}`);
-  assert.ok(end.rot > 0);
-  const half = (k) => p.find((q) => q[k] >= end[k] / 2).t;
-  assert.ok(half("x") > half("ex"), "the body starts later");
+test("under the cursor the eyes slide after it as far as the shape lets them, the body stays in its place, straight", () => {
+  const m = newMotion(1, 0, { tilt: -18, x: 6, y: -6 }); m.room = Array.from({ length: 32 }, (_, i) => (i === 0 ? 16 : 7));
+  const p = run(m, 0, 2500, { aim: { x: 1, y: 0 }, hover: true }), end = p.at(-1);
+  assert.ok(Math.abs(end.ex - 16) < 0.1, `eyes ${end.ex}`);
+  assert.ok(Math.max(...p.map((q) => q.ex)) < 16.5, "they arrive softly, no springing back");
+  assert.ok(Math.abs(p.find((q) => q.t > 330).ex - 16) < 1, "in a third of a second");
+  assert.ok(end.x < 2 && Math.abs(end.rot) < 0.1 && end.sx === 1);
+  assert.ok(end.ew < 0.85, "narrower near the edge, as on a ball");
+  assert.ok(Math.abs(run(m, 2500, 5000, { aim: { x: 0, y: 1 }, hover: true }).at(-1).ey - 7) < 0.1, "less room below");
+  assert.equal(roomAt([4, 8], 1, 0), 4); assert.equal(roomAt([4, 8], -1, 0), 8); assert.ok(Math.abs(roomAt([4, 8], 0, 1) - 6) < 1e-9);
+});
+
+test("a drawn face goes less far than the eyes", () => {
+  const m = newMotion(1, 0); m.room = Array(32).fill(16); setMotion(m, "news", 0);
+  assert.ok(Math.abs(run(m, 0, 3000, { aim: { x: 1, y: 0 }, hover: true }).at(-1).ex - 8) < 0.1);
 });
 
 test("idle stands perfectly still: no float, no blink, no looking around", () => {
@@ -54,11 +60,11 @@ test("thinking looks up from side to side and sways, working reads left and righ
   const think = newMotion(1, 0); setMotion(think, "thinking", 0);
   const p = run(think, 1000, 5000);
   assert.ok(p.slice(60).every((q) => q.ey < -2));
-  assert.ok(span(p, "ex") > 12 && span(p, "x") > 6 && span(p, "rot") > 12);
+  assert.ok(span(p, "ex") > 10 && span(p, "rot") > 12);
   const work = newMotion(1, 0); setMotion(work, "working", 0);
   const w = run(work, 1000, 5000);
   assert.ok(Math.min(...w.map((q) => q.ex)) < -3 && Math.max(...w.map((q) => q.ex)) > 3);
-  assert.ok(span(w, "y") > 5 && span(w, "x") > 6 && span(w, "sy") > 0.06);
+  assert.ok(span(w, "y") > 5 && span(w, "x") > 3 && span(w, "sy") > 0.06);
   for (const m of [think, work]) assert.ok(run(m, 5000, 12000).some((q) => q.lid < 0.5));
   // smooth: at 60 frames a second no part goes far from one to the next (a shape is 100 wide)
   for (const q of [p, w]) for (const [k, most] of Object.entries({ x: 0.8, y: 0.8, ex: 1.2, ey: 0.8, rot: 1.2 }))
@@ -116,13 +122,12 @@ test("a working one looks at the cursor too while it is on it", () => {
   assert.ok(run(m, 0, 3000, { hover: true, aim: { x: -1, y: 0 } }).slice(60).every((q) => q.ex < -4));
 });
 
-test("a click squashes, springs back and blinks; hover grows a little", () => {
+test("a click squashes, springs back and blinks", () => {
   const m = newMotion(1, 0); run(m, 0, 500); clickMotion(m, 500);
   const p = run(m, 500, 1600);
   assert.ok(Math.min(...p.map((q) => q.sy)) < 0.88 && Math.max(...p.map((q) => q.sy)) > 1.02);
   assert.ok(p.slice(0, 15).some((q) => q.lid < 0.5));
   assert.ok(Math.abs(p.at(-1).sy - 1) < 0.02);
-  const h = newMotion(1, 0); assert.ok(run(h, 0, 1500, { hover: true, aim: { x: 1, y: 0 } }).at(-1).sx > 1.04);
 });
 
 test("a long pause between frames does not throw it away", () => {
