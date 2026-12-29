@@ -5,8 +5,8 @@ package main
 // The floating button on the desktop (Settings > App): the assistant's icon, alive (a small page of the app, /float.html, in a
 // transparent web view; HobStack's own icon until that page is ready) above all windows, on every Space
 // and over full-screen apps. A borderless, non-activating NSPanel: clicking it does not take the focus from the
-// app the user is in (openUI brings HobStack forward afterwards). A press that moves less than 4 pt is a click
-// (goFloatClick); a longer one drags the panel and saves its origin when released (goFloatMoved). The exported
+// app the user is in. A press that moves less than 4 pt is a click: it opens the small window beside the button
+// (HSQuickPanel, /quick.html: the assistant's chat; HobStack itself without an assistant); a longer one drags the panel and saves its origin when released (goFloatMoved). The exported
 // functions are in floating_exports_darwin.go; where the button goes is decided by floatOrigin (floating_logic.go).
 // While HobStack itself is the active app (its window in front) the button is hidden: it is there to reach HobStack
 // from the other apps. It comes back when another app becomes active.
@@ -19,6 +19,7 @@ package main
 #include <stdlib.h>
 
 extern void goFloatClick(int);
+extern void goFloatOpen(char *route); // HobStack on a page, "" = as it was left
 extern void goFloatMoved(double x, double y);
 
 #define HS_FLOAT_SIZE 90.0 // floatSize in floating_logic.go
@@ -37,18 +38,26 @@ extern void goFloatMoved(double x, double y);
 #define HS_BUBBLE_TAIL 8.0
 static HSFloatPanel *hsBubble;
 static void hsBubbleHide(void);
-static void hsBubbleShow(NSString *line); // nothing while the button is not on screen
+static void hsBubbleShow(NSString *line, BOOL lead); // nothing while the button is not on screen
 static void hsBubblePlace(void);
+static void hsQuickToggle(void); // the small window with the assistant's chat, further down
+static BOOL hsQuickShown(void);
+static void hsQuickPlace(void);
 
 @interface HSBubbleView : NSView
 @property (strong) NSAttributedString *text;
+@property BOOL lead;      // a lead's words, not the assistant's
 @property BOOL left;      // the bubble is at the button's left: the tail is on its right edge
 @property CGFloat tailY;
 @end
 @implementation HSBubbleView
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]]; }
-- (void)mouseUp:(NSEvent *)e { goFloatClick(1); } // it goes as the chat is read
+// it goes as the chat is read: a lead's in HobStack, the assistant's own right here
+- (void)mouseUp:(NSEvent *)e {
+	if (self.lead) goFloatClick(1);
+	else hsQuickToggle();
+}
 - (void)drawRect:(NSRect)r {
 	NSRect b = NSInsetRect(self.bounds, 1, 1);
 	b.size.width -= HS_BUBBLE_TAIL;
@@ -72,7 +81,6 @@ static void hsBubblePlace(void);
 @property (strong) NSImage *image;
 @property (strong) NSURL *page;
 @property (strong) WKWebView *web;
-@property BOOL news;            // it said something unread: a click opens its chat
 @property BOOL mad;             // clicked too many times: it does not open HobStack for a few seconds
 @property BOOL following;       // look runs
 @property NSPoint cursor;       // where the page last heard the cursor is
@@ -116,6 +124,7 @@ static void hsBubblePlace(void);
 }
 - (void)setLive:(BOOL)on {
 	_live = on;
+	self.toolTip = on ? nil : @"Open HobStack";
 	self.web.hidden = !on;
 	self.needsDisplay = YES;
 }
@@ -123,12 +132,11 @@ static void hsBubblePlace(void);
 	if ([m.body isKindOfClass:[NSDictionary class]]) {
 		NSString *line = ((NSDictionary *)m.body)[@"bubble"];
 		if (![line isKindOfClass:[NSString class]] || line.length == 0) hsBubbleHide();
-		else hsBubbleShow(line);
+		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"lead"] isEqual:@YES]);
 		return;
 	}
 	if ([m.body isEqual:@"mad"] || [m.body isEqual:@"calm"]) { self.mad = [m.body isEqual:@"mad"]; return; }
-	if ([m.body isEqual:@"news"] || [m.body isEqual:@"read"]) self.news = [m.body isEqual:@"news"];
-	else self.live = [m.body isEqual:@"ready"];
+	self.live = [m.body isEqual:@"ready"];
 }
 - (void)retry {
 	self.live = NO;
@@ -192,12 +200,15 @@ static void hsBubblePlace(void);
 	dragging = YES;
 	[self.window setFrameOrigin:NSMakePoint(startOrigin.x + dx, startOrigin.y + dy)];
 	hsBubblePlace();
+	hsQuickPlace();
 	[self tell:[NSString stringWithFormat:@"hsFloatButton.drag(%.1f, %.1f)", p.x, -p.y]]; // in circles: it gets dizzy
 }
 - (void)mouseUp:(NSEvent *)e {
 	if (!dragging) {
 		[self tell:@"hsFloatButton.press()"];
-		if (!self.mad) goFloatClick(self.live && self.news);
+		if (self.mad) return;
+		if (self.live) hsQuickToggle();
+		else goFloatClick(0);
 		return;
 	}
 	dragging = NO;
@@ -237,8 +248,8 @@ static void hsBubblePlace(void) {
 	[hsBubble setFrameOrigin:NSMakePoint(x, y)];
 }
 
-static void hsBubbleShow(NSString *line) {
-	if (hsFloat == nil || !hsFloat.visible) return;
+static void hsBubbleShow(NSString *line, BOOL lead) {
+	if (hsFloat == nil || !hsFloat.visible || hsQuickShown()) return; // the small window shows it itself
 	hsBubbleHide();
 	NSFont *font = [NSFont systemFontOfSize:13.5 weight:NSFontWeightSemibold];
 	if (@available(macOS 10.15, *)) {
@@ -246,6 +257,7 @@ static void hsBubbleShow(NSString *line) {
 		if (round != nil) font = [NSFont fontWithDescriptor:round size:13.5] ?: font;
 	}
 	HSBubbleView *v = [HSBubbleView new];
+	v.lead = lead;
 	v.text = [[NSAttributedString alloc] initWithString:line attributes:@{ NSFontAttributeName: font,
 		NSForegroundColorAttributeName: [NSColor colorWithWhite:0.95 alpha:1] }];
 	NSSize t = [v.text boundingRectWithSize:NSMakeSize(HS_BUBBLE_WIDTH, 200) options:NSStringDrawingUsesLineFragmentOrigin].size;
@@ -269,6 +281,150 @@ static void hsBubbleShow(NSString *line) {
 	[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.18; mine.animator.alphaValue = 1; } completionHandler:nil];
 }
 
+// ---------- the small window: a chat with the assistant, beside the button ----------
+// It takes the keyboard without making HobStack the active app: the app the user is in stays in front, as with Spotlight.
+// It stays open while the user works elsewhere (an answer may take a while); Esc, its x, another click on the button or
+// HobStack itself coming forward closes it. The page stays loaded, so what was typed is still there the next time.
+#define HS_QUICK_W 400.0
+#define HS_QUICK_H 560.0
+
+static NSURL *hsQuickPage;
+static BOOL hsQuickPicking; // choosing files makes HobStack active for a moment: nothing hides then
+
+@interface HSQuickPanel : NSPanel <WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler>
+@property (strong) WKWebView *web;
+@property BOOL ready; // the page took the chat
+- (void)shown;
+@end
+static HSQuickPanel *hsQuick;
+static void hsQuickClose(void);
+
+@implementation HSQuickPanel
+- (BOOL)canBecomeKeyWindow { return YES; }
+- (BOOL)canBecomeMainWindow { return NO; }
+- (void)cancelOperation:(id)sender { hsQuickClose(); } // Esc, when the page did not take it
+// the Edit menu exists only once HobStack's own window was opened
+- (BOOL)performKeyEquivalent:(NSEvent *)e {
+	NSEventModifierFlags mods = e.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl);
+	NSString *k = e.charactersIgnoringModifiers.lowercaseString;
+	SEL what = nil;
+	if (mods == NSEventModifierFlagCommand) {
+		if ([k isEqualToString:@"w"]) { hsQuickClose(); return YES; }
+		if ([k isEqualToString:@"c"]) what = @selector(copy:);
+		if ([k isEqualToString:@"v"]) what = @selector(paste:);
+		if ([k isEqualToString:@"x"]) what = @selector(cut:);
+		if ([k isEqualToString:@"a"]) what = @selector(selectAll:);
+		if ([k isEqualToString:@"z"]) what = NSSelectorFromString(@"undo:");
+	} else if (mods == (NSEventModifierFlagCommand | NSEventModifierFlagShift) && [k isEqualToString:@"z"]) what = NSSelectorFromString(@"redo:");
+	if (what != nil && [NSApp sendAction:what to:nil from:self]) return YES;
+	return [super performKeyEquivalent:e];
+}
+- (void)load {
+	self.ready = NO;
+	[self.web loadRequest:[NSURLRequest requestWithURL:hsQuickPage]];
+}
+- (void)shown {
+	[self makeFirstResponder:self.web];
+	if (self.ready) [self.web evaluateJavaScript:@"hsQuick.shown()" completionHandler:nil];
+}
+- (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
+	if ([m.body isKindOfClass:[NSDictionary class]]) {
+		NSString *route = ((NSDictionary *)m.body)[@"open"];
+		if ([route isKindOfClass:[NSString class]]) goFloatOpen((char *)route.UTF8String); // HobStack comes forward: this one goes
+	} else if ([m.body isEqual:@"close"]) hsQuickClose();
+	else if ([m.body isEqual:@"ready"]) {
+		self.ready = YES;
+		if (self.visible) [self shown];
+	}
+}
+// HobStack not answering (it restarts, it stops): the next click loads the page again
+- (void)failed { hsQuickClose(); hsQuick = nil; }
+- (void)webView:(WKWebView *)w didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e { [self failed]; }
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)w { [self failed]; }
+// only its own page opens here; the rest goes to the browser
+- (void)webView:(WKWebView *)w decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))decide {
+	BOOL main = a.targetFrame == nil || a.targetFrame.isMainFrame;
+	if (!main || [a.request.URL.path isEqualToString:hsQuickPage.path]) { decide(WKNavigationActionPolicyAllow); return; }
+	[[NSWorkspace sharedWorkspace] openURL:a.request.URL];
+	decide(WKNavigationActionPolicyCancel);
+}
+- (WKWebView *)webView:(WKWebView *)w createWebViewWithConfiguration:(WKWebViewConfiguration *)cfg forNavigationAction:(WKNavigationAction *)a windowFeatures:(WKWindowFeatures *)f {
+	if (a.request.URL != nil) [[NSWorkspace sharedWorkspace] openURL:a.request.URL];
+	return nil;
+}
+// the file dialog needs HobStack active; the app the user was in comes back after it
+- (void)webView:(WKWebView *)w runOpenPanelWithParameters:(WKOpenPanelParameters *)p initiatedByFrame:(WKFrameInfo *)f completionHandler:(void (^)(NSArray<NSURL *> *))done {
+	NSRunningApplication *before = [NSWorkspace sharedWorkspace].frontmostApplication;
+	NSOpenPanel *open = [NSOpenPanel openPanel];
+	open.allowsMultipleSelection = p.allowsMultipleSelection;
+	open.level = NSStatusWindowLevel + 1;
+	hsQuickPicking = YES;
+	[NSApp activateIgnoringOtherApps:YES];
+	[open beginWithCompletionHandler:^(NSModalResponse r) {
+		done(r == NSModalResponseOK ? open.URLs : nil);
+		if (before != nil && before.processIdentifier != getpid()) [before activateWithOptions:0];
+		dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 3), dispatch_get_main_queue(), ^{
+			hsQuickPicking = NO;
+			[hsQuick makeKeyAndOrderFront:nil];
+			[hsQuick shown];
+		});
+	}];
+}
+@end
+
+static BOOL hsQuickShown(void) { return hsQuick != nil && hsQuick.visible; }
+
+// hsQuickPlace: beside the button, on the side with more room, its bottom at the button's, inside the screen
+static void hsQuickPlace(void) {
+	if (hsQuick == nil || hsFloat == nil) return;
+	NSRect f = hsFloat.frame, s = (hsFloat.screen ?: [NSScreen mainScreen]).visibleFrame;
+	CGFloat h = MIN(HS_QUICK_H, s.size.height - 16);
+	CGFloat x = NSMidX(f) > NSMidX(s) ? NSMinX(f) - HS_QUICK_W + 4 : NSMaxX(f) - 4;
+	x = MIN(MAX(x, NSMinX(s) + 8), NSMaxX(s) - HS_QUICK_W - 8);
+	CGFloat y = MIN(MAX(NSMinY(f) + 8, NSMinY(s) + 8), NSMaxY(s) - h - 8);
+	[hsQuick setFrame:NSMakeRect(x, y, HS_QUICK_W, h) display:YES];
+}
+
+static void hsQuickClose(void) {
+	if (!hsQuickShown()) return;
+	[hsQuick.web evaluateJavaScript:@"window.hsQuick && hsQuick.hidden()" completionHandler:nil];
+	[hsQuick orderOut:nil];
+	[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.back()"]; // what is still unread is said again
+}
+
+static void hsQuickToggle(void) {
+	if (hsQuickShown()) { hsQuickClose(); return; }
+	hsBubbleHide();
+	if (hsQuick == nil) {
+		hsQuick = [[HSQuickPanel alloc] initWithContentRect:NSMakeRect(0, 0, HS_QUICK_W, HS_QUICK_H)
+			styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+		hsQuick.level = NSStatusWindowLevel;
+		hsQuick.collectionBehavior = hsFloat.collectionBehavior;
+		hsQuick.opaque = NO;
+		hsQuick.backgroundColor = [NSColor clearColor];
+		hsQuick.hasShadow = NO; // the page draws its own
+		hsQuick.hidesOnDeactivate = NO;
+		hsQuick.releasedWhenClosed = NO;
+		WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
+		cfg.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
+		HSFloatRelay *relay = [HSFloatRelay new];
+		relay.to = hsQuick;
+		[cfg.userContentController addScriptMessageHandler:relay name:@"quick"];
+		WKWebView *web = [[WKWebView alloc] initWithFrame:hsQuick.contentView.bounds configuration:cfg];
+		web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+		[web setValue:@NO forKey:@"drawsBackground"];
+		web.navigationDelegate = hsQuick;
+		web.UIDelegate = hsQuick;
+		if (@available(macOS 13.3, *)) web.inspectable = YES;
+		hsQuick.web = web;
+		[hsQuick.contentView addSubview:web];
+		[hsQuick load];
+	}
+	hsQuickPlace();
+	[hsQuick makeKeyAndOrderFront:nil];
+	[hsQuick shown];
+}
+
 // hsFloatFollow: the mouse moves over the other apps, while the button is on (mouse events need no permission)
 static id hsFloatMonitor;
 static void hsFloatFollow(BOOL on) {
@@ -289,11 +445,13 @@ static void hsFloatWatchActive(void) {
 	watching = YES;
 	NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
 	[nc addObserverForName:NSApplicationDidBecomeActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+		if (hsQuickPicking) return;
 		hsBubbleHide();
+		hsQuickClose();
 		[hsFloat orderOut:nil];
 	}];
 	[nc addObserverForName:NSApplicationDidResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
-		if (!hsFloatWanted) return;
+		if (!hsFloatWanted || hsQuickPicking) return;
 		[hsFloat orderFrontRegardless];
 		[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.back()"];
 	}];
@@ -320,10 +478,12 @@ static int hsFloatScreens(double *out, int max) {
 }
 
 // hsFloatShow creates the panel the first time, then moves it to (x, y) and shows it.
-static void hsFloatShow(double x, double y, const void *png, int len, const char *page) {
+static void hsFloatShow(double x, double y, const void *png, int len, const char *page, const char *quick) {
+	NSString *chat = [NSString stringWithUTF8String:quick];
 	NSString *address = [NSString stringWithUTF8String:page];
 	NSData *data = [NSData dataWithBytes:png length:len]; // the copy, before dispatch
 	dispatch_async(dispatch_get_main_queue(), ^{
+		hsQuickPage = [NSURL URLWithString:chat];
 		if (hsFloat == nil) {
 			NSRect r = NSMakeRect(x, y, HS_FLOAT_SIZE, HS_FLOAT_SIZE);
 			hsFloat = [[HSFloatPanel alloc] initWithContentRect:r
@@ -342,7 +502,7 @@ static void hsFloatShow(double x, double y, const void *png, int len, const char
 			hsFloat.becomesKeyOnlyIfNeeded = YES;
 			HSFloatView *v = [[HSFloatView alloc] initWithFrame:NSMakeRect(0, 0, HS_FLOAT_SIZE, HS_FLOAT_SIZE)];
 			v.image = [[NSImage alloc] initWithData:data];
-			v.toolTip = @"Open HobStack";
+			v.toolTip = @"Open HobStack"; // until the assistant is there
 			hsFloat.contentView = v;
 			v.page = [NSURL URLWithString:address];
 			[v loadPage];
@@ -371,6 +531,8 @@ static void hsFloatHide(void) {
 		hsFloatWanted = NO;
 		hsFloatFollow(NO);
 		hsBubbleHide();
+		hsQuickClose();
+		hsQuick = nil;
 		[hsFloat orderOut:nil];
 		hsFloat = nil; // its page goes too
 	});
@@ -390,18 +552,20 @@ import (
 //go:embed appicon.png
 var floatIconPNG []byte
 
-// floatHooks: the data folder (for floatPos), the page it shows and what a click does; set by main before the button is shown.
+// floatHooks: the data folder (for floatPos), the pages of the button and of its small window, and how HobStack opens; set by
+// main before the button is shown.
 var floatHooks struct {
 	sync.Mutex
-	root, page string
-	open       func(chat bool)
+	root, page, quick string
+	open              func(chat bool)    // chat = on the newest unread lead's chat
+	openRoute         func(route string) // on a page ("#/p/3"), "" = as it was left
 }
 
 func floatingSupported() bool { return true }
 
-func setFloatingHooks(root, page string, open func(chat bool)) {
+func setFloatingHooks(root, page, quick string, open func(chat bool), openRoute func(route string)) {
 	floatHooks.Lock()
-	floatHooks.root, floatHooks.page, floatHooks.open = root, page, open
+	floatHooks.root, floatHooks.page, floatHooks.quick, floatHooks.open, floatHooks.openRoute = root, page, quick, open, openRoute
 	floatHooks.Unlock()
 }
 
@@ -412,11 +576,12 @@ func showFloating(on bool) {
 		return
 	}
 	floatHooks.Lock()
-	root, page := floatHooks.root, C.CString(floatHooks.page)
+	root, page, quick := floatHooks.root, C.CString(floatHooks.page), C.CString(floatHooks.quick)
 	floatHooks.Unlock()
-	defer C.free(unsafe.Pointer(page)) // hsFloatShow copies it before it returns
+	defer C.free(unsafe.Pointer(page)) // hsFloatShow copies them before it returns
+	defer C.free(unsafe.Pointer(quick))
 	o := floatOrigin(appprefs.Load(root).FloatPos, floatScreens())
-	C.hsFloatShow(C.double(o.X), C.double(o.Y), unsafe.Pointer(&floatIconPNG[0]), C.int(len(floatIconPNG)), page)
+	C.hsFloatShow(C.double(o.X), C.double(o.Y), unsafe.Pointer(&floatIconPNG[0]), C.int(len(floatIconPNG)), page, quick)
 }
 
 // floatScreens: the visible frames of the screens, the main screen first.

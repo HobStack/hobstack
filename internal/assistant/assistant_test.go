@@ -808,3 +808,10 @@ func TestSendFiles(t *testing.T) {
 		t.Fatal("a new chat without files can still read")
 	}
 }
+
+func TestTurnFromTheDesktop(t *testing.T) {
+	got := turn(Page{Route: QuickRoute, Section: "small window on the desktop"}, "mixed", nil, nil)
+	if !strings.HasPrefix(got, "The user is on: #/quick (small window on the desktop): quick questions") || !strings.Contains(got, "\nMode: mixed") {
+		t.Fatal(got)
+	}
+}

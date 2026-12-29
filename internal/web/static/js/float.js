@@ -22,7 +22,6 @@ function show(next, stopped = false) {
   const unread = !!status.unread || notices.length > 0;
   setBotState("kai", assistantState({ ...status, unread }), status.error ? "failed" : stopped ? "stopped" : "done");
   who.classList.toggle("news", unread);
-  tell(unread ? "news" : "read"); // a click then opens its chat
   speak();
 }
 
@@ -30,6 +29,7 @@ function show(next, stopped = false) {
 // (bubble-logic.js STAGES): each stage has another line. The native side draws it, not while the icon is hidden (HobStack in
 // front): then it is told again as the icon comes back.
 const GATHER_MS = 1200, GAP_MS = 60_000;
+let byLead = false; // of these words, a lead said some: a click on them opens that lead's chat, not the small window
 let told = false; // the bubble holds a lead's words
 let said = null, line = "", timer = 0, lastAt = -Infinity;
 const recent = [];
@@ -41,7 +41,8 @@ function speak() {
     told = true;
     said = null;
     const next = noticeLine(news);
-    if (next !== line) tell({ bubble: line = next });
+    byLead = notices.length > 0;
+    if (next !== line) tell({ bubble: line = next, lead: byLead });
     return;
   }
   if (told) { told = false; line = ""; tell({ bubble: "" }); } // read: back to its own
@@ -110,7 +111,7 @@ window.hsFloatButton = {
     clearTimeout(rest);
     rest = setTimeout(() => feedCursor(null), REST_MS);
   },
-  back: () => { if (line) tell({ bubble: line }); }, // the icon is on screen again
+  back: () => { if (line) tell({ bubble: line, lead: told && byLead }); }, // the icon is on screen again, or its small window closed
   drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
   drop: () => { spin = {}; },
   press: () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),

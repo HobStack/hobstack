@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HobStack</title>
+<link rel="stylesheet" href="app.css">
+<style>
+/* the small window beside the assistant's icon on the desktop (cmd/hobstack/floating_darwin.go): only its chat */
+html, body { height: 100%; min-height: 0; background: transparent !important; overflow: hidden; }
+html::before, html::after, body::before, body::after { display: none !important; } /* a theme's decorations */
+.quick { position: fixed; inset: 6px 12px 18px; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line-2); border-radius: 16px; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.quick-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; flex: none; }
+.quick-head h1 { margin: 0; flex: 1; min-width: 0; font: 650 14px var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-notices { display: grid; gap: 6px; padding: 0 12px; max-height: 30%; overflow-y: auto; flex: none; }
+.quick-notices:empty { display: none; }
+.quick-notice { text-align: left; border: 1px solid var(--amber-line); background: var(--amber-bg); color: var(--text); border-radius: 10px; padding: 7px 10px; font: 13px/1.4 var(--sans); cursor: pointer; }
+.quick-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.quick .hsa-list { padding: 8px 12px 14px; }
+.quick .hsa-answer, .quick .hsa-user { max-width: 100%; }
+.quick .hsa-compose { background: none; }
+.quick-off { margin: auto; padding: 20px; display: grid; gap: 10px; justify-items: center; color: var(--soft); text-align: center; }
+body > .hs-assistant-button, body > .hs-assistant-panel { display: none !important; } /* the chat is here */
+</style>
+</head>
+<body>
+<main id="quick" class="quick"></main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="js/quick.js"></script>
+</body>
+</html>

@@ -12,6 +12,7 @@ test("looksLikeSentence", () => {
 test("pageContext", () => {
   assert.deepEqual(pageContext("#/p/3/tasks?task=9", { project: { id: 3, name: "Atlas" }, task: { id: 90, number: 9 } }),
     { route: "#/p/3/tasks?task=9", projectId: 3, projectName: "Atlas", taskRef: "T-9", agentName: "", itemName: "", section: "tasks" });
+  assert.equal(pageContext("#/quick").section, "small window on the desktop");
   assert.equal(pageContext("#/p/3/tasks/9", { task: { ref: "T-9" } }).taskRef, "T-9");
   assert.equal(pageContext("#/p/3/team/7", { agent: { name: "Rex" } }).agentName, "Rex");
   assert.equal(pageContext("#/p/3/edit?tab=mcp", {}).section, "settings/mcp");

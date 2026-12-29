@@ -569,8 +569,8 @@ func start(args []string) error {
 
 	tr := startTray(func() { openUI(paths.Root, url) }, stop, func() int { return max(mgr.ActiveCount(), tm.ActiveCount()) })
 	defer tr.Close()
-	// the floating button on the desktop (macOS, Settings > App): click = open, drag = move
-	setFloatingHooks(paths.Root, url+"/float.html", func(chat bool) {
+	// the floating button on the desktop (macOS, Settings > App): click = the small window with the assistant, drag = move
+	setFloatingHooks(paths.Root, url+"/float.html", url+"/quick.html", func(chat bool) {
 		if chat { // the assistant or a lead has something unread
 			route := "#/kai"
 			if r := webSrv.NoticeRoute(); r != "" { // a lead's message comes first
@@ -580,6 +580,11 @@ func start(args []string) error {
 		} else {
 			openUI(paths.Root, url)
 		}
+	}, func(route string) {
+		if route != "" {
+			route = "/" + route
+		}
+		openUI(paths.Root, url+route)
 	})
 	webSrv.SetFloating(web.FloatingButton{Supported: floatingSupported(), Apply: showFloating})
 	if floatingSupported() && appprefs.Load(paths.Root).FloatingOn() {

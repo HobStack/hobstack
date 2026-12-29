@@ -8,6 +8,10 @@ let lastAt = 0;
 let kaiOpen = () => false;
 
 let chatOpen = () => 0;
+let focus = () => document.hasFocus();
+
+// setFocus: the small window on the desktop (quick.js) counts as looked at while it is open
+export function setFocus(f) { focus = f; }
 
 // setChatOpen: workspace.js says whose chat is on screen (an agent's id, 0 = none)
 export function setChatOpen(f) { chatOpen = f; }
@@ -22,7 +26,7 @@ function projectOf(hash) {
 
 function report(force) {
   const project = projectOf(location.hash);
-  const focused = document.visibilityState === "visible" && document.hasFocus();
+  const focused = document.visibilityState === "visible" && focus();
   const kai = kaiOpen();
   // a window over the chat (a task, a question) covers what the agent wrote
   const agent = document.querySelector(".modal-overlay, .hs-dialog-overlay") ? 0 : chatOpen() || 0;

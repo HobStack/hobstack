@@ -16,6 +16,16 @@ func goFloatClick(chat C.int) {
 	}
 }
 
+//export goFloatOpen
+func goFloatOpen(route *C.char) {
+	floatHooks.Lock()
+	open := floatHooks.openRoute
+	floatHooks.Unlock()
+	if open != nil {
+		go open(windowHash(C.GoString(route))) // only a page of the app, checked
+	}
+}
+
 //export goFloatMoved
 func goFloatMoved(x, y C.double) {
 	go floatMoved(float64(x), float64(y))

@@ -69,6 +69,8 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     }
   } else if (parts[0] === "setup" || parts[0] === "new") {
     ctx.section = "new-project";
+  } else if (parts[0] === "quick") {
+    ctx.section = "small window on the desktop"; // quick.js
   } else if (!parts.length) {
     ctx.section = "projects";
   }

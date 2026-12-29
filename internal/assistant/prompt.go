@@ -130,6 +130,9 @@ func promptFor(p appprefs.Assistant) string {
 	return out
 }
 
+// QuickRoute: the small window on the desktop (static/js/quick.js).
+const QuickRoute = "#/quick"
+
 // turn builds the message of one run: where the user is, the mode, the user's decisions on change cards since the
 // last turn, then the user's messages in order.
 func turn(page Page, mode string, notes []string, msgs []store.AssistantMessage) string {
@@ -148,6 +151,9 @@ func turn(page Page, mode string, notes []string, msgs []store.AssistantMessage)
 	}
 	if len(crumbs) > 0 {
 		b.WriteString(" (" + strings.Join(crumbs, " › ") + ")")
+	}
+	if page.Route == QuickRoute {
+		b.WriteString(": quick questions, over another app. Answer in a few sentences; a page you open comes up in HobStack.")
 	}
 	b.WriteString("\nMode: ")
 	if mode == "" {
