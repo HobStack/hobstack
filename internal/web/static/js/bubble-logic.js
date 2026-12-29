@@ -40,6 +40,9 @@ export function noticeLine(notices) {
   return `${notices.length} messages: ${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}`;
 }
 
+// fadeMs: how long a lead's words stay in the bubble, 5 to 10 seconds: time to read them
+export const fadeMs = (line) => Math.min(10_000, 5000 + [...line].length * 40);
+
 // stageAt: the last stage an unread message of this age has reached
 export const stageAt = (age) => STAGES.findLastIndex((from) => age >= from);
 // nextIn: ms until the next stage, 0 = there is none

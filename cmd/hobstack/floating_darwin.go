@@ -50,7 +50,7 @@ extern void hsSetFloatClosed(int closed); // menubar_darwin.go
 #define HS_BUBBLE_TAIL 8.0
 static HSFloatPanel *hsBubble;
 static void hsBubbleHide(void);
-static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked); // nothing while the button is not on screen
+static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade); // fade: ms until it goes by itself, 0 = stays; nothing while the button is not on screen
 static NSDate *hsQuiet; // Quiet for 1 hour: until then no bubble but the reminders the user asked for
 static BOOL hsIsQuiet(void) { return hsQuiet != nil && hsQuiet.timeIntervalSinceNow > 0; }
 static void hsBubblePlace(void);
@@ -154,7 +154,8 @@ static HSFloatPanel *hsFloat;
 	if ([m.body isKindOfClass:[NSDictionary class]]) {
 		NSString *line = ((NSDictionary *)m.body)[@"bubble"];
 		if (![line isKindOfClass:[NSString class]] || line.length == 0) hsBubbleHide();
-		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"lead"] isEqual:@YES], [((NSDictionary *)m.body)[@"asked"] isEqual:@YES]);
+		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"lead"] isEqual:@YES], [((NSDictionary *)m.body)[@"asked"] isEqual:@YES],
+			[((NSDictionary *)m.body)[@"fade"] isKindOfClass:[NSNumber class]] ? [((NSDictionary *)m.body)[@"fade"] doubleValue] : 0);
 		return;
 	}
 	self.live = [m.body isEqual:@"ready"];
@@ -370,7 +371,18 @@ static void hsBubblePlace(void) {
 	[hsBubble setFrameOrigin:NSMakePoint(x, y)];
 }
 
-static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked) {
+// hsBubbleFade: the bubble b goes by itself after ms, but not from under the cursor; the page is told, so it is not said again.
+// A bubble hidden earlier (HobStack came forward) is not counted: it is shown again as the button comes back.
+static void hsBubbleFade(NSPanel *b, double ms) {
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ms * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+		if (hsBubble != b) return;
+		if (NSPointInRect(NSEvent.mouseLocation, b.frame)) { hsBubbleFade(b, 1000); return; }
+		hsBubbleHide();
+		[(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.gone()"];
+	});
+}
+
+static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade) {
 	if (hsIsQuiet() && !asked) return;
 	if (hsFloat == nil || !hsFloat.visible || hsQuickShown()) return; // the small window shows it itself
 	hsBubbleHide();
@@ -402,6 +414,7 @@ static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked) {
 	[hsBubble orderFrontRegardless];
 	NSPanel *mine = hsBubble;
 	[NSAnimationContext runAnimationGroup:^(NSAnimationContext *c) { c.duration = 0.18; mine.animator.alphaValue = 1; } completionHandler:nil];
+	if (fade > 0) hsBubbleFade(mine, fade);
 }
 
 // ---------- the small window: a chat with the assistant, beside the button ----------

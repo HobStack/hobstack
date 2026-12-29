@@ -31,8 +31,8 @@ To steer one agent's work, comment on its task.
 
 ## Asking a lead to let you know
 Say it in the chat: "let me know when the Docker image is ready". When it happens (or fails) the lead sends a short message that
-stays until you open its chat:
-- on the desktop, the bubble next to Kai's icon shows the lead's name and words; a click opens that lead's chat (with several, "2 messages: Lead, Quill" opens the newest);
+stays unread until you open its chat:
+- on the desktop, the bubble next to Kai's icon shows the lead's name and words for 5 to 10 seconds; a click opens that lead's chat (with several, "2 messages: Lead, Quill" opens the newest);
 - in HobStack, the lead gets the surprised face and an "!" on its tab (a tab opens by itself when it has none), a line under **Needs you** on Kai's page, and a
   message in the corner with **Show**;
 - without the desktop icon (or with its bubble off) and with HobStack not in front, a normal system notification.

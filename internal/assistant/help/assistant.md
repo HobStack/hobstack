@@ -97,7 +97,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 
 ## Messages from leads you have not read
 When a lead writes in its chat and you are not reading it, its avatar in the tabs smiles with the head tilted (a dot without an avatar), and its tab
-opens if it was closed. Once its whole team has finished, the bubble next to the desktop icon says who wrote and the first line (or a system
+opens if it was closed. Once its whole team has finished, the bubble next to the desktop icon says who wrote and the first line for a few seconds (or a system
 notification, with HobStack not in front). Opening the lead's chat clears it.
 
 ## The signs on the avatars
