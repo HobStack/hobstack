@@ -27,12 +27,16 @@ export function liveNow(box, label, before = null) {
   };
 }
 
-// sentence: label shows what it is told, each for at least HOLD_MS, the last one wins. -> say(text)
-export function sentence(label) {
+// sentence: label shows what it is told, each for at least HOLD_MS, the last one wins. every = none is skipped: they wait their
+// turn, a little quicker. -> say(text)
+export function sentence(label, every = false) {
   label.classList.add("live-now");
-  let shownAt = -Infinity, next = "", timer = 0;
+  let shownAt = -Infinity, next = "", timer = 0, queue = [];
+  const later = () => { timer = setTimeout(show, Math.max(0, shownAt + (every ? 800 : HOLD_MS) - performance.now())); };
   const show = () => {
     timer = 0;
+    if (every) next = queue.shift();
+    if (queue.length) setTimeout(() => { if (!timer) later(); });
     if (!next || label.textContent === next) return;
     label.textContent = next;
     label.classList.remove("fresh");
@@ -41,11 +45,13 @@ export function sentence(label) {
     shownAt = performance.now();
   };
   const say = (text) => {
-    next = text;
-    if (!timer) timer = setTimeout(show, Math.max(0, shownAt + HOLD_MS - performance.now()));
+    if (!every) next = text;
+    else if (text !== (queue.at(-1) ?? next)) queue.push(text);
+    else return; // told again: the page was only drawn again
+    if (!timer) later();
   };
   // reset: at once, for a new run
-  say.reset = (text) => { clearTimeout(timer); timer = 0; next = label.textContent = text; shownAt = -Infinity; };
+  say.reset = (text) => { clearTimeout(timer); timer = 0; queue = []; next = label.textContent = text; shownAt = -Infinity; };
   return say;
 }
 

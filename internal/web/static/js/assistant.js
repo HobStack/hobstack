@@ -314,7 +314,7 @@ function build() {
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, say: sentence(doing), working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, say: sentence(doing, true), working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
   s.ui.checkTop = watchTop(list, () => s.pager?.older());
   document.body.append(button, panel);
   drawPersona();

@@ -5,6 +5,8 @@ package assistant
 
 import (
 	"encoding/json"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"hobstack/internal/runner"
@@ -40,9 +42,10 @@ func (m *Manager) heard(r *run, line []byte) {
 		return
 	}
 	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-		Doing
+		Type  string         `json:"type"`
+		Text  string         `json:"text"`
+		Name  string         `json:"name"`
+		Input map[string]any `json:"input"`
 	}
 	if json.Unmarshal(ev.Message.Content, &blocks) != nil {
 		return
@@ -52,10 +55,11 @@ func (m *Manager) heard(r *run, line []byte) {
 			r.said = strings.TrimSpace(r.said + "\n\n" + b.Text)
 		}
 		if b.Type == "tool_use" {
+			d := m.doingOf(b.Name, b.Input)
 			m.mu.Lock()
 			now := m.cur == r && !r.finishing
 			if now {
-				r.doing = &b.Doing
+				r.doing = d
 			}
 			m.mu.Unlock()
 			if now {
@@ -84,4 +88,51 @@ func (m *Manager) heard(r *run, line []byte) {
 			m.publish("message", row)
 		}
 	}
+}
+
+var aboutPath = regexp.MustCompile(`^/api/(projects|agents|tasks)/(\d+)`)
+
+// doingOf: a tool call as the pages tell it, with the name of what it is about when it can be told
+func (m *Manager) doingOf(name string, in map[string]any) *Doing {
+	d := &Doing{Name: name}
+	d.Input.URL, _ = in["url"].(string)
+	d.Input.File, _ = in["file_path"].(string)
+	db := m.d.DB
+	if at := aboutPath.FindStringSubmatch(argString(in, "path")); at != nil {
+		id, _ := strconv.ParseInt(at[2], 10, 64)
+		switch at[1] {
+		case "projects":
+			if p, err := db.GetProject(id); err == nil {
+				d.About = p.Name
+			}
+		case "agents":
+			if a, err := db.GetAgent(id); err == nil {
+				d.About = a.Name
+			}
+		case "tasks":
+			if t, err := db.GetTask(id); err == nil {
+				d.About = t.Ref() + " " + t.Title
+			}
+		}
+		return d
+	}
+	if argString(in, "machine") != "" { // the ids and the names are that computer's
+		d.About = argString(in, "agent")
+		return d
+	}
+	if d.About = argString(in, "agent"); d.About != "" {
+		return d
+	}
+	p, err := m.findProject(in["project"])
+	if err != nil {
+		return d
+	}
+	d.About = p.Name
+	if in["task"] != nil {
+		d.About = "" // of a task, not of its whole project
+		if t, err := m.findTask(p, in["task"]); err == nil {
+			d.About = t.Ref() + " " + t.Title
+		}
+	}
+	return d
 }

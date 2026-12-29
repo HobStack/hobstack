@@ -48,5 +48,8 @@ test("the assistant: a sentence of its own for every tool it has", () => {
   assert.ok(list.includes("do_action") && list.length > 35, String(list));
   for (const name of list) assert.notEqual(actionText("mcp__team__" + name), "Working on it", name);
   assert.equal(doingText({ doing: { name: "WebFetch", input: { url: "https://go.dev/doc" } } }), "Reading go.dev");
+  assert.equal(doingText({ doing: { name: "mcp__team__get_project", about: "Payment Service", input: {} } }), "Looking at Payment Service");
+  assert.equal(doingText({ doing: { name: "mcp__team__get_project", input: {} } }), "Looking at a project");
+  assert.equal(doingText({ doing: { name: "mcp__team__read_help", about: "x", input: {} } }), "Checking the guide");
   assert.equal(doingText({ doing: null }), "");
 });

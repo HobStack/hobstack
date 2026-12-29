@@ -467,7 +467,7 @@ takes hold, the assistant's create_task too. Nobody hears of it (no note to the 
 between columns keeps it held; take_task on it is refused unless the user's message names it (namesTask). The assistant approves with resume_task, at once only when the user asked (never direct otherwise in Mixed).
 Done (live work in words): a run's live block (chat, the wizard's analysis and its chat) is one sentence that changes with what the agent does (live-logic.js actionText, tested: a Bash call's own description, else its kind; ToolSearch says nothing;
 a new MCP tool gets its sentence in TEAM), at least 1.2 s each, with the agent's last words under it; the raw steps are behind Details (live.js liveNow).
-The assistant's bubble says it too, beside the dots: Status.doing (assistant/aside.go: the tool's name, its url / file) -> live-logic.js doingText; "Thinking" until its first tool. A new assistant tool gets its sentence in TEAM (tested against TestAssistantToolsOnly).
+The assistant's bubble says it too, beside the dots: Status.doing (assistant/aside.go: the tool's name, its url / file, about = the project's, agent's or task's name; each sentence is shown in turn, 0.8 s) -> live-logic.js doingText; "Thinking" until its first tool. A new assistant tool gets its sentence in TEAM (tested against TestAssistantToolsOnly).
 Done (macOS Developer ID signing + notarization, only in GitHub Actions; guide in docs/macos-signing.md): scripts/build-mac.sh
 without MACOS_SIGN_IDENTITY stays ad-hoc (nothing is configured locally); with it, it signs the binaries in the tar.gz, the .app and the
 .dmg (hardened runtime, timestamp) and notarization is mandatory (MACOS_NOTARY_APPLE_ID / _TEAM_ID / _PASSWORD, otherwise an

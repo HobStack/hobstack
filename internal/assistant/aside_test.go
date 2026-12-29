@@ -1,10 +1,12 @@
 package assistant
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"hobstack/internal/runner"
+	"hobstack/internal/store"
 )
 
 const (
@@ -94,7 +96,21 @@ func TestStatusSaysWhatItDoes(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 	e.hear(strings.Replace(callLine, `"input":{}`, `"input":{"project":"Probe"}`, 1))
-	if d := e.m.Status().Doing; d == nil || d.Name != "mcp__team__get_project" {
+	if d := e.m.Status().Doing; d == nil || d.Name != "mcp__team__get_project" || d.About != "" {
+		t.Fatalf("no such project: %+v", d)
+	}
+	p := store.Project{Name: "Payment Service", Workdir: t.TempDir(), MaxParallel: 1}
+	if _, err := e.st.CreateProject(&p); err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []string{`{"project":"payment service"}`, fmt.Sprintf(`{"project":%d}`, p.ID), fmt.Sprintf(`{"path":"/api/projects/%d/links"}`, p.ID)} {
+		e.hear(strings.Replace(callLine, `"input":{}`, `"input":`+in, 1))
+		if d := e.m.Status().Doing; d == nil || d.About != "Payment Service" {
+			t.Fatalf("%s: %+v", in, d)
+		}
+	}
+	e.hear(strings.Replace(callLine, `"input":{}`, `"input":{"project":"Payment Service","agent":"Mara"}`, 1))
+	if d := e.m.Status().Doing; d == nil || d.About != "Mara" {
 		t.Fatalf("%+v", d)
 	}
 	e.hear(`{"type":"assistant","message":{"content":[{"type":"tool_use","name":"WebFetch","input":{"url":"https://go.dev"}}]}}`)

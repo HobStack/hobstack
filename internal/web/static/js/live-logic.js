@@ -61,8 +61,20 @@ export function actionText(name, input = {}) {
 
 // doingText: what the assistant does, from its status; "" = nothing worth saying (the sentence on screen stays)
 export function doingText(status) {
-  return status?.doing ? actionText(status.doing.name, status.doing.input) : "";
+  const d = status?.doing;
+  if (!d) return "";
+  const about = ABOUT[/^mcp__team__(.+)$/.exec(d.name || "")?.[1]];
+  return d.about && about ? about(clip(d.about, 50)) : actionText(d.name, d.input);
 }
+
+// ABOUT: the same with what it is about, when the server knows it (assistant/aside.go aboutOf): a project's, an agent's or a task's name
+const at = (what) => `Looking at ${what}`;
+const ABOUT = {
+  get_project: at, api_get: at, get_task: at, get_agent_chat: (who) => `Reading the chat with ${who}`, message_agent: (who) => `Writing to ${who}`,
+  create_task: (p) => `Handing out a task in ${p}`, start_team: (p) => `Starting the team of ${p}`, stop_team: (p) => `Stopping the team of ${p}`,
+  update_project: (p) => `Changing ${p}`, update_agent: (who) => `Changing ${who}`, start_debate: (p) => `Starting a debate in ${p}`,
+  comment_task: (t) => `Commenting on ${t}`, decide_task: (t) => `Deciding on ${t}`, move_task: (t) => `Moving ${t}`, stop_task: (t) => `Stopping ${t}`, resume_task: (t) => `Starting ${t} again`,
+};
 
 // a server's name: "hobstack-library" -> "hobstack library"
 const words = (name) => clip(name.replace(/^plugin_/, "").replace(/[_-]+/g, " ").trim(), 40);

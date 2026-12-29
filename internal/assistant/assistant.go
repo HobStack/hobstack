@@ -126,6 +126,7 @@ type Status struct {
 // Doing: a tool call of the run, for the sentence beside the dots (live-logic.js actionText): only what the sentence needs.
 type Doing struct {
 	Name  string `json:"name"`
+	About string `json:"about,omitempty"` // the project, the agent or the task it is about, by name
 	Input struct {
 		URL  string `json:"url,omitempty"`
 		File string `json:"file_path,omitempty"`
