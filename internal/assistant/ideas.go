@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ const (
 )
 
 // habitTools: they read, note and suggest; the only ones a look has besides the read tools.
-var habitTools = []string{"get_habits", "suggest_idea", "ask_question", "remember_fact", "forget_fact"}
+var habitTools = []string{"get_habits", "suggest_idea", "order_tool", "ask_question", "remember_fact", "forget_fact"}
 
 // op kinds of the cards: nothing happens at Apply but the row's status; the work is the card's "then"
 const (
@@ -203,6 +204,84 @@ func (m *Manager) SuggestFrom(projectID int64, agent string, args map[string]any
 	}
 	m.noteText(fmt.Sprintf("%s suggested #%d to the user: %s. It waits on its card.", agent, b.ID, b.Title))
 	return "The user has it as a card in " + m.prefs().DisplayName() + "'s chat. Do not do it yourself; go on with your work.", nil
+}
+
+const orderedTool = "tool-" // the topic of an ordered tool, so it is not ordered twice
+
+var toolName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+
+// orderTool is the order_tool tool. HobStack checks the count itself: a tool nobody needs costs a run and a decision.
+func (m *Manager) orderTool(r *run, args map[string]any) (string, error) {
+	if m.d.OrderTool == nil {
+		return "", errors.New("tools cannot be ordered here")
+	}
+	if m.prefs().IdeasOff && r.look {
+		return "", errors.New("the user turned suggestions off")
+	}
+	p, err := m.findProject(args["project"])
+	if err != nil {
+		return "", err
+	}
+	name, what := argString(args, "name"), argString(args, "what")
+	if !toolName.MatchString(name) {
+		return "", errors.New("name: lowercase letters, digits and dashes, 2-40 characters")
+	}
+	if what = strings.TrimSpace(redactText(what)); what == "" || tooLong(what, 1500) {
+		return "", errors.New("what: 1 to 1500 characters")
+	}
+	h, err := m.d.DB.Habits(p.ID, m.now().AddDate(0, 0, -habitDays), 1)
+	if err != nil {
+		return "", err
+	}
+	counted := map[string]int{}
+	for _, c := range topCommands(h.Commands, 1000) {
+		counted[c.Text] = c.Count
+	}
+	list, _ := args["commands"].([]any)
+	var lines []string
+	for _, x := range list {
+		s, _ := x.(string)
+		if n := counted[strings.TrimSpace(s)]; n < 5 {
+			return "", fmt.Errorf("commands: %q was not run 5 times in %s (copy it from get_habits, without the count)", s, p.Name)
+		} else {
+			lines = append(lines, fmt.Sprintf("- %s (%d times)", redactText(strings.TrimSpace(s)), n))
+		}
+	}
+	if len(lines) == 0 {
+		return "", errors.New("commands: at least one")
+	}
+	m.changeMu.Lock()
+	defer m.changeMu.Unlock()
+	ideas, err := m.d.DB.Ideas()
+	if err != nil {
+		return "", err
+	}
+	for _, i := range ideas {
+		if strings.HasPrefix(i.Topic, orderedTool) && sameDay(i.CreatedAt, m.now()) {
+			return "", errors.New("you already asked for a tool today: keep it for tomorrow")
+		}
+	}
+	if err := m.mayAsk(store.IdeaSuggestion, p.ID, orderedTool+name, "The tool "+name); err != nil {
+		return "", err
+	}
+	by := m.prefs().DisplayName()
+	task, err := m.d.OrderTool(p.ID, by, name, what+"\n\nIt replaces what the agents here run again and again, counted in the last two months:\n"+strings.Join(lines, "\n"))
+	if err != nil {
+		return "", err
+	}
+	idea := store.Idea{ProjectID: p.ID, Kind: store.IdeaSuggestion, Topic: orderedTool + name, Title: "The tool " + name}
+	if err := m.d.DB.AddIdea(&idea); err != nil {
+		return "", err
+	}
+	if err := m.d.DB.DecideIdea(idea.ID, store.IdeaApplied); err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	if m.cur == r && r.look {
+		r.cards = append(r.cards, fmt.Sprintf("the tool %s is being made in %s (%s)", name, p.Name, task.Ref()))
+	}
+	m.mu.Unlock()
+	return fmt.Sprintf("The lead of %s makes it on %s. The user decides on the finished tool in Needs you; tell them in one sentence what it will save them.", p.Name, task.Ref()), nil
 }
 
 func (m *Manager) askTool(runID string, args map[string]any) (string, error) {
@@ -454,7 +533,7 @@ func (m *Manager) noteText(text string) {
 // ---- the daily look ----
 
 const lookTurn = `Nobody wrote to you: once a day, after the user worked, HobStack gives you a moment to look for ways to help them. In this
-run you change nothing: you read, and you leave cards with suggest_idea or ask_question.
+run you change nothing: you read, and you leave cards with suggest_idea or ask_question (and may order one tool, step 3).
 
 1. Below is what the user and the agents did in the last weeks, counted by HobStack, and what each project already has set up.
    Look for what repeats: things the user asks again and again, says again when they send work back, or does by hand between
@@ -467,6 +546,8 @@ run you change nothing: you read, and you leave cards with suggest_idea or ask_q
    does it. Never write a number you did not count or read here.
 3. suggest_idea for what is worth it, the most useful first, at most %d now. One that saves real work beats five small ones;
    none is a good answer too.
+   Commands the agents of a project run 5 times or more, always in the same way, are a small script: order_tool has its lead
+   make it, instead of a suggestion. Look at how they are used first (get_task, api_get); at most one, the one that saves most.
 4. When something you need is only in the user's head, ask it with ask_question: one short question, with answers to choose from.
 5. remember_fact what you found out for sure and will need again (how a project is put in production, a rule the user
    repeats). Correct or forget what turned out wrong. Only you read these: something the agents should do differently is a
@@ -655,7 +736,7 @@ func (m *Manager) lookDone(r *run, o runner.Outcome) {
 				m.publish("message", msg)
 			}
 		}
-		m.noteText("By yourself, in your daily look, you left these cards for the user: " + strings.Join(cards, "; "))
+		m.noteText("By yourself, in your daily look, you left these for the user: " + strings.Join(cards, "; "))
 		if m.d.Report != nil {
 			m.d.Report(m.prefs().DisplayName(), cut("I have a suggestion: "+strings.Join(cards, "; "), 200))
 		}

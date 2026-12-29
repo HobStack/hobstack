@@ -369,6 +369,7 @@ var assistantTools = []Tool{
 			"account_id":    map[string]any{"type": "integer", "description": "The Claude account it works on (id from get_overview), 0 = Default; the team must be stopped"},
 			"task_sessions": map[string]any{"type": "boolean", "description": "A new Claude session for each task"},
 			"context_limit": map[string]any{"type": "integer", "enum": []int{0, 100000, 200000, 300000, 500000}, "description": "Start a fresh session over this many tokens, 0 = never"},
+			"is_tool":       map[string]any{"type": "boolean", "description": "What the project builds is a tool for the other projects: its team publishes new versions, and problems the others have with it reach it as tasks"},
 		}),
 	},
 	{
@@ -653,6 +654,18 @@ var assistantTools = []Tool{
 		})),
 	},
 	{
+		Name: "order_tool",
+		Description: "Asks a project's lead to make a small script for commands its agents run again and again (get_habits lists them), so they stop writing them each time. " +
+			"No approval now: the user sees the finished, tested tool on a card and publishes it or not. One a day, only for commands HobStack counted 5 times or more, " +
+			"and only when the steps are always the same; what needs thought stays with the agents.",
+		InputSchema: schema([]string{"project", "name", "commands", "what"}, map[string]any{
+			"project":  str("The project's name or id"),
+			"name":     str("The tool's name, lowercase-with-dashes, e.g. deploy-check"),
+			"commands": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The repeated commands it replaces, exactly as get_habits writes them"},
+			"what":     str("What the tool does, what it takes as arguments, what it prints and when it fails; at most 1500 characters, without passwords or keys"),
+		}),
+	},
+	{
 		Name: "ask_question",
 		Description: "Asks the user one short thing that only they know and that would help you help them (how a project is put in production, where the requests come from). " +
 			"One a day. The answer is kept with what you know about them. Not for what the conversation needs right now: ask that in your message.",
@@ -781,7 +794,7 @@ var extraToolsArg = map[string]any{"type": "array", "items": map[string]any{"typ
 // assistantReads: the assistant's tools that change nothing in HobStack
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
 	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following", "remind_user", "cancel_reminder",
-	"get_habits", "suggest_idea", "ask_question", "remember_fact", "forget_fact"}
+	"get_habits", "suggest_idea", "order_tool", "ask_question", "remember_fact", "forget_fact"}
 
 // every change tool takes "then" (what the assistant goes on with after the user's Apply) and "user_asked"
 func init() {
@@ -1327,7 +1340,9 @@ var requestWorkTool = Tool{
 var proposeLibraryTool = Tool{
 	Name: "propose_library_item",
 	Description: "Proposes something you built here for the shared Library, so other projects can use it: a script (tool), " +
-		"instructions (skill, a folder with SKILL.md) or an MCP server. The user reviews and publishes it; keep using it in this project meanwhile.",
+		"instructions (skill, a folder with SKILL.md) or an MCP server. The user reviews and publishes it; keep using it in this project meanwhile. " +
+		"Make a tool when you run the same few commands for the third time, or write a helper another task will need. A tool has test.sh among its files: HobStack runs it, exit 0 = it works. " +
+		"The name of a tool already in the Library = its next version: give all its files; when the test passes and it asks for nothing new, every project that uses it gets it at once.",
 	InputSchema: schema([]string{"kind", "name", "description", "files"}, map[string]any{
 		"kind":        map[string]any{"type": "string", "enum": []string{"tool", "skill", "mcp"}},
 		"name":        str("lowercase-with-dashes, e.g. pdf-offer"),
@@ -1339,6 +1354,17 @@ var proposeLibraryTool = Tool{
 		"url":         str("mcp (remote): the server URL"),
 		"needs":       map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"network", "write", "browser", "shell"}}},
 		"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of secrets each project provides, e.g. META_TOKEN (not PATH, HOME, LD_*, DYLD_* and similar). For a remote mcp they are HTTP header names, e.g. X-Api-Key, or AUTH_TOKEN (sent as Authorization: Bearer). A tool with secrets cannot use run as its entry."},
+	}),
+}
+
+// reportToolProblemTool: every agent of a team; the Library's tools are in its turn.
+var reportToolProblemTool = Tool{
+	Name: "report_tool_problem",
+	Description: "A tool from the Library (listed in your turn) fails, gives wrong results or lacks something you need. Either its own project gets it as a task, with no approval, " +
+		"or you are told how to repair it yourself. Not for a mistake in how you called it: read the tool first.",
+	InputSchema: schema([]string{"tool", "problem"}, map[string]any{
+		"tool":    str("The tool's name"),
+		"problem": str("What you ran, what happened and what you expected; without passwords or keys"),
 	}),
 }
 
@@ -1504,7 +1530,7 @@ func toolsFor(c Caller) []Tool {
 			out = append(out, leadControlTools...)
 		}
 	}
-	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool, installThemeTool)
+	out = append(out, reportToolProblemTool, askUserTool, attachFilesTool, installMCPTool, proposeModTool, installThemeTool)
 	if c.IsRoot {
 		out = append(out, notifyUserTool, suggestIdeaTool)
 	}

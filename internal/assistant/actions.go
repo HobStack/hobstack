@@ -164,6 +164,7 @@ var actionGroups = []actionGroup{
 		{"POST /api/library/{item}/publish", "Publish an item", "note: text; skipTest: true / false", code},
 		{"POST /api/library/{item}/decline", "Decline a proposed item", "keep: true = keep the published version; skipTest: true / false", ""},
 		{"POST /api/library/{item}/unpublish", "Unpublish an item", "", unlessAsked},
+		{"POST /api/library/{item}/go-back", "Use an older version of a tool again", "versionId: from GET /api/library/{item}", unlessAsked},
 		{"POST /api/library/items/{item}/source/check", "Check a skill for updates", "", ""},
 	}},
 	{"Your own skills and MCP servers (GET /api/assistant/library lists what you have and can have; adding a new one: open #/kai/settings/tools)", []action{

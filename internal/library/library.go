@@ -34,6 +34,9 @@ func Limits(kind string) (files int, bytes int64) {
 	if kind == store.KindSkill {
 		return 200, 10 << 20
 	}
+	if kind == ToolProject {
+		return 200, 20 << 20
+	}
 	return 20, 1 << 20
 }
 
@@ -828,7 +831,7 @@ func (l *Lib) build(o owner) (Build, error) {
 		}
 	}
 	if len(toolLines) > 0 {
-		out.TurnLines = append(append([]string{"Library tools (run them with Bash):"}, toolLines...), out.TurnLines...)
+		out.TurnLines = append(append([]string{"Library tools (run them with Bash; prefer them to doing the same by hand):"}, append(toolLines, brokenTool)...), out.TurnLines...)
 	}
 	if line := workSkillsLine(workSkills); line != "" {
 		out.TurnLines = append([]string{line}, out.TurnLines...)
@@ -861,6 +864,9 @@ func (l *Lib) build(o owner) (Build, error) {
 	out.PluginDir = final
 	return out, nil
 }
+
+// brokenTool: what an agent does about a tool that is not good enough, instead of working around it.
+const brokenTool = "When one of these fails, is wrong or lacks something you need, call report_tool_problem: it says who repairs it and how."
 
 // PluginName: the project plugin's name; its skills are called "<PluginName>:<skill>".
 const PluginName = "hobstack-library"

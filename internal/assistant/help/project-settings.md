@@ -11,6 +11,8 @@ Linked projects, Commands and the Library tabs save at once.
 ## General
 - **Brief**: Avatar (Upload image…, Remove), Name, "Category · filters projects in the list", "Goal · what done looks
   like", "Shared context · every agent reads it".
+- **This project is a tool**: its team publishes new versions of a Library tool for your other projects, and the problems they
+  have with it arrive here as tasks (see Library: tools).
 - **Folders** (+ Add folder): Name, Path (Browse...), "Context for this folder" (Load CLAUDE.md), Remove folder, and
   **Set up agents with AI** (an AI reads that folder and proposes new agents; save your changes first). Each agent
   works and writes in its own folder and reads the others; the first folder is the default. When another project already

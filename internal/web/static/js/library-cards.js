@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
-import { run, chips, cmdBox, publishItem, keepItem, ago } from "./library.js";
+import { run, chips, cmdBox, publishItem, keepItem, declineItem, toolReview, ago } from "./library.js";
 import { signInButton, disconnect } from "./mcp-signin.js";
 import { confirmDialog } from "./dialog.js";
 
@@ -19,15 +19,18 @@ const publish = publishItem;
 export function libraryProposalBox(it, { onDone }) {
   const pub = el("button", { type: "button", class: "btn small primary" }, "Publish");
   pub.addEventListener("click", () => publish(it, pub, onDone));
+  const second = el("button", { type: "button", class: "btn small" }, it.update ? "Decline" : "Publish for all projects");
+  second.addEventListener("click", () => it.update ? declineItem(it, second, onDone) : publish(it, second, onDone, true));
   return el("div", { class: "question library-prop" },
-    el("div", { class: "question-head" }, el("strong", {}, `Library · ${kindLabel(it).toUpperCase()}`),
+    el("div", { class: "question-head" }, el("strong", {}, it.update ? "New version of a tool" : `Library · ${kindLabel(it).toUpperCase()}`),
       it.madeBy ? el("span", {}, `by ${it.madeBy}`) : null),
     el("p", { class: "question-text" }, el("code", { class: "lib-name" }, it.name)),
-    it.description ? el("p", { class: "question-text hint" }, it.description) : null,
+    it.description ? el("p", { class: "question-text hint" }, it.update?.note || it.description) : null,
+    toolReview(it),
     cmdBox(it),
     el("div", { class: "actions" },
       el("a", { class: "btn small", href: `#/library/item/${it.id}?tab=code` }, "Review"),
-      el("span", { class: "grow" }), pub));
+      el("span", { class: "grow" }), it.kind === "tool" ? second : null, pub));
 }
 
 // librarySharePrompt: the "Share to Tool library?" card in the chat (mockup 13)
@@ -55,15 +58,16 @@ export function librarySharePrompt(it, { onDone }) {
   }).catch(() => {});
   const pub = el("button", { type: "button", class: "btn primary" }, "Publish");
   pub.addEventListener("click", () => publish(it, pub, onDone));
-  const keep = el("button", { type: "button", class: "btn ghost keep" }, "Keep in this project");
-  keep.addEventListener("click", () => keepItem(it, keep, onDone));
+  const keep = el("button", { type: "button", class: "btn ghost keep" }, it.update ? "Decline" : "Keep in this project");
+  keep.addEventListener("click", () => it.update ? declineItem(it, keep, onDone) : keepItem(it, keep, onDone));
   const hasSecrets = (it.secrets || []).length > 0;
   return el("div", { class: "share-card" },
-    el("div", { class: "share-title" }, el("span", { class: "dot-amber" }), `Share to ${kindLabel(it)} library?`),
+    el("div", { class: "share-title" }, el("span", { class: "dot-amber" }), it.update ? "Publish its new version?" : `Share to ${kindLabel(it)} library?`),
     el("div", { class: "share-main" },
       el("code", { class: "lib-name" }, it.name),
       el("span", { class: "label-tag" }, it.kind === "tool" ? "script" : it.kind),
       el("span", { class: "grow" }), stats),
+    toolReview(it),
     cmdBox(it),
     (it.needs || []).length || hasSecrets ? el("div", { class: "chips" }, chips(it)) : null,
     hasSecrets ? el("p", { class: "share-note" }, "Secrets stay in each project. Each project provides its own value when it installs it.") : null,

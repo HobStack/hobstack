@@ -29,6 +29,9 @@ function accessText(r) {
 // needRows: one project's rows, in the board's order: account, usage limit, questions, fill-ins, stuck, access, agent
 // requests, MCP, hooks, mods, work, Library. Each row: { key, text, href? } (href: the task's window for a row about a task;
 // the others are settled in Needs you on the board, or above the field of the project's chat; lead = the root lead that asks, when one does).
+// proposalKey: a Library proposal, or a published tool's new version that waits (as in notify_source.go)
+export const proposalKey = (it) => it.update ? `lu:${it.update.id}` : `l:${it.id}`;
+
 export function needRows(p) {
   const names = new Map((p.agents || []).map((a) => [a.id, a.name]));
   const who = (id) => names.get(id) || "An agent";
@@ -49,7 +52,7 @@ export function needRows(p) {
   for (const r of p.hookRequests || []) add(`hk:${r.id}`, `${r.agentName || who(r.agentId)} wants ${r.hookId ? "to change the hook" : "a hook:"} ${r.name}`, 0, r.agentId);
   for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`, 0, r.agentId);
   for (const r of p.workRequests || []) add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`);
-  for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
+  for (const it of p.libraryProposals || []) add(proposalKey(it), `${it.madeBy || "An agent"} ${it.update ? "made a new version of" : "proposed"} ${it.name}${it.update ? "" : " for the Library"}`);
   for (const c of p.longCommands || []) add(`lc:${c.id}`, `${c.ref}: ${c.label} has been running for hours`, c.taskId);
   for (const n of p.notices || []) if (!n.message) rows.push({ key: `n:${n.id}`, text: `${n.agentName}: ${n.text}`, href: `#/p/${p.id}/chat/${n.agentId}`, notice: n.agentId });
   return rows;
@@ -133,6 +136,6 @@ export function chatNeeds(p, leadId) {
   for (const x of p.hookRequests || []) add("hook", `hk:${x.id}`, { ...x, taskId: null }, x.agentId);
   for (const x of p.modRequests || []) add("mod", `mod:${x.id}`, { ...x, taskId: null }, x.agentId, `:${x.version}`);
   for (const x of p.workRequests || []) add("work", `w:${x.id}`, { ...x, taskId: null }, 0);
-  for (const x of p.libraryProposals || []) add("library", `l:${x.id}`, { ...x, taskId: null }, x.madeByAgentId);
+  for (const x of p.libraryProposals || []) add("library", proposalKey(x), { ...x, taskId: null }, x.madeByAgentId);
   return out;
 }

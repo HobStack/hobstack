@@ -424,6 +424,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/library/{id}/publish", s.publishLibraryItem)
 	mux.HandleFunc("POST /api/library/{id}/decline", s.declineLibraryItem)
 	mux.HandleFunc("POST /api/library/{id}/unpublish", s.unpublishLibraryItem)
+	mux.HandleFunc("POST /api/library/{id}/go-back", s.goBackLibraryItem)
 	mux.HandleFunc("GET /api/projects/{id}/library", s.listProjectLibrary)
 	mux.HandleFunc("GET /api/projects/{id}/skills", s.projectSkills)
 	mux.HandleFunc("PUT /api/projects/{id}/library/{item}", s.putProjectLibrary)

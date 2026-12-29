@@ -88,6 +88,8 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return b.m.getHabits(args)
 	case "suggest_idea":
 		return b.m.suggestTool(r.id, args)
+	case "order_tool":
+		return b.m.orderTool(r, args)
 	case "ask_question":
 		return b.m.askTool(r.id, args)
 	case "remember_fact":
@@ -426,7 +428,7 @@ func (m *Manager) project(arg any) (string, error) {
 	return asJSON(map[string]any{
 		"id": p.ID, "name": p.Name, "goal": p.Goal, "context": cut(p.Context, 1000), "category": p.Category,
 		"paused": p.Paused, "pauseReason": p.PauseReason, "fullAutonomy": p.Autonomy, "maxParallel": p.MaxParallel,
-		"budgetUsd": p.BudgetUSD, "claudeAccount": account, "sessionPerTask": p.TaskSessions, "contextLimit": p.ContextLimit,
+		"budgetUsd": p.BudgetUSD, "claudeAccount": account, "sessionPerTask": p.TaskSessions, "contextLimit": p.ContextLimit, "isTool": p.IsTool,
 		"folders": fs, "agents": as, "stages": ss, "recurring": rs, "taskCounts": counts, "openTasks": open,
 		"openQuestions": qs, "accessRequests": ar, "failedRuns": fr, "library": is,
 	})

@@ -39,6 +39,7 @@ type projectInput struct {
 	// TaskSessions / ContextLimit: pointers, so a PUT without the field keeps them
 	TaskSessions *bool  `json:"taskSessions"`
 	ContextLimit *int64 `json:"contextLimit"`
+	IsTool       *bool  `json:"isTool"` // absent = unchanged
 }
 
 // contextLimits: the thresholds from the UI ("Clear an agent's session after"); 0 = off.
@@ -134,6 +135,9 @@ func (in projectInput) toProject(workspaces string) (store.Project, error) {
 	}
 	if in.TaskSessions != nil {
 		p.TaskSessions = *in.TaskSessions
+	}
+	if in.IsTool != nil {
+		p.IsTool = *in.IsTool
 	}
 	if in.ContextLimit != nil {
 		p.ContextLimit = *in.ContextLimit
@@ -650,6 +654,9 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.TaskSessions == nil {
 		p.TaskSessions = existing.TaskSessions
+	}
+	if in.IsTool == nil {
+		p.IsTool = existing.IsTool
 	}
 	if in.ContextLimit == nil {
 		p.ContextLimit = existing.ContextLimit

@@ -271,6 +271,7 @@ var projectFields = []struct{ arg, api, label string }{
 	{"account_id", "accountId", "Claude account"},
 	{"task_sessions", "taskSessions", "A new session for each task"},
 	{"context_limit", "contextLimit", "Fresh session after (tokens)"},
+	{"is_tool", "isTool", "Builds a tool for the other projects"},
 }
 
 // projectBody: the fields PUT /api/projects/{id} replaces (the folders are left out: the route keeps them).
@@ -281,7 +282,7 @@ func projectBody(p store.Project) map[string]any {
 	}
 	return normalizeMap(map[string]any{"name": p.Name, "goal": p.Goal, "context": p.Context, "category": p.Category,
 		"maxParallel": p.MaxParallel, "budgetUsd": p.BudgetUSD, "autonomy": p.Autonomy,
-		"accountId": account, "taskSessions": p.TaskSessions, "contextLimit": p.ContextLimit})
+		"accountId": account, "taskSessions": p.TaskSessions, "contextLimit": p.ContextLimit, "isTool": p.IsTool})
 }
 
 func (m *Manager) planProject(p store.Project, args map[string]any) (planned, error) {
@@ -304,9 +305,9 @@ func (m *Manager) planProject(p store.Project, args map[string]any) (planned, er
 			if n, ok := v.(float64); !ok || n < 0 || n != float64(int64(n)) {
 				return planned{}, fmt.Errorf("%s must be a whole number, 0 or more", f.arg)
 			}
-		case "taskSessions":
+		case "taskSessions", "isTool":
 			if _, ok := v.(bool); !ok {
-				return planned{}, errors.New("task_sessions must be true or false")
+				return planned{}, fmt.Errorf("%s must be true or false", f.arg)
 			}
 		case "autonomy":
 			on, ok := v.(bool)
@@ -333,8 +334,8 @@ func (m *Manager) planProject(p store.Project, args map[string]any) (planned, er
 		set[f.api] = v
 		changes = append(changes, Change{Label: f.label, From: show(cur[f.api]), To: show(v)})
 	}
-	if len(set) == 0 && !hasAny(args, "name", "goal", "context", "category", "max_parallel", "full_autonomy", "account_id", "task_sessions", "context_limit") {
-		return planned{}, errors.New("give at least one field to change: name, goal, context, category, max_parallel, full_autonomy, account_id, task_sessions, context_limit")
+	if len(set) == 0 && !hasAny(args, "name", "goal", "context", "category", "max_parallel", "full_autonomy", "account_id", "task_sessions", "context_limit", "is_tool") {
+		return planned{}, errors.New("give at least one field to change: name, goal, context, category, max_parallel, full_autonomy, account_id, task_sessions, context_limit, is_tool")
 	}
 	return planned{title: "Update " + p.Name, project: p.ID, always: always,
 		ops: []op{{Kind: opProject, ProjectID: p.ID, Set: set}}, changes: changes}, nil

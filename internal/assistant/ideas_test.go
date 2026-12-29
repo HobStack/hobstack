@@ -369,3 +369,48 @@ func TestShortWords(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestOrderTool(t *testing.T) {
+	e := newIdeasEnv(t)
+	e.at = time.Now()
+	var got []string
+	e.m.d.OrderTool = func(pid int64, by, name, what string) (store.Task, error) {
+		got = append(got, fmt.Sprint(pid, by, name, what))
+		return store.Task{ID: 1, ProjectID: pid, Number: 7}, nil
+	}
+	task := store.Task{ProjectID: e.p.ID, AssigneeID: e.lead.ID, Title: "x"}
+	if err := e.st.CreateTask(&task); err != nil {
+		t.Fatal(err)
+	}
+	order := func(name, command string) error {
+		_, err := e.tool(t, "order_tool", map[string]any{"project": "Fernly", "name": name, "commands": []any{command}, "what": "Sends the files"})
+		return err
+	}
+	e.m.Send("hi", Page{})
+	ran := func(n int) {
+		for range n {
+			if err := e.st.AddTaskChanges([]store.TaskChange{{TaskID: task.ID, Tool: "Bash", Kind: "command", Command: "rsync -a ./a/ web@10.0.0.4:/srv/"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	key := "rsync … web@10.0.0.4:/srv/"
+	ran(4)
+	if err := order("ship", key); err == nil || !strings.Contains(err.Error(), "5 times") {
+		t.Fatalf("4 times: %v", err)
+	}
+	ran(1)
+	if err := order("Ship It", key); err == nil {
+		t.Fatal("name")
+	}
+	if err := order("ship", key); err != nil || len(got) != 1 || !strings.Contains(got[0], "(5 times)") {
+		t.Fatalf("%v %v", err, got)
+	}
+	if err := order("other", key); err == nil || !strings.Contains(err.Error(), "today") {
+		t.Fatalf("two in a day: %v", err)
+	}
+	e.at = e.at.AddDate(0, 0, 1)
+	if err := order("ship", key); err == nil || len(got) != 1 {
+		t.Fatal("ordered twice")
+	}
+}

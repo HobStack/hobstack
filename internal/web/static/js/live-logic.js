@@ -11,6 +11,7 @@ const TEAM = {
   forget: "Tidying the project's memory", add_agent: "Adding an agent", remove_agent: "Removing an agent",
   list_linked_projects: "Looking at the linked projects", ask_project: "Asking another project", reply_to_project: "Answering another project",
   request_project_work: "Asking another project for work", install_mcp: "Asking for a new MCP server", propose_mod: "Proposing a mod", install_theme: "Installing a theme",
+  report_tool_problem: "Reporting a problem with a tool", order_tool: "Having a tool made",
   propose_library_item: "Proposing something for the Library", propose_setup: "Putting the proposal together", propose_agent: "Putting the proposal together",
   save_diagram: "Drawing a diagram", brainstorm_answer: "Writing its answer", brainstorm_react: "Writing its reaction",
   // the assistant's own

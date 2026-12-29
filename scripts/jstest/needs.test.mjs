@@ -1,7 +1,7 @@
 // Tests for what waits on the user in every project (needs-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatNeeds, needRows, needKeys, toastFor, mergeRemote, projectLink, waitingProjects } from "../../internal/web/static/js/needs-logic.js";
+import { chatNeeds, needRows, needKeys, toastFor, mergeRemote, projectLink, waitingProjects, proposalKey } from "../../internal/web/static/js/needs-logic.js";
 
 const empty = { questions: [], stuck: [], access: [], agentRequests: [], mcpRequests: [], modRequests: [], workRequests: [], fillIns: [], libraryProposals: [], accountError: "" };
 const proj = (id, name, extra) => ({ id, name, agents: [{ id: 1, name: "Atlas" }], ...empty, ...extra });
@@ -92,4 +92,10 @@ test("what has no task is answered in the lead's chat", () => {
   assert.deepEqual(chatNeeds(p, 2).map((x) => x.need), ["c:7", "q:2", "a:4", "r:8", "w:6"]);
   // every row with no task leads to a chat that shows it
   for (const r of needRows(p)) if (!r.href) assert.ok(chatNeeds(p, r.lead || 1).some((x) => x.need === r.key), r.key);
+});
+
+test("a tool's new version has its own key and line, apart from the first proposal", () => {
+  const first = { id: 4, name: "deploy-check", madeBy: "Mara" };
+  assert.equal(proposalKey(first), "l:4");
+  assert.equal(proposalKey({ ...first, update: { id: 9 } }), "lu:9");
 });

@@ -117,6 +117,11 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
 	}
+	if card == nil {
+		if line := t.toolProjectTurn(p, a.ParentID == nil); line != "" {
+			turn += "\n\n" + line
+		}
+	}
 	// the folder's local services (the git and Docker bar's active profile, when agents start it too)
 	if card == nil {
 		if line := t.servicesTurn(home); line != "" {

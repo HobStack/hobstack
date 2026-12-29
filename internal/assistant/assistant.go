@@ -92,6 +92,8 @@ type Deps struct {
 	Library  *library.Lib // its own skills and MCP servers (own.go); nil = none
 	HookExe  string       // the hobstack binary, for the check before a skill; empty = no skills (tests)
 	Machines Machines     // the other computers (far.go); nil = none
+	// OrderTool gives a project's lead the task of making a tool (team.OrderTool); nil = not available
+	OrderTool func(projectID int64, by, name, description string) (store.Task, error)
 }
 
 // Event is published to the open pages: Kind "message" (Data = store.AssistantMessage), "status" (Status),

@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { el, avatar, field, toast, topbar } from "./ui.js";
-import { shortRef, sourceNode, updateDialog } from "./skill-source.js";
+import { diffList, shortRef, sourceNode, updateDialog } from "./skill-source.js";
 import { signInButton, disconnect } from "./mcp-signin.js";
 import { headerList, rowList } from "./row-list.js";
 import { splitArgs, splitNames } from "./row-list-logic.js";
@@ -95,9 +95,30 @@ async function testedAction(it, btn, { verb, busy, path, body, success, onDone }
   await attempt(btn, false);
 }
 
-export function publishItem(it, btn, onDone) {
+// publishItem: all = on in every project too (Default for all projects). it.update = a new version of a published tool.
+export function publishItem(it, btn, onDone, all = false) {
+  if (all) {
+    return testedAction(it, btn, { verb: "Publish", busy: "Publishing…", path: `/api/library/${it.id}/publish`, body: {},
+      success: `${it.name} is in the library`, onDone: async () => {
+        await api(`/api/library/${it.id}/default`, { method: "PUT", body: { default: true } }).catch((err) => toast(err.message));
+        onDone?.();
+      } });
+  }
   return testedAction(it, btn, { verb: "Publish", busy: "Publishing…", path: `/api/library/${it.id}/publish`, body: {},
-    success: `${it.name} is in the library`, onDone });
+    success: it.update ? `${it.name} has a new version` : `${it.name} is in the library`, onDone });
+}
+
+// declineItem: a proposal, or a tool's new version (the one in use stays)
+export const declineItem = (it, btn, onDone) =>
+  run(btn, "Declining…", () => api(`/api/library/${it.id}/decline`, { method: "POST", body: { keep: false } })).then((ok) => ok && onDone?.());
+
+// toolReview: what HobStack found about a proposed tool, or about a tool's new version compared with the one in use
+export function toolReview(it) {
+  if (it.kind !== "tool") return null;
+  const list = it.update ? it.update.reasons || [] : it.review || [];
+  if (!list.length) return el("p", { class: "lib-tested" }, el("span", { class: "dot-teal" }), "Its test passed and nothing risky was found.");
+  return el("div", { class: "lib-review" }, el("strong", {}, it.update ? "Different from the version in use" : "Know before you publish"),
+    el("ul", {}, list.map((r) => el("li", {}, r))));
 }
 
 export function keepItem(it, btn, onDone) {
@@ -113,9 +134,7 @@ function publishButton(it, onDone, cls = "btn primary") {
 
 function declineButtons(it, projects, onDone) {
   const decline = el("button", { class: "btn ghost", type: "button" }, "Decline");
-  decline.addEventListener("click", async () => {
-    if (await run(decline, "Declining…", () => api(`/api/library/${it.id}/decline`, { method: "POST", body: { keep: false } }))) onDone();
-  });
+  decline.addEventListener("click", () => declineItem(it, decline, onDone));
   const out = [decline];
   if (it.sourceProjectId) {
     const name = projects.get(it.sourceProjectId) || "the project";
@@ -422,6 +441,7 @@ export async function libraryItemView(root, id, tab) {
 
   function code() {
     const box = el("div", { class: "lib-code" });
+    if (d.update && d.diff) return el("div", { class: "lib-code" }, el("p", { class: "hint" }, "What the new version changes. Agents get it when you publish it."), diffList(d.diff));
     if (!d.files.length) return el("div", {}, cmdBox(d), el("p", { class: "hint" }, d.kind === "mcp" && d.transport === "remote" ? "A remote server has no files." : "No files."));
     const pre = el("pre", { class: "md-pre lib-file" }, "Loading…");
     const names = el("div", { class: "lib-files" });
@@ -435,17 +455,33 @@ export async function libraryItemView(root, id, tab) {
         pre.textContent = res.ok ? await res.text() : ((await res.json().catch(() => ({}))).error || "Cannot show this file.");
       } catch (err) { pre.textContent = err.message; }
     }
-    box.append(...[cmdBox(d), el("p", { class: "hint" }, d.filesFrom === "proposal" ? "This is the proposed code. Nothing runs until you publish." : "Code of the latest version."), names, pre].filter(Boolean));
+    box.append(...[cmdBox(d), el("p", { class: "hint" }, d.filesFrom === "proposal" ? d.kind === "tool" ? "This is the proposed code. Agents get it when you publish it." : "This is the proposed code. Nothing runs until you publish." : "Code of the latest version."), names, pre].filter(Boolean));
     open(d.files.find((f) => f.name === d.entry)?.name || d.files.find((f) => f.name === "SKILL.md")?.name || d.files[0].name);
     return box;
   }
 
   function versions() {
     if (!d.versions.length) return el("p", { class: "hint" }, "Nothing published yet.");
-    return el("ul", { class: "lib-uses versions" }, d.versions.map((v) => el("li", {},
+    return el("ul", { class: "lib-uses versions" + (d.kind === "tool" ? " tool" : "") }, d.versions.map((v, i) => el("li", {},
       el("span", { class: "mono" }, "v" + v.version),
       el("span", { class: "lib-use-title" }, v.note || "—"),
-      el("span", { class: "muted" }, `${v.files} ${v.files === 1 ? "file" : "files"} · ${v.lines} lines · ${new Date(v.createdAt).toLocaleDateString("en-GB", { month: "short", day: "numeric" })}`))));
+      el("span", { class: "muted" }, `${v.files} ${v.files === 1 ? "file" : "files"} · ${v.lines} lines · ${new Date(v.createdAt).toLocaleDateString("en-GB", { month: "short", day: "numeric" })}`),
+      d.kind !== "tool" || d.status !== "published" ? null : i === 0 ? el("span", { class: "label-tag on" }, "In use") : backButton(v))));
+  }
+
+  // backButton: the old files become the next version, so nothing in the list is lost
+  function backButton(v) {
+    const btn = el("button", { type: "button", class: "btn small ghost" }, "Use again");
+    btn.addEventListener("click", async () => {
+      if (!(await confirmDialog(`Go back to v${v.version}? Every project that uses ${d.name} gets it from the next run.`, { ok: "Use again" }))) return;
+      if (await run(btn, "Going back…", () => api(`/api/library/${d.id}/go-back`, { method: "POST", body: { versionId: v.id } }))) redraw();
+    });
+    return btn;
+  }
+  function redraw() {
+    if (left) return;
+    root.replaceChildren();
+    inner = libraryItemView(root, id, current);
   }
 
   // Sign-in (remote MCP servers): a sign-in belongs to a Claude account (shared by every project on it) or to
@@ -565,11 +601,7 @@ export async function libraryItemView(root, id, tab) {
     const update = d.updateAvailable && d.status === "published"
       ? el("button", { type: "button", class: "btn small primary" }, "Update") : null;
     update?.addEventListener("click", async () => {
-      closeUpdate = await updateDialog(d, update, () => {
-        if (left) return;
-        root.replaceChildren();
-        inner = libraryItemView(root, id, current);
-      });
+      closeUpdate = await updateDialog(d, update, redraw);
       if (left) closeUpdate?.(); // page abandoned while it was being prepared
     });
     sourceBox.replaceChildren(...[
@@ -677,6 +709,8 @@ export async function libraryItemView(root, id, tab) {
           el("span", { class: "mono current" }, d.name)),
         el("h1", { class: "lib-item-title" }, d.name),
         el("p", { class: "lib-item-desc" }, d.description),
+        proposed || d.update ? toolReview(d) : null,
+        d.update ? el("div", { class: "lib-actions" }, publishButton(d, redraw, "btn primary small"), ...declineButtons({ ...d, sourceProjectId: 0 }, projectNames, redraw)) : null,
         sourceBox,
         tabBar, panel),
       side));

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -119,14 +120,17 @@ func TestProposeLibraryRejects(t *testing.T) {
 		t.Fatal("without write it should have been refused")
 	}
 	// duplicate name
-	good := mcp.LibraryInput{Kind: "tool", Name: "ok-name", Description: "d", Files: []string{"run.sh"}, Entry: "run.sh"}
+	if runtime.GOOS == "windows" {
+		return // the test of a tool needs sh
+	}
+	os.WriteFile(filepath.Join(dir, "test.sh"), []byte("sh run.sh"), 0o755)
+	good := mcp.LibraryInput{Kind: "tool", Name: "ok-name", Description: "d", Files: []string{"run.sh", "test.sh"}, Entry: "run.sh"}
 	if _, err := f.tm.ProposeLibraryItem(c, good); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.tm.ProposeLibraryItem(c, good); err == nil || !strings.Contains(err.Error(), "already exists in") {
 		t.Fatalf("duplicate: %v", err)
 	}
-	_ = dir
 }
 
 // withShell gives the agent the shell tool too (local MCP servers require it).

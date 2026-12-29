@@ -37,7 +37,10 @@ func (t *Team) treeCode(taskID int64) []string {
 // from the board (it becomes ByUser, so every path after it, reviewer included, ends with the user). Returns true when
 // it changed the task (the caller saves it). Full autonomy is decided before (autoDone), so it is not affected.
 func (t *Team) codeForUser(task *store.Task, assignee store.Agent) bool {
-	if !ownRootTask(*task, assignee) || len(t.treeCode(task.ID)) == 0 {
+	if !ownRootTask(*task, assignee) {
+		return false
+	}
+	if code := t.treeCode(task.ID); len(code) == 0 || t.onlyMadeTool(task.ID, code) {
 		return false
 	}
 	task.ByUser = true

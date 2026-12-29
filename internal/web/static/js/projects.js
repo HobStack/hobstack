@@ -475,6 +475,7 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
   const contextLimit = el("select", { value: String(p.contextLimit || 0) },
     [[0, "Off"], [100000, "100K tokens"], [200000, "200K tokens"], [300000, "300K tokens"], [500000, "500K tokens"]]
       .map(([v, label]) => el("option", { value: String(v) }, label)));
+  const isTool = el("input", { type: "checkbox", checked: !!p.isTool });
   // the Claude account: Default (the logged-in CLI) or an account from Settings
   let accounts = [];
   let accountsLoaded = false; // without the list we do not know the account: Save does not send accountId (stays unchanged)
@@ -496,7 +497,10 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       field("Name", name),
       field("Category \u00b7 filters projects in the list", category.el),
       field("Goal \u00b7 what done looks like", goal),
-      field("Shared context \u00b7 every agent reads it", context)),
+      field("Shared context \u00b7 every agent reads it", context),
+      el("label", { class: "check toggle-row" }, isTool,
+        el("span", { class: "grow" }, el("strong", {}, "This project is a tool"),
+          el("span", { class: "hint" }, "Its team publishes new versions for your other projects, and gets the problems they have with it as tasks.")))),
     el("section", { class: "section" },
       el("div", { class: "section-head" },
         el("h2", {}, "Folders"),
@@ -572,7 +576,7 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       name: name.value, goal: goal.value, context: context.value, folders: folders.values(), category: category.input.value.trim(),
       maxParallel: Number(parallel.value) || 0, budgetUsd: Number(budget.value) || 0,
       autonomy: autonomy.checked,
-      taskSessions: taskSessions.checked, contextLimit: Number(contextLimit.value) || 0,
+      taskSessions: taskSessions.checked, contextLimit: Number(contextLimit.value) || 0, isTool: isTool.checked,
       ...(accountsLoaded && account.value !== "" ? { accountId: Number(account.value) } : {}),
     };
     try {

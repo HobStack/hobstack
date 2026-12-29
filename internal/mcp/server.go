@@ -308,6 +308,7 @@ type Backend interface {
 	BrainstormVerdict(c Caller, in BrainstormVerdictInput) (string, error)
 	BrainstormModerate(c Caller, in ModerateInput) (string, error)
 	ProposeLibraryItem(c Caller, in LibraryInput) (string, error)
+	ReportToolProblem(c Caller, tool, problem string) (string, error)
 	AskUser(c Caller, question string, options []string) (string, error)
 	Remember(c Caller, in RememberInput) (string, error)
 	Recall(c Caller, key string) (string, error)
@@ -662,6 +663,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			Command: arg("command"), URL: arg("url"), Files: argList(p.Arguments, "files"), Args: argList(p.Arguments, "args"),
 			Needs: argList(p.Arguments, "needs"), Secrets: argList(p.Arguments, "secrets"),
 		})
+	case "report_tool_problem":
+		text, err = s.backend.ReportToolProblem(c, arg("tool"), arg("problem"))
 	case "propose_setup":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.ProposeSetup(c, raw)

@@ -46,6 +46,10 @@ type LibraryItem struct {
 	AssistantOnly   bool       `json:"assistantOnly"` // only the assistant has it; projects are not offered it
 	CreatedAt       time.Time  `json:"createdAt"`
 	PublishedAt     *time.Time `json:"publishedAt"`
+	// Review: what the user should know before publishing a proposed tool; empty = its test passed and nothing risky was seen
+	Review []string `json:"review"`
+	// Update: a published tool's new version that waits for the user (ListOpenProposals)
+	Update *ToolUpdate `json:"update,omitempty"`
 }
 
 // LibraryVersion is a saved version (on disk, in Dir) of an item.
@@ -82,7 +86,7 @@ type LibraryUse struct {
 }
 
 const libraryItemCols = `id, kind, name, description, status, source_project_id, source_task_id, made_by_agent_id, made_by,
-	needs, secrets, transport, url, command, args, entry, tool_names, created_at, published_at, is_default, always_load, auth, assistant_only`
+	needs, secrets, transport, url, command, args, entry, tool_names, created_at, published_at, is_default, always_load, auth, assistant_only, review`
 
 // jsonList serializes a list; nil becomes [].
 func jsonList(l []string) string {
@@ -106,10 +110,10 @@ func parseList(s string) []string {
 func scanLibraryItem(sc scanner) (LibraryItem, error) {
 	var it LibraryItem
 	var src, task, agent sql.NullInt64
-	var needs, secrets, args, tools, created string
+	var needs, secrets, args, tools, created, review string
 	var published sql.NullString
 	err := sc.Scan(&it.ID, &it.Kind, &it.Name, &it.Description, &it.Status, &src, &task, &agent, &it.MadeBy,
-		&needs, &secrets, &it.Transport, &it.URL, &it.Command, &args, &it.Entry, &tools, &created, &published, &it.IsDefault, &it.AlwaysLoad, &it.Auth, &it.AssistantOnly)
+		&needs, &secrets, &it.Transport, &it.URL, &it.Command, &args, &it.Entry, &tools, &created, &published, &it.IsDefault, &it.AlwaysLoad, &it.Auth, &it.AssistantOnly, &review)
 	if err == sql.ErrNoRows {
 		return it, ErrNotFound
 	}
@@ -118,6 +122,7 @@ func scanLibraryItem(sc scanner) (LibraryItem, error) {
 	}
 	it.SourceProjectID, it.SourceTaskID, it.MadeByAgentID = src.Int64, task.Int64, agent.Int64
 	it.Needs, it.Secrets, it.Args, it.ToolNames = parseList(needs), parseList(secrets), parseList(args), parseList(tools)
+	it.Review = parseList(review)
 	it.CreatedAt = parseTime(created)
 	if published.Valid {
 		t := parseTime(published.String)
@@ -135,11 +140,11 @@ func (s *Store) AddLibraryItem(it *LibraryItem) error {
 		published = created
 	}
 	res, err := s.db.Exec(`INSERT INTO library_items (kind, name, description, status, source_project_id, source_task_id,
-		made_by_agent_id, made_by, needs, secrets, transport, url, command, args, entry, tool_names, created_at, published_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		made_by_agent_id, made_by, needs, secrets, transport, url, command, args, entry, tool_names, created_at, published_at, review)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		it.Kind, it.Name, it.Description, it.Status, nullID(it.SourceProjectID), nullID(it.SourceTaskID),
 		nullID(it.MadeByAgentID), it.MadeBy, jsonList(it.Needs), jsonList(it.Secrets), it.Transport, it.URL, it.Command,
-		jsonList(it.Args), it.Entry, jsonList(it.ToolNames), created, published)
+		jsonList(it.Args), it.Entry, jsonList(it.ToolNames), created, published, jsonList(it.Review))
 	if isUnique(err) {
 		return ErrConflict
 	}
@@ -346,10 +351,11 @@ func (s *Store) Secrets(projectID, itemID int64) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// CountOpenProposals: the pending proposals made from the project.
+// CountOpenProposals: the pending proposals made from the project, new versions of published tools included.
 func (s *Store) CountOpenProposals(projectID int64) (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM library_items WHERE status = 'proposed' AND source_project_id = ?`, projectID).Scan(&n)
+	err := s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM library_items WHERE status = 'proposed' AND source_project_id = ?1)
+		+ (SELECT COUNT(*) FROM library_updates WHERE project_id = ?1)`, projectID).Scan(&n)
 	return n, err
 }
 
@@ -401,7 +407,8 @@ func (s *Store) SetLibraryToolNames(id int64, names []string) error {
 	return err
 }
 
-// ListOpenProposals: the pending proposals made from the project (oldest first).
+// ListOpenProposals: what agents of the project proposed and the user has not decided, new items (the oldest first), then new
+// versions of published tools (Update set; MadeBy is then who made the new version).
 func (s *Store) ListOpenProposals(projectID int64) ([]LibraryItem, error) {
 	rows, err := s.db.Query(`SELECT `+libraryItemCols+` FROM library_items
 		WHERE status = 'proposed' AND source_project_id = ? ORDER BY id`, projectID)
@@ -417,7 +424,23 @@ func (s *Store) ListOpenProposals(projectID int64) ([]LibraryItem, error) {
 		}
 		out = append(out, it)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	updates, err := s.ToolUpdates(projectID)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range updates {
+		it, err := s.GetLibraryItem(u.ItemID)
+		if err != nil {
+			return nil, err
+		}
+		it.MadeBy, it.MadeByAgentID, it.Review, it.Needs, it.Secrets, it.Update = u.AgentName, u.AgentID, u.Reasons, u.Needs, u.Secrets, &u
+		out = append(out, it)
+	}
+	return out, nil
 }
 
 // ListItemInstalls: the projects in which the item is installed.

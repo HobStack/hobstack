@@ -70,6 +70,12 @@ func (t *Team) ProposeLibraryItem(c mcp.Caller, in mcp.LibraryInput) (string, er
 		return "", errors.New("your project has no folder")
 	}
 
+	if in.Kind == store.KindTool { // the name of a tool in use = its next version
+		if it, err := t.st.FindLibraryItem(in.Kind, in.Name); err == nil && it.Status == store.ItemPublished {
+			return t.updateTool(c, p, a, home, it, in)
+		}
+	}
+
 	// quick check before the work on disk (repeated at the end, under lock)
 	t.work.Lock()
 	err = t.checkProposalRoom(c.ProjectID, in)
@@ -82,7 +88,11 @@ func (t *Team) ProposeLibraryItem(c mcp.Caller, in mcp.LibraryInput) (string, er
 	// Publish, on the user's action.
 	var staging string
 	if len(in.Files) > 0 {
-		if staging, _, _, err = t.lib.CopyStaged(in.Kind, home.Path, in.Files); err != nil {
+		kind := in.Kind
+		if kind == store.KindTool && p.IsTool {
+			kind = library.ToolProject
+		}
+		if staging, _, _, err = t.lib.CopyStaged(kind, home.Path, in.Files); err != nil {
 			return "", err
 		}
 	} else {
@@ -92,6 +102,12 @@ func (t *Team) ProposeLibraryItem(c mcp.Caller, in mcp.LibraryInput) (string, er
 		}
 	}
 	defer os.RemoveAll(staging) // after AdoptStaged it no longer exists
+	var review []string
+	if in.Kind == store.KindTool {
+		if review, err = t.checkTool(c.ProjectID, "", staging); err != nil {
+			return "", err
+		}
+	}
 
 	t.work.Lock()
 	defer t.work.Unlock()
@@ -100,7 +116,7 @@ func (t *Team) ProposeLibraryItem(c mcp.Caller, in mcp.LibraryInput) (string, er
 	}
 	it := store.LibraryItem{Kind: in.Kind, Name: in.Name, Description: in.Description, Status: store.ItemProposed,
 		SourceProjectID: c.ProjectID, SourceTaskID: c.TaskID, MadeByAgentID: a.ID, MadeBy: a.Name,
-		Needs: in.Needs, Secrets: in.Secrets, Entry: in.Entry, Command: in.Command, Args: in.Args, URL: in.URL,
+		Needs: in.Needs, Secrets: in.Secrets, Entry: in.Entry, Command: in.Command, Args: in.Args, URL: in.URL, Review: review,
 	}
 	if in.Kind == store.KindMCP {
 		it.Transport = "local"

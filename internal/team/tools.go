@@ -1018,6 +1018,11 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 			return "", missingHowError(code)
 		}
 	}
+	if worker.ParentID == nil {
+		if err := t.toolNotPublished(c, task); err != nil {
+			return "", err
+		}
+	}
 	// the report is recorded on every successful path below: tell the hooks with the saved task (still under t.work)
 	defer func() {
 		if rerr == nil {

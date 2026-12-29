@@ -679,10 +679,9 @@ export async function workspaceView(root, projectId, route) {
     if (!inChat()) return;
     const open = chatNeeds(state.project, state.selected);
     workCol?.skipInBar(open.map((x) => `${projectId}/${x.need}`)); // they are right here
-    const shown = open.filter((x) => !(x.kind === "library" && x.item.madeByAgentId === state.selected)); // renderChatShare has its own card
-    const keys = new Set(shown.map((x) => x.key));
+    const keys = new Set(open.map((x) => x.key));
     for (const key of [...askNodes.keys()]) if (!keys.has(key)) askNodes.delete(key);
-    const nodes = shown.map((x) => {
+    const nodes = open.map((x) => {
       if (!askNodes.has(x.key)) {
         const box = needBox[x.kind](x.item);
         box.dataset.need = `${projectId}/${x.need}`;
@@ -858,8 +857,9 @@ export async function workspaceView(root, projectId, route) {
   // renderChatShare: the selected agent's open Library proposals (the "Share to ... library?" card);
   // redrawn only when the set changes (the agent or the proposals)
   function renderChatShare() {
-    const mine = state.selected ? (state.project.libraryProposals || []).filter((p) => p.madeByAgentId === state.selected) : [];
-    const key = state.selected + ":" + mine.map((p) => p.id).join(",");
+    // the lead's own page has them above the field already (chatNeeds)
+    const mine = state.selected && !inChat() ? (state.project.libraryProposals || []).filter((p) => p.madeByAgentId === state.selected) : [];
+    const key = state.selected + ":" + mine.map((p) => `${p.id}/${p.update?.id || ""}`).join(",");
     if (key === chatShareKey) return;
     chatShareKey = key;
     chatShare.hidden = !mine.length;

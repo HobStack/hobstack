@@ -402,11 +402,12 @@ func start(args []string) error {
 	var webSrv *web.Server
 	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	am := assistant.New(assistant.Deps{
-		Machines: machines,
-		Library:  lib,
-		HookExe:  hookExe,
-		Ideas:    true,
-		Starter:  mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
+		Machines:  machines,
+		Library:   lib,
+		OrderTool: func(pid int64, by, name, what string) (store.Task, error) { return tm.OrderTool(pid, by, name, what) },
+		HookExe:   hookExe,
+		Ideas:     true,
+		Starter:   mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
 		Prefs: func() appprefs.Assistant { // read at every run, so Settings changes apply at the next one
 			if a := appprefs.Load(paths.Root).Assistant; a != nil {
 				return *a

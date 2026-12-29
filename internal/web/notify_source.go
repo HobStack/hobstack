@@ -289,6 +289,10 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		if by == "" {
 			by = "An agent"
 		}
+		if it.Update != nil {
+			add(fmt.Sprintf("lu:%d", it.Update.ID), by+" made a new version of "+it.Name, detail{at: it.Update.CreatedAt})
+			continue
+		}
 		add(fmt.Sprintf("l:%d", it.ID), by+" proposed "+it.Name+" for the Library", detail{at: it.CreatedAt})
 	}
 	// with Full autonomy the steps left to the user do not enter "need you" (as in the card)

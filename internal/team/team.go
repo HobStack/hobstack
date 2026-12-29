@@ -137,6 +137,9 @@ type activeRun struct {
 	agentName   string
 	started     time.Time // when the run started (the menu bar's age)
 	gitStop     func()    // ends the run's git watcher (After commit / push hooks); nil = none
+	// own_tools.go
+	toolVersions []int64 // the tool versions this run published
+	toolAsked    bool    // a tool project's lead was told once that the tool is not published
 }
 
 // setRequest keeps the user message that started the agent's active run.
