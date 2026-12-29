@@ -375,6 +375,7 @@ type RunInfo struct {
 	AgentID, TaskID, CardID int64
 	Since                   time.Time
 	Request                 string // a chat run: the user's message it answers, "" = none
+	Via                     string // who wrote that message for the user ("Kai"); "" = they did
 }
 
 // ActiveRuns: the project's active runs, the oldest first (then by agent id).
@@ -385,7 +386,7 @@ func (t *Team) ActiveRuns(projectID int64) []RunInfo {
 		if ar.projectID == projectID {
 			info := RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started}
 			if ar.request != nil {
-				info.Request = ar.request.Text
+				info.Request, info.Via = ar.request.Text, ar.request.Via
 			}
 			out = append(out, info)
 		}

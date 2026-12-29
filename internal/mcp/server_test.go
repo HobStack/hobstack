@@ -27,6 +27,15 @@ func (f *fakeBackend) CreateTask(c Caller, title, desc, assignee, continues, sta
 	return "Created T-1 for " + assignee, f.err
 }
 func (f *fakeBackend) TakeTask(c Caller, task string) (string, error) { return "took " + task, nil }
+func (f *fakeBackend) LeadStopTask(c Caller, task string) (string, error) {
+	return "stopped " + task, nil
+}
+func (f *fakeBackend) LeadResumeTask(c Caller, task string) (string, error) {
+	return "resumed " + task, nil
+}
+func (f *fakeBackend) LeadDeleteTask(c Caller, task string) (string, error) {
+	return "deleted " + task, nil
+}
 
 func (f *fakeBackend) StartTask(c Caller, title, desc, continues string, b TaskBrief) (string, error) {
 	f.lastBrief = b
@@ -757,7 +766,7 @@ func TestLinkedProjectTools(t *testing.T) {
 	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,ask_permission,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,ask_permission,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,install_theme,notify_user,suggest_idea,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,ask_permission,start_task,take_task,stop_task,resume_task,delete_task,ask_user,attach_files,install_mcp,propose_mod,install_theme,notify_user,suggest_idea,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss
@@ -1197,11 +1206,11 @@ func TestRootTaskToolsHaveReport(t *testing.T) {
 		return "," + strings.Join(out, ",") + ","
 	}
 	onTask := names(Caller{ProjectID: 1, AgentID: 1, TaskID: 9, IsRoot: true, CanAddAgents: true})
-	if !strings.Contains(onTask, ",report_done,") || strings.Contains(onTask, ",take_task,") {
+	if !strings.Contains(onTask, ",report_done,") || strings.Contains(onTask, ",take_task,") || strings.Contains(onTask, ",stop_task,") {
 		t.Fatalf("root on a task: %s", onTask)
 	}
 	chat := names(Caller{ProjectID: 1, AgentID: 1, IsRoot: true, CanAddAgents: true})
-	if strings.Contains(chat, ",report_done,") || !strings.Contains(chat, ",take_task,") {
+	if strings.Contains(chat, ",report_done,") || !strings.Contains(chat, ",take_task,stop_task,resume_task,delete_task,") {
 		t.Fatalf("root in chat: %s", chat)
 	}
 }

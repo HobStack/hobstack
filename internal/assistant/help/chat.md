@@ -1,5 +1,6 @@
 # Chat with an agent
 You talk to the root lead: give it goals, ask, steer. The other agents get their work from their lead, so they take no messages from you.
+Ask the lead to **stop**, **resume** or **delete** a task ("stop T-4") and it does it at once, on anyone's task; a deleted one can be restored from Deleted, on the board.
 
 Open it: the root lead's chip on the top bar; the panel on the right has **Chat** and **Details**, and its head is a
 dropdown to switch to another root lead (when there are several). Pressing Enter on ⌘K with no match sends the text to the root lead.

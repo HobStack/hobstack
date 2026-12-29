@@ -37,7 +37,8 @@ type workTask struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// workChat: an agent at work with no task: it answers a message (the user's or the assistant's) or reads its team's notes.
+// workChat: an agent at work with no task: it answers a message the assistant
+// sent for the user, or reads its team's notes. What the user writes in its chat is not listed: they see it there.
 type workChat struct {
 	AgentID   int64     `json:"agentId"`
 	ProjectID int64     `json:"projectId"`
@@ -52,7 +53,7 @@ func workChats(pid int64, runs []team.RunInfo, agents []store.Agent) []workChat 
 	var out []workChat
 	for _, r := range runs {
 		a, ok := store.FindAgent(agents, r.AgentID)
-		if r.TaskID != 0 || r.CardID != 0 || !ok {
+		if r.TaskID != 0 || r.CardID != 0 || !ok || r.Request != "" && r.Via == "" {
 			continue
 		}
 		text := []rune(strings.Join(strings.Fields(r.Request), " "))

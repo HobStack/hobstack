@@ -1101,7 +1101,7 @@ Always Proposed besides the first ones: new Library items, folder add / remove /
 UserTaskInput.Via. InternalDo's timeout is 2 min (the MCP probe, the GitHub fetch). Not done: hooks, keys, linked projects, accounts.
 Done (Kai as the general assistant, spec in docs/superpowers/specs/2026-12-27-hobstack-kai-general-assistant-design.md, four plans dated 2026-12-27 / 28):
 (1) Page: #/kai (kai.js, kai-logic.js tested; first in the main menu): the panel's own chat moved there (assistant.js attachChat) and the work of every
-project on the right (GET /api/work + the bell's data; `chats` = the agents at work with no task, rows "in chat" in In progress, re-read on the app event "doing"). A task's link on the page (or in its window) opens the window over the page: #/kai/p/<pid>/tasks/<id>
+project on the right (GET /api/work + the bell's data; `chats` = the agents at work with no task on a message the assistant sent or on their team's notes, rows "in chat" in In progress; what the user writes in a chat is not listed; re-read on the app event "doing"). A task's link on the page (or in its window) opens the window over the page: #/kai/p/<pid>/tasks/<id>
 (kai-task.js: reads the project and its stream; task-actions.js = the window's actions, shared with workspace.js). The project filter is agent-picker.js with
 what = "project" (picker-logic.js matchChoices, tested). While it works: a bubble with dots, last in the
 list, and Stop by the field; the text a run writes before a tool call is read from its stream and saved at once as role "aside" (assistant/aside.go, max 4, not in
@@ -1196,6 +1196,8 @@ the lead's tab (memberBrief.notice: "!" and the surprised face on that very lead
 "notices"; a click opens web.NoticeRoute), a toast for 30 s (also over its own project), the Needs you rows (key n:<id>; not drawn on the board), and a system notification only with no page in front and no bubble (web.noticeSent). While its chat is read, nothing.
 Done (a lead's unread message): the final text of a root lead's run, while its chat is not being read, is kept as a notice with message = 1 (team/unread.go, migration 087; never over a notify_user one; opening the chat clears it). The tab: memberBrief.unread -> state "news"
 (the happy face; .ptab-news = a dot without an avatar), a closed tab comes back; no "!", no Needs you row, no toast. The desktop bubble / system notification only once nobody of the project works (tellMessages, 4 s after a run's end).
+Done (a lead stops and deletes tasks): the MCP tools stop_task / resume_task / delete_task (root leads, chat runs, only from a user message, requestOf; team/lead_control.go): the task menu's Stop / Resume / Delete on any task of the project, "(via <lead>)" in the history;
+a held task is resumed only by a message that names it.
 Done (signs on the live avatars): one at a time, the most urgent (bot-motion.js leadState / assistantState, FACE, SIGN): "!" needs, "?" asks (only questions wait: waitKind), the plaster hurt (lastRun failed; part of the sprite's hurt- face, as the raised brow of ask-),
 the bulb idea (the assistant: an unread suggest_idea card, AssistantNudge.idea / question), "z z" paused (also when only the usage limit waits). bot-live.js SIGNS draws them, still, muted; none while it is mad, dizzy or just done.
 Done (wake at the end of a long command): the MCP tools run_long_command {command, label, then} / stop_long_command (runs on a task, agents that write; team/long_command.go; the prompt rule howLong). HobStack starts the command

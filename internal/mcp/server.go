@@ -268,6 +268,10 @@ type Backend interface {
 	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)
 	StartTask(c Caller, title, description, continues string, b TaskBrief) (string, error)
 	TakeTask(c Caller, task string) (string, error)
+	// a root lead, for the user who asked in chat
+	LeadStopTask(c Caller, task string) (string, error)
+	LeadResumeTask(c Caller, task string) (string, error)
+	LeadDeleteTask(c Caller, task string) (string, error)
 	ListTasks(c Caller, status string) (string, error)
 	AcceptTask(c Caller, task, note string) (string, error)
 	SendBack(c Caller, task, feedback string) (string, error)
@@ -448,6 +452,12 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		text, err = s.backend.StartTask(c, arg("title"), arg("description"), arg("continues"), b)
 	case "take_task":
 		text, err = s.backend.TakeTask(c, arg("task"))
+	case "stop_task":
+		text, err = s.backend.LeadStopTask(c, arg("task"))
+	case "resume_task":
+		text, err = s.backend.LeadResumeTask(c, arg("task"))
+	case "delete_task":
+		text, err = s.backend.LeadDeleteTask(c, arg("task"))
 	case "list_tasks":
 		text, err = s.backend.ListTasks(c, arg("status"))
 	case "accept_task":

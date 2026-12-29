@@ -29,8 +29,7 @@ func (t *Team) StopAgent(agentID int64) error {
 // in Queued until Resume. A queued task that has not started yet is just stopped.
 func (t *Team) StopTask(taskID int64) error { return t.StopTaskVia(taskID, "") }
 
-// StopTaskVia: StopTask pressed for the user by HobStack's assistant (via = "Kai"). Only a running task needs the name
-// here: its history line is written when the run ends.
+// StopTaskVia: StopTask pressed for the user by HobStack's assistant (via = "Kai") or by a lead they asked (its name).
 func (t *Team) StopTaskVia(taskID int64, via string) error {
 	t.stopHooks(taskID) // before the task's own save, so its move to Queued still gets its hooks
 	_, command := t.stopLong(taskID)
@@ -50,7 +49,7 @@ func (t *Team) StopTaskVia(taskID int64, via string) error {
 	delete(t.lateStart, taskID)
 	t.mu.Unlock()
 	if (late || command) && task.Status == store.StatusInProgress {
-		return t.stopLate(task)
+		return t.stopLate(task, via)
 	}
 	// a Reconcile between stopHooks and the lock may have just started the run
 	if task.Status == store.StatusInProgress && t.stopRunVia(via, func(_ int64, ar activeRun) bool { return ar.taskID == taskID }) {
@@ -66,7 +65,7 @@ func (t *Team) StopTaskVia(taskID int64, via string) error {
 	if err := t.saveTask(&task); err != nil {
 		return err
 	}
-	t.taskEvent(task, "stopped", actorUser, "You stopped it; it waits in Queued until you resume it")
+	t.taskEvent(task, "stopped", actorUser, stoppedByUser("it", via))
 	t.emit(task.ProjectID, "task", task)
 	return nil
 }
@@ -74,13 +73,13 @@ func (t *Team) StopTaskVia(taskID int64, via string) error {
 // stopLate is Stop on a task waiting for its late start (step 1b): saved Queued and stopped through
 // saveTask, so the In progress -> Queued move fires its hooks like the end of a stopped run does
 // (a before-move hook may hold it again; it stays stopped either way, so nothing starts). t.work held.
-func (t *Team) stopLate(task store.Task) error {
+func (t *Team) stopLate(task store.Task, via string) error {
 	task.Status = store.StatusQueued
 	task.Stopped = true
 	if err := t.saveTask(&task); err != nil {
 		return err
 	}
-	t.taskEvent(task, "stopped", actorUser, "You stopped it; it waits in Queued until you resume it")
+	t.taskEvent(task, "stopped", actorUser, stoppedByUser("it", via))
 	t.emit(task.ProjectID, "task", task)
 	t.Kick(task.ProjectID) // the agent is free for its next task
 	return nil
@@ -113,12 +112,9 @@ func (t *Team) stopRun(match func(agentID int64, ar activeRun) bool) bool {
 	return t.stopRunVia("", match)
 }
 
-// stoppedByUser: the history line of a task whose run the user stopped
+// stoppedByUser: the history line of a task the user stopped; agent = whose run, or "it" with none
 func stoppedByUser(agent, via string) string {
-	if via != "" {
-		via = " (via " + via + ")"
-	}
-	return "You stopped " + agent + via + "; it waits in Queued until you resume it"
+	return "You stopped " + agent + viaText(via) + "; it waits in Queued until you resume it"
 }
 
 func (t *Team) stopRunVia(via string, match func(agentID int64, ar activeRun) bool) bool {

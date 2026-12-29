@@ -39,8 +39,9 @@ func TestWorkGroup(t *testing.T) {
 func TestWorkChats(t *testing.T) {
 	agents := []store.Agent{{ID: 1, Name: "Atlas"}, {ID: 2, Name: "Nico"}, {ID: 3, Name: "Mara"}}
 	got := workChats(7, []team.RunInfo{
-		{AgentID: 1, Request: "Read only:\n  how does it work? " + strings.Repeat("ș", 200)},
+		{AgentID: 1, Via: "Kai", Request: "Read only:\n  how does it work? " + strings.Repeat("ș", 200)},
 		{AgentID: 2, TaskID: 5, Request: "x"}, {AgentID: 3, CardID: 4}, {AgentID: 9},
+		{AgentID: 2, Request: "what the user writes in the chat is not listed"},
 	}, agents)
 	if len(got) != 1 || got[0].AgentName != "Atlas" || got[0].ProjectID != 7 || !strings.HasPrefix(got[0].Text, "Read only: how does it work? ș") || len([]rune(got[0].Text)) != 161 {
 		t.Errorf("%+v", got)

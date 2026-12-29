@@ -27,11 +27,12 @@ func (e RestoreError) Error() string { return string(e) }
 func (t *Team) ArchiveTask(taskID int64) (int, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
-	return t.archiveTaskLocked(taskID)
+	return t.archiveTaskLocked(taskID, store.Agent{})
 }
 
 // archiveTaskLocked is the body of ArchiveTask; it is called with t.work held.
-func (t *Team) archiveTaskLocked(taskID int64) (int, error) {
+// by = the lead that deletes it because the user asked (LeadDeleteTask); none = the user did.
+func (t *Team) archiveTaskLocked(taskID int64, by store.Agent) (int, error) {
 	task, err := t.st.GetTask(taskID)
 	if err != nil {
 		return 0, err
@@ -76,7 +77,7 @@ func (t *Team) archiveTaskLocked(taskID int64) (int, error) {
 	if err := t.st.ArchiveTasks(ids, taskID); err != nil {
 		return 0, err
 	}
-	t.taskEvent(task, "deleted", actorUser, fmt.Sprintf("You deleted it (%d %s)", len(ids), plural(len(ids), "task", "tasks")))
+	t.taskEvent(task, "deleted", actorUser, fmt.Sprintf("You deleted it (%d %s)", len(ids), plural(len(ids), "task", "tasks"))+viaText(by.Name))
 	text := fmt.Sprintf("The user deleted %s: %s. Stop working on it.", task.Ref(), task.Title)
 	for agentID := range working {
 		t.note(task.ProjectID, agentID, text, true)
@@ -84,6 +85,8 @@ func (t *Team) archiveTaskLocked(taskID int64) (int, error) {
 	if d, ok := decider(task, agents, t.autonomyOf(task.ProjectID)); ok && !working[d.ID] {
 		// 		// a deleted Done task is only cleanup: the note stays informational (delivered), without a paid run
 		done := task.Status == store.StatusDone
+		// nor does the lead need to hear of its own delete, unless a task of its waits for this one
+		done = done || d.ID == by.ID && task.ParentTaskID == nil
 		t.note(task.ProjectID, d.ID, fmt.Sprintf("The user deleted %s: %s. Do not wait for it.", task.Ref(), task.Title), done)
 	}
 	t.emit(task.ProjectID, "task", task)

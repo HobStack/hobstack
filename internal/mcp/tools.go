@@ -114,6 +114,27 @@ var takeTaskTool = Tool{
 	}),
 }
 
+// leadControlTools: a root lead's in chat: the task menu's Stop, Resume and Delete, for the user who asks
+var leadControlTools = []Tool{
+	{
+		Name: "stop_task",
+		Description: "Stops the work on a task of the project, anyone's, when the user asks you for it in this conversation: the agent on it stops at once and the task waits in Queued. " +
+			"Use it instead of telling the user to wait or to stop it themselves. Files already changed stay as they are.",
+		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
+	},
+	{
+		Name:        "resume_task",
+		Description: "Starts a stopped task again, when the user asks you for it in this conversation.",
+		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
+	},
+	{
+		Name: "delete_task",
+		Description: "Deletes a task of the project and its subtasks, when the user asks you to delete it in this conversation; any work on them stops. The user can restore it. " +
+			"When they only want the work to stop, use stop_task.",
+		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
+	},
+}
+
 var reportTool = Tool{
 	Name:        "report_done",
 	Description: "Reports to your boss that you finished a task (or that you are blocked). The task moves to Review, to your reviewer if you have one.",
@@ -1477,6 +1498,9 @@ func toolsFor(c Caller) []Tool {
 	// run without a task (chat, notifications): changes are made only on a task, started by the agent
 	if c.TaskID == 0 {
 		out = append(out, startTaskTool, takeTaskTool)
+		if c.IsRoot { // the only ones the user talks to
+			out = append(out, leadControlTools...)
+		}
 	}
 	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool, installThemeTool)
 	if c.IsRoot {
