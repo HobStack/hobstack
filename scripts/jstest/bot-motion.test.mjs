@@ -12,12 +12,12 @@ function run(m, a, b, { aim = null, hover = false } = {}) {
 const span = (poses, k) => Math.max(...poses.map((p) => p[k])) - Math.min(...poses.map((p) => p[k]));
 const max = (poses, k) => Math.max(...poses.map((p) => Math.abs(p[k])));
 
-test("under the cursor the eyes follow it, the body goes the same way about 30% as far, later", () => {
+test("under the cursor the eyes follow it, the body goes the same way, most of it, later", () => {
   const m = newMotion(1, 0);
   const p = run(m, 0, 2500, { aim: { x: 1, y: 0 }, hover: true });
   const end = p.at(-1);
-  assert.ok(end.ex > 5, `eyes ${end.ex}`);
-  assert.ok(end.x / end.ex > 0.2 && end.x / end.ex < 0.4, `body ${end.x} of ${end.ex}`);
+  assert.ok(end.ex > 7 && end.ex < 8.5, `eyes ${end.ex}`);
+  assert.ok(end.x / end.ex > 0.6 && end.x / end.ex < 0.8, `body ${end.x} of ${end.ex}`);
   assert.ok(end.rot > 0);
   const half = (k) => p.find((q) => q[k] >= end[k] / 2).t;
   assert.ok(half("x") > half("ex"), "the body starts later");
@@ -50,15 +50,19 @@ test("under the cursor it blinks every 3 to 6 seconds, and stops when the cursor
   assert.ok(run(m, 31000, 60000).every((q) => q.lid === 1));
 });
 
-test("thinking looks up and aside, working reads left and right with a bob", () => {
+test("thinking looks up from side to side and sways, working reads left and right and bounces; both blink", () => {
   const think = newMotion(1, 0); setMotion(think, "thinking", 0);
   const p = run(think, 1000, 5000);
-  assert.ok(p.slice(60).every((q) => q.ey < -2 && q.ex > 1));
-  assert.ok(span(p, "rot") > 5);
+  assert.ok(p.slice(60).every((q) => q.ey < -2));
+  assert.ok(span(p, "ex") > 12 && span(p, "x") > 6 && span(p, "rot") > 12);
   const work = newMotion(1, 0); setMotion(work, "working", 0);
   const w = run(work, 1000, 5000);
   assert.ok(Math.min(...w.map((q) => q.ex)) < -3 && Math.max(...w.map((q) => q.ex)) > 3);
-  assert.ok(span(w, "y") > 1.5);
+  assert.ok(span(w, "y") > 5 && span(w, "x") > 6 && span(w, "sy") > 0.06);
+  for (const m of [think, work]) assert.ok(run(m, 5000, 12000).some((q) => q.lid < 0.5));
+  // smooth: at 60 frames a second no part goes far from one to the next (a shape is 100 wide)
+  for (const q of [p, w]) for (const [k, most] of Object.entries({ x: 0.8, y: 0.8, ex: 1.2, ey: 0.8, rot: 1.2 }))
+    assert.ok(q.every((v, i) => i < 2 || Math.abs(v[k] - q[i - 1][k]) <= most), k);
 });
 
 test("needs you hops once, then only keeps its head tilted", () => {
@@ -141,7 +145,7 @@ test("pace: no frames at all when it stands still, full speed only for what move
   const p = run(m, 2050, 6000).at(-1); assert.equal(pace(m, 6000), Infinity);
   assert.ok(Math.abs(p.ex) + Math.abs(p.x) + Math.abs(p.rot - LEAN) < 0.1, "back in its place");
   clickMotion(m, 6000); assert.equal(pace(m, 6010), 0);
-  const w = newMotion(1, 0); setMotion(w, "working", 0); assert.equal(pace(w, 100), 0); assert.equal(pace(w, 5000), 28);
+  const w = newMotion(1, 0); setMotion(w, "working", 0); assert.equal(pace(w, 100), 0); assert.equal(pace(w, 5000), 0);
   const n = newMotion(1, 0); setMotion(n, "needs", 0); assert.equal(pace(n, 300), 0); run(n, 0, 6000); assert.equal(pace(n, 6000), Infinity);
 });
 

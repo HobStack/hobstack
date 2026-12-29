@@ -1152,11 +1152,11 @@ Done (no bar above a chat): the chat pages (Kai's and a lead's) have no head bar
 (Kai: state, mode, context, New chat, persona; a lead: role, status, context, New chat, Change avatar, the team's list, Manage team). The board's side panel keeps its head (renderConsoleHead /
 renderStrip draw both, by inChat()).
 Done (live avatars): bot-live.js liveMark(bot, cls, {place, id, style}) draws an avatar that moves, bot-motion.js (pure, tested) says how. It stands still
-unless something happens: idle (nothing moves), under the cursor (hover on its tab / button: the eyes follow it, the body 30% of it on a slower spring, blinks; also wakes a paused one),
+unless something happens: idle (nothing moves), under the cursor (hover on its tab / button: the eyes follow it, the body 70% of it on a softer spring, blinks; also wakes a paused one),
 thinking (a chat run), working (a run on a task), needs (one hop, then the head stays tilted, with the surprised face and an amber "!" at its top left, .bot-bang), paused (shut eyes), the moments done (^ ^)
 and error (a shake), hover, click. Used on the tabs, the root lead's chip, the button over a chat, Kai's page / panel / button and the avatar window (agentAvatar(a, size, place), personaMark(cls,
 place)); lists and messages keep the still botMark. setBotState(id "a<agent id>" | "kai", state, last run) moves every drawing of one owner; the motion is kept by place + owner, so a redraw goes on.
-One loop for all: pace: no frames at all when nothing moves, ~30 a second while reading / thinking, none with the window hidden or prefers-reduced-motion (still, the paused face stays). The state: team.Doing (memberBrief
+One loop for all: pace: no frames at all when nothing moves, every frame while reading / thinking (30 a second looked jerky), none with the window hidden or prefers-reduced-motion (still, the paused face stays). The state: team.Doing (memberBrief
 doing / lastRun in GET /api/projects) and the app event "doing" at a run's start / end (team.emitDoing); leadState: its own run first, a root lead
 also works while anyone of its project's team runs, then what waits on the user (root leads only), then paused.
 A body too close to the page color gets a line around (bot-logic faint, .bot-edge). The sprite has per shape bot- / eyes- / happy- / shut- / wow-<name> (scripts/agent-icons.mjs places the drawn faces on the eyes; wowPath in bot-logic.js). Sizes: rail 50 px in a 62 x 60 tab, side 42 px, top 28 px.

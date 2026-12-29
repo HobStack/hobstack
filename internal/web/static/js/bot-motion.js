@@ -1,15 +1,15 @@
 // bot-motion.js: how a live avatar moves (bot-live.js draws it). Pure: a motion is a plain object, stepMotion moves it to a
 // moment and gives the pose. Units: the shape is 100 wide. No DOM; tested in scripts/jstest/bot-motion.test.mjs.
 //
-// It stands still, the head leaning and the eyes aside, each its own way (rest, bot-logic.js restOf), unless something happens. States: idle, thinking (looks up and aside, sways), working (reads left and right, bobs),
+// It stands still, the head leaning and the eyes aside, each its own way (rest, bot-logic.js restOf), unless something happens. States: idle, thinking (looks up, from side to side, and sways), working (reads left and right, the whole body with it, and bounces),
 // news (it said something the user has not read: one hop, then the head to the other side, with a big smile),
 // idea (as news: the assistant has a suggestion), needs (one hop, then the head stays tilted, with a surprised face), asks (the same, one brow up:
 // a question), hurt (its last run failed: sad, with a plaster), paused (eyes shut). Some have a sign at the top left (SIGN). Under the cursor (hover) any of them looks at it and blinks.
 // Moments over them: done (happy eyes), error (a shake), click; mad (clicked too many times: it shakes its head at more clicks),
 // dizzy (dragged around in circles), fly (the desktop icon thrown: it rolls over once and squashes on the edge), touched (the desktop icon under the cursor itself: a hop and happy eyes).
 
-const EYES = { x: 7, y: 6 }; // how far the eyes go
-const BODY = 0.3;            // the body goes this much of it
+const EYES = { x: 8, y: 7 }; // how far the eyes go; more, and they leave the narrow shapes (chick, octopus)
+const BODY = 0.7;            // the body goes this much of it, softer, so it swings a little past and back
 export const LEAN = 6;       // degrees, at rest, when it has no rest of its own
 const HOP = 620, DONE = 1800, ERROR = 520, CLICK = 700, BLINK = 150;
 const DIZZY = 3800, REFUSE = 420, LAND = 800;
@@ -26,7 +26,7 @@ export const signOf = (state, face) => (FACE[state] === face && SIGN[state]) || 
 // newMotion: seed = any number, so two bots never move together
 export function newMotion(seed, now, rest = { tilt: LEAN, x: 0, y: 0 }) {
   const m = { seed, rest, state: "idle", since: now, moment: null, click: -Infinity, at: now, random: (Math.imul(seed + 1, 2654435761) >>> 0) || 1,
-    eyes: [rest.x, rest.y, 0, 0], body: [0, 0, 0, 0], tilt: [rest.tilt, 0], size: [1, 0], blinks: [], hover: false,
+    eyes: [rest.x, rest.y, 0, 0], body: [0, 0, 0, 0], tilt: [rest.tilt, 0], size: [1, 0], blinks: [], hover: false, awake: false,
     clicks: [], mad: -Infinity, refuse: -Infinity, dizzy: -Infinity, fly: null, touched: false, greet: -Infinity,
     doing: "", last: null, from: null, blend: -Infinity };
   m.phase = random(m) * TAU;
@@ -107,7 +107,7 @@ export function spinBy(s, x, y, now) {
 export function aimAt(cx, cy, x, y, reach = 120) {
   const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
   if (!d) return { x: 0, y: 0 };
-  const k = Math.min(1, d / reach) / d;
+  const k = Math.min(1, d / reach) ** 0.7 / d; // near its middle too the eyes already go
   return { x: dx * k, y: dy * k };
 }
 
@@ -148,8 +148,10 @@ function poseAt(m, now, aim, hover, touched) {
   const dt = Math.min(0.05, Math.max(0, (now - m.at) / 1000));
   m.at = now;
   const t = now / 1000 + m.phase, asleep = m.state === "paused" && !hover;
-  if (hover && !m.hover) nextBlink(m, now);
-  if (!hover && m.hover) m.blinks = m.blinks.filter((at) => at <= now);
+  const awake = hover || m.state === "working" || m.state === "thinking"; // then it blinks now and then
+  if (awake && !m.awake) nextBlink(m, now);
+  if (!awake && m.awake) m.blinks = m.blinks.filter((at) => at <= now);
+  m.awake = awake;
   m.hover = hover;
   if (touched && !m.touched) m.greet = now;
   m.touched = touched;
@@ -161,20 +163,24 @@ function poseAt(m, now, aim, hover, touched) {
   // where it looks
   let look = { x: 0, y: 0 };
   if (hover && aim) look = aim;
-  else if (m.state === "thinking") look = { x: 0.6 + Math.sin(t * 0.9) * 0.25, y: -0.85 };
-  else if (m.state === "working") look = { x: Math.sin(t * 4.2) * 0.95, y: 0.3 };
+  else if (m.state === "thinking") look = { x: Math.sin(t * 1.3) * 0.9, y: -0.75 + Math.cos(t * 2.6) * 0.2 };
+  else if (m.state === "working") look = { x: Math.sin(t * 3.6), y: 0.35 + Math.sin(t * 1.8) * 0.25 };
   const { rest } = m, resting = !hover && !m.moment && (m.state === "idle" || m.state === "paused" || m.state === "hurt"), side = Math.sign(rest.tilt) || 1;
-  spring(m.eyes, 0, 2, resting ? rest.x : look.x * EYES.x, 210, 24, dt);
-  spring(m.eyes, 1, 2, resting ? rest.y : look.y * EYES.y, 210, 24, dt);
-  const follow = m.state === "working" && !hover ? 0.1 : BODY; // reading moves the eyes, not the whole body
-  spring(m.body, 0, 2, look.x * EYES.x * follow, 70, 9, dt);
-  spring(m.body, 1, 2, look.y * EYES.y * follow, 70, 9, dt);
-  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + look.x * (hover ? 9 : 4), 90, 10, dt);
-  spring(m.size, 0, 1, hover ? 1.05 : 1, 160, 14, dt);
+  spring(m.eyes, 0, 2, resting ? rest.x : look.x * EYES.x, 260, 25, dt);
+  spring(m.eyes, 1, 2, resting ? rest.y : look.y * EYES.y, 260, 25, dt);
+  spring(m.body, 0, 2, look.x * EYES.x * BODY, 85, 9, dt);
+  spring(m.body, 1, 2, look.y * EYES.y * BODY, 85, 9, dt);
+  spring(m.tilt, 0, 1, (waits(m.state) ? 12 : hover || m.state === "working" || m.state === "thinking" ? 0 : tells(m.state) ? -rest.tilt - side * 2 : rest.tilt) + look.x * (hover ? 15 : 7), 90, 10, dt);
+  spring(m.size, 0, 1, hover ? 1.07 : 1, 160, 14, dt);
 
   let x = m.body[0], y = m.body[1], rot = m.tilt[0], sx = m.size[0], sy = m.size[0];
-  if (m.state === "thinking") rot += Math.sin(t * TAU / 3.2) * 5;
-  if (m.state === "working") y -= Math.abs(Math.sin(t * TAU / 1.1)) * 3;
+  const stretch = (by) => { sy *= 1 + by; sx *= 1 - by; };
+  stretch(-Math.min(0.08, m.body[2] ** 2 / 45000)); // longer the way it goes
+  if (m.state === "thinking") { rot += Math.sin(t * TAU / 3) * 6; y -= (1 - Math.cos(t * TAU / 1.5)) * 1.5; stretch(Math.sin(t * TAU / 1.5) * 0.025); }
+  if (m.state === "working") { // a soft bounce: lower and wider at the bottom, taller at the top
+    const up = (1 - Math.cos(t * TAU / 0.95)) / 2;
+    y -= up * 6; stretch((up - 0.5) * 0.09);
+  }
   if (hops(m)) {
     const u = since(now, m.since, HOP);
     if (u >= 0) {
@@ -215,7 +221,7 @@ function poseAt(m, now, aim, hover, touched) {
 
   let lid = 1;
   for (const at of m.blinks) { const u = since(now, at, BLINK); if (u >= 0) lid = Math.min(lid, 1 - Math.sin(u * Math.PI) * 0.92); }
-  if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (hover) nextBlink(m, now); else m.blinks = []; }
+  if (m.blinks.length && now > m.blinks.at(-1) + BLINK) { if (awake) nextBlink(m, now); else m.blinks = []; }
   return { x, y, rot, sx, sy, ex, ey, lid, face: mad ? "mad" : dizzy >= 0 ? "dizzy" : done >= 0 || air >= 0 || land >= 0 ? "happy" : m.state !== "paused" && FACE[m.state] ? FACE[m.state] : touched ? "happy" : asleep ? "shut" : "eyes" };
 }
 
@@ -227,7 +233,7 @@ export function pace(m, now) {
 }
 function paceOf(m, now) {
   if (m.moment || m.fly || now - m.click < CLICK || (hops(m) && now - m.since < HOP + 100)) return 0;
-  if ((m.state === "working" || m.state === "thinking") && !m.hover) return now - m.since > 600 ? 28 : 0;
+  if (m.state === "working" || m.state === "thinking") return 0; // every frame of the screen, or it looks jerky
   const speed = [m.eyes[2], m.eyes[3], m.body[2], m.body[3], m.tilt[1], m.size[1] * 20].reduce((a, v) => a + Math.abs(v), 0);
   if (speed > 0.1 || m.blinks.some((at) => now > at - 60 && now <= at + BLINK)) return 0;
   return m.hover ? 40 : Infinity;
