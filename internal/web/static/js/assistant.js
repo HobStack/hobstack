@@ -574,6 +574,9 @@ function batchNode(b, m) {
       el("span", { class: `hsa-card-status ${st.tone}` }, st.text),
       el("strong", { class: "hsa-card-title" }, b.title || m.text || "Change"),
       el("span", { class: "hsa-card-id" }, `#${b.id}`)),
+    // which project it is about, when the title does not say
+    b.projectName && !(b.title || "").includes(b.projectName)
+      ? el("a", { class: "hsa-card-project", href: `#/p/${b.projectId}` }, b.projectName) : null,
     lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
     keyRows.length ? el("div", { class: "hsa-keys" },
       el("p", { class: "hsa-keys-hint" }, `Keys for this server. They go only to HobStack's Library, never to ${personaName()}.`), keyRows) : null,

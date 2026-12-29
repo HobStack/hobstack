@@ -129,9 +129,10 @@ func (m *Manager) addCard(i store.Idea, tool string, o op, changes []Change, the
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return b, err
 	}
+	name := m.cardName(b)
 	m.mu.Lock()
 	if m.cur != nil && m.cur.id == runID && m.cur.look {
-		m.cur.cards = append(m.cur.cards, fmt.Sprintf("#%d %s", b.ID, i.Title))
+		m.cur.cards = append(m.cur.cards, fmt.Sprintf("#%d %s", b.ID, name))
 	}
 	m.mu.Unlock()
 	m.publish("message", msg)
@@ -288,9 +289,9 @@ func (m *Manager) Answer(id int64, text string, page Page) (BatchView, error) {
 	}
 	if v.Then != "" {
 		m.goOnWith(fmt.Sprintf("Going on after your answer to #%d", v.ID),
-			fmt.Sprintf("The user answered your question #%d (%s): %s\nIt is already kept with what you know about them. Go on with what you said comes next: %s", v.ID, v.Title, text, v.Then), page)
+			fmt.Sprintf("The user answered your question #%d (%s): %s\nIt is already kept with what you know about them. Go on with what you said comes next: %s", v.ID, m.cardName(v.AssistantBatch), text, v.Then), page)
 	} else {
-		m.noteText(fmt.Sprintf("#%d %s: the user answered: %s", v.ID, v.Title, text))
+		m.noteText(fmt.Sprintf("#%d %s: the user answered: %s", v.ID, m.cardName(v.AssistantBatch), text))
 	}
 	return v, nil
 }

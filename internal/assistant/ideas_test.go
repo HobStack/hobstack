@@ -215,7 +215,7 @@ func TestSuggestionDecisions(t *testing.T) {
 		t.Fatalf("%+v %v", v, err)
 	}
 	e.f.finish(0, runner.Outcome{Status: "done", Result: "ok"})
-	if e.f.count() != 2 || !strings.Contains(e.f.specs[1].Prompt, "Add the hook deploy") {
+	if e.f.count() != 2 || !strings.Contains(e.f.specs[1].Prompt, "Add the hook deploy") || !strings.Contains(e.f.specs[1].Prompt, "Do deploy (project Fernly)") {
 		t.Fatalf("nothing goes on after Apply: %d", e.f.count())
 	}
 	if err := suggest("deploy"); err == nil {

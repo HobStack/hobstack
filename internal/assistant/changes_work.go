@@ -743,7 +743,7 @@ func resultOf(ops []op) string {
 // instruction goes only into the turn.
 func (m *Manager) goOn(v BatchView, page Page) {
 	m.goOnWith(fmt.Sprintf("Going on after #%d: %s", v.ID, v.Then),
-		fmt.Sprintf("The user applied your card #%d (%s). Go on with what you said comes next: %s", v.ID, v.Title, v.Then), page)
+		fmt.Sprintf("The user applied your card #%d (%s). Go on with what you said comes next: %s", v.ID, m.cardName(v.AssistantBatch), v.Then), page)
 }
 
 // goOnWith: row is what the chat shows, text what the run gets.

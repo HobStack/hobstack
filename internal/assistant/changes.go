@@ -882,9 +882,20 @@ func (m *Manager) loadBatch(id int64, want string) (store.AssistantBatch, []op, 
 
 // noteForNextTurn: the user's decision goes into the next run's turn ("Since your last turn").
 func (m *Manager) noteForNextTurn(b store.AssistantBatch, what string) {
+	text := fmt.Sprintf("#%d %s: the user %s.", b.ID, m.cardName(b), what)
 	m.mu.Lock()
-	m.notes = append(m.notes, fmt.Sprintf("#%d %s: the user %s.", b.ID, b.Title, what))
+	m.notes = append(m.notes, text)
 	m.mu.Unlock()
+}
+
+// cardName: a card's title with its project, when the title does not name it
+func (m *Manager) cardName(b store.AssistantBatch) string {
+	if b.ProjectID != 0 {
+		if p, err := m.d.DB.GetProject(b.ProjectID); err == nil && !strings.Contains(b.Title, p.Name) {
+			return b.Title + " (project " + p.Name + ")"
+		}
+	}
+	return b.Title
 }
 
 // api calls the app's route; a non-2xx answer becomes the route's own error text.
