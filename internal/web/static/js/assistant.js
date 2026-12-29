@@ -36,7 +36,7 @@ export const MODES = [
   ["mixed", "Mixed", "What you ask for happens directly; what I think of myself is proposed first."],
   ["direct", "Direct", "What you ask happens directly."],
 ];
-// MODES_NOW: the line under the modes (first-use card, Assistant settings): what Kai can change, and what always asks
+// MODES_NOW: the line under the modes (first-use card): what Kai can change, and what always asks
 export const MODES_NOW = "I can change projects' settings, agents, columns, recurring tasks, folders, Library items (and add new " +
   "MCP servers and skills), create projects, work on tasks, write to agents, answer their questions and start / stop teams. Full autonomy, new " +
   "or turned-on Library items, folders and creating or deleting a project always wait for your Apply; keys, Claude accounts and " +

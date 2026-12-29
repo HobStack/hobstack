@@ -5,7 +5,7 @@ import { tabsEnabled, setTabsEnabled, tabMaxAge, setTabMaxAge } from "./project-
 import { TAB_AGES } from "./project-tabs-logic.js";
 import { setupAgain } from "./setup-first.js";
 import { feedbackRows } from "./feedback.js";
-import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
+import { MODES, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
 import { personaSettings } from "./persona-settings.js";
 import { factsSettings } from "./facts-settings.js";
@@ -266,8 +266,6 @@ export function assistantSettings() {
     fill(panes.behavior,
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
-      el("p", { class: "hint set-note" }, MODES_NOW),
-      el("p", { class: "hint set-note" }, "In every mode, anything with a key or token, installing an MCP server that runs a command, installing a skill and turning on Full autonomy always wait for you."),
       el("h3", { class: "set-sub" }, "Following"),
       el("div", { class: "set-group" },
         settingRow("Follow work", `${personaName()} follows the work it was given and what you ask it to follow, and reports by itself when it is done, stuck or needs you: at most once a minute and 30 times a day. Off: what it follows is kept, but it does not look.`,
