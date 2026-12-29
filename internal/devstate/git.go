@@ -142,6 +142,15 @@ func baseBranch(ctx context.Context, dir string) string {
 	return ""
 }
 
+// baseRef: what to compare with for the base branch: the one on origin when it is known, since the local copy can be years old
+func baseRef(ctx context.Context, dir, base string) string {
+	remote := "refs/remotes/origin/" + base
+	if _, err := git(ctx, dir, "show-ref", "--verify", "-q", remote); err == nil {
+		return remote
+	}
+	return base
+}
+
 // ReadGit reads the folder's summary. A folder that is not a repo (or no git at all) is Repo=false, not an error.
 func ReadGit(ctx context.Context, dir string) GitState {
 	var s GitState
@@ -170,7 +179,7 @@ func ReadGit(ctx context.Context, dir string) GitState {
 	case s.Base == s.Branch:
 		s.BaseAhead, s.BaseBehind = s.Ahead, s.Behind
 	default:
-		s.BaseAhead, s.BaseBehind, _ = counts(ctx, dir, "HEAD", s.Base)
+		s.BaseAhead, s.BaseBehind, _ = counts(ctx, dir, "HEAD", baseRef(ctx, dir, s.Base))
 	}
 	s.Worktree = worktreeLabel(ctx, dir)
 	if list, err := listWorktrees(ctx, dir); err == nil {

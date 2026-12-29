@@ -5,7 +5,7 @@
 import { api } from "./api.js";
 import { el, svg, toast } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
-import { segments, ago, filesChanged, treeWhere } from "./devbar-logic.js";
+import { baseText, segments, ago, filesChanged, treeWhere } from "./devbar-logic.js";
 
 const POLL_MS = 20000;
 
@@ -82,7 +82,6 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat, tail
         title: `Git: ${g.branch}${s.label ? ` (${s.label})` : ""}`, onclick: (e) => togglePanel("git", s.folderId, e.currentTarget) },
         devIcon("branch"), s.label ? el("span", { class: "devbar-folder" }, s.label) : null,
         el("span", { class: "devbar-mono" }, g.branch)));
-      if (g.vsBase) parts.push(el("span", { class: "devbar-item devbar-vs" }, arrows(g.vsBase.ahead, g.vsBase.behind), ` vs ${g.vsBase.base}`));
       if (g.changed) parts.push(el("span", { class: "devbar-item devbar-changed" }, el("span", { class: "devbar-dot" }), g.changed));
       if (g.remote) parts.push(el("span", { class: "devbar-item devbar-remote" }, g.remote));
       if (g.worktrees) parts.push(el("button", { type: "button", class: "devbar-item devbar-trees", title: "The repository's other worktrees",
@@ -345,7 +344,7 @@ function gitPanel(ctx) {
 
     const head = el("div", { class: "devbar-panel-head" },
       devIcon("branch"), el("strong", { class: "devbar-mono", title: st.branch }, st.branch),
-      st.base && st.base !== st.branch ? el("span", { class: "devbar-muted" }, `from ${st.base}`) : null,
+      baseText(st) ? el("span", { class: "devbar-muted" }, baseText(st)) : null,
       el("span", { class: "grow" }),
       el("span", { class: "devbar-muted" }, st.worktree || ""));
 
@@ -378,14 +377,10 @@ function gitPanel(ctx) {
       await load(true);
       ctx.refreshBar();
     };
-    // only the current branch shows ↑ / ↓ (from the panel's state, no extra git call): against its upstream when it is
-    // the base branch, else against the base
-    const vsUp = st.branch === st.base;
+    // only the current branch shows ↑ / ↓ (from the panel's state, no extra git call): what is left to push and to pull
     const currentName = (b) => el("span", { class: "devbar-bcell" },
       el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
-      vsUp && !st.hasUpstream ? null : el("span", { class: "devbar-counts" },
-        arrows(vsUp ? st.ahead || 0 : st.baseAhead || 0, vsUp ? st.behind || 0 : st.baseBehind || 0),
-        " ", el("span", { class: "devbar-muted" }, vsUp ? st.upstream : st.base || "")));
+      st.hasUpstream ? el("span", { class: "devbar-counts" }, arrows(st.ahead || 0, st.behind || 0), " ", el("span", { class: "devbar-muted" }, st.upstream)) : null);
     const rows = (data.branches || []).map((b) => el("div", { class: "devbar-branch-line" }, el(b.current ? "div" : "button", {
       type: b.current ? null : "button", class: "devbar-branch-row" + (b.current ? " current" : " pick"), disabled: !b.current && off ? true : null,
       title: b.current ? `${b.name}: the current branch` : tip(`Switch to ${b.name}`),

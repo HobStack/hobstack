@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  worktreesText, treeWhere, segments, filesChanged, remoteText, ago, duration, askText, pickerCommand, uncheckedServices, startLabel,
+  baseText, worktreesText, treeWhere, segments, filesChanged, remoteText, ago, duration, askText, pickerCommand, uncheckedServices, startLabel,
   profileModified, firstStopped, serviceStatus, dockerNote,
 } from "../../internal/web/static/js/devbar-logic.js";
 
@@ -21,19 +21,17 @@ test("remoteText: nothing on remote, to push, on origin", () => {
   assert.equal(remoteText(git({ hasUpstream: true, upstream: "origin/feat/x", ahead: 1 })), "↑1 to push");
   assert.equal(remoteText(git({ hasUpstream: true, upstream: "origin/feat/x", behind: 2 })), "↓2 on origin");
   assert.equal(remoteText(git({ hasUpstream: true, upstream: "up/feat/x", ahead: 1, behind: 2 })), "↑1 ↓2 on up");
-  assert.equal(remoteText(git({ hasUpstream: true, upstream: "origin/feat/x" })), "");
+  assert.equal(remoteText(git({ hasUpstream: true, upstream: "origin/feat/x" })), "up to date with origin");
 });
 
 test("segments: one folder, no label; the base branch has no vs-base part", () => {
   const dev = { folders: [{ id: 1, name: "api", git: git({}), docker: { state: "running", profile: { name: "Dev" }, running: 2, stopped: 1 } }] };
   const [s] = segments(dev);
   assert.equal(s.label, null);
-  assert.deepEqual(s.git.vsBase, { ahead: 3, behind: 0, base: "main" });
   assert.equal(s.git.changed, "2 files changed");
   assert.equal(s.git.remote, "nothing on remote");
   assert.deepEqual(s.docker, { profile: "Dev", running: 2, stopped: 1, note: "", state: { kind: "partial", text: "2 of 3 running" } });
   const [m] = segments({ folders: [{ id: 1, name: "api", git: git({ branch: "main", hasUpstream: true, upstream: "origin/main" }), docker: null }] });
-  assert.equal(m.git.vsBase, null);
   assert.equal(m.docker, null);
 });
 
@@ -49,7 +47,6 @@ test("segments: folder labels with several folders, hidden empty folders, narrow
   const [n] = segments(dev, { narrow: true });
   assert.equal(n.git.changed, "");
   assert.equal(n.git.remote, "");
-  assert.equal(n.git.vsBase, null);
 });
 
 test("dockerNote: daemon states and compose errors", () => {
@@ -138,4 +135,13 @@ test("worktrees: the count and where each one is", () => {
   assert.equal(treeWhere("/b/x", "/a/repo"), "/b/x");
   assert.equal(treeWhere("/a/repo", "/a/repo"), "/a/repo");
   assert.equal(treeWhere("C:\\w\\repo\\t", "C:\\w\\repo"), "t");
+});
+
+test("baseText: the distance to the main branch is said in words", () => {
+  assert.equal(baseText(git({ base: "develop", baseAhead: 98 })), "98 commits not in develop");
+  assert.equal(baseText(git({ baseAhead: 1, baseBehind: 2 })), "1 commit not in main, 2 behind");
+  assert.equal(baseText(git({ baseAhead: 0, baseBehind: 1 })), "1 commit behind main");
+  assert.equal(baseText(git({ baseAhead: 0 })), "");
+  assert.equal(baseText(git({ branch: "main" })), "");
+  assert.equal(baseText(git({ detached: true })), "");
 });

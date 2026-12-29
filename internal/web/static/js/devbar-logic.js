@@ -9,14 +9,24 @@ export function filesChanged(n) {
 }
 
 // remoteText: the branch against its upstream: "no remote" (the repository has none), "nothing on remote" (no upstream), "↑1 to push", "↓2 on origin",
-// "↑1 ↓2 on origin"; "" when they are equal.
+// "↑1 ↓2 on origin", "up to date with origin". The arrows are only for this, as everywhere in git: what is left to push and to pull.
 export function remoteText(g) {
   if (!g.hasUpstream) return g.hasRemote === false ? "no remote" : "nothing on remote";
   const remote = (g.upstream || "").split("/")[0] || "remote";
   if (g.ahead && g.behind) return `↑${g.ahead} ↓${g.behind} on ${remote}`;
   if (g.behind) return `↓${g.behind} on ${remote}`;
   if (g.ahead) return `↑${g.ahead} to push`;
-  return "";
+  return `up to date with ${remote}`;
+}
+
+// baseText: the branch against the main one (g.base), in words: "98 commits not in develop", "3 commits behind main", both; "" on the main branch
+// itself, on no branch, or when they are equal.
+export function baseText(g) {
+  if (!g.base || g.base === g.branch || g.detached) return "";
+  const n = (k) => `${k} ${k === 1 ? "commit" : "commits"}`;
+  const ahead = g.baseAhead || 0, behind = g.baseBehind || 0;
+  if (ahead && behind) return `${n(ahead)} not in ${g.base}, ${behind} behind`;
+  return ahead ? `${n(ahead)} not in ${g.base}` : behind ? `${n(behind)} behind ${g.base}` : "";
 }
 
 // worktreesText: the repository's other worktrees: "1 worktree", "3 worktrees"; "" for none.
@@ -62,8 +72,7 @@ export function segments(dev, { narrow = false } = {}) {
     let git = null;
     if (f.git) {
       const g = f.git;
-      const vs = !narrow && g.base && g.base !== g.branch && !g.detached ? { ahead: g.baseAhead || 0, behind: g.baseBehind || 0, base: g.base } : null;
-      git = { branch: g.branch, detached: !!g.detached, vsBase: vs, changed: narrow ? "" : filesChanged(g.changed), remote: narrow ? "" : remoteText(g),
+      git = { branch: g.branch, detached: !!g.detached, changed: narrow ? "" : filesChanged(g.changed), remote: narrow ? "" : remoteText(g),
         worktrees: narrow ? "" : worktreesText(g.worktrees) };
     }
     let docker = null;
