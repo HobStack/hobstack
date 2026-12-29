@@ -2599,7 +2599,12 @@ body.has-rail .page, body.has-rail .ws-main { padding-left: 64px; }
 .lead-plus { display: none; align-self: flex-end; }
 html[data-work="assistant"] .lead-plus { display: block; }
 html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
-.lead-plus .picker-panel { z-index: 40; }
+.lead-plus .picker-panel { z-index: 40; width: 400px; }
+.lead-plus .picker-search { height: 42px; font-size: 15px; }
+.lead-plus .picker-list { max-height: max(180px, min(640px, 100vh - 270px)); } /* what is left under the "+", with the search and New project */
+.lead-plus .picker-option { gap: 12px; padding: 8px 10px; font-size: 15px; }
+.lead-plus .picker-role { font-size: 13px; }
+.lead-plus .picker-option .ptab-ini { width: 36px; height: 36px; flex: none; border-radius: 9px; font-size: 15px; }
 .picker-foot { display: block; margin-top: 4px; padding: 9px 10px; border-top: 1px solid var(--line); color: var(--amber); font-size: 13.5px; text-decoration: none; }
 .picker-foot:hover { text-decoration: underline; }
 /* a lead who waits on the user keeps the "!" also while its team works (bot-live.js draws it otherwise) */
