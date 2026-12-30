@@ -3252,11 +3252,7 @@ section.kai-ideas .kai-section-head { color: var(--sky); }
 .kai-section-head svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 section.kai-ideas .kai-count { padding: 0 7px; border-radius: 9px; background: var(--sky); color: var(--bg); font: 700 11.5px/18px var(--sans); }
 section.kai-ideas :is(a, button).kai-row, section.kai-ideas .kai-idea.open { background: var(--bg); }
-.kai-ideas-modal .agent-modal-head svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--sky); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.agent-modal-body.kai-ideas-body { padding: 18px 24px; }
-.kai-ideas-body .kai-rows { gap: 12px; }
-.kai-ideas-body .kai-row { padding: 14px 18px; }
-.kai-ideas-body .kai-title { font-size: 16px; }
+.kai-idea-modal .agent-modal-head > svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--sky); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .kai-idea { min-width: 0; }
 .kai-idea.open { border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--card); }
 .kai-idea.open > .kai-row { border-color: transparent; }
@@ -3265,9 +3261,13 @@ section.kai-ideas :is(a, button).kai-row, section.kai-ideas .kai-idea.open { bac
 .kai-idea .hsa-card-actions { justify-content: flex-start; flex-wrap: wrap; }
 .kai-idea .btn.small:not(.primary, .ghost) { background: var(--fill); }
 .kai-idea .hsa-card-then .hsa-change-label { display: block; margin-bottom: 2px; }
-.kai-ideas-body .hsa-card { padding: 2px 19px 18px; gap: 14px; }
-.kai-ideas-body :is(.hsa-changes, .hsa-card-then) { font-size: 15px; line-height: 1.5; }
-.kai-ideas-body .hsa-change-label { font-size: 13px; }
+.kai-idea-modal .agent-modal-head { align-items: flex-start; }
+.kai-idea-modal .agent-modal-head h2 { font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
+.kai-idea-modal .agent-modal-head .kai-meta { margin-top: 6px; }
+.agent-modal-body.kai-idea { padding: 18px 24px 22px; }
+.kai-idea-modal .hsa-card { padding: 0; gap: 16px; }
+.kai-idea-modal :is(.hsa-changes, .hsa-card-then) { font-size: 15px; line-height: 1.5; }
+.kai-idea-modal .hsa-change-label { font-size: 13px; }
 .kai-title { font-size: 13.5px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .kai-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; color: var(--muted); }
 .kai-mark { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 700 9px var(--sans); overflow: hidden; }

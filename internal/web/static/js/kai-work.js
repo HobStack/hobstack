@@ -43,7 +43,7 @@ export function refreshWork() { for (const load of open) load(); }
 export const openedNeed = { key: "" };
 
 // workColumn: projectId 0 = every project. Returns { el, bar (the line above the chat's field, wait-bar.js), skipInBar(keys: rows
-// the page shows by itself), setFollows(list), setIdeas(list), closePop(), focusRow(key), destroy() }.
+// the page shows by itself), setFollows(list), setIdeas(list), closeIdea(), focusRow(key), destroy() }.
 export function workColumn({ projectId = 0, ideaBody = null } = {}) {
   let work = null, needs = null, follows = [], ideas = [], failed = "", closed = false;
   const showAll = new Set(); // sections shown whole, until the page closes
@@ -75,46 +75,59 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     (min ? strip.firstElementChild : closeBtn).focus({ preventScroll: true });
   }
 
-  // the suggestions are read in a window, not in the narrow popup: from the strip, or closed by Esc, x and a press outside
-  const ideasBody = el("div", { class: "agent-modal-body kai-ideas-body" });
-  const ideasBox = el("div", { class: "modal agent-modal kai-ideas-modal", role: "dialog", "aria-modal": "true", "aria-label": "Suggestions", tabindex: "-1" },
-    el("div", { class: "agent-modal-head" }, icon("ideas"), el("h2", { class: "grow" }, "Suggestions"),
-      el("button", { type: "button", class: "modal-close", "aria-label": "Close", title: "Close", onclick: () => closePop() }, "×")), ideasBody);
-  const ideasWindow = el("div", { class: "modal-overlay" }, ideasBox);
+  // a suggestion from the strip's list is read in a window; in the open column it opens in place (ideaNode)
+  let ideaId = 0; // the one in the window; 0 = closed
+  const ideaHead = el("div", { class: "grow" });
+  const ideaBox = el("div", { class: "agent-modal-body kai-idea" });
+  const ideaDialog = el("div", { class: "modal agent-modal kai-idea-modal", role: "dialog", "aria-modal": "true", tabindex: "-1" },
+    el("div", { class: "agent-modal-head" }, icon("ideas"), ideaHead,
+      el("button", { type: "button", class: "modal-close", "aria-label": "Close", title: "Close", onclick: () => closeIdea() }, "×")), ideaBox);
+  const ideaWindow = el("div", { class: "modal-overlay" }, ideaDialog);
   let downOutside = false;
-  ideasWindow.addEventListener("mousedown", (e) => { downOutside = e.target === ideasWindow; });
-  ideasWindow.addEventListener("click", (e) => { if (downOutside && e.target === ideasWindow) closePop(); });
+  ideaWindow.addEventListener("mousedown", (e) => { downOutside = e.target === ideaWindow; });
+  ideaWindow.addEventListener("click", (e) => { if (downOutside && e.target === ideaWindow) closeIdea(); });
 
-  function drawIdeas(x) {
-    if (!x) { ideasWindow.remove(); return; }
-    const focus = ideasBody.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = ideasBody.scrollTop;
-    ideasBody.replaceChildren(rowsNode(x));
-    if (!ideasWindow.isConnected) { document.body.append(ideasWindow); ideasBox.focus({ preventScroll: true }); }
-    ideasBody.scrollTop = top;
-    if (focus) ([...ideasBody.querySelectorAll("a, button, input")].find((n) => n.dataset.focus === focus) || ideasBox).focus({ preventScroll: true });
+  function openIdea(id) {
+    ideaId = id;
+    if (popKey) openPop(""); else draw();
+    ideaDialog.focus({ preventScroll: true });
   }
 
-  // closePop: closes the popup or the window; the focus goes back to its icon
-  function closePop() {
-    const from = popKey;
-    if (!from) return;
-    openPop("");
-    strip.querySelector(`.kai-strip-${from}`)?.focus({ preventScroll: true });
+  // closeIdea: the focus goes back to the bulb, when there still is one
+  function closeIdea() {
+    if (!ideaId) return;
+    ideaId = 0;
+    draw();
+    strip.querySelector(".kai-strip-ideas")?.focus({ preventScroll: true });
+  }
+
+  function drawIdea(sections) {
+    const r = ideaId && sections.find((x) => x.key === "ideas")?.rows.find((x) => x.batch.id === ideaId);
+    if (!r) { ideaId = 0; ideaWindow.remove(); return; } // closed, or decided meanwhile
+    const focus = ideaBox.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = ideaBox.scrollTop;
+    ideaDialog.setAttribute("aria-label", r.text);
+    ideaHead.replaceChildren(el("h2", {}, r.text), ...(r.project ? [el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name))] : []));
+    ideaBox.replaceChildren(ideaBody(r.batch));
+    if (!ideaWindow.isConnected) document.body.append(ideaWindow);
+    ideaBox.scrollTop = top;
+    if (focus) ([...ideaBox.querySelectorAll("a, button, input")].find((n) => n.dataset.focus === focus) || ideaDialog).focus({ preventScroll: true });
   }
 
   function openPop(key) {
     if (key === popKey) return;
     popKey = key;
-    if (key === "ideas" && ideas.length && !ideas.some((b) => openIdeas.has(b.id))) openIdeas.add(ideas[0].id);
     pop.scrollTop = 0;
     draw();
-    if (key && key !== "ideas") pop.querySelector("a, button")?.focus({ preventScroll: true });
+    if (key) pop.querySelector("a, button")?.focus({ preventScroll: true });
   }
-  const popOutside = (e) => { if (popKey && popKey !== "ideas" && !pop.contains(e.target) && !strip.contains(e.target)) openPop(""); };
+  const popOutside = (e) => { if (popKey && !pop.contains(e.target) && !strip.contains(e.target)) openPop(""); };
   const popEsc = (e) => {
-    if (e.key !== "Escape" || !popKey || e.defaultPrevented || document.querySelector(".hs-dialog-overlay")) return;
+    if (e.key !== "Escape" || (!popKey && !ideaId) || e.defaultPrevented || document.querySelector(".hs-dialog-overlay")) return;
     e.preventDefault();
-    closePop();
+    if (ideaId) { closeIdea(); return; }
+    const from = popKey;
+    openPop("");
+    strip.querySelector(`.kai-strip-${from}`)?.focus({ preventScroll: true });
   };
   const popPlace = () => {
     const b = popKey && strip.querySelector(`.kai-strip-${popKey}`);
@@ -130,9 +143,8 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
   function drawPop(sections) {
     const x = sections.find((s) => s.key === popKey);
     if (!x) popKey = "";
-    drawIdeas(x?.key === "ideas" ? x : null);
-    pop.hidden = !x || x.key === "ideas";
-    if (pop.hidden) { pop.replaceChildren(); return; }
+    pop.hidden = !x;
+    if (!x) { pop.replaceChildren(); return; }
     const focus = pop.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = pop.scrollTop;
     pop.setAttribute("aria-label", x.label);
     pop.className = `kai-pop kai-${x.key}` + (x.rows.length ? " has-rows" : "");
@@ -169,11 +181,11 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
       } }, "×"));
   }
 
-  // ideaNode: a suggestion: a press opens its card under it, in place
+  // ideaNode: a suggestion: a press opens its card under it, in place; from the strip's list, in the window
   function ideaNode(r) {
-    const id = r.batch.id, on = openIdeas.has(id);
+    const id = r.batch.id, min = !!readPrefs().min, on = !min && openIdeas.has(id);
     return el("div", { class: "kai-idea" + (on ? " open" : "") },
-      el("button", { type: "button", class: "kai-row", "data-focus": r.key, "aria-expanded": String(on), onclick: () => { if (on) openIdeas.delete(id); else openIdeas.add(id); draw(); } },
+      el("button", { type: "button", class: "kai-row", "data-focus": r.key, ...(min ? { "aria-haspopup": "dialog" } : { "aria-expanded": String(on) }), onclick: () => { if (min) { openIdea(id); return; } if (on) openIdeas.delete(id); else openIdeas.add(id); draw(); } },
         el("span", { class: "kai-title" }, r.text),
         r.project && !projectId ? el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name)) : null),
       on ? ideaBody(r.batch) : null);
@@ -228,7 +240,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
 
   // a click needs the same row under the pointer from press to release: a redraw meanwhile waits for the release
   let pressed = false, waiting = false, drawn = "";
-  for (const n of [list, pop, ideasBody]) n.addEventListener("pointerdown", () => { pressed = true; });
+  for (const n of [list, pop, ideaBox]) n.addEventListener("pointerdown", () => { pressed = true; });
   const released = () => setTimeout(() => { pressed = false; if (waiting) draw(); }, 0); // after the click itself
   window.addEventListener("pointerup", released);
   window.addEventListener("pointercancel", released);
@@ -241,7 +253,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     waiting = false;
     drawBar();
     const prefs = readPrefs();
-    const now = JSON.stringify([failed, work, needs, follows, ideas, prefs, popKey, [...showAll], [...openIdeas]]);
+    const now = JSON.stringify([failed, work, needs, follows, ideas, prefs, popKey, ideaId, [...showAll], [...openIdeas]]);
     if (now === drawn) return;
     drawn = now;
     const projects = work?.projects || [];
@@ -256,6 +268,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     const sections = work && projects.length ? workSections(work, needs, pid, follows, ideas) : [];
     drawStrip(sections);
     drawPop(prefs.min ? sections : []);
+    drawIdea(sections);
     const parts = [];
     if (failed) {
       parts.push(el("div", { class: "kai-failed", role: "alert" }, el("p", {}, `The work could not be loaded: ${failed}`),
@@ -296,14 +309,14 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     skipInBar(keys) { skip = new Set(keys); drawBar(); },
     setFollows(list) { follows = list; draw(); },
     setIdeas(list) { ideas = list; draw(); },
-    closePop,
+    closeIdea,
     focusRow(key) { [...list.querySelectorAll("a")].find((n) => n.dataset.focus === key)?.focus({ preventScroll: true }); },
     destroy() {
       closed = true;
       open.delete(load);
       stopNeeds();
       picker.close();
-      ideasWindow.remove();
+      ideaWindow.remove();
       document.removeEventListener("pointerdown", popOutside, true);
       document.removeEventListener("keydown", popEsc);
       window.removeEventListener("resize", popPlace);

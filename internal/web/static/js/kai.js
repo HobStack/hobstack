@@ -113,7 +113,7 @@ export async function kaiView(root, hash) {
         drawState();
         newBtn.hidden = !hasMessages;
       },
-      show: () => { column.closePop(); showTab("chat"); }, // a reply or a yes in the window of suggestions goes on in the chat
+      show: () => { column.closeIdea(); showTab("chat"); }, // a reply or a yes in a suggestion's window goes on in the chat
       showWork: () => showTab("work"),
       isClosed: () => closed,
     });
