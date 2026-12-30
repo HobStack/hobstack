@@ -204,7 +204,11 @@ func (t *Team) Reconcile(projectID int64) error {
 			}
 		}
 		turn := prompt.NotifyTurn(ctxFor(a, 0), t.texts(p.ID, notes), parents)
-		if err := t.startRunOpts(p, a, agents, runOpts{Turn: turn, Asks: userAsks(notes), ReplyTask: replyTaskOf(notes)}); err != nil {
+		between := t.betweenOf(a, nil, notes)
+		if between.project != "" {
+			turn += "\n\n" + between.line()
+		}
+		if err := t.startRunOpts(p, a, agents, runOpts{Turn: turn, Asks: userAsks(notes), ReplyTask: replyTaskOf(notes), Between: between}); err != nil {
 			failed = true
 			return t.startFailed(p, notify, a, err)
 		}
@@ -382,7 +386,11 @@ func (t *Team) Reconcile(projectID int64) error {
 		// a root outside stages reports its task to the user with report_done (the line in the turn)
 		ctx.RootReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
 		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
-		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs)}); err != nil {
+		between := t.betweenOf(a, task, msgs)
+		if between.project != "" {
+			turn += "\n\n" + between.line()
+		}
+		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs), Between: between}); err != nil {
 			task.Status = store.StatusQueued
 			if err := t.saveTask(task); err != nil {
 				return err

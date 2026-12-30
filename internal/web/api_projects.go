@@ -249,6 +249,8 @@ type agentView struct {
 	WorkingTaskID int64 `json:"workingTaskId"`
 	// ReplyTaskID: the task whose comment the active run (with no task) is answering; 0 = none
 	ReplyTaskID int64 `json:"replyTaskId"`
+	// Between: the linked project the active run (with no task) works for; "" = none
+	Between string `json:"between"`
 }
 
 // taskView: the task plus the number of files modified by agents on it.
@@ -557,7 +559,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 			current = &light
 		}
 		d.Agents = append(d.Agents, agentView{Agent: a, Roles: store.RolesOf(a, agents), Status: status, ActiveRunID: s.team.ActiveRunID(a.ID), CurrentTask: current,
-			WorkingTaskID: s.team.ActiveTaskID(a.ID), ReplyTaskID: s.team.ActiveReplyTask(a.ID)})
+			WorkingTaskID: s.team.ActiveTaskID(a.ID), ReplyTaskID: s.team.ActiveReplyTask(a.ID), Between: s.team.ActiveBetween(a.ID)})
 	}
 	writeJSON(w, http.StatusOK, d)
 }

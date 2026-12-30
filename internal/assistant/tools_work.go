@@ -140,7 +140,7 @@ func (m *Manager) agentChat(p store.Project, name string) (string, error) {
 	}
 	out := []line{}
 	for _, x := range list {
-		if x.Reply && x.TaskID != nil {
+		if x.Reply && (x.TaskID != nil || x.RequestID != nil) {
 			continue // it belongs to a task's conversation, the chat does not show it either
 		}
 		author, max := x.Author, chatTextMax

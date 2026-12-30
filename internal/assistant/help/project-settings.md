@@ -31,6 +31,7 @@ Linked projects, Commands and the Library tabs save at once.
 ## Linked projects
 "Link a project..." + Link, Remove. Linked projects' agents can ask each other questions and request work (you approve
 work requests in Needs you; a task that asked for work waits In progress, "Waiting on <project>", until it is delivered).
+What they ask each other stays between them: the lead that answers does not write to you about it, unless something needs you; the lead that asked tells you the result.
 With a Category, the list shows only projects in the same category.
 
 ## Commands, Skills, MCP servers, Tools

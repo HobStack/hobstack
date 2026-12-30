@@ -124,6 +124,7 @@ type activeRun struct {
 	accountID   int64             // the run's Claude account; 0 = Default
 	request     *store.Message    // the user's last message delivered at start (chat runs only)
 	replyTask   int64             // != 0 = a run with no task that only delivered replies on this task (a comment): its answer goes on the task, not in chat
+	between     betweenProjects   // the linked project it works for: its final text stays out of the chat
 	commented   bool              // the run commented on a task itself (comment_task)
 	questions   []int64           // questions from other projects delivered to the run: it cannot ask in turn (anti-loop), and they are closed at the end
 	snap        *gitsnap.Snapshot // the folder's git state at start (run on a task that can write); nil = no repo

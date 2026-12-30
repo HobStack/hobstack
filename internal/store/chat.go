@@ -78,13 +78,14 @@ type ChatPage struct {
 	From     int64     `json:"from"`    // where the current chat starts
 }
 
-// ChatPage leaves out the notes that belong to a task (a reply with a task): its Conversation has them, the chat never shows them.
+// ChatPage leaves out the notes that belong to a task (a reply with a task): its Conversation has them, the chat never shows them;
+// and what an agent wrote at the end of a run for a linked project (a reply with a request).
 func (s *Store) ChatPage(agentID int64, all bool, before int64, limit int) (ChatPage, error) {
 	p := ChatPage{}
 	if err := s.db.QueryRow(`SELECT chat_from FROM agents WHERE id = ?`, agentID).Scan(&p.From); err != nil {
 		return p, notFound(err)
 	}
-	const shown = `agent_id = ? AND NOT (reply = 1 AND task_id IS NOT NULL)`
+	const shown = `agent_id = ? AND NOT (reply = 1 AND (task_id IS NOT NULL OR request_id IS NOT NULL))`
 	where, args := shown, []any{agentID}
 	if !all {
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM messages WHERE `+shown+` AND id < ? AND delivered = 1`, agentID, p.From).Scan(&p.Earlier); err != nil {

@@ -2221,7 +2221,8 @@ export async function workspaceView(root, projectId, route) {
 
   function addMessage(m) {
     // the answers and approvals that belong to a task (reply with a task) stay on the task: its Conversation has them
-    if (m.reply && m.taskId) return;
+    // what a lead wrote for a linked project (a reply with a request) stays between the two projects
+    if (m.reply && (m.taskId || m.requestId)) return;
     // the "delivered" event may arrive over SSE before the POST's answer (free agent): the delivery is not lost
     if (m.delivered) state.delivered.add(m.id);
     else if (state.delivered.has(m.id)) m = { ...m, delivered: true };
@@ -2556,6 +2557,11 @@ export async function workspaceView(root, projectId, route) {
       label.replaceChildren(`${a.name} is answering your comment on `,
         replyTask ? el("a", { href: `#/p/${projectId}/tasks/${replyTask.id}` }, ref(replyTask)) : "a task",
         " (the answer goes on the task)");
+      return;
+    }
+    // a question or work of a linked project: it is answered there, so the chat shows only this line
+    if (a.between) {
+      label.replaceChildren(`${a.name} is busy with a request from ${a.between} (it stays between the two projects)`);
       return;
     }
     const render = liveNow(box, label, stopBtn);

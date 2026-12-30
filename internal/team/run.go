@@ -32,6 +32,8 @@ type runOpts struct {
 	Asks []string
 	// ReplyTask != 0: a run with no task that only answers replies on this task (replyTaskOf)
 	ReplyTask int64
+	// Between: the linked project the run works for (between.go); zero = none
+	Between betweenProjects
 }
 
 // startRunOpts starts a run for the agent (TaskID 0 = run without a task: chat, notifications). Called with t.work locked.
@@ -281,7 +283,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	t.mu.Lock()
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
-		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask,
+		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask, between: o.Between,
 		gitStop: gitStop}
 	t.mu.Unlock()
 	t.emitDoing(p.ID, a.ID)
@@ -480,6 +482,14 @@ func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 			t.taskMsg(task, "comment", a.Name, actorUser, a.Name+" commented", text)
 			t.emit(ar.projectID, "task", task)
 		}
+	} else if b := ar.between; b.project != "" {
+		// asked by a linked project: kept with its request, hidden from the chat (store.ChatPage)
+		m.Reply = true
+		if b.taskID != 0 {
+			m.TaskID = &b.taskID
+		} else {
+			m.RequestID = &b.requestID
+		}
 	}
 	if err := t.st.AddMessage(&m); err != nil {
 		return err
@@ -593,7 +603,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	if err := t.agentReply(ar, a, o); err != nil {
 		return err
 	}
-	if o.Status == store.RunDone && ar.replyTask == 0 {
+	if o.Status == store.RunDone && ar.replyTask == 0 && ar.between.project == "" {
 		t.unreadMessage(a, o.Result)
 	}
 	unverified := t.recordDenials(ar, a, o.Denials)
