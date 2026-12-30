@@ -22,6 +22,7 @@ function savePrefs(patch) {
 
 // ICONS: the sections on the strip (24 x 24, strokes)
 const ICONS = {
+  ideas: ["M9 17.5h6", "M10 20.5h4", "M8.7 14.5a6 6 0 1 1 6.6 0c-.5.4-.8.9-.8 1.5h-5c0-.6-.3-1.1-.8-1.5z"],
   needs: ["M12 7v6", "M12 16.5v.1", "M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0"],
   following: ["M2.5 12S6 5.5 12 5.5S21.5 12 21.5 12S18 18.5 12 18.5S2.5 12 2.5 12z", "M14.7 12a2.7 2.7 0 1 1-5.4 0a2.7 2.7 0 0 1 5.4 0"],
   in_progress: ["M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0", "M10 8.5v7l5.5-3.5z"],
@@ -42,10 +43,11 @@ export function refreshWork() { for (const load of open) load(); }
 export const openedNeed = { key: "" };
 
 // workColumn: projectId 0 = every project. Returns { el, bar (the line above the chat's field, wait-bar.js), skipInBar(keys: rows
-// the page shows by itself), setFollows(list), focusRow(key), destroy() }.
-export function workColumn({ projectId = 0 } = {}) {
-  let work = null, needs = null, follows = [], failed = "", closed = false;
+// the page shows by itself), setFollows(list), setIdeas(list), focusRow(key), destroy() }.
+export function workColumn({ projectId = 0, ideaBody = null } = {}) {
+  let work = null, needs = null, follows = [], ideas = [], failed = "", closed = false;
   const showAll = new Set(); // sections shown whole, until the page closes
+  const openIdeas = new Set(); // suggestions opened to read, by id
 
   const bar = waitBar({ manyProjects: !projectId });
   let skip = new Set();
@@ -109,7 +111,7 @@ export function workColumn({ projectId = 0 } = {}) {
     pop.replaceChildren(el("h2", { class: "kai-pop-head" }, el("span", {}, x.label), el("span", { class: "kai-count" }, x.key === "needs" && !needs ? "" : String(x.rows.length))), rowsNode(x));
     popPlace();
     pop.scrollTop = top;
-    if (focus) [...pop.querySelectorAll("a, button")].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
+    if (focus) [...pop.querySelectorAll("a, button, input")].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
   }
 
   function drawStrip(sections) {
@@ -139,7 +141,18 @@ export function workColumn({ projectId = 0 } = {}) {
       } }, "×"));
   }
 
+  // ideaNode: a suggestion: a press opens its card under it, in place
+  function ideaNode(r) {
+    const id = r.batch.id, on = openIdeas.has(id);
+    return el("div", { class: "kai-idea" + (on ? " open" : "") },
+      el("button", { type: "button", class: "kai-row", "data-focus": r.key, "aria-expanded": String(on), onclick: () => { if (on) openIdeas.delete(id); else openIdeas.add(id); draw(); } },
+        el("span", { class: "kai-title" }, r.text),
+        r.project && !projectId ? el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name)) : null),
+      on ? ideaBody(r.batch) : null);
+  }
+
   function rowNode(r) {
+    if (r.batch) return ideaNode(r);
     if (r.key.startsWith("f")) return followNode(r);
     const mark = projectMark(r.project, "kai-mark");
     if (r.chat) {
@@ -200,7 +213,7 @@ export function workColumn({ projectId = 0 } = {}) {
     waiting = false;
     drawBar();
     const prefs = readPrefs();
-    const now = JSON.stringify([failed, work, needs, follows, prefs, popKey, [...showAll]]);
+    const now = JSON.stringify([failed, work, needs, follows, ideas, prefs, popKey, [...showAll], [...openIdeas]]);
     if (now === drawn) return;
     drawn = now;
     const projects = work?.projects || [];
@@ -212,7 +225,7 @@ export function workColumn({ projectId = 0 } = {}) {
 
     const top = list.scrollTop, focus = focusKey || (list.contains(document.activeElement) ? document.activeElement.dataset.focus : "");
     side.classList.toggle("min", !!prefs.min);
-    const sections = work && projects.length ? workSections(work, needs, pid, follows) : [];
+    const sections = work && projects.length ? workSections(work, needs, pid, follows, ideas) : [];
     drawStrip(sections);
     drawPop(prefs.min ? sections : []);
     const parts = [];
@@ -229,7 +242,7 @@ export function workColumn({ projectId = 0 } = {}) {
     }
     list.replaceChildren(...parts);
     list.scrollTop = top;
-    if (focus) [...list.querySelectorAll("a, button")].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
+    if (focus) [...list.querySelectorAll("a, button, input")].find((n) => n.dataset.focus === focus)?.focus({ preventScroll: true });
   }
 
   // load: one read at a time; a change during a read is read once more after it
@@ -254,6 +267,7 @@ export function workColumn({ projectId = 0 } = {}) {
     bar: bar.el,
     skipInBar(keys) { skip = new Set(keys); drawBar(); },
     setFollows(list) { follows = list; draw(); },
+    setIdeas(list) { ideas = list; draw(); },
     focusRow(key) { [...list.querySelectorAll("a")].find((n) => n.dataset.focus === key)?.focus({ preventScroll: true }); },
     destroy() {
       closed = true;

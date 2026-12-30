@@ -97,8 +97,11 @@ func TestTheDailyLook(t *testing.T) {
 		t.Fatal("the look became the conversation")
 	}
 	msgs := e.messages(t)
-	if m := msgs[len(msgs)-1]; m.Role != "assistant" || m.Text != "One thing." {
+	if m := msgs[len(msgs)-1]; m.Role != "batch" { // the card says it all
 		t.Fatalf("last message: %+v", m)
+	}
+	if list := e.m.Suggestions(); len(list) != 1 || list[0].Title != "Do commit" {
+		t.Fatalf("suggestions: %+v", list)
 	}
 	// once a day, and the next day only when the user did something new
 	e.m.ProjectChanged(e.p.ID)

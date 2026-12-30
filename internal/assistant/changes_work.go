@@ -749,14 +749,23 @@ func resultOf(ops []op) string {
 // goOn starts a run that continues with the card's `then` after the user's Apply. The chat shows a quiet row; the
 // instruction goes only into the turn.
 func (m *Manager) goOn(v BatchView, page Page) {
-	m.goOnWith(fmt.Sprintf("Going on after #%d: %s", v.ID, v.Then),
+	row, about := fmt.Sprintf("Going on after #%d: %s", v.ID, v.Then), int64(0)
+	if isSuggestion(v.AssistantBatch) {
+		row, about = "You said yes: "+v.Title, v.ID
+	} else if about, _ = m.d.DB.BatchAbout(v.ID); about != 0 { // a step of an accepted suggestion
+		row = "You approved: " + v.Title
+	}
+	m.goOnWith(row, about,
 		fmt.Sprintf("The user applied your card #%d (%s). Go on with what you said comes next: %s", v.ID, m.cardName(v.AssistantBatch), v.Then), page)
 }
 
-// goOnWith: row is what the chat shows, text what the run gets.
-func (m *Manager) goOnWith(row, text string, page Page) {
+// goOnWith: row is what the chat shows, text what the run gets; about = the suggestion it does, 0 = none.
+func (m *Manager) goOnWith(row string, about int64, text string, page Page) {
+	if about != 0 {
+		text += summaryRule
+	}
 	data, _ := json.Marshal(page)
-	msg := store.AssistantMessage{Role: "event", Text: row, Page: string(data)}
+	msg := store.AssistantMessage{Role: "event", Text: row, Page: string(data), About: about}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return
 	}

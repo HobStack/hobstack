@@ -174,3 +174,11 @@ test("the assistant's settings have an address over its page", () => {
   assert.equal(kaiSettingsOf("#/kai"), "");
   assert.equal(kaiSettingsOf("#/settings/assistant"), "");
 });
+
+test("Suggestions come right after Needs you, only while there are some, for the chosen project", () => {
+  const ideas = [{ id: 9, title: "A hook", projectId: 2, projectName: "Shop" }, { id: 8, title: "Which host?", projectId: 0 }];
+  const follows = [{ id: 1, projectId: 2, title: "x", state: "working" }];
+  assert.deepEqual(workSections(work([]), needs([]), 0, follows, ideas).map((x) => x.key).slice(0, 3), ["needs", "ideas", "following"]);
+  assert.deepEqual(by(workSections(work([]), needs([]), 1, [], ideas), "ideas").rows.map((r) => r.key), ["i8"]);
+  assert.equal(by(workSections(work([]), needs([]), 0, [], []), "ideas"), undefined);
+});

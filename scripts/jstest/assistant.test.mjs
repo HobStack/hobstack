@@ -74,3 +74,18 @@ test("pageContext: a task open over Kai's page", () => {
   const c = pageContext("#/kai/p/3/tasks/12", { project: { name: "Fernly" }, task: { ref: "T-7" } });
   assert.deepEqual([c.section, c.projectId, c.projectName, c.taskRef], ["kai", 3, "Fernly", "T-7"]);
 });
+
+test("suggestions stay out of the chat; an accepted one leaves its summary and what still waits", async () => {
+  const { openSuggestions, chatShows, madeFor } = await import("../../internal/web/static/js/assistant-logic.js");
+  const b = (id, tool, status) => ({ id, tool, status });
+  const batches = new Map([b(1, "suggest_idea", "proposed"), b(2, "ask_question", "proposed"), b(3, "suggest_idea", "applied"), b(4, "update_project", "applied"),
+    b(5, "install_mcp", "proposed"), b(6, "create_task", "undone"), b(7, "update_project", "failed"), b(8, "update_project", "applied")].map((x) => [x.id, x]));
+  assert.deepEqual(openSuggestions(batches.values()).map((x) => x.id), [2, 1]);
+  const row = (batchId, about = 3) => ({ role: "batch", batchId, about, runId: "r" });
+  const rows = [row(1, 0), row(3, 0), row(4), row(5), row(6), row(7), { ...row(8), runId: "other" }, row(8, 0)];
+  assert.deepEqual(rows.filter((m) => chatShows(m, batches.get(m.batchId))).map((m) => m.batchId), [5, 7, 8]);
+  const summary = { role: "assistant", about: 3, runId: "r" };
+  assert.equal(chatShows(summary), true);
+  assert.deepEqual(madeFor(summary, rows, batches).map((x) => x.id), [4, 6]);
+  assert.deepEqual(madeFor({ role: "assistant", runId: "r" }, rows, batches), []);
+});

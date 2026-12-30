@@ -2,7 +2,7 @@
 // conversation in the center (the same one as the floating panel, assistant.js attachChat) and, on the right, the work of
 // every project on this computer (kai-work.js). Stable theme hooks: .kai-page, .kai-chat, .kai-work.
 import { el, topbar } from "./ui.js";
-import { attachChat, focusChat, newChat, onFollows } from "./assistant.js";
+import { attachChat, focusChat, newChat, onFollows, onSuggestions, suggestionBody } from "./assistant.js";
 import { personaName, personaMark, onPersona } from "./persona.js";
 import { workColumn } from "./kai-work.js";
 import { kaiTask } from "./kai-task.js";
@@ -57,7 +57,7 @@ export async function kaiView(root, hash) {
   function drawState() { state.textContent = stateText + (stateText && follows.length ? ` · following ${follows.length}` : ""); }
 
   // ---- the work ----
-  const column = workColumn();
+  const column = workColumn({ ideaBody: suggestionBody });
 
   // narrow windows show one of the two (the CSS hides the other and shows the tabs)
   const page = el("main", { class: "kai-page", "data-tab": "chat" });
@@ -98,6 +98,8 @@ export async function kaiView(root, hash) {
 
   const stopFollows = onFollows((list) => { follows = list; drawState(); column.setFollows(list); });
 
+  const stopIdeas = onSuggestions((list) => column.setIdeas(list));
+
   // takeChat: after the page is on screen (attachChat may wait for the first GET /api/assistant), and again on each refresh
   // while Kai is not available
   const off = el("div", { class: "kai-off" }, offText,
@@ -112,6 +114,7 @@ export async function kaiView(root, hash) {
         newBtn.hidden = !hasMessages;
       },
       show: () => showTab("chat"),
+      showWork: () => showTab("work"),
       isClosed: () => closed,
     });
     attaching = false;
@@ -136,6 +139,7 @@ export async function kaiView(root, hash) {
     if (retry === takeChat) retry = null;
     stopPersona();
     stopFollows();
+    stopIdeas();
     detach?.();
   } };
 }

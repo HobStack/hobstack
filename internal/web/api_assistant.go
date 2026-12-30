@@ -170,7 +170,7 @@ func (s *Server) assistantPrefs() appprefs.Assistant {
 	return appprefs.Assistant{}
 }
 
-// getAssistant: GET /api/assistant -> {status, mode, prefs, spend, messages (the last ones), more, batches, follows}.
+// getAssistant: GET /api/assistant -> {status, mode, prefs, spend, messages (the last ones), more, batches, follows, suggestions}.
 func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 	if !s.assistantReady(w) {
 		return
@@ -194,10 +194,11 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 		"spend": map[string]any{
 			"month": state.SpendMonth, "monthUsd": state.SpendMonthUSD, "totalUsd": state.SpendTotalUSD,
 		},
-		"messages": msgs,
-		"more":     more,                      // older ones: GET /api/assistant/messages?before=
-		"batches":  s.assistant.Batches(msgs), // the change cards the rows show
-		"follows":  s.assistant.Follows(),
+		"messages":    msgs,
+		"more":        more,                      // older ones: GET /api/assistant/messages?before=
+		"batches":     s.assistant.Batches(msgs), // the change cards the rows show
+		"follows":     s.assistant.Follows(),
+		"suggestions": s.assistant.Suggestions(), // all that wait, for the work column
 	})
 }
 
@@ -224,7 +225,7 @@ func (s *Server) olderAssistantMessages(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"messages": msgs, "more": more, "batches": s.assistant.Batches(msgs)})
 }
 
-// postAssistantMessage: POST /api/assistant/messages {text, page} (or a form: text, page as JSON, files) -> {message: the saved row, status}. The status is
+// postAssistantMessage: POST /api/assistant/messages {text, page, about} (or a form: text, page as JSON, about, files) -> {message: the saved row, status}. The status is
 // read after Send, so a run that could not start answers working false with its error (the "status" event went
 // out before this answer, and the page must not overwrite it with a guess).
 func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
@@ -232,8 +233,9 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Text string         `json:"text"`
-		Page assistant.Page `json:"page"`
+		Text  string         `json:"text"`
+		Page  assistant.Page `json:"page"`
+		About int64          `json:"about"` // the suggestion it replies to
 	}
 	var uploads []*multipart.FileHeader
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
@@ -247,6 +249,7 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 			fail(w, badRequest("invalid page"))
 			return
 		}
+		in.About, _ = strconv.ParseInt(r.FormValue("about"), 10, 64)
 	} else if err := decode(r, &in); err != nil {
 		fail(w, err)
 		return
@@ -265,7 +268,7 @@ func (s *Server) postAssistantMessage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	msg, err := s.assistant.Send(text, in.Page, files...)
+	msg, err := s.assistant.SendAbout(text, in.Page, in.About, files...)
 	if err != nil {
 		removeAssistantFiles(s.assistant.FilesDir(), files)
 	}

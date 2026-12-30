@@ -157,7 +157,7 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	if err := m.d.DB.AddAssistantBatch(&b); err != nil {
 		return "", err
 	}
-	msg := store.AssistantMessage{Role: "batch", Text: p.title, RunID: runID, BatchID: b.ID}
+	msg := store.AssistantMessage{Role: "batch", Text: p.title, RunID: runID, BatchID: b.ID, About: m.aboutOf(runID)}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return "", err
 	}
@@ -1168,12 +1168,14 @@ func (m *Manager) View(b store.AssistantBatch) BatchView {
 	return v
 }
 
-// Batches: the views of the batches the visible chat rows show.
+// Batches: the views of the batches the visible chat rows show or are about.
 func (m *Manager) Batches(msgs []store.AssistantMessage) []BatchView {
 	var ids []int64
 	for _, msg := range msgs {
-		if msg.BatchID != 0 {
-			ids = append(ids, msg.BatchID)
+		for _, id := range []int64{msg.BatchID, msg.About} {
+			if id != 0 && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
 		}
 	}
 	list, _ := m.d.DB.AssistantBatches(ids)

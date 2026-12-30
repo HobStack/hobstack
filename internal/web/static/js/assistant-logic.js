@@ -121,6 +121,26 @@ export function batchStatus(status, tool = "") {
   return { text, tone };
 }
 
+export const isSuggestion = (b) => b?.tool === "suggest_idea" || b?.tool === "ask_question";
+
+// openSuggestions: the suggestions and questions that wait for the user, newest first (the work column shows them)
+export const openSuggestions = (batches) => [...batches].filter((b) => isSuggestion(b) && b.status === "proposed").sort((a, b) => b.id - a.id);
+
+// chatShows: whether a row is drawn in the chat. Suggestions are in the work column; of what an accepted one changed the
+// chat shows only what still needs the user or failed: the rest is under its summary (madeFor).
+export function chatShows(m, batch) {
+  if (m.role !== "batch") return true;
+  if (isSuggestion(batch)) return false;
+  return !m.about || batch?.status === "proposed" || batch?.status === "failed";
+}
+
+// madeFor: the changes behind a summary: the ones its run made for the suggestion, in order
+export function madeFor(m, messages, batches) {
+  if (!m.about || m.role !== "assistant") return [];
+  return messages.filter((x) => x.role === "batch" && x.about === m.about && x.runId === m.runId).map((x) => batches.get(x.batchId))
+    .filter((b) => b && !isSuggestion(b) && (b.status === "applied" || b.status === "undone"));
+}
+
 // batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied);
 // noUndo = a change that can't be taken back (a message sent, a decision made)
 // tool: a suggestion can also be refused for good; a question is answered instead of applied

@@ -277,7 +277,7 @@ export function assistantSettings() {
         settingRow("Suggest things by itself", `Once a day, after you worked, ${personaName()} looks at what you and the agents do again and again and suggests what would save you work: a hook, a tool, a skill, a recurring task, a connection. It may ask one short question a day, and the leads can suggest things too. Nothing starts before you press Apply.`,
           toggle(!p.ideasOff, "Suggest things by itself", (on) => put({ ideasOff: !on }), busy)),
         settingRow("Suggestions a day", "At most this many cards, from it and the leads together.", ideasMax, { off: p.ideasOff }),
-        settingRow("Look now", "Looks through the last two months right away. It takes a few minutes; what it finds comes in its chat.",
+        settingRow("Look now", "Looks through the last two months right away. It takes a few minutes; what it finds shows under Suggestions, beside its chat.",
           el("button", { type: "button", class: "btn small", disabled: busy || p.ideasOff, onclick: async (e) => {
             const btn = e.currentTarget;
             btn.disabled = true;

@@ -11,8 +11,9 @@ const SECTIONS = [["needs", "Needs you", false], ["queued", "Queued", true], ["i
 // workSections: -> [{key, label, folded, rows}]. A Needs you row is {key, project, text, href}, an agent at work
 // with no task {key, project, chat, text} (in In progress), the others {key, project,
 // task, href}. projectId 0 = every project. A blocked task that already waits in Needs you is not repeated.
-// follows: what Kai follows (GET /api/assistant): the section Following, only while there is something in it.
-export function workSections(work, needs, projectId, follows = []) {
+// follows: what Kai follows (GET /api/assistant): the section Following, only while there is something in it. ideas: its open
+// suggestions, the same way, {key, batch, text, project or null}.
+export function workSections(work, needs, projectId, follows = [], ideas = []) {
   const wanted = (id) => !projectId || id === projectId;
   const projects = new Map((work?.projects || []).map((p) => [p.id, p]));
   const rows = { needs: [], in_progress: [], review: [], queued: [], done: [] };
@@ -45,6 +46,9 @@ export function workSections(work, needs, projectId, follows = []) {
     key: "f" + f.id, id: f.id, text: f.title, state: f.state, project: projects.get(f.projectId) || { id: f.projectId, name: "", avatar: "" },
     href: `#/p/${f.projectId}` + (f.taskId ? `/tasks/${f.taskId}` : ""), agentId: f.taskId ? 0 : f.agentId || 0 }));
   if (mine.length) out.splice(1, 0, { key: "following", label: "Following", folded: false, rows: mine });
+  const waits = ideas.filter((b) => !b.projectId || wanted(b.projectId)).map((b) => ({ key: "i" + b.id, batch: b, text: b.title,
+    project: b.projectId ? projects.get(b.projectId) || { id: b.projectId, name: b.projectName || "", avatar: "" } : null }));
+  if (waits.length) out.splice(1, 0, { key: "ideas", label: "Suggestions", folded: false, rows: waits });
   return out;
 }
 

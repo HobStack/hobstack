@@ -92,6 +92,8 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return b.m.orderTool(r, args)
 	case "ask_question":
 		return b.m.askTool(r.id, args)
+	case "decide_suggestion":
+		return b.m.decideSuggestion(r, args)
 	case "remember_fact":
 		return b.m.rememberTool(args)
 	case "forget_fact":

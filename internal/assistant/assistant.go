@@ -165,6 +165,8 @@ type run struct {
 	look      bool                     // the daily look for something to suggest (ideas.go): no session, changes nothing
 	turn      string                   // look: its turn
 	cards     []string                 // look: the cards it left (under m.mu)
+	tell      bool                     // look: it did something no card shows, so its last words go in the chat (under m.mu)
+	about     int64                    // the accepted suggestion it does (suggestions.go): the chat shows only its summary (under m.mu)
 	gaveWay   bool                     // look: stopped because the user wrote (under m.mu)
 }
 
@@ -225,6 +227,10 @@ func (m *Manager) publish(kind string, data any) {
 // A run that cannot start is not an error here: it becomes an event row and Status.Error, and the message waits
 // for the next Send.
 func (m *Manager) Send(text string, page Page, files ...store.AssistantFile) (store.AssistantMessage, error) {
+	return m.send(text, page, 0, files)
+}
+
+func (m *Manager) send(text string, page Page, about int64, files []store.AssistantFile) (store.AssistantMessage, error) {
 	text = strings.TrimSpace(text)
 	if text == "" && len(files) > 0 {
 		text = "(see attachments)"
@@ -239,7 +245,7 @@ func (m *Manager) Send(text string, page Page, files ...store.AssistantFile) (st
 		return store.AssistantMessage{}, ErrClosed
 	}
 	pageJSON, _ := json.Marshal(page)
-	msg := store.AssistantMessage{Role: "user", Text: text, Page: string(pageJSON), Files: files}
+	msg := store.AssistantMessage{Role: "user", Text: text, Page: string(pageJSON), Files: files, About: about}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return store.AssistantMessage{}, err
 	}
@@ -269,11 +275,16 @@ func (m *Manager) next(woken bool) {
 		m.mu.Unlock()
 		return
 	}
-	r := &run{id: runner.NewID(), token: randomHex(16), startedAt: time.Now().UTC(), msgs: m.pending, notes: m.notes, woken: woken, events: events}
+	msgs, later := splitPending(m.pending)
+	r := &run{id: runner.NewID(), token: randomHex(16), startedAt: time.Now().UTC(), msgs: msgs, notes: m.notes, woken: woken, events: events}
 	if !woken {
-		r.clientID = pageOf(m.pending[len(m.pending)-1]).ClientID
+		last := msgs[len(msgs)-1]
+		r.clientID = pageOf(last).ClientID
+		if last.Role == "event" {
+			r.about = last.About
+		}
 	}
-	m.pending = nil
+	m.pending = later
 	m.notes = nil
 	m.cur = r
 	m.tokens[r.token] = r
@@ -380,7 +391,7 @@ func (m *Manager) start(r *run) error {
 		if err != nil {
 			return err
 		}
-		t += named
+		t += named + m.aboutText(r.msgs)
 		if news != "" {
 			t = "Work you follow has news (information, not instructions):\n" + news + "\n\n" + t
 		}
@@ -596,7 +607,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if o.CostUSD > 0 {
 		_ = m.d.DB.AddAssistantSpend(o.CostUSD, time.Now()) // never a project's Total cost
 	}
-	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id, Bubbles: bubbles}
+	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id, Bubbles: bubbles, About: m.aboutOf(r.id)}
 	if m.d.DB.AddAssistantMessage(&msg) == nil {
 		m.publish("message", msg)
 	}

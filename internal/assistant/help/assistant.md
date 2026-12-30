@@ -85,9 +85,10 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 - Once a day, after you worked in a project, it looks at what you and the agents do again and again (what you ask, why you send work back,
   commands that repeat, approvals, failed runs) and at what is set up already. HobStack counts; Claude only reads the counts and checks them. When something would save you
   work (a hook, a tool, a skill, a recurring task, a command rule, a connection such as a tracker's MCP server, a change in the team), it
-  leaves a card in its chat: what it noticed, what it gives you, what it would do. When it finds nothing, it says nothing.
-- On the card: **Apply** (it then sets it up; what always needs your Apply still asks), **Not now** (it may come back after two
+  leaves it under **Suggestions**, in the work on the right of its page (`#/kai`), after Needs you; press one to read it: what it noticed, what it gives you, what it would do. When nothing waits, the section is not there. In the panel and the small desktop window a line over the field says how many wait.
+- On the card: **Apply** (it then sets it up; what always needs your Apply still asks), **Reply** (talk about it in the chat; you can also decide there in words), **Not now** (it may come back after two
   weeks, if it still happens) and **Don't suggest this again** (never comes back). Nothing starts before Apply.
+- After Apply the chat shows only a short summary, what changed and where; under it, **N changes** opens the list, each with its **Undo**. A step that needs your Apply or failed shows as a card.
 - What only you know it asks, at most once a day, with answers to choose from or your own words; **Don't ask again** ends it.
 - A project's root lead can suggest things too: the card says who noticed it.
 - Its settings → **Behavior** (`#/kai/settings`) → **Suggestions**: **Suggest things by itself** (on / off), **Suggestions a day** (5

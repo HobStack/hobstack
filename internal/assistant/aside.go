@@ -75,7 +75,7 @@ func (m *Manager) heard(r *run, line []byte) {
 			continue
 		}
 		m.mu.Lock()
-		show := m.cur == r && !r.finishing && !r.woken && r.asides < maxAsides
+		show := m.cur == r && !r.finishing && !r.woken && r.about == 0 && r.asides < maxAsides
 		if show {
 			r.asides++
 		}

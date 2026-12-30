@@ -679,6 +679,15 @@ var assistantTools = []Tool{
 		}),
 	},
 	{
+		Name: "decide_suggestion",
+		Description: "Settles one of your open suggestions when the user decided on it in words, in the conversation: yes = you do it now, as you agreed; later = not now; never = never again. " +
+			"Not when they press the card's buttons, and never before they decided.",
+		InputSchema: schema([]string{"suggestion", "decision"}, map[string]any{
+			"suggestion": map[string]any{"type": "integer", "description": "The number of its card, e.g. 17"},
+			"decision":   map[string]any{"type": "string", "enum": []string{"yes", "later", "never"}},
+		}),
+	},
+	{
 		Name: "remember_fact",
 		Description: "Keeps something lasting about the user or how a project works (a rule they repeat, how a project is deployed), for your later conversations. The user sees and edits " +
 			"the list. Only what they said or what you checked; never a password, a key or a guess.",
@@ -794,7 +803,7 @@ var extraToolsArg = map[string]any{"type": "array", "items": map[string]any{"typ
 // assistantReads: the assistant's tools that change nothing in HobStack
 var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
 	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following", "remind_user", "cancel_reminder",
-	"get_habits", "suggest_idea", "order_tool", "ask_question", "remember_fact", "forget_fact"}
+	"get_habits", "suggest_idea", "order_tool", "ask_question", "decide_suggestion", "remember_fact", "forget_fact"}
 
 // every change tool takes "then" (what the assistant goes on with after the user's Apply) and "user_asked"
 func init() {

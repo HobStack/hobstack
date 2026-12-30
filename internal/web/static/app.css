@@ -3118,6 +3118,10 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .hsa-mode:hover, .hsa-mode:focus-visible { border-color: var(--amber-line); background: var(--amber-bg); }
 
 .hsa-compose .chips { flex: 1 0 100%; }
+.hsa-compose .reply-bar { flex: 1 0 100%; }
+.hsa-ideas { flex: none; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--soft); font-size: 13px; text-decoration: none; }
+.hsa-ideas:hover { color: var(--text); }
+.hsa-ideas[hidden], .kai-chat .hsa-ideas { display: none; }
 .hsa-compose .clip { height: 38px; margin-right: -4px; }
 .hsa-user .attachments { margin-top: 6px; justify-content: flex-end; max-width: none; }
 .hsa-compose { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--line); background: var(--deep); flex: none; }
@@ -3238,6 +3242,13 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-follow .kai-meta { flex-wrap: wrap; row-gap: 4px; }
 .kai-unfollow { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 400 17px/1 var(--sans); cursor: pointer; }
 .kai-unfollow:hover { background: var(--line); color: var(--text); }
+button.kai-row { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.kai-idea { min-width: 0; }
+.kai-idea.open { border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--card); }
+.kai-idea.open > .kai-row { border-color: transparent; }
+.kai-idea.open .kai-title { display: block; }
+.kai-idea .hsa-card { border: 0; background: none; padding: 2px 13px 13px; gap: 10px; max-width: none; }
+.kai-idea .hsa-card-actions { justify-content: flex-start; }
 .kai-title { font-size: 13.5px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .kai-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; color: var(--muted); }
 .kai-mark { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 700 9px var(--sans); overflow: hidden; }
@@ -3263,6 +3274,7 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
   .kai-work { border-left: 0; }
   .kai-chat .hsa-list { padding: 72px 16px 16px; }
   .kai-chat .hsa-compose { padding: 10px 16px; }
+  .kai-chat .hsa-ideas:not([hidden]) { display: block; }
   .kai-chat .hsa-compose .mention-list { left: 16px; right: 16px; }
 }
 
@@ -3353,6 +3365,16 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .setup-link-mark { font-weight: 700; width: 10px; text-align: center; }
 
 /* Kai's change cards (assistant.js batchNode): what changes, Apply / Drop while it waits, Undo once applied */
+.hsa-made { margin-top: 6px; font-size: 13px; max-width: 100%; }
+.hsa-made summary { cursor: pointer; color: var(--muted); width: fit-content; padding: 2px 4px; }
+.hsa-made summary:hover { color: var(--text); }
+.hsa-made ul { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+.hsa-made-row { display: flex; align-items: center; gap: 12px; padding: 7px 12px; min-height: 44px; }
+.hsa-made-row + .hsa-made-row { border-top: 1px solid var(--line); }
+.hsa-made-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hsa-made-what.undone { color: var(--muted); text-decoration: line-through; }
+.hsa-made-more { color: var(--muted); font-size: 12px; }
+.hsa-made-what .hsa-made-more { margin-left: 8px; }
 .hsa-card { border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); padding: 10px 12px; display: grid; gap: 8px; }
 .hsa-card-wait { border-color: var(--amber-line); }
 .hsa-card-off { opacity: .7; }

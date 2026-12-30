@@ -10,7 +10,7 @@ import { cachedProjects, loadProjects, projectsStale } from "./project-cache.js"
 import { attachProjectMentions, attachSkills } from "./mentions.js";
 import { sentence } from "./live.js";
 import { doingText } from "./live-logic.js";
-import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue } from "./assistant-logic.js";
+import { pageContext, splitRoutes, isRoute, batchStatus, batchActions, clipValue, isSuggestion, openSuggestions, chatShows, madeFor } from "./assistant-logic.js";
 import { openFeedback } from "./feedback.js";
 import { setBotState } from "./bot-live.js";
 import { assistantState } from "./bot-motion.js";
@@ -49,6 +49,7 @@ const s = {
   status: { working: false, error: "", mode: "" },
   prefs: {},
   files: [],         // attached to the next message
+  about: null,       // the suggestion the next message replies to
   sending: false,
   pager: null,       // the older messages (chat-pages.js)
   messages: [],      // the visible conversation, oldest first
@@ -117,14 +118,14 @@ export function mountAssistant() {
 
 // attachChat: Kai's page takes the chat: its body goes into host, the mode chip and the context ring into tools. onChange
 // gets the status and whether there are messages, now and at every redraw; show brings the chat in front (a narrow window
-// may show the work); isClosed = the page closed while this waited. -> detach(), which gives everything back to the panel,
+// may show the work), showWork the work; isClosed = the page closed while this waited. -> detach(), which gives everything back to the panel,
 // open or closed as it was. null = the assistant is not available, or the page closed.
-export async function attachChat(host, tools, { onChange, show, isClosed }) {
+export async function attachChat(host, tools, { onChange, show, showWork, isClosed }) {
   await mountAssistant();
   if (!s.available) await refreshAssistant(); // it may have come back since the first page
   if (!s.available || !s.ui || isClosed()) return null;
   const { panel, body, chip, ctx } = s.ui;
-  const mine = { onChange, show };
+  const mine = { onChange, show, showWork };
   s.page = mine;
   viewingChanged();
   panel.hidden = true;
@@ -159,6 +160,10 @@ async function load() {
   setPersona(s.prefs);
   s.spend = d.spend || {};
   setMessages(d);
+  // the open suggestions, whatever page of the chat they came in; one decided meanwhile is no longer among them
+  for (const b of openSuggestions(s.batches.values())) s.batches.delete(b.id);
+  for (const b of d.suggestions || []) s.batches.set(b.id, b);
+  drawSuggestions();
   setFollows(d.follows);
   return true;
 }
@@ -207,6 +212,16 @@ export function assistantResync() { if (s.mounted) refreshAssistant(); }
 const followers = new Set();
 let follows = [];
 export function onFollows(f) { followers.add(f); f(follows); return () => followers.delete(f); }
+// onSuggestions: f gets the suggestions that wait for the user, now and at every change (Kai's page). -> stop()
+const ideaWatchers = new Set();
+let ideas = [], ideasKey = "[]";
+export function onSuggestions(f) { ideaWatchers.add(f); f(ideas); return () => ideaWatchers.delete(f); }
+function drawSuggestions() {
+  const list = openSuggestions(s.batches.values()), key = JSON.stringify(list);
+  if (key === ideasKey) return;
+  [ideas, ideasKey] = [list, key];
+  for (const f of ideaWatchers) f(ideas);
+}
 const GIVES_WORK = ["create_task", "message_agent", "start_team", "resume_task", "answer_question"]; // its changes that set a team to work
 function setFollows(list) { follows = list || []; openForWork(follows.map((f) => ({ projectId: f.projectId, agentId: f.agentId, follow: f.id, machineId: f.machineId }))); for (const f of followers) f(follows); }
 
@@ -291,8 +306,11 @@ function build() {
       el("button", { type: "button", onclick: () => { menu.open = false; newChat(); } }, "New chat"),
       el("button", { type: "button", onclick: () => { menu.open = false; location.hash = "#/kai/settings"; } }, "Settings")));
   const tools = el("div", { class: "hsa-tools" }, chip, ctx);
-  const compose = el("div", { class: "hsa-compose" }, chips, clip, picker, input, stopBtn, sendBtn);
-  const body = el("div", { class: "hsa-body" }, list, working, modeCard, compose);
+  const about = el("div", { class: "reply-bar", hidden: true });
+  const compose = el("div", { class: "hsa-compose" }, about, chips, clip, picker, input, stopBtn, sendBtn);
+  // where no work column shows them (the panel, the desktop window, a narrow page): how many wait, and the way there
+  const ideasLink = el("a", { class: "hsa-ideas", href: "#/kai", hidden: true, onclick: (e) => { if (s.page?.showWork) { e.preventDefault(); s.page.showWork(); } } });
+  const body = el("div", { class: "hsa-body" }, list, working, modeCard, ideasLink, compose);
   // @ names a project: the list in memory at once, a fresh one for the next key
   attachProjectMentions(input, compose, async () => {
     const fresh = projectsStale() ? loadProjects() : null;
@@ -338,11 +356,12 @@ function build() {
     if (e.key === "Escape") { e.preventDefault(); if (menu.open) menu.open = false; else setOpen(false); }
   });
   input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && s.about && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); setAbout(null); return; }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
   });
   document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
 
-  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, say: sentence(doing, true), working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
+  s.ui = { panel, body, tools, mark, title, button, dot, list, end: keepAtEnd(list), typing, about, ideasLink, say: sentence(doing, true), working, stopBtn, modeCard, chip, ctx, expandBtn, input, sendBtn, chips, grow: growField(input) };
   s.ui.checkTop = watchTop(list, () => s.pager?.older());
   document.body.append(button, panel);
   drawPersona();
@@ -366,6 +385,18 @@ function drawPersona() {
 }
 
 function grow() { s.ui.grow(); }
+
+// setAbout: the next message replies to a suggestion (null = to none); the bar over the field says which
+function setAbout(b) {
+  s.about = b ? { id: b.id, title: b.title } : null;
+  s.ui.about.hidden = !b;
+  s.ui.about.replaceChildren(...(b ? [
+    el("div", { class: "reply-bar-main" }, el("span", { class: "reply-bar-who" }, b.tool === "ask_question" ? "About the question" : "About the suggestion"), el("span", { class: "reply-bar-text" }, b.title)),
+    el("button", { type: "button", class: "reply-bar-close", title: "Cancel the reply", "aria-label": "Cancel the reply", onclick: () => { setAbout(null); focusChat(); } }, "×")] : []));
+  if (!b) return;
+  s.page?.show();
+  s.ui.input.focus();
+}
 
 // ---------- the files of the next message ----------
 function addFiles(list) {
@@ -469,10 +500,15 @@ function render() {
   // the context of the session, against the limit after which a fresh session starts
   drawContext(s.ui.ctx, s.status.context, s.status.contextLimit);
 
+  drawSuggestions();
+  s.ui.ideasLink.hidden = !ideas.length;
+  s.ui.ideasLink.textContent = `${ideas.length} ${ideas.length === 1 ? "suggestion" : "suggestions"} for you →`;
+
+  const shown = s.messages.filter((m) => chatShows(m, s.batches.get(m.batchId)));
   const rows = [];
-  if (!s.messages.length) rows.push(emptyNode());
+  if (!shown.length) rows.push(emptyNode());
   const local = [...s.local];
-  for (const m of s.messages) {
+  for (const m of shown) {
     rows.push(keptNode(m));
     while (local.length && local[0].after <= (m.id || 0)) rows.push(openedNode(local.shift()));
   }
@@ -525,7 +561,7 @@ function emptyNode() {
 // keptNode: a message is drawn once: its pictures and its place stay across redraws (a change card changes, so it is redrawn)
 const drawn = new WeakMap();
 function keptNode(m) {
-  if (m.role === "batch") return messageNode(m);
+  if (m.role === "batch" || (m.about && m.role === "assistant")) return messageNode(m);
   if (!drawn.has(m)) drawn.set(m, messageNode(m));
   return drawn.get(m);
 }
@@ -533,27 +569,45 @@ function keptNode(m) {
 function messageNode(m) {
   if (m.role === "batch") return batchNode(s.batches.get(m.batchId), m);
   if (m.role === "user") {
-    return el("div", { class: "hsa-msg hsa-user" }, el("div", { class: "hsa-bubble" }, userText(m.text || "")), m.files?.length ? filesNode(m.files) : null);
+    const about = m.about && s.batches.get(m.about);
+    return el("div", { class: "hsa-msg hsa-user" }, about ? el("div", { class: "msg-quote" }, el("span", { class: "msg-quote-text" }, about.title)) : null, el("div", { class: "hsa-bubble" }, userText(m.text || "")), m.files?.length ? filesNode(m.files) : null);
   }
   if (m.role === "event") {
     const span = el("span", {}, m.text || "");
     linkRoutes(span); // e.g. the deleted account's row names #/kai/settings
     const linked = !!span.querySelector("a");
-    const needsAccount = !linked && !(m.text || "").startsWith("Going on after #") && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
+    const needsAccount = !linked && !m.about && !(m.text || "").startsWith("Going on after #") && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
     return el("div", { class: "hsa-msg hsa-event" }, span,
       needsAccount ? el("a", { href: "#/settings/accounts", class: "hsa-route" }, "Claude accounts →") : null);
   }
   const body = renderMarkdown(m.text || "");
   linkRoutes(body);
   // "aside": what it says before it looks something up; the answer comes after it
-  return el("div", { class: "hsa-msg hsa-answer" }, el("div", { class: "hsa-bubble" }, body));
+  return el("div", { class: "hsa-msg hsa-answer" }, el("div", { class: "hsa-bubble" }, body), madeNode(m));
+}
+
+// madeNode: under the summary of an accepted suggestion, the changes behind it, folded, each with its Undo
+const madeOpen = new Set(); // message ids
+function madeNode(m) {
+  const list = madeFor(m, s.messages, s.batches);
+  if (!list.length) return null;
+  const box = el("details", { class: "hsa-made", open: madeOpen.has(m.id) },
+    el("summary", {}, `${list.length} ${list.length === 1 ? "change" : "changes"}`),
+    el("ul", {}, list.map((b) => el("li", { class: "hsa-made-row", "data-batch": b.id },
+      el("span", { class: "hsa-made-what" + (b.status === "undone" ? " undone" : "") }, b.title,
+        b.projectName && !(b.title || "").includes(b.projectName) ? el("span", { class: "hsa-made-more" }, b.projectName) : null,
+        b.changes?.length ? el("span", { class: "hsa-made-more" }, b.changes.map((c) => c.label).join(", ")) : null),
+      b.status === "undone" ? el("span", { class: "hsa-made-more" }, "Undone")
+        : batchActions(b.status, b.noUndo, b.tool).map((a) => el("button", { type: "button", class: "btn small ghost", "aria-label": `Undo: ${b.title}`, onclick: (e) => decide(b, a, e.currentTarget) }, ACTION_TEXT[a]))))));
+  box.addEventListener("toggle", () => { if (box.open) madeOpen.add(m.id); else madeOpen.delete(m.id); });
+  return box;
 }
 
 // batchNode: a change card. Each line is "<label>: <from> → <to>"; long values are cut with a "more" toggle.
 const ACTION_TEXT = { apply: "Apply", drop: "Drop", undo: "Undo", never: "Don't suggest this again" };
-const IDEAS = ["suggest_idea", "ask_question"];
-const actionText = (b, a) => (a === "drop" && IDEAS.includes(b.tool) ? "Not now" : a === "never" && b.tool === "ask_question" ? "Don't ask again" : ACTION_TEXT[a]);
-function batchNode(b, m) {
+const actionText = (b, a) => (a === "drop" && isSuggestion(b) ? "Not now" : a === "never" && b.tool === "ask_question" ? "Don't ask again" : ACTION_TEXT[a]);
+// bare: only its inside, for a suggestion opened in the work column, under its title.
+function batchNode(b, m, bare = false) {
   if (!b) return el("div", { class: "hsa-msg hsa-event" }, el("span", {}, m.text || "A change"));
   const st = batchStatus(b.status, b.tool);
   const value = (text, cls) => {
@@ -585,10 +639,11 @@ function batchNode(b, m) {
     type: "button", class: "btn small" + (a === "apply" ? " primary" : a === "undo" ? "" : " ghost"),
     onclick: (e) => decide(b, a, e.currentTarget),
   }, actionText(b, a)));
+  if (isSuggestion(b) && b.status === "proposed") buttons.splice(b.tool === "suggest_idea" ? 1 : 0, 0, el("button", { type: "button", class: "btn small", "data-focus": `reply-${b.id}`, onclick: () => setAbout(b) }, "Reply"));
   // a question: the answers to choose from, or the user's own words (kept while the chat redraws)
   let answers = null;
   if (b.options?.length) {
-    const own = el("input", { class: "hsa-answer-input", type: "text", maxlength: "1000", placeholder: "Or write your own answer", "aria-label": "Your answer",
+    const own = el("input", { class: "hsa-answer-input", type: "text", "data-focus": `own-${b.id}`, maxlength: "1000", placeholder: "Or write your own answer", "aria-label": "Your answer",
       value: s.keyDrafts.get(b.id) || "", oninput: (e) => { s.keyDrafts.set(b.id, e.target.value); },
       onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); decide(b, "answer", own, own.value); } } });
     answers = el("div", { class: "hsa-answers" },
@@ -596,12 +651,12 @@ function batchNode(b, m) {
       el("div", { class: "hsa-answer-own" }, own, el("button", { type: "button", class: "btn small", onclick: () => decide(b, "answer", own, own.value) }, "Answer")));
   }
   return el("div", { class: `hsa-msg hsa-card hsa-card-${st.tone}`, "data-batch": b.id },
-    el("div", { class: "hsa-card-head" },
+    bare ? null : el("div", { class: "hsa-card-head" },
       el("span", { class: `hsa-card-status ${st.tone}` }, st.text),
       el("strong", { class: "hsa-card-title" }, b.title || m.text || "Change"),
       el("span", { class: "hsa-card-id" }, `#${b.id}`)),
     // which project it is about, when the title does not say
-    b.projectName && !(b.title || "").includes(b.projectName)
+    !bare && b.projectName && !(b.title || "").includes(b.projectName)
       ? el("a", { class: "hsa-card-project", href: `#/p/${b.projectId}` }, b.projectName) : null,
     lines.length ? el("ul", { class: "hsa-changes" }, lines) : null,
     keyRows.length ? el("div", { class: "hsa-keys" },
@@ -610,23 +665,28 @@ function batchNode(b, m) {
     b.then && (b.status === "proposed" || b.status === "applied")
       ? el("p", { class: "hsa-card-then" }, el("span", { class: "hsa-change-label" }, b.tool === "suggest_idea" ? "What I would do" : "Then"), " ", b.then) : null,
     b.note && b.status === "proposed" ? el("p", { class: "hsa-card-note" }, b.note) : null,
-    b.noUndo && !IDEAS.includes(b.tool) && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, b.tool === "do_action" ? "This card has no Undo" : "Can't be undone") : null,
+    b.noUndo && !isSuggestion(b) && (b.status === "proposed" || b.status === "applied") ? el("p", { class: "hsa-card-final" }, b.tool === "do_action" ? "This card has no Undo" : "Can't be undone") : null,
     b.error ? el("p", { class: "hsa-card-error" }, b.error) : null,
     buttons.length ? el("div", { class: "hsa-card-actions" }, buttons) : null);
 }
 
+// suggestionBody: a suggestion or a question in the work column (kai-work.js), its title is on the row above
+export const suggestionBody = (b) => batchNode(b, {}, true);
+
 // decide: Apply / Drop / Undo / Never on a card, or the answer to a question; the answer is the card's new state (the "batch" event brings it to other tabs)
 async function decide(b, action, btn, text = "") {
-  const card = btn.closest(".hsa-card");
-  card?.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+  const buttons = [...(btn.closest(".hsa-card, .hsa-made-row")?.querySelectorAll("button") || [])];
+  buttons.forEach((x) => { x.disabled = true; });
   try {
     // the page goes along: the assistant may go on from here after an Apply
     const body = action === "answer" ? { text, page: currentPage() } : action !== "apply" ? {} : { page: currentPage(), ...(b.keys?.length ? { keys: s.keyDrafts.get(b.id) || {} } : {}) };
     const v = await api(`/api/assistant/batches/${b.id}/${action}`, { method: "POST", body });
     if (v?.id) s.batches.set(v.id, v);
     if (v?.status && v.status !== "proposed") s.keyDrafts.delete(b.id);
+    if (isSuggestion(b) && (action === "apply" || action === "answer")) s.page?.show(); // its summary comes in the chat
   } catch (err) {
     toast(err.message);
+    buttons.forEach((x) => { x.disabled = false; });
   }
   render();
 }
@@ -683,12 +743,13 @@ async function chooseMode(mode) {
 let turningOn = null; // a skill picked with "/" being turned on: its message waits for it
 
 async function submit() {
-  const text = s.ui.input.value.trim(), files = s.files;
+  const text = s.ui.input.value.trim(), files = s.files, about = s.about;
   if ((!text && !files.length) || s.sending) return;
   s.sending = true; // an upload takes a while: a second Enter does not send it twice
   s.ui.sendBtn.disabled = true;
   try {
-    if (await send(text, files)) {
+    if (await send(text, files, about?.id)) {
+      if (s.about === about) setAbout(null);
       if (s.ui.input.value.trim() === text) s.ui.input.value = ""; // what was typed meanwhile stays
       files.forEach(releaseThumb);
       s.files = s.files.filter((f) => !files.includes(f));
@@ -698,7 +759,7 @@ async function submit() {
   } finally { s.sending = false; s.ui.sendBtn.disabled = false; }
 }
 
-async function send(text, files = []) {
+async function send(text, files = [], about = 0) {
   try {
     await turningOn;
     let d;
@@ -706,9 +767,10 @@ async function send(text, files = []) {
       const form = new FormData();
       form.append("text", text);
       form.append("page", JSON.stringify(currentPage()));
+      if (about) form.append("about", about);
       for (const f of files) form.append("files", f, f.name);
       d = await upload("/api/assistant/messages", form);
-    } else d = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage() } });
+    } else d = await api("/api/assistant/messages", { method: "POST", body: { text, page: currentPage(), about } });
     const msg = d?.message;
     if (msg?.id && !s.ids.has(msg.id)) {
       s.ids.add(msg.id);

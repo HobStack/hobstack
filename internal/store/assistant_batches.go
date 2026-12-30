@@ -109,3 +109,28 @@ func (s *Store) SaveAssistantBatch(b AssistantBatch, from string, decided bool) 
 	n, err := res.RowsAffected()
 	return n == 1, err
 }
+
+// OpenSuggestions: the assistant's suggestions and questions that wait for the user, newest first, whatever chat they came in.
+func (s *Store) OpenSuggestions() ([]AssistantBatch, error) {
+	rows, err := s.db.Query(`SELECT `+batchCols+` FROM assistant_batches WHERE status = ? AND tool IN ('suggest_idea', 'ask_question') ORDER BY id DESC`, BatchProposed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AssistantBatch
+	for rows.Next() {
+		b, err := scanBatch(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// BatchAbout: the accepted suggestion a change card was made for; 0 = none.
+func (s *Store) BatchAbout(batchID int64) (int64, error) {
+	var about int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(about), 0) FROM assistant_messages WHERE role = 'batch' AND batch_id = ?`, batchID).Scan(&about)
+	return about, err
+}

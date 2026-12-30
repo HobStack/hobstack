@@ -16,6 +16,7 @@ type AssistantMessage struct {
 	Page      string          `json:"page"`              // JSON of the page the user was on; user rows only
 	RunID     string          `json:"runId"`             // the run that wrote it, if any
 	BatchID   int64           `json:"batchId,omitempty"` // role "batch": the change card it shows
+	About     int64           `json:"about,omitempty"`   // the suggestion (batch) it is about: the user replies to it, or a run does it (assistant/suggestions.go)
 	CreatedAt time.Time       `json:"createdAt"`
 	Files     []AssistantFile `json:"files,omitempty"` // what the user attached; user rows only
 	Bubbles   []string        `json:"-"`               // its lines for the desktop bubble, saved with an answer; read by AssistantNudge
@@ -76,8 +77,8 @@ func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 		}
 		files = string(raw)
 	}
-	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files, bubbles) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files, bubbles)
+	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files, bubbles, about) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files, bubbles, m.About)
 	if err != nil {
 		return err
 	}
@@ -109,7 +110,7 @@ func (s *Store) AssistantPage(fromID, before int64, limit int) (msgs []Assistant
 }
 
 func (s *Store) assistantMessages(fromID, before int64, limit int) ([]AssistantMessage, error) {
-	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at, files FROM
+	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at, files, about FROM
 		(SELECT * FROM assistant_messages WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT ?) ORDER BY id`, fromID, before, limit)
 	if err != nil {
 		return nil, err
@@ -119,7 +120,7 @@ func (s *Store) assistantMessages(fromID, before int64, limit int) ([]AssistantM
 	for rows.Next() {
 		var m AssistantMessage
 		var created, files string
-		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created, &files); err != nil {
+		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created, &files, &m.About); err != nil {
 			return nil, err
 		}
 		if files != "" {
@@ -143,12 +144,16 @@ func (s *Store) AssistantState() (AssistantState, error) {
 	return st, err
 }
 
+// unseenRows: the rows that count as unread. Not the steps of an accepted suggestion, which the chat does not show.
+const unseenRows = `st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside')
+	AND NOT (m.about != 0 AND (m.role = 'event' OR m.role = 'batch' AND EXISTS (SELECT 1 FROM assistant_batches d WHERE d.id = m.batch_id AND d.status = 'applied')))`
+
 // AssistantUnread: the visible chat has something from the assistant (not the user's own messages, nor what it says while it
 // works) that the user has not seen.
 func (s *Store) AssistantUnread() (bool, error) {
 	var unread bool
 	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM assistant_messages m, assistant_state st
-		WHERE st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside'))`).Scan(&unread)
+		WHERE ` + unseenRows + `)`).Scan(&unread)
 	return unread, err
 }
 
@@ -169,7 +174,7 @@ func (s *Store) AssistantNudge() (*AssistantNudge, error) {
 	var n AssistantNudge
 	var at, lines string
 	err := s.db.QueryRow(`WITH unread AS (SELECT m.* FROM assistant_messages m, assistant_state st
-			WHERE st.id = 1 AND m.id > st.seen_id AND m.id >= st.chat_from AND m.role NOT IN ('user', 'aside'))
+			WHERE `+unseenRows+`)
 		SELECT u.id, u.created_at,
 			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ?),
 			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ? AND b.tool = 'suggest_idea'),
