@@ -3217,6 +3217,9 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
   .kai-strip-n { position: absolute; top: 2px; right: 1px; min-width: 17px; height: 17px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: var(--line-2); color: var(--text); font: 700 10.5px/17px var(--sans); text-align: center; }
   .kai-strip-btn.yours { color: var(--amber); }
   .kai-strip-btn.yours .kai-strip-n { background: var(--amber); color: var(--amber-ink); }
+  .kai-strip-ideas, .kai-strip-ideas:hover, .kai-strip-ideas[aria-expanded="true"] { background: color-mix(in srgb, var(--sky) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sky) 50%, transparent); color: var(--sky); }
+  .kai-strip-ideas:hover, .kai-strip-ideas[aria-expanded="true"] { background: color-mix(in srgb, var(--sky) 28%, transparent); }
+  .kai-strip-ideas .kai-strip-n { top: -4px; right: -4px; background: var(--sky); color: var(--bg); }
 }
 .kai-filter .picker-btn { display: flex; align-items: center; gap: 9px; width: 100%; margin: 0; min-height: 42px; padding: 6px 12px; background: var(--bg); border-color: var(--line-2); border-radius: var(--radius-sm); color: var(--text); font: 15px var(--sans); }
 .kai-filter .picker-btn > span:not(.picker-caret):not(.kai-mark) { color: var(--text); }
@@ -3243,12 +3246,28 @@ html[data-work="assistant"] .tb-row1 > .tb-plus { display: none; }
 .kai-unfollow { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 400 17px/1 var(--sans); cursor: pointer; }
 .kai-unfollow:hover { background: var(--line); color: var(--text); }
 button.kai-row { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+/* suggestions have a color of their own: amber is only for what needs the user */
+section.kai-ideas { padding: 6px 10px 10px; margin: 0 -10px; border: 1px solid color-mix(in srgb, var(--sky) 40%, transparent); border-radius: var(--radius); background: color-mix(in srgb, var(--sky) 9%, transparent); }
+section.kai-ideas .kai-section-head { color: var(--sky); }
+.kai-section-head svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+section.kai-ideas .kai-count { padding: 0 7px; border-radius: 9px; background: var(--sky); color: var(--bg); font: 700 11.5px/18px var(--sans); }
+section.kai-ideas :is(a, button).kai-row, section.kai-ideas .kai-idea.open { background: var(--bg); }
+.kai-ideas-modal .agent-modal-head svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--sky); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.agent-modal-body.kai-ideas-body { padding: 18px 24px; }
+.kai-ideas-body .kai-rows { gap: 12px; }
+.kai-ideas-body .kai-row { padding: 14px 18px; }
+.kai-ideas-body .kai-title { font-size: 16px; }
 .kai-idea { min-width: 0; }
 .kai-idea.open { border: 1px solid var(--line-2); border-radius: var(--radius-sm); background: var(--card); }
 .kai-idea.open > .kai-row { border-color: transparent; }
 .kai-idea.open .kai-title { display: block; }
 .kai-idea .hsa-card { border: 0; background: none; padding: 2px 13px 13px; gap: 10px; max-width: none; }
-.kai-idea .hsa-card-actions { justify-content: flex-start; }
+.kai-idea .hsa-card-actions { justify-content: flex-start; flex-wrap: wrap; }
+.kai-idea .btn.small:not(.primary, .ghost) { background: var(--fill); }
+.kai-idea .hsa-card-then .hsa-change-label { display: block; margin-bottom: 2px; }
+.kai-ideas-body .hsa-card { padding: 2px 19px 18px; gap: 14px; }
+.kai-ideas-body :is(.hsa-changes, .hsa-card-then) { font-size: 15px; line-height: 1.5; }
+.kai-ideas-body .hsa-change-label { font-size: 13px; }
 .kai-title { font-size: 13.5px; font-weight: 550; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .kai-meta { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; color: var(--muted); }
 .kai-mark { flex: none; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; font: 700 9px var(--sans); overflow: hidden; }

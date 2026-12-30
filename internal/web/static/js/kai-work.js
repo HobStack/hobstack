@@ -43,7 +43,7 @@ export function refreshWork() { for (const load of open) load(); }
 export const openedNeed = { key: "" };
 
 // workColumn: projectId 0 = every project. Returns { el, bar (the line above the chat's field, wait-bar.js), skipInBar(keys: rows
-// the page shows by itself), setFollows(list), setIdeas(list), focusRow(key), destroy() }.
+// the page shows by itself), setFollows(list), setIdeas(list), closePop(), focusRow(key), destroy() }.
 export function workColumn({ projectId = 0, ideaBody = null } = {}) {
   let work = null, needs = null, follows = [], ideas = [], failed = "", closed = false;
   const showAll = new Set(); // sections shown whole, until the page closes
@@ -75,19 +75,46 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     (min ? strip.firstElementChild : closeBtn).focus({ preventScroll: true });
   }
 
+  // the suggestions are read in a window, not in the narrow popup: from the strip, or closed by Esc, x and a press outside
+  const ideasBody = el("div", { class: "agent-modal-body kai-ideas-body" });
+  const ideasBox = el("div", { class: "modal agent-modal kai-ideas-modal", role: "dialog", "aria-modal": "true", "aria-label": "Suggestions", tabindex: "-1" },
+    el("div", { class: "agent-modal-head" }, icon("ideas"), el("h2", { class: "grow" }, "Suggestions"),
+      el("button", { type: "button", class: "modal-close", "aria-label": "Close", title: "Close", onclick: () => closePop() }, "×")), ideasBody);
+  const ideasWindow = el("div", { class: "modal-overlay" }, ideasBox);
+  let downOutside = false;
+  ideasWindow.addEventListener("mousedown", (e) => { downOutside = e.target === ideasWindow; });
+  ideasWindow.addEventListener("click", (e) => { if (downOutside && e.target === ideasWindow) closePop(); });
+
+  function drawIdeas(x) {
+    if (!x) { ideasWindow.remove(); return; }
+    const focus = ideasBody.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = ideasBody.scrollTop;
+    ideasBody.replaceChildren(rowsNode(x));
+    if (!ideasWindow.isConnected) { document.body.append(ideasWindow); ideasBox.focus({ preventScroll: true }); }
+    ideasBody.scrollTop = top;
+    if (focus) ([...ideasBody.querySelectorAll("a, button, input")].find((n) => n.dataset.focus === focus) || ideasBox).focus({ preventScroll: true });
+  }
+
+  // closePop: closes the popup or the window; the focus goes back to its icon
+  function closePop() {
+    const from = popKey;
+    if (!from) return;
+    openPop("");
+    strip.querySelector(`.kai-strip-${from}`)?.focus({ preventScroll: true });
+  }
+
   function openPop(key) {
     if (key === popKey) return;
     popKey = key;
+    if (key === "ideas" && ideas.length && !ideas.some((b) => openIdeas.has(b.id))) openIdeas.add(ideas[0].id);
     pop.scrollTop = 0;
     draw();
-    if (key) pop.querySelector("a, button")?.focus({ preventScroll: true });
+    if (key && key !== "ideas") pop.querySelector("a, button")?.focus({ preventScroll: true });
   }
-  const popOutside = (e) => { if (popKey && !pop.contains(e.target) && !strip.contains(e.target)) openPop(""); };
+  const popOutside = (e) => { if (popKey && popKey !== "ideas" && !pop.contains(e.target) && !strip.contains(e.target)) openPop(""); };
   const popEsc = (e) => {
-    if (e.key !== "Escape" || !popKey) return;
-    const from = popKey;
-    openPop("");
-    strip.querySelector(`.kai-strip-${from}`)?.focus({ preventScroll: true });
+    if (e.key !== "Escape" || !popKey || e.defaultPrevented || document.querySelector(".hs-dialog-overlay")) return;
+    e.preventDefault();
+    closePop();
   };
   const popPlace = () => {
     const b = popKey && strip.querySelector(`.kai-strip-${popKey}`);
@@ -103,8 +130,9 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
   function drawPop(sections) {
     const x = sections.find((s) => s.key === popKey);
     if (!x) popKey = "";
-    pop.hidden = !x;
-    if (!x) { pop.replaceChildren(); return; }
+    drawIdeas(x?.key === "ideas" ? x : null);
+    pop.hidden = !x || x.key === "ideas";
+    if (pop.hidden) { pop.replaceChildren(); return; }
     const focus = pop.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = pop.scrollTop;
     pop.setAttribute("aria-label", x.label);
     pop.className = `kai-pop kai-${x.key}` + (x.rows.length ? " has-rows" : "");
@@ -181,7 +209,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     const toggle = el("button", { type: "button", class: "kai-section-head", "data-focus": "head-" + x.key, "aria-expanded": String(!folded), onclick: () => {
       savePrefs({ folded: { ...readPrefs().folded, [x.key]: !folded } });
       draw();
-    } }, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
+    } }, x.key === "ideas" ? icon("ideas") : null, el("span", {}, x.label), el("span", { class: "kai-count" }, unread ? "" : String(x.rows.length)), el("span", { class: "kai-fold", "aria-hidden": "true" }, "›"));
     return el("section", { class: `kai-section kai-${x.key}` + (x.rows.length ? " has-rows" : "") + (x.yours ? " yours" : "") }, el("h2", {}, toggle), folded ? null : rowsNode(x));
   }
 
@@ -200,7 +228,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
 
   // a click needs the same row under the pointer from press to release: a redraw meanwhile waits for the release
   let pressed = false, waiting = false, drawn = "";
-  for (const n of [list, pop]) n.addEventListener("pointerdown", () => { pressed = true; });
+  for (const n of [list, pop, ideasBody]) n.addEventListener("pointerdown", () => { pressed = true; });
   const released = () => setTimeout(() => { pressed = false; if (waiting) draw(); }, 0); // after the click itself
   window.addEventListener("pointerup", released);
   window.addEventListener("pointercancel", released);
@@ -268,12 +296,14 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     skipInBar(keys) { skip = new Set(keys); drawBar(); },
     setFollows(list) { follows = list; draw(); },
     setIdeas(list) { ideas = list; draw(); },
+    closePop,
     focusRow(key) { [...list.querySelectorAll("a")].find((n) => n.dataset.focus === key)?.focus({ preventScroll: true }); },
     destroy() {
       closed = true;
       open.delete(load);
       stopNeeds();
       picker.close();
+      ideasWindow.remove();
       document.removeEventListener("pointerdown", popOutside, true);
       document.removeEventListener("keydown", popEsc);
       window.removeEventListener("resize", popPlace);
