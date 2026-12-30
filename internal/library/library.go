@@ -750,7 +750,7 @@ func (l *Lib) build(o owner) (Build, error) {
 		defer os.RemoveAll(tmp) // after the rename it no longer exists
 	}
 
-	var toolLines, always []string
+	var toolLines, always, onlyAsked []string
 	workSkills := map[string]bool{}
 	pluginItems := 0
 	for _, in := range installs {
@@ -788,11 +788,16 @@ func (l *Lib) build(o owner) (Build, error) {
 				if err := copyTree(ver.Dir, filepath.Join(tmp, "skills", it.Name)); err != nil {
 					return out, err
 				}
+				if err := openToModel(filepath.Join(tmp, "skills", it.Name)); err != nil {
+					return out, err
+				}
 			}
 			pluginItems++
 			out.Skills = append(out.Skills, SkillInfo{Name: it.Name, Description: it.Description})
 			if store.AlwaysLoadIn(it, o.always) {
 				always = append(always, PluginName+":"+it.Name)
+			} else if isUserOnly(ver.Dir) {
+				onlyAsked = append(onlyAsked, PluginName+":"+it.Name)
 			} else if it.MadeBy == WorkSkillsBy {
 				workSkills[it.Name] = true
 			}
@@ -835,6 +840,9 @@ func (l *Lib) build(o owner) (Build, error) {
 	}
 	if line := workSkillsLine(workSkills); line != "" {
 		out.TurnLines = append([]string{line}, out.TurnLines...)
+	}
+	if len(onlyAsked) > 0 {
+		out.TurnLines = append([]string{OnlyAskedLine(onlyAsked)}, out.TurnLines...)
 	}
 	if len(always) > 0 {
 		out.TurnLines = append([]string{AlwaysLoadLine(always)}, out.TurnLines...)
@@ -892,7 +900,7 @@ func (l *Lib) inputsHash(o owner) (string, error) {
 		return "", err
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "format=3 os=%s\n", runtime.GOOS)
+	fmt.Fprintf(h, "format=4 os=%s\n", runtime.GOOS)
 	for _, in := range o.installs { // EffectiveInstalls comes sorted by item
 		fmt.Fprintf(h, "install %d %d %v\n", in.ItemID, in.VersionID, in.Enabled)
 		if !in.Enabled {

@@ -33,6 +33,7 @@ In an agent's chat, type `/` as the first character to pick a skill turned on in
 - An agent "wanted the skill x" (Needs you): the skill is not in this project. "Add "x" to this project" installs it from
   the Library, or opens Add skill when it is not in the Library.
 - Skills bundled with Claude Code (not from the Library) are refused for agents: add a Library copy instead.
+- A skill whose author wants it started only by you (`disable-model-invocation`) loads when you ask for it with `/`, or always with Always load; never by itself.
 - A skill never seems to load: turn on Always load, or ask for it with `/` in chat.
 
 ## For the assistant
