@@ -578,7 +578,7 @@ func start(args []string) error {
 
 	tr := startTray(func() { openUI(paths.Root, url) }, stop, func() int { return max(mgr.ActiveCount(), tm.ActiveCount()) })
 	defer tr.Close()
-	// the floating button on the desktop (macOS, Settings > App): right click = its menu, drag = move
+	// the floating button on the desktop (macOS and Windows, Settings > App): right click = its menu, drag = move
 	setFloatingHooks(paths.Root, url+"/float.html", url+"/quick.html", func(chat bool) {
 		if chat { // the assistant or a lead has something unread
 			route := "#/kai"
@@ -667,7 +667,8 @@ func start(args []string) error {
 	defer cancel()
 	err = srv.Shutdown(shCtx)
 	if restart.Load() {
-		tm.Drain() // a finish in progress completes its writes before the database closes
+		tm.Drain()    // a finish in progress completes its writes before the database closes
+		endFloating() // Windows: the desktop icon's page is in the same data folder
 		if wasOpen {
 			closeWindow() // Windows: WebView2 releases the data folder for the new process
 		}

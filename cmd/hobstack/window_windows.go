@@ -592,6 +592,7 @@ func (t *winThread) destroy() {
 	}
 	if t.hwnd != 0 {
 		threads.Delete(t.hwnd)
+		floatAppActive(false)
 		pDestroyWindow.Call(t.hwnd)
 		t.hwnd = 0
 	}
@@ -622,7 +623,8 @@ func appWndProc(hwnd, message, wparam, lparam uintptr) uintptr {
 		case wmSetFocus:
 			t.focus()
 		case wmActivate:
-			if wparam&0xffff == 0 { // WA_INACTIVE: the user switched elsewhere (e.g. Quit from the tray icon)
+			floatAppActive(wparam&0xffff != 0) // the desktop icon hides while this window is the active one
+			if wparam&0xffff == 0 {            // WA_INACTIVE: the user switched elsewhere (e.g. Quit from the tray icon)
 				t.saveState()
 			}
 		case wmExitSizeMove:

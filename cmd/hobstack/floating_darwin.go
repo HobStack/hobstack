@@ -884,6 +884,9 @@ func showFloating(on bool) {
 	C.hsFloatShow(C.double(o.X), C.double(o.Y), unsafe.Pointer(&floatIconPNG[0]), C.int(len(floatIconPNG)), page, quick, C.double(size.W), C.double(size.H))
 }
 
+// endFloating: before a restart; here nothing has to be let go first.
+func endFloating() {}
+
 // floatClosed: the button is closed until the next start.
 func floatClosed() bool {
 	floatHooks.Lock()

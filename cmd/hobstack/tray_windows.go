@@ -64,6 +64,7 @@ const (
 
 	cmdOpen = 1
 	cmdQuit = 2
+	cmdIcon = 3
 )
 
 // notifyIconData is NOTIFYICONDATAW (976 bytes on 64 bits; the Go alignment is the C one).
@@ -222,6 +223,9 @@ func (t *tray) menu() {
 	}
 	defer pDestroyMenu.Call(m)
 	pAppendMenu.Call(m, mfString, cmdOpen, uintptr(unsafe.Pointer(utf16("Open HobStack"))))
+	if floatClosed() { // closed until the next start: this brings it back sooner
+		pAppendMenu.Call(m, mfString, cmdIcon, uintptr(unsafe.Pointer(utf16("Show the Desktop Icon"))))
+	}
 	pAppendMenu.Call(m, mfSeparator, 0, 0)
 	pAppendMenu.Call(m, mfString, cmdQuit, uintptr(unsafe.Pointer(utf16("Quit HobStack"))))
 	var p point
@@ -233,6 +237,8 @@ func (t *tray) menu() {
 	switch cmd {
 	case cmdOpen:
 		go t.open()
+	case cmdIcon:
+		go showFloating(true)
 	case cmdQuit:
 		t.confirmQuit()
 	}

@@ -1,4 +1,4 @@
-// float.js: the page inside the floating button on the desktop (float.html; cmd/hobstack/floating_darwin.go): the assistant's
+// float.js: the page inside the floating button on the desktop (float.html; cmd/hobstack/floating_darwin.go, floating_windows.go): the assistant's
 // own icon, alive as on its tab (bot-live.js). The clicks and the drag are the native button's; it tells this page where the
 // cursor is, anywhere on the screens (window.hsFloatButton): the avatar looks at it, and rests once it has not moved for REST_MS.
 import { api } from "./api.js";
@@ -12,7 +12,10 @@ import { stageAt, nextIn, lineFor, noticeLine, fadeMs } from "./bubble-logic.js"
 const REST_MS = 5000;
 let rest = 0;
 const who = document.getElementById("who");
-const tell = (what) => window.webkit?.messageHandlers?.float?.postMessage(what);
+const tell = (what) => {
+  window.webkit?.messageHandlers?.float?.postMessage(what);
+  window.chrome?.webview?.postMessage(JSON.stringify(what)); // Windows (floating_windows.go)
+};
 const draw = () => who.replaceChildren(personaMark("float-mark", "float"));
 
 let notices = []; // what the leads told the user (notify_user), the newest first: before anything of the assistant's own
@@ -89,7 +92,10 @@ async function load() {
     draw();
     tell("ready");
     show(d.status || {});
-  } catch { tell("none"); }
+  } catch {
+    who.replaceChildren(Object.assign(new Image(), { src: "favicon.png", className: "float-mark persona-image", alt: "" })); // macOS draws its own
+    tell("none");
+  }
 }
 
 async function loadNotices() {

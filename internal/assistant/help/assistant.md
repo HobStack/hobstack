@@ -140,13 +140,13 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 - On its page (`#/kai`) the button with its picture and name, in the middle above the messages, opens a menu: New chat, the mode, the
   context, and **Settings…** (`#/kai/settings`: a window over the page with the tabs **Persona**, **Behavior**, **About you**, **Skills & MCP**, **Model** and **Display**).
 - **New chat** starts a fresh conversation; earlier messages stay saved.
-- On the desktop (macOS, with the Floating button on the desktop, Settings → General) a right click on its icon opens a menu: **Quick Chat**,
+- On the desktop (macOS and Windows, with the Floating button on the desktop, Settings → General) a right click on its icon opens a menu: **Quick Chat** (macOS only),
   **Open HobStack**, the agents running and what waits on you (a click opens it), **Quiet for 1 Hour** (no bubbles, except reminders you asked for), **Settings…** and
-  **Close until Next Start** (the setting stays on; **Show the Desktop Icon** in the menu bar's H menu brings it back sooner). A plain click only makes it react.
+  **Close until Next Start** (the setting stays on; **Show the Desktop Icon** in the menu of the H (the menu bar; on Windows next to the clock) brings it back sooner). A plain click only makes it react.
 - **Quick Chat** is a small window with the same
   chat: write, get the answer and Apply changes there, without leaving the app you are in. It stays open while you work elsewhere; Esc, × or
   Close Quick Chat in the menu closes it, and what you typed is kept. Drag it by its top, or drag the icon: they move together. Drag an edge or a corner to resize it; the size is kept. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.
-- Its settings → **Display** → **Bubble next to the desktop icon** (macOS, with the Floating button on the desktop): while something from it is unread it says a few funny words
+- Its settings → **Display** → **Bubble next to the desktop icon** (macOS and Windows, with the Floating button on the desktop): while something from it is unread it says a few funny words
   beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Its settings → **Persona** (`#/kai/settings`) changes who answers: **Picture** (Choose an avatar… = one of 36
   shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes, a white flower until you choose; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first),
