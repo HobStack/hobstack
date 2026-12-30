@@ -19,6 +19,8 @@ type recommendedMCP struct {
 var recommendedServers = []recommendedMCP{
 	{Name: "playwright", Title: "Playwright", Description: "Drives a real browser: open pages, click, type, take screenshots", Kind: "local", Command: "npx", Args: []string{"-y", "@playwright/mcp@latest"}},
 	{Name: "chrome-devtools", Title: "Chrome DevTools", Description: "Inspects pages in Chrome: console, network, performance", Kind: "local", Command: "npx", Args: []string{"-y", "chrome-devtools-mcp@latest"}},
+	// Mozilla's own; its default tools have no console and no network, the developer ones do
+	{Name: "firefox", Title: "Firefox", Description: "Inspects and drives pages in Firefox: console, network, performance", Kind: "local", Command: "npx", Args: []string{"-y", "@mozilla/firefox-mcp@latest", "--tool-preset", "developer"}},
 	{Name: "context7", Title: "Context7", Description: "Up-to-date documentation of libraries and frameworks", Kind: "remote", URL: "https://mcp.context7.com/mcp"},
 	{Name: "sentry", Title: "Sentry", Description: "Errors, issues and traces from Sentry", Kind: "remote", URL: "https://mcp.sentry.dev/mcp"},
 	{Name: "atlassian", Title: "Atlassian (Jira)", Description: "Jira issues and Confluence pages", Kind: "remote", URL: "https://mcp.atlassian.com/v2/mcp"},
