@@ -3,7 +3,7 @@ import { highlightInto, languageFor } from "./highlight.js";
 import { mentionRegex, splitMentions, projectMentions } from "./agent-mention-logic.js";
 import { cachedProjects } from "./project-cache.js";
 import { isDiffBlock, tableAt } from "./md-block-logic.js";
-import { LINK, linkTarget, WEB, webAddress, splitWeb } from "./md-link-logic.js";
+import { LINK, linkTarget, openTargets, WEB, webAddress, splitWeb } from "./md-link-logic.js";
 
 // Minimal Markdown for the texts written by agents (reports, messages).
 // It knows: paragraphs, lists (- * 1.), headings (#), tables, ``` blocks and diff lines (+/-),
@@ -90,6 +90,10 @@ function linkNode(name, to, stats) {
     : el("span", { class: "path-cand", "data-path": to.path, title: to.path }, kids);
 }
 
+// openNode: what a command such as open "/a/b.mp4" opens, as a link: the user clicks, no terminal. The path shows whole until
+// paths.js knows the file; then only its name (data-name).
+const openNode = (t) => t.url ? webNode(t.url) : el("span", { class: "path-cand", "data-path": t.path, "data-name": t.name }, t.path);
+
 // inline: `code`, **bold** and links; the rest stays text
 // webNode: an address written as it is; it opens in the browser
 const webNode = (url) => el("a", { href: url, target: "_blank", rel: "noopener" }, url);
@@ -111,8 +115,8 @@ function inline(text, stats, links = true) {
     } else if (to) {
       out.push(linkNode(m[3], to, stats));
     } else if (m[1] != null) {
-      const s = fileStat(m[1], stats);
-      out.push(s ? fileLabel(m[1], s) : el("code", {}, m[1]));
+      const s = fileStat(m[1], stats), opens = !s && links && openTargets(m[1]);
+      out.push(opens ? openNode(opens[0]) : s ? fileLabel(m[1], s) : el("code", {}, m[1]));
     } else {
       out.push(el("strong", {}, ...inline(m[2], stats, links)));
     }
@@ -156,6 +160,11 @@ export function renderMarkdown(text, stats) {
       i++;
       while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
       i++; // the closing ``` (or the end of the text)
+      const opens = openTargets(body.join("\n"));
+      if (opens) {
+        root.append(el("p", {}, opens.flatMap((t, n) => (n ? [el("br"), openNode(t)] : [openNode(t)]))));
+        continue;
+      }
       if (!isDiffBlock(tag, body)) {
         // the code is colored by the label (```php, ```ts); without a label, guessed
         const code = el("code", {});

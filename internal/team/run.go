@@ -156,6 +156,9 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 			turn += "\n\n" + prompt.ReadOnlyTurn
 		}
 	}
+	if card == nil && !o.Handover {
+		turn += "\n\n" + prompt.LinkLine
+	}
 
 	linkedProjects, err := t.st.LinkedProjects(p.ID)
 	if err != nil {

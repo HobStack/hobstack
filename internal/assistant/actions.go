@@ -294,6 +294,8 @@ var elsewhere = map[string]string{
 	"PUT /api/agents/{id}/position":                      inside,
 	"POST /api/prompt-preview":                           inside,
 	"POST /api/projects/{id}/paths":                      inside,
+	"POST /api/assistant/paths":                          inside,
+	"POST /api/assistant/reveal":                         inside,
 	"POST /api/pick-folder":                              inside,
 	"POST /api/clipboard/files":                          inside,
 	"POST /api/clipboard/file":                           inside,

@@ -181,6 +181,10 @@ const howReviewer = `You check the work of the agents listed under "You review t
 
 const howSolo = `You talk directly with the user and have no team. Answer their messages; any change to the project is done in a task you start with mcp__team__start_task.`
 
+// LinkLine: files and pages are for clicking. In the turn, not in the system prompt (sessions stay).
+const LinkLine = `When you point the user to a file, a folder or a page, write it as a link: [name](/absolute/path) or the plain web address. ` +
+	`A click opens it, so never give a terminal command (open, cat, cd) to look at something, whatever a skill says about commands.`
+
 // ReadOnlyTurn: the line in the turn of a run without a task (chat, notifications, comments). It is in the turn, not in the system
 // prompt, so the session is the same for runs with and without a task.
 const ReadOnlyTurn = `This conversation is read-only: you can read and analyze, but not change files or run commands that change anything. ` +

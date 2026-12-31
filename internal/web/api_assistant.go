@@ -41,6 +41,8 @@ func (s *Server) assistantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/assistant/files/{file}", s.assistantFile)
 	mux.HandleFunc("POST /api/assistant/files/{file}/open", s.assistantFile)
 	mux.HandleFunc("POST /api/assistant/files/{file}/reveal", s.assistantFile)
+	mux.HandleFunc("POST /api/assistant/paths", s.checkPaths) // api_paths.go
+	mux.HandleFunc("POST /api/assistant/reveal", s.revealPath)
 	mux.HandleFunc("POST /api/assistant/stop", s.stopAssistant)
 	mux.HandleFunc("POST /api/assistant/new-chat", s.assistantNewChat)
 	mux.HandleFunc("PUT /api/assistant/settings", s.putAssistantSettings)

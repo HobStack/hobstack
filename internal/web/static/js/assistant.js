@@ -6,6 +6,7 @@ import { growField } from "./grow-field.js";
 import { openImage } from "./image-viewer.js";
 import { el, svg, toast } from "./ui.js";
 import { renderMarkdown, userText } from "./md.js";
+import { pathLinker } from "./paths.js";
 import { cachedProjects, loadProjects, projectsStale } from "./project-cache.js";
 import { attachProjectMentions, attachSkills } from "./mentions.js";
 import { sentence } from "./live.js";
@@ -560,6 +561,7 @@ function emptyNode() {
 
 // keptNode: a message is drawn once: its pictures and its place stay across redraws (a change card changes, so it is redrawn)
 const drawn = new WeakMap();
+const paths = pathLinker(0, () => 0); // the files it names open with a click
 function keptNode(m) {
   if (m.role === "batch" || (m.about && m.role === "assistant")) return messageNode(m);
   if (!drawn.has(m)) drawn.set(m, messageNode(m));
@@ -582,6 +584,7 @@ function messageNode(m) {
   }
   const body = renderMarkdown(m.text || "");
   linkRoutes(body);
+  paths.linkPlain(body);
   // "aside": what it says before it looks something up; the answer comes after it
   return el("div", { class: "hsa-msg hsa-answer" }, el("div", { class: "hsa-bubble" }, body), madeNode(m));
 }

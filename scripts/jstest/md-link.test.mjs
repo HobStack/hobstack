@@ -1,7 +1,7 @@
 // Tests for the links in agents' texts (md-link-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LINK, linkTarget, splitWeb } from "../../internal/web/static/js/md-link-logic.js";
+import { LINK, linkTarget, openTargets, splitWeb } from "../../internal/web/static/js/md-link-logic.js";
 
 const read = (text) => { const m = LINK.exec(text); return m && [m[1], linkTarget(m[1], m[2])]; };
 
@@ -35,4 +35,17 @@ test("a bare web address is a link, without the sentence's punctuation", () => {
   assert.deepEqual(splitWeb("http://127.0.0.1:7777/#/p/1"), [{ url: "http://127.0.0.1:7777/#/p/1" }]);
   assert.deepEqual(splitWeb("**https://a.dev**"), ["**", { url: "https://a.dev" }, "**"]);
   assert.deepEqual(splitWeb("javascript:alert(1) https:// ftp://x.y no"), ["javascript:alert(1) https:// ftp://x.y no"]);
+});
+
+test("a whole path may have spaces", () => {
+  assert.deepEqual(read("see [clip](/Users/a/AI Dashboard/clip (2).mp4) now")[1], { path: "/Users/a/AI Dashboard/clip (2).mp4" });
+  assert.deepEqual(read('[clip](~/My Files/a.md "title") and (x)')[1], { path: "~/My Files/a.md" });
+});
+
+test("a command that only opens something is a link", () => {
+  assert.deepEqual(openTargets('open "/Users/a/AI Dashboard/out/hero2.mp4"'), [{ path: "/Users/a/AI Dashboard/out/hero2.mp4", name: "hero2.mp4" }]);
+  assert.deepEqual(openTargets("$ open http://localhost:5181/home-c.html\nopen ~/My\\ Files/a.png\n"), [{ url: "http://localhost:5181/home-c.html" }, { path: "~/My Files/a.png", name: "a.png" }]);
+  assert.deepEqual(openTargets('start "" "C:\\x y\\a.pdf"'), [{ path: "C:\\x y\\a.pdf", name: "a.pdf" }]);
+  assert.deepEqual(openTargets("open file:///Users/a/b%20c.png"), [{ path: "/Users/a/b c.png", name: "b c.png" }]);
+  for (const t of ["", "open -a Safari", "open Safari", 'open "$HOME/a.png"', "open a.png && rm b", "npm run dev", "open /a/b.png\nnpm test", "start npm", "open"]) assert.equal(openTargets(t), null, t);
 });

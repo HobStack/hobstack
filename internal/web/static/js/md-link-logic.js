@@ -2,8 +2,9 @@
 // a link too (webAddress). No DOM; tested in
 // scripts/jstest/md-link.test.mjs.
 
-// LINK: [name](address), also ![name](address), <address>, and an address with a pair of ( ) in it
-export const LINK = /!?\[([^\]\n]+)\]\(\s*(<[^>\n]+>|(?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"\n]*")?\s*\)/;
+// LINK: [name](address), also ![name](address), <address>, an address with a pair of ( ) in it, and a whole path on this
+// computer (/..., ~/..., C:\...) with spaces in it
+export const LINK = /!?\[([^\]\n]+)\]\(\s*(<[^>\n]+>|(?:~?\/|[A-Za-z]:[\\/])(?:[^()\n"]|\([^()\n]*\))+?|(?:[^()\s]|\([^()\s]*\))+)(?:\s+"[^"\n]*")?\s*\)/;
 
 // WEB: a web address written as it is; webAddress takes off what belongs to the sentence around it: the punctuation at its end and
 // a ) or ] that it did not open. "" = nothing but https://
@@ -46,6 +47,25 @@ export function linkTarget(name, address) {
   const known = /^(~?[\\/]|\.{1,2}[\\/]|[A-Za-z]:\\)./.test(a) || /^[\w.@+-]+[\\/]\S/.test(a);
   if (known || name.replace(/`/g, "") === a) return { path: lines(decode(a)) };
   return null;
+}
+
+// openTargets: a text that is nothing but commands that open something (open "/Users/a/clip.mp4", one a line), as links:
+// [{ url } | { path, name }]; null = anything else, which stays a command. On Windows start, on Linux xdg-open.
+const OPEN = /^\s*(?:\$\s+)?(?:open|xdg-open|start(?:\s+"")?|explorer(?:\.exe)?)\s+("[^"]+"|'[^']+'|(?:\\ |[^\s"'\\;&|<>`$]|\\(?=\S))+)\s*$/i;
+export function openTargets(text) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    const m = OPEN.exec(line);
+    if (!m) return null;
+    const a = /^["']/.test(m[1]) ? m[1].slice(1, -1) : m[1].replace(/\\ /g, " ");
+    if (/[$`]/.test(a) || a.startsWith("-")) return null; // a variable, an option
+    if (/^https?:\/\/[^/]/i.test(a)) { out.push({ url: a }); continue; }
+    const path = /^file:\/\//i.test(a) ? linkTarget("", a)?.path : /[\\/]/.test(a) || /\.\w{1,8}$/.test(a) ? a : "";
+    if (!path) return null; // an app's name, a word
+    out.push({ path, name: path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path });
+  }
+  return out.length ? out : null;
 }
 
 const lines = (p) => p.replace(/#L(\d+)(?:-L?(\d+))?$/, (_, from, to) => `:${from}${to ? "-" + to : ""}`);

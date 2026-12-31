@@ -75,13 +75,16 @@ function linesOf(path) {
 
 // pathLinker: remembers what the server answered (per chat) and gathers the requests from the messages added at once
 // onCode({ folder, path, line }): opens the code explorer (missing = Finder only)
+// projectId 0 = the assistant's chat: whole paths, in the folders of any project.
 export function pathLinker(projectId, agentId, onCode) {
+  const base = projectId ? `/api/projects/${projectId}` : "/api/assistant";
   const known = new Map(); // path -> { dir } | null (does not exist)
   let pending = [];
   let timer = null;
 
   function activate(span, info) {
     span.classList.add("path-link");
+    if (span.dataset.name) span.textContent = span.dataset.name;
     span.tabIndex = 0;
     span.setAttribute("role", "button");
     const code = onCode && info.file ? { project: info.project, folder: info.folder, path: info.file, ...linesOf(span.dataset.path) } : null;
@@ -96,7 +99,7 @@ export function pathLinker(projectId, agentId, onCode) {
       if (code && !modKey(e)) { onCode(code); return; }
       const open = !code && !!info.open && !modKey(e);
       try {
-        await api(`/api/projects/${projectId}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId(), open } });
+        await api(`${base}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId(), open } });
       } catch (err) { toast(err.message); }
     };
     span.addEventListener("click", go);
@@ -110,7 +113,7 @@ export function pathLinker(projectId, agentId, onCode) {
     const unknown = [...new Set(spans.map((s) => s.dataset.path).filter((p) => !known.has(p)))];
     if (unknown.length) {
       try {
-        const res = await api(`/api/projects/${projectId}/paths`, { method: "POST", body: { paths: unknown, agent: agentId() } });
+        const res = await api(`${base}/paths`, { method: "POST", body: { paths: unknown, agent: agentId() } });
         for (const p of unknown) known.set(p, res.found?.[p] || null);
       } catch { return; } // no links; the text stays
     }
@@ -138,6 +141,7 @@ export function pathLinker(projectId, agentId, onCode) {
 
   return {
     link: (node) => link(node),
+    linkPlain: (node) => link(node, true), // without the mods' handlers (no project)
     linkNamed: (node) => ask(named(node)), // only the [name](path) ones
     reset() { known.clear(); },
   };
