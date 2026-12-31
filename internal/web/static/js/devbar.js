@@ -34,8 +34,9 @@ const arrows = (ahead, behind) => [
 
 // mountDevbar: the bar for the project. openFile(folderId, path) opens a file in the code explorer;
 // ask(text) / agents() serve "Ask <agent> to fix it" (devbar-docker.js).
-export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
-  const bar = el("div", { class: "devbar", role: "status", "aria-label": "Git and Docker" });
+// tail: a button kept at the right end (the terminal's, terminal.js); the bar then shows without git or Docker too.
+export function mountDevbar({ projectId, getProject, openFile, prefillChat, tail }) {
+  const bar = el("div", { class: "devbar", role: "status", "aria-label": "Git and Docker" }, tail);
   // the last answer of this project, kept across visits: the bar is drawn at once from it (no pop-in while the
   // first read, which can wait on Docker, runs), then refreshed
   let dev = readCache(projectId);
@@ -65,8 +66,8 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat }) {
   function draw() {
     const narrow = window.innerWidth < 760;
     const segs = segments(dev, { narrow });
-    bar.hidden = segs.length === 0;
-    bar.replaceChildren(...segs.map((s) => segment(s)));
+    bar.hidden = segs.length === 0 && !tail;
+    bar.replaceChildren(...segs.map((s) => segment(s)), ...(tail ? [tail] : []));
     if (panel) { // the chip was redrawn: keep the panel anchored to the new one
       const chip = bar.querySelector(`[data-panel="${panel.kind}-${panel.folderId}"]`);
       if (chip) { panel.chip = chip; chip.classList.add("open"); place(); } else closePanel();

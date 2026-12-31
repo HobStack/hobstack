@@ -559,6 +559,7 @@ func start(args []string) error {
 			hookMgr.KillAll() // the process ends here too
 			am.Close()        // a queued assistant message must not start a run after the shutdown
 			machines.Close()
+			webSrv.CloseTerminals()
 			mgr.Shutdown()
 			return err
 		}
@@ -571,6 +572,7 @@ func start(args []string) error {
 	log.Println("stopping active agents...")
 	am.Close()       // the assistant's finish would otherwise start a queued message's run after the shutdown
 	machines.Close() // the ssh tunnels end with HobStack
+	webSrv.CloseTerminals()
 	mgr.Shutdown()
 	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

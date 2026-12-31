@@ -42,6 +42,7 @@ import (
 	"hobstack/internal/skillsrc"
 	"hobstack/internal/store"
 	"hobstack/internal/team"
+	"hobstack/internal/term"
 	"hobstack/internal/themes"
 )
 
@@ -79,6 +80,7 @@ type Server struct {
 	assistant   *assistant.Manager    // nil = the /api/assistant routes answer 503
 	machines    *remote.Manager       // other machines through SSH tunnels (SetMachines); nil = 503
 	handler     http.Handler          // what Handler() built, for InternalGet
+	terms       *term.Manager         // the terminal panel's shells (api_term.go)
 
 	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
 	// catalog: the local copy of the registry (nil = search goes only to the registry); catalogCtx is the app's
@@ -128,8 +130,8 @@ type Server struct {
 func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, mcpHandler http.Handler,
 	dirs Dirs, pick func(context.Context) (string, error), canPick bool) *Server {
 	s := &Server{st: st, team: tm, runs: runs, hub: hub, mcp: mcpHandler, dirs: dirs, pick: pick, canPick: canPick,
-		codeCache: codefiles.NewCache(30 * time.Second),
-		registry:  mcpregistry.NewClient(), home: os.UserHomeDir,
+		codeCache: codefiles.NewCache(30 * time.Second), terms: term.NewManager(),
+		registry: mcpregistry.NewClient(), home: os.UserHomeDir,
 		skills: skillsrc.NewRemote(), preps: newPreparations(), now: time.Now, clip: clipfiles.Paths,
 		modLookup: net.DefaultResolver.LookupHost}
 	if tm != nil {
@@ -167,6 +169,7 @@ func (s *Server) Handler() http.Handler {
 	s.themeRoutes(mux)
 	s.modRoutes(mux) // also GET /mods/{slug}/{rev}/{file...}, which wins over the static files
 	s.modHostRoutes(mux)
+	s.termRoutes(mux)
 	mux.HandleFunc("GET /api/info", s.info)
 	mux.HandleFunc("GET /api/update", s.getUpdate)
 	mux.HandleFunc("POST /api/update/check", s.checkUpdate)

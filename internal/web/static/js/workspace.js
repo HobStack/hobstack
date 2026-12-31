@@ -39,6 +39,7 @@ import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
 import { modRoute, splitTaskParam } from "./mods-logic.js";
 import { mountDevbar } from "./devbar.js";
+import { mountTerminal } from "./terminal.js";
 import { confirmDialog } from "./dialog.js";
 import { waitingLine, waitingTag } from "./waiting-logic.js";
 import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
@@ -386,14 +387,15 @@ export async function workspaceView(root, projectId, route) {
     "mod": modTab.el,
   };
   // the git and Docker status bar (devbar.js): at the bottom of every section; a file opens in the code explorer
-  const devbar = mountDevbar({ projectId, getProject: () => state.project, prefillChat: (id, text) => prefillChat(id, text),
+  const terminal = mountTerminal({ projectId, folders: () => state.project?.folders || [] });
+  const devbar = mountDevbar({ projectId, tail: terminal.button, getProject: () => state.project, prefillChat: (id, text) => prefillChat(id, text),
     openFile: (folder, path) => toggleExplorer({ folder, path }) });
   const ws = el("div", { class: "ws" },
     header,
     el("div", { class: "ws-body" },
       el("div", { class: "ws-main" }, Object.values(bodies)),
       consoleBox),
-    devbar.el);
+    el("div", { class: "ws-dock" }, terminal.panel, devbar.el));
   root.append(ws);
 
   // setDrawer: opens / closes the right panel (chat and details)
@@ -464,6 +466,7 @@ export async function workspaceView(root, projectId, route) {
   function renderAll() {
     setAgentNames(state.project.agents.map((a) => a.name)); // bold agent names in every text on the page
     renderHeader();
+    terminal.refresh();
     applyDrawer();
     renderTabs();
     renderStrip();
@@ -2616,6 +2619,7 @@ export async function workspaceView(root, projectId, route) {
   const cleanup = () => {
     disposed = true;
     devbar.destroy();
+    terminal.destroy();
     fitObserver.disconnect();
     window.removeEventListener("resize", refitDone);
     clearTimeout(fitTimer);
