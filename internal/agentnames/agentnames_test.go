@@ -36,7 +36,7 @@ func TestPick(t *testing.T) {
 	dup := map[string]bool{}
 	for _, n := range all {
 		// one plain word; not the user, not the assistant
-		if !oneWord.MatchString(n) || n == "You" || n == "Kai" || dup[n] {
+		if !oneWord.MatchString(n) || n == "You" || n == "Raphael" || dup[n] {
 			t.Fatalf("bad name %q", n)
 		}
 		dup[n] = true

@@ -6,7 +6,7 @@ Open it: the root lead's chip on the top bar; the panel on the right has **Chat*
 dropdown to switch to another root lead (when there are several). Pressing Enter on ⌘K with no match sends the text to the root lead.
 
 In the **Assistant** layout (Settings → Appearance → Layout → How you work) a lead's chat is a page of its own
-(`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right (» **Minimize** turns it into a strip of icons with counts, on Kai's page too; an icon lists its section in a popup at the left, « opens the column again), the
+(`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right (» **Minimize** turns it into a strip of icons with counts, on Raphael's page too; an icon lists its section in a popup at the left, « opens the column again), the
 button with the agent's picture and name, in the middle above the messages, opens a menu (New chat, context, Change avatar…, the other root leads when
 there are any, Manage team…), and all that waits for you there and belongs to no task (questions, approvals, hooks, new agents, MCP servers, work asked by a linked project) is the last thing in the conversation and is answered there. A text you did not send waits
 with its agent until HobStack is reloaded.
@@ -32,8 +32,8 @@ To steer one agent's work, comment on its task.
 ## Asking a lead to let you know
 Say it in the chat: "let me know when the Docker image is ready". When it happens (or fails) the lead sends a short message that
 stays unread until you open its chat:
-- on the desktop, the bubble next to Kai's icon shows the lead's name and words for 5 to 10 seconds; a click opens that lead's chat (with several, "2 messages: Lead, Quill" opens the newest);
-- in HobStack, the lead gets the surprised face and an "!" on its tab (a tab opens by itself when it has none), a line under **Needs you** on Kai's page, and a
+- on the desktop, the bubble next to Raphael's icon shows the lead's name and words for 5 to 10 seconds; a click opens that lead's chat (with several, "2 messages: Lead, Quill" opens the newest);
+- in HobStack, the lead gets the surprised face and an "!" on its tab (a tab opens by itself when it has none), a line under **Needs you** on Raphael's page, and a
   message in the corner with **Show**;
 - without the desktop icon (or with its bubble off) and with HobStack not in front, a normal system notification.
 Nothing pops up while you are reading that chat. A lead also takes a time ("remind me at 17:00", "in 10 minutes"): its words come then, also in its chat.
@@ -47,7 +47,7 @@ Nothing pops up while you are reading that chat. A lead also takes a time ("remi
   (the project's files, a task's files: named by its name, e.g. handoff.md) opens with its app (Markdown in your editor);
   ⌘-click shows it in Finder. A right click has **Open** and **Open its folder**.
 - The name of another HobStack project in a message (written exactly, e.g. Billing Service) is a link: click it to open
-  that project. The project you are in is not linked. This also works in reports, descriptions and Kai's answers.
+  that project. The project you are in is not linked. This also works in reports, descriptions and Raphael's answers.
 - Questions an agent asks you are in Needs you, not in the chat (on the chat page also at the end of the conversation).
 
 ## Common problems

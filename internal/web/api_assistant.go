@@ -190,9 +190,10 @@ func (s *Server) getAssistant(w http.ResponseWriter, r *http.Request) {
 	prefs := s.assistantPrefs()
 	st := s.assistant.Status()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status": st,
-		"mode":   st.Mode,
-		"prefs":  prefs,
+		"status":         st,
+		"mode":           st.Mode,
+		"prefs":          prefs,
+		"defaultPersona": appprefs.DefaultPersona, // what the Persona form shows until the user writes their own
 		"spend": map[string]any{
 			"month": state.SpendMonth, "monthUsd": state.SpendMonthUSD, "totalUsd": state.SpendTotalUSD,
 		},
@@ -502,13 +503,13 @@ func (s *Server) InternalGet(path string) (int, []byte) {
 // InternalDo runs a request on the app's own routes without the network, through the same guard and handlers as the
 // UI (the assistant's changes: Apply and Undo go through exactly the checks and side effects of the pages). body is
 // sent as JSON (nil = no body). It gives up after 10 s.
-// AssistantName: how the history names the assistant on what it did for the user ("Created by you (via Kai)")
-const AssistantName = "Kai"
+// AssistantName: how the history names the assistant on what it did for the user ("Created by you (via Raphael)")
+const AssistantName = appprefs.DefaultAssistantName
 
 // viaKey marks a request InternalDo makes for the assistant (a context value: a browser cannot set it).
 type viaKey struct{}
 
-// viaOf: "Kai" on a request the assistant made through InternalDo, "" otherwise
+// viaOf: AssistantName on a request the assistant made through InternalDo, "" otherwise
 func viaOf(r *http.Request) string {
 	v, _ := r.Context().Value(viaKey{}).(string)
 	return v
@@ -549,7 +550,7 @@ func (s *Server) InternalDo(method, path string, body any) (int, []byte) {
 var viaPathRe = regexp.MustCompile(`^/api/(tasks|questions)/(\d+)(/|$)`)
 
 // markVia: call before a request the assistant makes on a task or a question; the func it returns, called after it
-// succeeded, marks the steps it added to the task's history "(via Kai)".
+// succeeded, marks the steps it added to the task's history "(via Raphael)".
 func (s *Server) markVia(method, path string) func() {
 	m := viaPathRe.FindStringSubmatch(path)
 	if method == http.MethodGet || m == nil {

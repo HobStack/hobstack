@@ -1,6 +1,6 @@
 // Names proposed for new agents: plain first names, one word each. The same list is in internal/agentnames/names.txt (the
 // wizard's analyst picks from it); a Go test keeps the two equal. An agent's name is drawn bold wherever a text has it, so no
-// everyday word (Mark, Grace, Will) is here; nor "Kai", the assistant.
+// everyday word (Mark, Grace, Will) is here; nor "Raphael", the assistant.
 export const AGENT_NAMES = [
   "Ada", "Adela", "Adele", "Adrian", "Agata", "Agnes", "Aida", "Alana", "Alba", "Albert", "Alec", "Alessia", "Alex", "Alice",
   "Alina", "Alma", "Alva", "Amara", "Amelia", "Amir", "Ana", "Anders", "Andrei", "Anika", "Anita", "Anton", "Anya", "Ariel",

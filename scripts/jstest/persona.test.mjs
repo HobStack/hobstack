@@ -1,11 +1,11 @@
 // Tests for the assistant's name and avatar. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_AVATAR, parsePersona, samePersona, changedFields, followSaved } from "../../internal/web/static/js/persona-logic.js";
+import { DEFAULT_AVATAR, parsePersona, samePersona, changedFields, followSaved, shownPersona } from "../../internal/web/static/js/persona-logic.js";
 import { parseBot } from "../../internal/web/static/js/bot-logic.js";
 
-test("no persona is Kai with the default avatar", () => {
-  const kai = { name: "Kai", avatar: "", bot: parseBot(DEFAULT_AVATAR) };
+test("no persona is Raphael with the default avatar", () => {
+  const kai = { name: "Raphael", avatar: "", bot: parseBot(DEFAULT_AVATAR) };
   assert.ok(kai.bot);
   assert.deepEqual(parsePersona(null), kai);
   assert.deepEqual(parsePersona({ name: "  ", avatar: "x" }), kai);
@@ -29,6 +29,14 @@ test("changedFields: only what the user edited is sent", () => {
   assert.deepEqual(changedFields(saved, "Ada", "Be kind."), { persona: "Be kind." });
   assert.deepEqual(changedFields({}, "Ada", ""), { name: "Ada" });
   assert.deepEqual(changedFields(saved, "", "Be brief."), { name: "" });
+});
+
+test("shownPersona: the default text until the user has their own; untouched, nothing is sent", () => {
+  assert.equal(shownPersona({ persona: "" }, "Calm."), "Calm.");
+  assert.equal(shownPersona({ persona: "Mine." }, "Calm."), "Mine.");
+  assert.deepEqual(changedFields({ persona: "" }, "", "Calm.", "Calm."), {});
+  assert.deepEqual(changedFields({ persona: "" }, "", "Calm. Brief.", "Calm."), { persona: "Calm. Brief." });
+  assert.deepEqual(changedFields({ persona: "Mine." }, "", "", "Calm."), { persona: "" });
 });
 
 test("followSaved: an untouched field takes the new value, an edited one stays", () => {

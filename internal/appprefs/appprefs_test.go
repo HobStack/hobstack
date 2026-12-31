@@ -157,9 +157,12 @@ func TestAssistantPersonaClean(t *testing.T) {
 	if err := a.Clean(); err != nil || a.Name != "Ștefan <b>🤖</b>" || a.Persona != "short\nanswers" {
 		t.Fatalf("%v %+v", err, a)
 	}
-	a = Assistant{Name: "Kai"}
-	if err := a.Clean(); err != nil || a.Name != "" || a.DisplayName() != "Kai" {
-		t.Fatalf("the default name: %v %+v", err, a)
+	a = Assistant{Name: "Raphael", Persona: DefaultPersona + "\n"}
+	if err := a.Clean(); err != nil || a.Name != "" || a.DisplayName() != "Raphael" || a.Persona != "" || a.Personality() != DefaultPersona {
+		t.Fatalf("the default name and personality: %v %+v", err, a)
+	}
+	if own := (Assistant{Persona: "Be brief."}); own.Personality() != "Be brief." || len(DefaultPersona) > maxAssistantPersona {
+		t.Fatal("the user's own personality replaces the default, which itself must fit")
 	}
 	ok := Assistant{Name: strings.Repeat("ș", 40), Persona: strings.Repeat("ș", 4000)}
 	if err := ok.Clean(); err != nil {

@@ -22,7 +22,7 @@ A project started in an empty folder or from scratch is a git repository from th
 The model of the analysis and the Claude account are under **Options**. An AI analyst reads the folders (read-only) and proposes the
 project, its context and the team. While it works a card shows on Projects (Analyzing… / Ready to review / Failed) with
 Watch, Stop, Review proposal, Retry or Dismiss. On the proposal you can change every agent (Include, Role, Model,
-Effort, Reports to, Reviewed by, Folder, Tools); the chat with Kai
+Effort, Reports to, Reviewed by, Folder, Tools); the chat with Raphael
 beside it changes the proposal on request (its own conversation, about this proposal only; Undo takes a change back).
 Under Category, **Linked projects** shows the chosen category's projects as toggles (click to link, ✓ = linked) and
 "Link another project…" for any other; the links are made when you click Create project.
@@ -39,7 +39,7 @@ and once deleted it does not come back.
 ## Opening and switching projects
 - Click a row. Each opened project gets a tab on the top bar (up to 8; Cmd/Ctrl+1..9 switch). Turn tabs off in
   Settings → Interface.
-- In the **Assistant** layout (Settings → Appearance → Layout → How you work) the tabs are Kai and the projects' leads, and a project
+- In the **Assistant** layout (Settings → Appearance → Layout → How you work) the tabs are Raphael and the projects' leads, and a project
   opens on its lead's chat; its **Tasks** section is the board.
 - Right-click a tab (a project's or a lead's) → **Pin**: pinned tabs stay first, never close by themselves and do not count toward the 8.
   Click the pin, or right-click → **Unpin**, to undo it.

@@ -100,7 +100,7 @@ type Session struct {
 }
 
 type Manager struct {
-	// Persona: the assistant's name and personality, as the user set them; the chat about the proposal speaks as it. nil = Kai.
+	// Persona: the assistant's name and personality, as the user set them; the chat about the proposal speaks as it. nil = the default name, no personality.
 	Persona func() (name, persona string)
 
 	starter  Starter

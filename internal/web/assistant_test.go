@@ -265,6 +265,16 @@ func TestAssistantPersonaAPI(t *testing.T) {
 	if a = appprefs.Load(root).Assistant; a.Name != "Ada" || a.Persona != "Be brief." {
 		t.Fatalf("another setting dropped the persona: %+v", a)
 	}
+	// the form shows the default personality; saved as it is, it stays the default
+	var got struct{ DefaultPersona string }
+	_, raw = e.do(t, "GET", "/api/assistant", nil)
+	if json.Unmarshal(raw, &got); got.DefaultPersona != appprefs.DefaultPersona {
+		t.Fatalf("defaultPersona: %.80q", got.DefaultPersona)
+	}
+	e.do(t, "PUT", "/api/assistant/settings", map[string]any{"persona": got.DefaultPersona})
+	if a = appprefs.Load(root).Assistant; a.Persona != "" {
+		t.Fatalf("the default was saved as the user's own: %q", a.Persona)
+	}
 }
 
 func TestAssistantAvatar(t *testing.T) {

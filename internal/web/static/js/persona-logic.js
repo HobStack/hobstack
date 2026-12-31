@@ -3,7 +3,7 @@
 
 import { parseBot, botValue } from "./bot-logic.js";
 
-export const DEFAULT_NAME = "Kai";
+export const DEFAULT_NAME = "Raphael";
 export const DEFAULT_AVATAR = "bot:flower:#ffffff:#f07a6e"; // until the user chooses another ("" in app.json)
 
 // parsePersona: the assistant's prefs (app.json assistant) -> {name, avatar: the picture's address, "" = none; bot: the drawn avatar instead of it}. A value
@@ -18,12 +18,15 @@ export function parsePersona(prefs) {
 export const samePersona = (a, b) => a.name === b.name && a.avatar === b.avatar
   && (a.bot ? botValue(a.bot) : "") === (b.bot ? botValue(b.bot) : "");
 
+// shownPersona: the personality the form shows: the user's own, else the default one (GET /api/assistant defaultPersona)
+export const shownPersona = (prefs, byDefault) => prefs?.persona || byDefault || "";
+
 // changedFields: the form against the saved prefs -> only the fields the user edited, so a Save never puts back what
 // another tab changed meanwhile
-export function changedFields(saved, name, persona) {
+export function changedFields(saved, name, persona, byDefault = "") {
   const out = {};
   if (name.trim() !== (saved?.name || "")) out.name = name;
-  if (persona.trim() !== (saved?.persona || "")) out.persona = persona;
+  if (persona.trim() !== shownPersona(saved, byDefault)) out.persona = persona;
   return out;
 }
 

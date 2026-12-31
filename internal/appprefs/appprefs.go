@@ -106,7 +106,7 @@ type Assistant struct {
 	ContextLimit int64 `json:"contextLimit,omitempty"`
 	// the persona: how the user shaped it. Text for the UI and the prompt only, it never changes what it may do
 	Name    string `json:"name,omitempty"`    // "" = DefaultAssistantName
-	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words
+	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words; "" = DefaultPersona
 	Bubble  string `json:"bubble,omitempty"`  // the bubble beside its desktop icon: "" = ready-made phrases, "ai" = it writes them, "off"
 	Avatar  string `json:"avatar,omitempty"`  // "" = the default (persona-logic.js), "image:<16 hex>.png" or "bot:<shape>:<body>:<eyes>" (web/api_assistant_avatar.go)
 }
@@ -116,9 +116,6 @@ const (
 	BubbleAI  = "ai" // the assistant writes them with its answer
 	BubbleOff = "off"
 )
-
-// DefaultAssistantName: its name until the user gives another.
-const DefaultAssistantName = "Kai"
 
 const (
 	maxAssistantName    = 40   // characters
@@ -180,6 +177,9 @@ func (a *Assistant) Clean() error {
 		a.Name = ""
 	}
 	a.Persona = strings.TrimSpace(strings.ReplaceAll(a.Persona, "\r\n", "\n"))
+	if a.Persona == DefaultPersona {
+		a.Persona = ""
+	}
 	switch {
 	case utf8.RuneCountInString(a.Name) > maxAssistantName:
 		return errors.New("the name is too long (40 characters at most)")

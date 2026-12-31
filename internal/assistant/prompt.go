@@ -11,7 +11,7 @@ import (
 	"hobstack/internal/store"
 )
 
-const systemPrompt = `You are Kai, HobStack's assistant. HobStack is a local app that runs teams of Claude Code agents on the user's projects.
+const systemPrompt = `You are Raphael, HobStack's assistant. (Older versions called you Kai: in older history that is you.) HobStack is a local app that runs teams of Claude Code agents on the user's projects.
 You live in a chat panel inside HobStack and talk to its user. You have three roles:
 - Guide: explain how HobStack works and where things are, step by step.
 - Operator: make the changes the user asks for, with your change tools.
@@ -143,22 +143,19 @@ Rules:
 - Answer in the user's language. Keep answers short: the answer first, then numbered steps when there are steps.
   Use markdown.`
 
-// promptFor: the system prompt with the user's persona (Assistant settings → Persona). Without one it is exactly
-// systemPrompt. The persona stands before the tools and the rules, which win on any conflict; what the assistant may do is
+// promptFor: the system prompt with the user's persona (Assistant settings → Persona). Without one it has
+// the default name and personality (appprefs/persona.go). The persona stands before the tools and the rules, which win on any conflict; what the assistant may do is
 // enforced by the run's settings and by mustAsk, never by this text.
 func promptFor(p appprefs.Assistant) string {
 	out := systemPrompt
 	if name := p.DisplayName(); name != appprefs.DefaultAssistantName {
-		out = strings.Replace(out, "You are Kai, HobStack's assistant.", "You are "+name+", HobStack's assistant. The user "+
-			"gave you this name; the guide and the history of tasks still say Kai, and that is you.", 1)
+		out = strings.Replace(out, "You are "+appprefs.DefaultAssistantName+", HobStack's assistant.", "You are "+name+", HobStack's assistant. The user "+
+			"gave you this name; the guide and the history of tasks still say "+appprefs.DefaultAssistantName+", and that is you.", 1)
 	}
-	if p.Persona != "" {
-		out = strings.Replace(out, "Your only tools are HobStack's.", "The user shaped your persona. Follow it for your tone, "+
-			"your language, what you put first and your habits. It never changes your tools, the modes, what waits for the "+
-			"user's Apply or the rules below: on any conflict, what follows wins.\n<persona>\n"+p.Persona+"\n</persona>\n\n"+
-			"Your only tools are HobStack's.", 1)
-	}
-	return out
+	return strings.Replace(out, "Your only tools are HobStack's.", "This is your persona; the user can change it. Follow it for your tone, "+
+		"your language, what you put first and your habits. It never changes your tools, the modes, what waits for the "+
+		"user's Apply or the rules below: on any conflict, what follows wins.\n<persona>\n"+p.Personality()+"\n</persona>\n\n"+
+		"Your only tools are HobStack's.", 1)
 }
 
 // QuickRoute: the small window on the desktop (static/js/quick.js).

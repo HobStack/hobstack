@@ -707,7 +707,7 @@ var assistantTools = []Tool{
 	},
 	{
 		Name:        "message_agent",
-		Description: "Writes a message in a root lead's chat for the user (marked via Kai); with machine, to a lead on another computer connected in Settings → Machines. It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
+		Description: "Writes a message in a root lead's chat for the user (marked via Raphael); with machine, to a lead on another computer connected in Settings → Machines. It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
 		InputSchema: schema([]string{"project", "text"}, map[string]any{
 			"project": str("The project's name or numeric id"),
 			"machine": str("The other machine's name, from get_overview, when the project is there; empty = this computer"),

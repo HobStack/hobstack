@@ -121,7 +121,7 @@ func TestAssistantMessageAgent(t *testing.T) {
 	long := strings.Repeat("a long request ", 40)
 	id := batchID(t, change(t, am, "message_agent", map[string]any{"project": p.Name, "text": long})) // no agent = the root lead
 	msgs, _ := e.st.ListMessages(root.ID)
-	if len(msgs) != 1 || msgs[0].Text != strings.TrimSpace(long) || msgs[0].Author != store.AuthorUser || msgs[0].Via != "Kai" {
+	if len(msgs) != 1 || msgs[0].Text != strings.TrimSpace(long) || msgs[0].Author != store.AuthorUser || msgs[0].Via != "Raphael" {
 		t.Fatalf("messages: %+v", msgs)
 	}
 	b, _ := e.st.GetAssistantBatch(id)
@@ -167,7 +167,7 @@ func TestAssistantTaskActions(t *testing.T) {
 
 	a := e.reviewTask(t, p, dev, "Accept me")
 	change(t, am, "decide_task", args(a, map[string]any{"decision": "accept"}))
-	if status(a.ID) != store.StatusDone || e.lastEvent(t, a.ID, "user_accepted").Text != "You accepted (via Kai)" {
+	if status(a.ID) != store.StatusDone || e.lastEvent(t, a.ID, "user_accepted").Text != "You accepted (via Raphael)" {
 		t.Fatalf("accept: %s %+v", status(a.ID), e.lastEvent(t, a.ID, "user_accepted"))
 	}
 	if _, err := am.Change("r", "decide_task", args(a, map[string]any{"decision": "accept"})); err == nil {
@@ -179,12 +179,12 @@ func TestAssistantTaskActions(t *testing.T) {
 		t.Fatal("sent back with no feedback")
 	}
 	change(t, am, "decide_task", args(b, map[string]any{"decision": "send_back", "feedback": "Note: tests are missing"}))
-	if got := e.lastEvent(t, b.ID, "sent_back").Text; status(b.ID) != store.StatusQueued || got != "You sent it back (via Kai): Note: tests are missing" {
+	if got := e.lastEvent(t, b.ID, "sent_back").Text; status(b.ID) != store.StatusQueued || got != "You sent it back (via Raphael): Note: tests are missing" {
 		t.Fatalf("send back: %s %q", status(b.ID), got)
 	}
 
 	change(t, am, "comment_task", args(b, map[string]any{"text": "Look at T-1 too"}))
-	if got := e.lastEvent(t, b.ID, "comment"); got.Text != "You commented (via Kai)" || got.Body != "Look at T-1 too" {
+	if got := e.lastEvent(t, b.ID, "comment"); got.Text != "You commented (via Raphael)" || got.Body != "Look at T-1 too" {
 		t.Fatalf("comment: %+v", got)
 	}
 
@@ -416,10 +416,10 @@ func TestAssistantAnswerQuestion(t *testing.T) {
 		t.Fatalf("question: %+v", got)
 	}
 	task, _ := e.st.GetTask(*got.TaskID)
-	if !strings.Contains(answer, task.Ref()) || e.lastEvent(t, task.ID, "answered").Text != "You answered (via Kai)" {
+	if !strings.Contains(answer, task.Ref()) || e.lastEvent(t, task.ID, "answered").Text != "You answered (via Raphael)" {
 		t.Fatalf("the answer names the task: %q, event %+v", answer, e.lastEvent(t, task.ID, "answered"))
 	}
-	if ev := e.lastEvent(t, task.ID, "asked"); strings.Contains(ev.Text, "via Kai") {
+	if ev := e.lastEvent(t, task.ID, "asked"); strings.Contains(ev.Text, "via Raphael") {
 		t.Fatalf("the agent's own event is marked: %+v", ev)
 	}
 	if _, err := am.Change("r", "answer_question", args); err == nil {

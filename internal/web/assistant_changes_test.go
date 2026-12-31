@@ -227,7 +227,7 @@ func TestAssistantMoreChanges(t *testing.T) {
 	}
 	tasks, _ := e.st.ListTasks(p.ID)
 	evs, _ := e.st.ListTaskEvents(tasks[0].ID)
-	if len(evs) == 0 || evs[0].Text != "Created by you (via Kai)" {
+	if len(evs) == 0 || evs[0].Text != "Created by you (via Raphael)" {
 		t.Fatalf("events: %+v", evs)
 	}
 	e.batch(t, batchID(t, answer), "undo")

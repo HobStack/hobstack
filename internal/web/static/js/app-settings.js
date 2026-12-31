@@ -195,7 +195,7 @@ export function assistantSettings() {
         api("/api/app").catch(() => ({})),
       ]);
     } catch (err) { failed = err.message; }
-    if (d) persona = personaSettings(d.prefs || {}, (prefs) => { d.prefs = prefs; setPersona(prefs); draw(); });
+    if (d) persona = personaSettings(d.prefs || {}, d.defaultPersona, (prefs) => { d.prefs = prefs; setPersona(prefs); draw(); });
     draw();
   }
   async function put(body) {

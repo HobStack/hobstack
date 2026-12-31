@@ -1,18 +1,18 @@
-# The assistant (Kai)
-Kai is HobStack's own helper: it answers questions about the app, opens the right page, and explains why something does not work.
+# The assistant (Raphael)
+Raphael is HobStack's own helper: it answers questions about the app, opens the right page, and explains why something does not work.
 
 ## Opening it
-- The amber "✦ Ask Kai" button at the bottom right of every page opens a chat panel titled "Kai" (Expand makes it bigger,
+- The amber "✦ Ask Raphael" button at the bottom right of every page opens a chat panel titled "Raphael" (Expand makes it bigger,
   Minimize goes back to the button; the conversation stays). The ⋯ menu in its header has New chat and Settings; the chip
   next to the title shows the mode. When an agent's panel is open, the button sits to its left.
-- **Kai**, the first entry of the main menu (`#/kai`), is a page only for the assistant: the same conversation in the
+- **Raphael**, the first entry of the main menu (`#/kai`), is a page only for the assistant: the same conversation in the
   center (a text you started in the panel is still there) and, on the right, the work of every project on this computer:
-  **Needs you**, **Queued**, **In progress** (your own columns and blocked tasks too, and an agent answering a message Kai sent it, with no task: "in chat"; what you write to a lead yourself is not listed), **Review** (amber when a task there waits for your decision) and **Done** (the last
+  **Needs you**, **Queued**, **In progress** (your own columns and blocked tasks too, and an agent answering a message Raphael sent it, with no task: "in chat"; what you write to a lead yourself is not listed), **Review** (amber when a task there waits for your decision) and **Done** (the last
   7 days). A click on a task opens its window right there, over the page (Cmd / Ctrl+click opens it in the project); other rows open the project; a click on a section's name folds it; the list on top (All projects,
   with a search field) keeps one project; "Show all" shows a section past 20 rows. In a narrow window, **Chat** and **Work** are two tabs. The
   floating button is hidden on this page and on an agent's chat page.
 - In the ⌘K / Ctrl+K field on the top bar, a question (ending with "?", or a sentence starting with how, where, why, what...)
-  goes to the assistant with Enter (the first row reads ✦ Ask Kai: "<your text>"). One or two words still search
+  goes to the assistant with Enter (the first row reads ✦ Ask Raphael: "<your text>"). One or two words still search
   projects and tasks.
 - @ in the message opens the list of projects (type to filter, Enter picks one): it then knows exactly which project is meant.
 - The clip next to the field attaches files (also pasted or dropped on the chat): it reads them, pictures and PDFs too, but cannot pass a file on to a task or an agent.
@@ -21,10 +21,10 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
 
 ## Two ways to work
 Chosen in the first start's setup ("How do you want to work?"), changed any time in Settings → Appearance → Layout → **How you work**:
-- **Assistant**: HobStack opens on Kai's page and the tabs are people: Kai first, then the projects' leads, the project's name
+- **Assistant**: HobStack opens on Raphael's page and the tabs are people: Raphael first, then the projects' leads, the project's name
   under each. A project opens on its lead's chat (`#/p/{project}/chat/{agent}`): the conversation in the center, that project's
   work on the right, a task's window over it. **Tasks** in the project opens its board. **+** lists every lead and project.
-- **Board + assistant**: projects open on their board, the tabs are projects, and the Ask Kai button is on every page.
+- **Board + assistant**: projects open on their board, the tabs are projects, and the Ask Raphael button is on every page.
 - In both, when the assistant gives work to a project whose tab is not open, the tab opens by itself; closed, it stays closed until the next work.
 
 ## What it does
@@ -35,7 +35,7 @@ Chosen in the first start's setup ("How do you want to work?"), changed any time
   and their agents; creates, changes and deletes recurring tasks; adds, changes and removes folders; turns a Library item
   (skill, MCP server, tool) on or off in a project, and adds new ones: an MCP server (when it needs keys, the card has a
   field per key: you type the values there, never in the chat, and they go only to the Library), or a skill from a
-  GitHub repository; creates tasks (their history says "Created by you (via Kai)"); starts and stops a team. Every
+  GitHub repository; creates tasks (their history says "Created by you (via Raphael)"); starts and stops a team. Every
   change is a card in the chat that shows exactly what changes ("Goal: old → new"): **Apply** / **Drop** while it waits
   for you, **Undo** once it is done (Undo is refused when the value was changed again since; a new Library item is only
   turned off in the project, it stays in the Library). It also:
@@ -44,10 +44,10 @@ Chosen in the first start's setup ("How do you want to work?"), changed any time
     team works the card waits: stop the team, then Apply; no Undo);
   - writes to an agent in its chat (the root lead unless you name another), answers an agent's question, comments on a
     task, accepts it or sends it back when the decision is yours, moves it to another column, stops, resumes or deletes it.
-    The card shows the whole text sent; the agent's chat and the task's history say "(via Kai)";
+    The card shows the whole text sent; the agent's chat and the task's history say "(via Raphael)";
   - reads a task and an agent's last messages, to tell you how the work goes.
   Only deleting a task has Undo among these; the others say **Can't be undone** on the card. A card about something that
-  changed since is refused, so an old Apply never decides on new work. A card may end with **Then**: what Kai goes on with
+  changed since is refused, so an old Apply never decides on new work. A card may end with **Then**: what Raphael goes on with
   by itself after your Apply (Drop starts nothing).
   - starts a debate in **Brainstorm** (the question, who takes part, how many rounds) and runs it with you: another round, the
     verdict, Accept;
@@ -76,7 +76,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
   Starting a team that you did not ask to start waits for your Apply too.
 - On its page (`#/kai`), **Following** lists what it follows and how it stands ("waiting for Start team", "in review"...); **×**
   stops following. A follow ends by itself with its work; a followed project stays until you stop it, and it says nothing of it while you talk to the project's lead yourself: the lead tells you. New chat keeps them.
-- Its settings → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Kai's
+- Its settings → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Raphael's
   reports** (`#/settings/notifications`) is the system notification when it reported while you were not looking at its chat.
 - When it cannot start (the daily limit, no Claude), the news show in the chat as plain rows, and it gets them with your next message.
   News that stopped being true meanwhile (you answered, you sent the task back) are dropped.
@@ -93,7 +93,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
 - A project's root lead can suggest things too: the card says who noticed it.
 - Its settings → **Behavior** (`#/kai/settings`) → **Suggestions**: **Suggest things by itself** (on / off), **Suggestions a day** (5
   unless you change it) and **Look now**. A look uses your Claude account, and gives way at once when you write.
-- **What Kai knows about you**, in the tab **About you**, is the list of your answers and of the rules you told it ("never push without asking me"): **Edit**, **Delete**,
+- **What Raphael knows about you**, in the tab **About you**, is the list of your answers and of the rules you told it ("never push without asking me"): **Edit**, **Delete**,
   **Add**, everywhere or for one project. It uses the list in every conversation. You can also just tell it, or ask "what could be better?".
 
 ## Its own skills and MCP servers
@@ -128,7 +128,7 @@ Leads can do the same in their chats.
 At first use a card above the input asks how it should work (the input works before you choose); change it later in
 its settings, tab **Behavior** (`#/kai/settings`):
 - **Ask me every time**: every change is proposed first; nothing changes until you Apply.
-- **Mixed**: what you ask for happens directly; what Kai thinks of itself is proposed, except new tasks, messages, comments and
+- **Mixed**: what you ask for happens directly; what Raphael thinks of itself is proposed, except new tasks, messages, comments and
   starting / stopping (a team or a task), which happen directly too.
 - **Direct**: what you ask happens directly.
 Until you choose, every change is proposed. Some things always need your Apply in every mode: turning on Full autonomy,
@@ -152,9 +152,9 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
   beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Its settings → **Persona** (`#/kai/settings`) changes who answers: **Picture** (Choose an avatar… = one of 36
   shapes, your own SVG or one Claude draws from a description, with your colors for the body and the eyes, a white flower until you choose; Upload image… / Remove, saved right away), **Name** (40 characters at most) and **Personality and instructions** (4000 at most: tone, language, what comes first),
-  then Save. **Reset to Kai** puts everything back. The name and the picture show everywhere
+  then Save. The personality field shows the default one until you change it; emptied, the default comes back. **Reset to Raphael** puts everything back. The name and the picture show everywhere
   at once; the personality applies from the next message, in a fresh session with a short recap. It never changes what the
-  assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Kai.
+  assistant may do or what waits for your Apply. This guide and the tasks' history go on saying Raphael (Kai in what older versions wrote).
 - Its settings → **Model** has Model, Effort, Claude account, Spend (this month / all time), Start a fresh session after and New chat;
   **Display** has Show the floating button (off: its page and ⌘K still open it).
 - **Start a fresh session after** (50K, 100K, 150K by default, 200K tokens or Never): a small ring in the panel's head
@@ -164,5 +164,5 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 - If it cannot start (Claude not installed or not signed in), see Claude accounts.
 - If the Claude account chosen in its settings was deleted, it says so: choose another account there.
 - If a run did not get its HobStack tools (Claude Code connected the tools server but loaded none of them), a row in the
-  chat says "Kai's HobStack tools did not load in this run" with the Claude Code version: run `claude update`, and check
+  chat says "Raphael's HobStack tools did not load in this run" with the Claude Code version: run `claude update`, and check
   ~/.claude/settings.json for rules that block MCP tools. The same line goes to the app log.

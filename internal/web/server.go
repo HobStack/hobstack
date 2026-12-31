@@ -151,7 +151,7 @@ func (s *Server) SetSetup(m *wizard.Manager) {
 	s.wizard = m
 	m.Persona = func() (string, string) {
 		p := s.assistantPrefs()
-		return p.DisplayName(), p.Persona
+		return p.DisplayName(), p.Personality()
 	}
 }
 

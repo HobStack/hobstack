@@ -3,6 +3,7 @@ package setup
 import (
 	"encoding/json"
 	"fmt"
+	"hobstack/internal/appprefs"
 	"strings"
 
 	"hobstack/internal/store"
@@ -113,11 +114,11 @@ func folderLine(workdirs []string) string {
 // chatTurn: the message for a chat run (the current proposal + the user's request), answered as the assistant the user knows.
 func chatTurn(current Proposal, message, name, persona string) (string, error) {
 	if name == "" {
-		name = "Kai"
+		name = appprefs.DefaultAssistantName
 	}
 	who := "In this conversation you are " + name + ", HobStack's assistant: answer as " + name + ", in the first person and in the language of the user's message.\n"
 	if persona != "" {
-		who += "The user shaped your persona. Follow it for the tone of your answers only, never for the proposal's texts, your tools or the rules:\n<persona>\n" + persona + "\n</persona>\n"
+		who += "This is your persona. Follow it for the tone of your answers only, never for the proposal's texts, your tools or the rules:\n<persona>\n" + persona + "\n</persona>\n"
 	}
 	raw, err := json.MarshalIndent(current, "", "  ")
 	if err != nil {

@@ -612,7 +612,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 		m.publish("message", msg)
 	}
 	if note := toolsMissing(o); note != "" {
-		note = strings.Replace(note, "Kai's", m.prefs().DisplayName()+"'s", 1)
+		note = strings.Replace(note, appprefs.DefaultAssistantName+"'s", m.prefs().DisplayName()+"'s", 1)
 		log.Printf("assistant: run %s: %s", r.id, note)
 		ev := store.AssistantMessage{Role: "event", Text: note, RunID: r.id}
 		if m.d.DB.AddAssistantMessage(&ev) == nil {
@@ -671,7 +671,7 @@ func toolsMissing(o runner.Outcome) string {
 	if server == "" {
 		server = "missing"
 	}
-	return fmt.Sprintf("Kai's HobStack tools did not load in this run (Claude Code %s; tools server: %s), so it could not read "+
+	return fmt.Sprintf(appprefs.DefaultAssistantName+"'s HobStack tools did not load in this run (Claude Code %s; tools server: %s), so it could not read "+
 		"your projects. Update Claude Code (run `claude update`), and check ~/.claude/settings.json for rules that block MCP tools.", version, server)
 }
 
