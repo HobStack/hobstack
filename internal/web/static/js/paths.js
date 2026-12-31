@@ -3,6 +3,7 @@ import { toast } from "./ui.js";
 import { revealLabel } from "./open-file.js";
 import { isMac, modKey } from "./code-explorer.js";
 import { markModLinks } from "./mods.js";
+import { tabMenu } from "./tab-menu.js";
 
 // Paths in chat messages become clickable: a code file opens in the code explorer at the line in the
 // path (Checkout.tsx:42), Cmd/Ctrl+click shows it in Finder / Explorer; the rest (folders, ignored files) = Finder.
@@ -93,15 +94,26 @@ export function pathLinker(projectId, agentId, onCode) {
     // a file outside the code viewer (the project's or a task's files): a click opens it with its app, the modifier shows it
     const where = span.textContent === span.dataset.path ? "" : `${span.dataset.path}\n`; // a named link: its path first
     span.title = where + (code ? `Open in the code viewer (${mod}: ${finder})` : info.open ? `Open (${mod}: ${finder})` : finder);
-    const go = async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (code && !modKey(e)) { onCode(code); return; }
-      const open = !code && !!info.open && !modKey(e);
+    const reveal = async (open) => { // open = with its app; else its folder, with the file selected
       try {
         await api(`${base}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId(), open } });
       } catch (err) { toast(err.message); }
     };
+    const go = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (code && !modKey(e)) onCode(code);
+      else reveal(!code && !!info.open && !modKey(e));
+    };
+    span.addEventListener("contextmenu", (e) => {
+      if (String(getSelection())) return; // selected text: the usual menu, with Copy
+      e.preventDefault();
+      e.stopPropagation();
+      tabMenu(e, span, [
+        code ? ["Open", () => onCode(code)] : info.open ? ["Open", () => reveal(true)] : null,
+        [info.dir ? "Open this folder" : "Open its folder", () => reveal(false)],
+      ].filter(Boolean));
+    });
     span.addEventListener("click", go);
     span.addEventListener("keydown", (e) => { if (e.key === "Enter") go(e); });
   }

@@ -1,4 +1,4 @@
-// tab-menu.js: the small menu of a right click on a tab (project-tabs.js). Looks like the cards' "⋯" menu (.card-menu).
+// tab-menu.js: the small menu of a right click on a tab (project-tabs.js) or on a file's link (paths.js). Looks like the cards' "⋯" menu (.card-menu).
 import { el } from "./ui.js";
 import { hideTip } from "./rail-tip.js";
 
