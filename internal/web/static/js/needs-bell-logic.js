@@ -101,6 +101,9 @@ export function needRows(p) {
     add(`hk:${r.id}`, `${r.agentName || who(r.agentId)} wants ${r.hookId ? "to change the hook" : "a hook:"} ${r.name}`,
       [post("Approve", `/api/hook-requests/${r.id}/approve`, true), post("Decline", `/api/hook-requests/${r.id}/decline`)], { code: r.text });
   }
+  for (const r of p.skillProblems || []) {
+    add(`sk:${r.id}`, `${r.title}: ${r.why}`, skillActions(r));
+  }
   for (const r of p.modRequests || []) add(`mod:${r.id}`, `${r.agentName || "An agent"} proposed the mod ${r.name}`);
   for (const r of p.workRequests || []) {
     add(`w:${r.id}`, `${r.fromProject || "A linked project"} asks for work: ${clip(r.title, 100)}`,
@@ -108,6 +111,21 @@ export function needRows(p) {
   }
   for (const it of p.libraryProposals || []) add(`l:${it.id}`, `${it.madeBy || "An agent"} proposed ${it.name} for the Library`);
   return rows;
+}
+
+// skillActions: the choices on skills that are at odds, or of no use in the project; none is the recommended one of a conflict
+// (which skill to keep is the user's taste). Shared by the bell and the board's card (skill-problems.js).
+export function skillActions(r) {
+  const unused = r.kind === "unused";
+  return [...(r.skills || []).map((s) => post(unused ? "Turn off here" : `Stop ${s.name}`, `/api/skill-problems/${r.id}/stop`, unused, { itemId: s.id })),
+    post(unused ? "Keep it" : "Keep all", `/api/skill-problems/${r.id}/keep`)];
+}
+
+// skillHint: what Stop does, on the card
+export function skillHint(r) {
+  if (r.kind === "unused") return "Off only in this project. You can turn it on again in Settings → Skills.";
+  const all = (r.skills || []).some((s) => s.everywhere);
+  return `Stop = agents no longer load it by themselves${all ? ", in any project" : ""}. It stays installed: type / in chat to use it.`;
 }
 
 // needKeys: the keys of every row, by project id

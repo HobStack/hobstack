@@ -52,7 +52,7 @@ func TestCleanReport(t *testing.T) {
 	}{
 		{"", nil, 0, "outcome"},
 		{"a\nb", nil, 0, "outcome"},
-		{strings.Repeat("x", 161), nil, 0, "160"},
+		{strings.Repeat("x", 321), nil, 0, "160"},
 		{"ok", []int{4}, 3, "met"},
 		{"ok", []int{0}, 3, "met"},
 		{"ok", []int{1}, 0, "met"},
@@ -146,6 +146,27 @@ func TestOpenWorkRequestsFromTask(t *testing.T) {
 	names, err := s.OpenWorkRequestsFromTask(task.ID)
 	if err != nil || !reflect.DeepEqual(names, []string{"Site"}) {
 		t.Fatalf("%q %v", names, err)
+	}
+}
+
+// a report a bit over the limits is taken as it is (the work is done, a retry only costs); the brief stays strict
+func TestReportALittleOverTheLimits(t *testing.T) {
+	long := strings.Repeat("x", 200)
+	o, ver, nd, _, err := CleanReport(long, []string{long}, []string{long}, nil, 0, true)
+	if err != nil || o != long || ver[0] != long || nd[0] != long {
+		t.Fatalf("%v", err)
+	}
+	if _, err := CleanHowItWorks(HowItWorks{Flow: strings.Repeat("a", 700), Parts: []HowPart{{Name: "n", Role: long}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, err := CleanReport("ok", []string{strings.Repeat("x", 241)}, nil, nil, 0, true); err == nil || !strings.Contains(err.Error(), "the limit is 120") {
+		t.Fatalf("%v", err)
+	}
+	if err := checkMemoryText(&MemoryWrite{Summary: long}); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkMemoryText(&MemoryWrite{Summary: long + long}); err == nil || !strings.Contains(err.Error(), "1-140") {
+		t.Fatalf("%v", err)
 	}
 }
 

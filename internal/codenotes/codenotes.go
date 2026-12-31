@@ -272,7 +272,13 @@ func (b *backend) runOf(c mcp.Caller) (*run, error) {
 // A caller that is not the init run goes to the inner backend for the other tools too, so only the memory
 // tools that write are checked here.
 
-func (b *backend) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
+func (b *backend) Remember(c mcp.Caller, in mcp.RememberInput) (reply string, rerr error) {
+	var missing []string // paths left out: not on disk
+	defer func() {
+		if rerr == nil {
+			reply += store.MissingPathsNote(missing)
+		}
+	}()
 	if c.NotesRunID == "" {
 		return b.Backend.Remember(c, in)
 	}
@@ -307,7 +313,7 @@ func (b *backend) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 	permanent := 0 // code notes are permanent
 	w := store.MemoryWrite{Key: key, Summary: in.Summary, Body: in.Text, AuthorName: Author, Kind: store.MemoryKindCode, TTLDays: &permanent}
 	if in.Paths != nil {
-		if w.Paths, err = b.m.db.ResolveNotePaths(c.ProjectID, folders[0], in.Paths, keep); err != nil {
+		if w.Paths, missing, err = b.m.db.FoundNotePaths(c.ProjectID, folders[0], in.Paths, keep); err != nil {
 			return "", memoryErr(key, err)
 		}
 	}

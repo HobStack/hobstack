@@ -231,6 +231,13 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 	for _, r := range hookReqs {
 		add(fmt.Sprintf("hk:%d", r.ID), name(r.AgentID)+" wants a hook: "+clip(r.Hook.Name, 60), detail{at: r.CreatedAt})
 	}
+	skills, err := s.st.OpenSkillProblems(p.ID)
+	if err != nil {
+		return snap, err
+	}
+	for _, x := range skills {
+		add(fmt.Sprintf("sk:%d", x.ID), skillProblemTitle(x), detail{at: x.CreatedAt})
+	}
 	modReqs, err := s.st.OpenModRequests(p.ID)
 	if err != nil {
 		return snap, err

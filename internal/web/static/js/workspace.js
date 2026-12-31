@@ -6,6 +6,7 @@ import { openImage, closeImage } from "./image-viewer.js";
 import { pathLinker } from "./paths.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
+import { skillProblemBox } from "./skill-problems.js";
 import { modRequestBox } from "./mods-install.js";
 import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
@@ -213,6 +214,8 @@ export async function workspaceView(root, projectId, route) {
   let mcpReqKey = null;
   const hookReqList = el("div", { class: "needs-hook-requests" });
   let hookReqKey = null;
+  const skillList = el("div", { class: "needs-skill-problems" });
+  let skillKey = null;
   const modReqList = el("div", { class: "needs-mod-requests" });
   let modReqKey = null;     // the ids of the agents' mod requests last drawn
   const workReqList = el("div", { class: "needs-work-requests" });
@@ -224,7 +227,7 @@ export async function workspaceView(root, projectId, route) {
   // the mods' blocks at the end (mods.js): they show the column even with nothing else, but do not count
   const modNeeds = needsSlot(() => state.project, () => { if (!gone()) renderNeeds(); });
   const needsBox = el("section", { class: "needs-you", "aria-live": "polite", hidden: true },
-    needsTitle, accountList, needsTasks, questionsBox, fillList, stuckList, accessList, agentReqList, mcpReqList, hookReqList, modReqList, workReqList, libraryList, modNeeds.el);
+    needsTitle, accountList, needsTasks, questionsBox, fillList, stuckList, accessList, agentReqList, mcpReqList, hookReqList, skillList, modReqList, workReqList, libraryList, modNeeds.el);
   // the ages of the blocked tasks ("N min") update every minute,
   // without redrawing the boxes
   const agesTimer = setInterval(() => refreshStuckAges(needsBox), 60000);
@@ -646,7 +649,8 @@ export async function workspaceView(root, projectId, route) {
     const mcpReqs = state.project.mcpRequests || [];
     const modReqs = state.project.modRequests || [];
     const hookReqs = state.project.hookRequests || [];
-    const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0) + (state.project.usage?.waiting ? 1 : 0);
+    const skillProblems = state.project.skillProblems || [];
+    const total = moved.size + skillProblems.length + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0) + (state.project.usage?.waiting ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
     // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
     if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
@@ -687,6 +691,11 @@ export async function workspaceView(root, projectId, route) {
     if (hKey !== hookReqKey) {
       hookReqKey = hKey;
       hookReqList.replaceChildren(...hookReqs.map((r) => hookRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), stages: state.project.stages || [], folders: state.project.folders || [], onDone: reload })));
+    }
+    const skKey = skillProblems.map((r) => `${r.id}:${r.skills.map((s) => s.id)}`).join(";");
+    if (skKey !== skillKey) {
+      skillKey = skKey;
+      skillList.replaceChildren(...skillProblems.map((r) => skillProblemBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), onDone: reload })));
     }
     const dKey = modReqs.map((r) => `${r.id}:${r.version}`).join(",");
     if (dKey !== modReqKey) {

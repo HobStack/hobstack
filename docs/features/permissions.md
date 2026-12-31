@@ -68,3 +68,15 @@ only for that task's runs), Allow in this project = a project Allow rule (closes
 POST /api/access/{id}/dismiss -> team.KeepBlocked (wakes the agent to finish without it or report what is left). UI: access.js "BLOCKED
 COMMAND" card (Needs you and, under the summary, in the task window), the card's band "Needs "<prefix>" · blocked" (your-turn-logic),
 the status line "Can't go on without "<prefix>", blocked in this project", the bell's row with the three actions.
+
+Done (agents stay out of HobStack's own API and database): the API has no sign-in and an agent runs as the same user, so with curl it could
+approve its own requests or change its rules. web/from_agent.go refuses (403, a line in the log) every /api/ request that changes something
+when a process started by a run in progress made it: internal/caller looks up who holds the other end of the connection (macOS ps + lsof,
+Linux /proc, Windows the TCP table) among the claude processes of runner.Manager.PIDs and what they started, by parent and process group.
+Open on purpose: reading (GET), /mcp, /mcp-proxy, /api/hook-report. The user's window, browser, other machines and the app's terminal are
+not affected; a lookup that fails lets the request pass (logged). With no run in progress it costs nothing, else about 70 ms.
+A project hook on a Claude Code event runs inside the run, so its command cannot change things through the API either.
+Commands on ~/.hobstack/hobstack.db are always in deny (prompt.ownDataRules, verified with claude 2.1.358; Library grants and Allow do not lift it)
+and make no card in Needs you; searching for the file's name passes.
+Limits: this stops shortcuts, not an agent set on getting around it. Not caught: a process detached from the run (setsid, its parent gone), a
+script that opens the database by a built path, a request sent straight to another machine's tunnel port. A real wall needs a sandbox.

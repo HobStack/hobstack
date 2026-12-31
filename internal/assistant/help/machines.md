@@ -68,5 +68,5 @@ needs **Set up access** again (the key only reaches the old port). Your own keys
   - "Host key verification failed": a machine seen for the first time is remembered by itself; this means its key
     changed since. If that is expected (reinstalled), remove the old key with `ssh-keygen -R <host>` and retry.
   - "not HobStack": the port on that machine is another program; fix **HobStack port there**.
-  - **Retry now** reconnects at once (otherwise HobStack retries by itself, waiting up to a minute).
+  - **Retry now** reconnects at once (otherwise HobStack retries by itself, waiting up to 10 minutes, and at once when you open the Machines menu).
 - "No ssh client found": install OpenSSH (built into macOS, Linux and Windows 10+).

@@ -6,6 +6,13 @@ Done (Stats, spec in docs/superpowers/specs/2026-10-08-foreman-project-stats-des
 (Today / 7d / 30d / All): spend and tokens per agent and per day, tasks created/finished, median to Done,
 runs' success rate, files and commands, questions; store.ProjectStats + GET /api/projects/{id}/stats, SVG charts in stats.js.
 
+Done (what a run costs): claude's total_cost_usd is the cost of the whole conversation so far, also on --resume (verified on the run
+logs of 2026-12-14..31), so it is never added up: store.SessionCost(session, total) gives what the run added (table session_costs,
+migration 071: the last total of each conversation) and is what runs.cost_usd and the assistant's spend get. The migration also corrects
+the runs saved before, whose conversation is not known, by the totals of the same agent (the rule is in the file; on the 2,137 runs with a
+log that go on in a conversation it gives $927 against $924). Older runs stay an estimate. The assistant's spend so far is not
+corrected, and its open conversation is counted whole once more. runner.Outcome.CostUSD stays as claude reports it.
+
 Done (Claude account per project, spec in docs/superpowers/specs/2026-10-09-foreman-claude-accounts-design.md):
 claude_accounts (migration 025; token from `claude setup-token`, a private field, it does not leave the API) + projects.account_id (NULL =
 Default, the logged-in CLI). runner.Spec.Env sets CLAUDE_CODE_OAUTH_TOKEN and removes the inherited account variables (only on

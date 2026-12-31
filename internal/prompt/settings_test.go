@@ -132,3 +132,23 @@ func TestReadOnlyTools(t *testing.T) {
 		}
 	}
 }
+
+// The agents' commands stay off HobStack's own database, whatever they are allowed.
+func TestSettingsOwnData(t *testing.T) {
+	_, deny, _ := strings.Cut(Settings([]string{"shell", "packages"}, nil, nil, nil, []string{"sqlite3"}, nil), `"deny"`)
+	if !strings.Contains(deny, "Bash(*.hobstack/hobstack.db*)") || !strings.Contains(deny, "Bash(sqlite3 *hobstack.db*)") {
+		t.Errorf("deny: %s", deny)
+	}
+	for cmd, want := range map[string]bool{
+		`sqlite3 ~/.hobstack/hobstack.db "UPDATE command_rules SET mode='allow'"`: true,
+		"cd ~/.hobstack && sqlite3 hobstack.db .tables":                           true,
+		"ls; cp /Users/x/.hobstack/hobstack.db /tmp/a":                            true,
+		"grep -rn hobstack.db internal":                                           false,
+		"sqlite3 app.db .tables":                                                  false,
+		"ls ~/.hobstack/logs":                                                     false,
+	} {
+		if TouchesOwnData(cmd) != want {
+			t.Errorf("%s: want %v", cmd, want)
+		}
+	}
+}

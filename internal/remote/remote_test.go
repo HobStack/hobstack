@@ -3,11 +3,14 @@ package remote
 import (
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,6 +167,64 @@ func TestSSHFailureHasHint(t *testing.T) {
 	}
 }
 
+// A computer that stays off is one line in the log, not one per try; Wake tries at once instead of after the wait.
+func TestOffMachineIsQuietAndWakes(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"name":"HobStack","version":"v9.9.9","host":"box"}`)
+	}))
+	defer srv.Close()
+	var out lockedBuffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+
+	m := fakeManager(t, "fail")
+	var tries atomic.Int32
+	m.wait = func(int) time.Duration {
+		if tries.Add(1) >= 4 {
+			return time.Hour
+		}
+		return time.Millisecond
+	}
+	st, err := m.Add(Input{Name: "Box", Target: "user@box", RemotePort: port(t, srv.URL)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); tries.Load() < 4 && time.Now().Before(end); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if tries.Load() != 4 {
+		t.Fatalf("%d tries", tries.Load())
+	}
+	if n := strings.Count(out.String(), "Permission denied"); n != 1 {
+		t.Errorf("%d lines for 4 tries:\n%s", n, out.String())
+	}
+	t.Setenv("REMOTE_FAKE_SSH", "forward") // the computer is back
+	m.Wake()
+	waitState(t, m, st.ID, StateConnected)
+	if !strings.Contains(out.String(), "connected") {
+		t.Errorf("no line that it is back:\n%s", out.String())
+	}
+	m.Wake() // nothing waits: nothing happens
+	waitState(t, m, st.ID, StateConnected)
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
 func TestAddValidatesAndKeepsOff(t *testing.T) {
 	m := fakeManager(t, "forward")
 	if _, err := m.Add(Input{Name: "", Target: "-oProxyCommand=x"}); err == nil ||
@@ -200,7 +261,7 @@ func TestAddValidatesAndKeepsOff(t *testing.T) {
 }
 
 func TestHelpers(t *testing.T) {
-	if backoff(1) != 2*time.Second || backoff(3) != 8*time.Second || backoff(20) != time.Minute {
+	if backoff(1) != 2*time.Second || backoff(3) != 8*time.Second || backoff(6) != 64*time.Second || backoff(40) != 10*time.Minute {
 		t.Fatal("backoff")
 	}
 	p, _ := pickPort(map[int]bool{FirstLocalPort: true}, func(p int) bool { return p != FirstLocalPort+1 })

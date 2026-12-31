@@ -616,6 +616,7 @@ type Build struct {
 	TurnLines   []string         // text for the agent (without secret values)
 	ToolPaths   map[string]int64 // command path -> item (for "Recent use")
 	Skills      []SkillInfo      // skills put in the plugin, sorted by name (the "/" list in chat)
+	Always      string           // the always-on skills with their versions, "" = none (the root agent checks them once per change)
 	NeedsSignIn []string         // OAuth servers left out because nobody has signed in to them
 }
 
@@ -729,6 +730,7 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 			out.Skills = append(out.Skills, SkillInfo{Name: it.Name, Description: it.Description})
 			if store.AlwaysLoadIn(it, overrides) {
 				always = append(always, PluginName+":"+it.Name)
+				out.Always += fmt.Sprintf("%s@%d ", it.Name, ver.ID)
 			}
 		case store.KindTool:
 			if !dirExists(ver.Dir) {

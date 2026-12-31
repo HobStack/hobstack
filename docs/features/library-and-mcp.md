@@ -110,3 +110,14 @@ declined): the rows go by cascade (versions, installs, keys, sign-ins), then its
 project loses it from the next run. The status "unpublished" is only left on items of older versions: hidden, and when no project has them
 installed they do not hold their name (library.NameHolder / ReleaseName; itemsHoldingName for "In library"). Item names are lowercased
 on save (library.ValidateInput), so capital letters are not an error.
+
+Done (skills at odds or of no use): the root agent has the text of the always-on skills in context, so it reports what does not work out
+through the MCP tool report_skill_problem (roots only; problem conflict | not_useful, skills, why): a card in Needs you (skill_problems,
+migration 072; team/skill_problems.go, web/api_skill_problems.go, js/skill-problems.js; also the bell and notifications, key sk:<id>), also
+with Full autonomy. It is asked by a line in the turn (skillCheckLine), once per change of the project's always-on skills and versions
+(skill_checks, saved only when the run ends well), so it costs one line on one run, not one on every turn.
+Conflict: only always-on skills; Stop = no longer always on (the skill's global flag when it is set there, so in every project; and the
+project's own choice), the skill stays installed for / in chat; with three skills the card stays for the other two. Not useful: Turn off here =
+off in this project; until it is decided, the skill is left out of the conflicts there. Keep = never reported again (a conflict: in no project, the skills are the same everywhere). A report the user settled from
+Settings is no longer shown. No note wakes the agent: for 14 days the turns name the stopped skills, so conversations that already loaded one drop it.
+Kai sees the same cards (GET /api/needs) but does not look for problems itself.

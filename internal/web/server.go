@@ -368,6 +368,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/mcp-requests/{id}/decline", s.declineMCPRequest)
 	mux.HandleFunc("POST /api/hook-requests/{id}/approve", s.approveHookRequest)
 	mux.HandleFunc("POST /api/hook-requests/{id}/decline", s.declineHookRequest)
+	mux.HandleFunc("POST /api/skill-problems/{id}/stop", s.stopProblemSkill)
+	mux.HandleFunc("POST /api/skill-problems/{id}/keep", s.keepProblemSkills)
 	mux.HandleFunc("POST /api/tasks/{id}/assign", s.assignTask)
 	mux.HandleFunc("POST /api/tasks/{id}/accept", s.acceptTask)
 	mux.HandleFunc("POST /api/tasks/{id}/move", s.moveTask)
@@ -435,7 +437,7 @@ func (s *Server) Handler() http.Handler {
 	for _, m := range []string{"GET", "POST", "DELETE"} {
 		mux.HandleFunc(m+" /mcp-proxy/", s.serveMCPProxy)
 	}
-	s.handler = guard(mux)
+	s.handler = guard(s.refuseAgents(mux))
 	return s.handler
 }
 

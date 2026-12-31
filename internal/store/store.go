@@ -16,6 +16,8 @@ import (
 var (
 	ErrNotFound = errors.New("not found")
 	ErrConflict = errors.New("conflict")
+	// ErrNewerDatabase: the database was already opened by a newer HobStack (more migrations than this one knows)
+	ErrNewerDatabase = errors.New("your data was last used by a newer HobStack, and this older version could damage it. Start the newer version, or update this one")
 )
 
 //go:embed migrations/*.sql
@@ -43,6 +45,9 @@ func Open(path string) (*Store, error) {
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
 		db.Close()
+		if errors.Is(err, ErrNewerDatabase) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("database migration: %w", err)
 	}
 	return s, nil
@@ -60,6 +65,9 @@ func (s *Store) migrate() error {
 	entries, err := migrations.ReadDir("migrations") // already sorted by name
 	if err != nil {
 		return err
+	}
+	if version > len(entries) {
+		return ErrNewerDatabase
 	}
 	for i, e := range entries {
 		n := i + 1

@@ -72,6 +72,14 @@ func TestResolveNotePathsMissing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "nope.go") || !strings.Contains(err.Error(), "api/gone.go") {
 		t.Fatalf("missing: %v", err)
 	}
+	// the agents' notes keep what exists
+	found, missing, err := s.FoundNotePaths(p.ID, fs[0], []string{"ok.go", "nope.go"}, nil)
+	if err != nil || len(found) != 1 || found[0].Path != "ok.go" || len(missing) != 1 || !strings.Contains(missing[0], "nope.go") {
+		t.Fatalf("found: %+v %v %v", found, missing, err)
+	}
+	if _, _, err = s.FoundNotePaths(p.ID, fs[0], []string{"nope.go"}, nil); err == nil {
+		t.Fatal("no path exists: want an error")
+	}
 	keep := []NotePath{{fs[0].ID, "nope.go"}}
 	if got, err = s.ResolveNotePaths(p.ID, fs[0], []string{"nope.go"}, keep); err != nil || len(got) != 1 {
 		t.Fatalf("keep: %+v %v", got, err)

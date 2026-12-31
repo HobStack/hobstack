@@ -116,6 +116,13 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
 	}
+	skillCheck := "" // the always-on skills this run is asked to check (skill_problems.go)
+	if card == nil && t.lib != nil {
+		lines, check := t.skillTurn(p.ID, libBuild.Always, a.ParentID == nil && !a.Detached)
+		if skillCheck = check; len(lines) > 0 {
+			turn += "\n\n" + strings.Join(lines, "\n")
+		}
+	}
 	// the folder's local services (the git and Docker bar's active profile, when agents start it too)
 	if card == nil {
 		if line := t.servicesTurn(home); line != "" {
@@ -268,7 +275,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	}
 	t.mu.Lock()
 	t.tokens[token] = caller
-	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
+	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap, skillCheck: skillCheck,
 		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask,
 		gitStop: gitStop}
 	t.mu.Unlock()
@@ -510,7 +517,12 @@ func (t *Team) saveUsage(projectID, account int64, rl *runner.RateLimit) {
 }
 
 func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.Outcome) error {
-	if err := t.st.FinishRun(o.RunID, o.Status, o.CostUSD, o.Error); err != nil {
+	cost, err := t.st.SessionCost(o.SessionID, o.CostUSD)
+	if err != nil {
+		log.Printf("run %s: its cost: %v", o.RunID, err)
+		cost = 0 // rather nothing than the whole conversation once more
+	}
+	if err := t.st.FinishRun(o.RunID, o.Status, cost, o.Error); err != nil {
 		return err
 	}
 	tokens := o.Tokens
@@ -528,6 +540,11 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	}
 	if ar.handover {
 		return t.handoverDone(ar, agentID, o)
+	}
+	if ar.skillCheck != "" && o.Status == store.RunDone {
+		if err := t.st.SetSkillsChecked(ar.projectID, ar.skillCheck); err != nil {
+			return err
+		}
 	}
 	if o.SessionID != "" {
 		var err error
@@ -780,6 +797,10 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 			cmd := d.Command // the whole command; Detail is cut to 120 characters
 			if cmd == "" {
 				cmd = d.Detail
+			}
+			if prompt.TouchesOwnData(cmd) { // refused on purpose, also with Shell and a grant
+				t.denialEvent(task, a, d)
+				continue
 			}
 			// `rm` on files created by the agent itself: HobStack deletes them, without a card (a Block rule stays Block)
 			if task != nil {

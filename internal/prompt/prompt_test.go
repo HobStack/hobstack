@@ -517,3 +517,16 @@ func TestSystemHasSummaryRule(t *testing.T) {
 		}
 	}
 }
+
+// Leads and sub-leads share one rule: a task is split only when that helps.
+func TestSplitOnlyWhenItHelps(t *testing.T) {
+	for name, l := range map[string]Links{"lead": {IsLead: true}, "sub-lead": {IsLead: true, BossName: "Atlas"}} {
+		s := System(store.Project{Name: "P"}, store.Agent{Name: "Sub"}, l)
+		if !strings.Contains(s, "Split it only when it helps") || strings.Contains(s, "break it into subtasks") || strings.Contains(s, "Break the work into") {
+			t.Errorf("%s:\n%s", name, s)
+		}
+	}
+	if s := System(store.Project{Name: "P"}, store.Agent{Name: "Sub"}, Links{IsLead: true, BossName: "Atlas"}); !strings.Contains(s, "by the same rule") {
+		t.Errorf("sub-lead:\n%s", s)
+	}
+}

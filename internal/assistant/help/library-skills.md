@@ -27,4 +27,6 @@ In an agent's chat, type `/` as the first character to pick a skill turned on in
 - An agent "wanted the skill x" (Needs you): the skill is not in this project. "Add "x" to this project" installs it from
   the Library, or opens Add skill when it is not in the Library.
 - Skills bundled with Claude Code (not from the Library) are refused for agents: add a Library copy instead.
+- Two skills ask for opposite things, or one does not fit the project (laravel-rules without PHP): the lead checks the always-on
+  skills once, on its next run after they change, and tells you in Needs you, with buttons to stop one or keep them.
 - A skill never seems to load: turn on Always load, or ask for it with `/` in chat.

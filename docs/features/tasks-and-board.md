@@ -167,3 +167,10 @@ a task made from the answer to a root's chat question is the root's own (taskFro
 ownRootTask closes it after the root's run; Reconcile's pendingNotes keeps a note tied to a task the agent still has (Queued / In
 progress) for that task's run also without a session per task, so a chat run started first (a decision, Run now) no longer takes the
 answer; on pause, without a session per task, the answer still wakes the agent at once.
+
+Done (fewer refused tool calls): the run logs had 15% of report_done, 18% of remember and 9 of 11 comment_task refused, each one paid again as a new call.
+What agents write after the work (report_done's outcome / verified / not_done / how_it_works, a memory's summary) is still asked for within its
+limits, but taken up to twice as long (store.agentSlack); goal and done_when stay strict. A list sent as one text is read as a list (mcp.textAsList:
+JSON, or one item per line). comment_task: a lead at any level above the assignee can write on a Queued / In progress task (team.leadComment); the text
+is a comment on the task and a note in the agent's next run on it, a run already going does not see it and the lead is told so. In Review or Blocked it is
+refused with send_back as the way, Done with a new task (continues).

@@ -19,23 +19,35 @@ const (
 	MaxSummaryList = 5   // bullets per list
 )
 
+// Agents are asked for the limits, but often go a little over them; refusing costs a whole new call. What they write after
+// the work (report_done, a memory's summary) is taken up to agentSlack times the limit.
+const agentSlack = 2
+
 // cleanLine trims a one-line field and checks its length; field names the argument in the error.
-func cleanLine(field, v string, max int) (string, error) {
+func cleanLine(field, v string, max int) (string, error) { return cleanLineUpTo(field, v, max, max) }
+
+// cleanReportLine is cleanLine for a report's fields: a bit over the limit is accepted (agentSlack).
+func cleanReportLine(field, v string, max int) (string, error) {
+	return cleanLineUpTo(field, v, max, agentSlack*max)
+}
+
+// cleanLineUpTo: hard = the length that is refused; the error names max, the limit asked for.
+func cleanLineUpTo(field, v string, max, hard int) (string, error) {
 	v = strings.TrimSpace(v)
 	if strings.ContainsAny(v, "\r\n") {
 		return "", fmt.Errorf("%s must be one line", field)
 	}
-	if n := utf8.RuneCountInString(v); n > max {
+	if n := utf8.RuneCountInString(v); n > hard {
 		return "", fmt.Errorf("%s is %d characters; the limit is %d", field, n, max)
 	}
 	return v, nil
 }
 
 // cleanList trims the bullets, drops the blank ones and checks the count and each length.
-func cleanList(field string, items []string) ([]string, error) {
+func cleanList(field string, items []string, line func(field, v string, max int) (string, error)) ([]string, error) {
 	out := []string{}
 	for _, it := range items {
-		it, err := cleanLine(field+" item", it, MaxSummaryItem)
+		it, err := line(field+" item", it, MaxSummaryItem)
 		if err != nil {
 			return nil, err
 		}
@@ -74,7 +86,7 @@ func CleanBrief(goal string, doneWhen []string, required bool) (string, []string
 	if err == nil && required && g == "" {
 		p.add(fmt.Errorf("goal is required: one line, max %d characters", MaxGoal))
 	}
-	items, err := cleanList("done_when", doneWhen)
+	items, err := cleanList("done_when", doneWhen, cleanLine)
 	p.add(err)
 	if err == nil && required && len(items) == 0 {
 		p.add(fmt.Errorf("done_when is required: 1 to %d short checkable statements, max %d characters each", MaxSummaryList, MaxSummaryItem))
@@ -90,14 +102,14 @@ func CleanBrief(goal string, doneWhen []string, required bool) (string, []string
 // must be given (the MCP tool); HobStack's own callers may report without one. All problems come back in one error.
 func CleanReport(outcome string, verified, notDone []string, met []int, doneWhen int, required bool) (string, []string, []string, []int, error) {
 	var p problems
-	o, err := cleanLine("outcome", outcome, MaxOutcome)
+	o, err := cleanReportLine("outcome", outcome, MaxOutcome)
 	p.add(err)
 	if err == nil && required && o == "" {
 		p.add(fmt.Errorf("outcome is required: one line, max %d characters", MaxOutcome))
 	}
-	ver, err := cleanList("verified", verified)
+	ver, err := cleanList("verified", verified, cleanReportLine)
 	p.add(err)
-	nd, err := cleanList("not_done", notDone)
+	nd, err := cleanList("not_done", notDone, cleanReportLine)
 	p.add(err)
 	seen := map[int]bool{}
 	m := []int{}
@@ -263,7 +275,7 @@ func CleanHowItWorks(h HowItWorks) (HowItWorks, error) {
 	switch n := utf8.RuneCountInString(flow); {
 	case n == 0:
 		p.add(fmt.Errorf("how_it_works.flow is required: 2-5 sentences on how the logic works end to end, max %d characters", MaxHowFlow))
-	case n > MaxHowFlow:
+	case n > agentSlack*MaxHowFlow:
 		p.add(fmt.Errorf("how_it_works.flow is %d characters; the limit is %d", n, MaxHowFlow))
 	}
 	if len(h.Parts) == 0 {
@@ -275,14 +287,14 @@ func CleanHowItWorks(h HowItWorks) (HowItWorks, error) {
 	parts := make([]HowPart, 0, len(h.Parts))
 	for i, it := range h.Parts {
 		at := fmt.Sprintf("how_it_works.parts[%d]", i+1)
-		name, err := cleanLine(at+".name", it.Name, MaxHowPartName)
+		name, err := cleanReportLine(at+".name", it.Name, MaxHowPartName)
 		p.add(err)
 		if err == nil && name == "" {
 			p.add(fmt.Errorf("%s.name is required (a class, method, function or component)", at))
 		}
-		file, err := cleanLine(at+".file", it.File, MaxHowPartFile)
+		file, err := cleanReportLine(at+".file", it.File, MaxHowPartFile)
 		p.add(err)
-		role, err := cleanLine(at+".role", it.Role, MaxHowPartRole)
+		role, err := cleanReportLine(at+".role", it.Role, MaxHowPartRole)
 		p.add(err)
 		if err == nil && role == "" {
 			p.add(fmt.Errorf("%s.role is required (what it does in the flow, one line)", at))

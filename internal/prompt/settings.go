@@ -46,6 +46,17 @@ var denyAlways = []string{
 	"TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite", "Agent",
 }
 
+// ownDataRules keep the agents' commands off HobStack's own database: its rules and approvals are in it. A search for the
+// file's name in a project passes. Claude Code matches * anywhere, on each part of a chained command (verified with 2.1.358).
+var ownDataRules = []string{"Bash(*.hobstack/hobstack.db*)", "Bash(sqlite3 *hobstack.db*)"}
+
+var ownDataCommand = regexp.MustCompile(`\.hobstack/hobstack\.db|^sqlite3 .*hobstack\.db`)
+
+// TouchesOwnData: the command was refused by ownDataRules; there is nothing to approve.
+func TouchesOwnData(command string) bool {
+	return slices.ContainsFunc(splitCommand(command), ownDataCommand.MatchString)
+}
+
 // denyFor: the fixed denials for an agent with the given tools.
 func denyFor(tools []string) []string {
 	if slices.Contains(tools, "packages") {
@@ -151,7 +162,7 @@ func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted [
 			allow = append(allow, "Bash("+g+":*)")
 		}
 	}
-	deny := slices.Clone(denyFor(tools))
+	deny := slices.Concat(denyFor(tools), ownDataRules)
 	for _, p := range cmdDeny {
 		deny = append(deny, "Bash("+p+":*)")
 	}

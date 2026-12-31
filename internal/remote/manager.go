@@ -52,6 +52,8 @@ type tunnel struct {
 	err     string
 	version string
 	host    string
+	wake    chan struct{} // Wake: end the wait before the next try
+	said    []string      // the problems logged since it last worked (a computer that is off is one line, not one per try)
 }
 
 // Manager keeps the tunnels. The machines themselves live in app.json (appprefs).
@@ -62,7 +64,8 @@ type Manager struct {
 
 	// test seams
 	probeEvery time.Duration
-	patience   time.Duration // how long "connecting" waits before saying "noapp"
+	wait       func(attempt int) time.Duration // before the next try (backoff)
+	patience   time.Duration                   // how long "connecting" waits before saying "noapp"
 
 	mu           sync.Mutex
 	tunnels      map[string]*tunnel
@@ -80,6 +83,7 @@ func New(root string) *Manager {
 		root:       root,
 		ssh:        FindSSH(),
 		probeEvery: 500 * time.Millisecond,
+		wait:       backoff,
 		patience:   15 * time.Second,
 		tunnels:    map[string]*tunnel{},
 	}
@@ -296,12 +300,26 @@ func (m *Manager) Connect(id string) error {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &tunnel{cancel: cancel, done: make(chan struct{}), state: StateConnecting}
+	t := &tunnel{cancel: cancel, done: make(chan struct{}), state: StateConnecting, wake: make(chan struct{}, 1)}
 	m.tunnels[id] = t
 	m.mu.Unlock()
 	go m.loop(ctx, mc, t)
 	m.changed()
 	return nil
+}
+
+// Wake makes the tunnels that wait for their next try do it now: the user looks at the machines.
+func (m *Manager) Wake() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, t := range m.tunnels {
+		if t.state == StateFailed {
+			select {
+			case t.wake <- struct{}{}:
+			default:
+			}
+		}
+	}
 }
 
 // Disconnect stops the tunnel and waits for ssh to end.
@@ -331,13 +349,32 @@ func (m *Manager) set(id string, t *tunnel, fn func(*tunnel)) {
 	before := *t
 	fn(t)
 	same := before.state == t.state && before.err == t.err && before.version == t.version && before.host == t.host
+	line := ""
+	if !same {
+		line = t.news()
+	}
 	m.mu.Unlock()
 	if !same {
-		if t.state != before.state {
-			log.Printf("machine %s: %s -> %s %s", id, before.state, t.state, t.err)
+		if line != "" {
+			log.Printf("machine %s: %s", id, line)
 		}
 		m.changed()
 	}
+}
+
+// news: what the log says about the new state; "" = nothing new (another try, or a problem already told since it last worked).
+func (t *tunnel) news() string {
+	switch t.state {
+	case StateConnected:
+		t.said = nil
+		return "connected"
+	case StateFailed, StateNoApp:
+		if !slices.Contains(t.said, t.err) {
+			t.said = append(t.said, t.err)
+			return t.err + " (it keeps trying; the same problem is not logged again)"
+		}
+	}
+	return ""
 }
 
 // loop keeps one tunnel up until ctx ends: starts ssh, probes the remote HobStack, retries with backoff.
@@ -354,7 +391,8 @@ func (m *Manager) loop(ctx context.Context, mc appprefs.Machine, t *tunnel) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(backoff(max(attempt, 1))):
+		case <-t.wake:
+		case <-time.After(m.wait(max(attempt, 1))):
 		}
 		m.set(mc.ID, t, func(t *tunnel) { t.state = StateConnecting })
 	}

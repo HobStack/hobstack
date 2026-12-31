@@ -9,7 +9,8 @@ internal/remote runs the system `ssh -N -T -o BatchMode=yes -o ExitOnForwardFail
 (0 = 7777), localPort (picked once from 7801, kept so the remote UI keeps its origin / localStorage), auto (nil = on: connect at startup)}].
 Manager: one loop per machine (its own process group; Windows CREATE_NO_WINDOW), probes /api/info through the tunnel (name HobStack =
 connected; /api/info now has version + host), states off / connecting / connected / noapp (tunnel up, nothing answers, after 15 s) /
-failed (ssh's last stderr line + a hint for host key / Permission denied / port in use; reconnect 2 s doubling to 60 s; a port that is not
+failed (ssh's last stderr line + a hint for host key / Permission denied / port in use; reconnect 2 s doubling to 10 min, at once when a page or the Machines menu opens (GET /api/machines = Manager.Wake);
+the log has one line per problem until it works again; a port that is not
 HobStack stops); Close at every exit / restart. Start HobStack there = `ssh <target> sh -s` with a script (macOS app via open -g -a, else
 hobstack from PATH / ~/.local/bin with nohup --no-open). API /api/machines (GET {machines, sshFound}, POST, PUT/DELETE {id},
 POST {id}/connect|disconnect|start-remote), the app SSE event "machines" with the whole list. UI machines.js (+ machines-logic.js, tested):

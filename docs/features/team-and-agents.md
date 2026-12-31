@@ -91,3 +91,6 @@ a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's w
 The agents are no longer listed side by side: row 1 has only the root lead's chip (no avatars, no team dropdown), and the chat
 panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working dot, "?" when it asks, Manage team…) instead of the
 row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
+
+Done (splitting work): leads and sub-leads have the same rule (howLead, howSubLead): split a task only when the parts are independent or need different
+agents, otherwise one task. Before, a sub-lead was told to always break its task into subtasks.

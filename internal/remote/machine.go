@@ -100,13 +100,16 @@ func sshArgs(target string, local, remote int) []string {
 	}
 }
 
-// backoff: the wait before the n-th reconnect (n from 1): 2 s doubling, at most 60 s.
+const maxBackoff = 10 * time.Minute
+
+// backoff: the wait before the n-th reconnect (n from 1): 2 s doubling, at most 10 min (a computer that is off
+// for days; Wake does not wait).
 func backoff(n int) time.Duration {
 	d := 2 * time.Second
-	for i := 1; i < n && d < time.Minute; i++ {
+	for i := 1; i < n && d < maxBackoff; i++ {
 		d *= 2
 	}
-	return min(d, time.Minute)
+	return min(d, maxBackoff)
 }
 
 // pickPort: the first port from FirstLocalPort that is not taken by another machine and is free now.

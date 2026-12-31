@@ -179,3 +179,55 @@ func TestUserTickAll(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 }
+
+// A lead writes on a task of its team: the agent gets the note in its run on that task, in both session modes.
+func TestLeadCommentsOnTeamTask(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		f := setup(t)
+		f.taskSessions(t, own)
+		task := f.task(t, "Buttons", f.rook, store.StatusQueued)
+		text, err := f.tm.CommentTask(f.leadCaller(), task.Ref(), "Make them green")
+		if err != nil || !strings.Contains(text, "Rook gets it") {
+			t.Fatalf("%q %v", text, err)
+		}
+		mustReconcile(t, f)
+		if r := f.fs.last(t, f.rook); !strings.Contains(r.Prompt, "Note from "+f.lead.Name+", your lead, on "+task.Ref()) || !strings.Contains(r.Prompt, "Make them green") {
+			t.Errorf("task sessions %v: the note is not in the turn:\n%s", own, r.Prompt)
+		}
+		events, _ := f.st.ListTaskEvents(task.ID)
+		found := false
+		for _, e := range events {
+			found = found || e.Kind == "comment" && e.Actor == f.lead.Name && e.To == "Rook" && e.Body == "Make them green"
+		}
+		if !found {
+			t.Errorf("not on the task: %+v", events)
+		}
+		// while it runs, the lead is told that this run does not see the note
+		if text, err = f.tm.CommentTask(f.leadCaller(), task.Ref(), "And round"); err != nil || !strings.Contains(text, "right now") {
+			t.Errorf("%q %v", text, err)
+		}
+	}
+}
+
+func TestLeadCommentRefused(t *testing.T) {
+	f := setup(t)
+	sub := f.agent(t, "Sub", &f.rook, nil)
+	for status, want := range map[string]string{store.StatusDone: "continues", store.StatusReview: "send_back", store.StatusBlocked: "send_back"} {
+		if _, err := f.tm.CommentTask(f.leadCaller(), f.task(t, "A "+status, f.rook, status).Ref(), "x"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", status, err)
+		}
+	}
+	deep := f.task(t, "Deep", sub, store.StatusQueued)
+	if _, err := f.tm.CommentTask(f.leadCaller(), deep.Ref(), "x"); err != nil {
+		t.Errorf("a lead two levels up: %v", err)
+	}
+	for _, a := range []store.Agent{f.vera, sub} { // a colleague; the agent under the one that has the task
+		if _, err := f.tm.CommentTask(f.workerCaller(a, 0), f.task(t, "B "+a.Name, f.rook, store.StatusQueued).Ref(), "x"); err == nil || !strings.Contains(err.Error(), "not assigned to you or your team") {
+			t.Errorf("%s: %v", a.Name, err)
+		}
+	}
+	// only the comment: a lead does not tick what its team left for the user
+	if _, err := f.tm.TickLeftForUser(f.leadCaller(), deep.Ref(), []int{1}); err == nil || !strings.Contains(err.Error(), "is not assigned to you") {
+		t.Errorf("%v", err)
+	}
+}

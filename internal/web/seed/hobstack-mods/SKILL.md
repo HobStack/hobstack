@@ -241,7 +241,7 @@ All of these return promises.
 | `hs.task(id)` | The whole task (`{task, ...}`: description, result, feedback, events...). |
 | `hs.agents(pid)` | The project's agents. |
 | `hs.memory(pid)` | The project's memory entries. |
-| `hs.needs(pid)` | The Needs you lists: `questions, stuck, access, agentRequests, workRequests, fillIns, libraryProposals, mcpRequests, modRequests, accountError`. |
+| `hs.needs(pid)` | The Needs you lists: `questions, stuck, access, agentRequests, workRequests, fillIns, libraryProposals, mcpRequests, modRequests, skillProblems, accountError`. |
 | `hs.current()` | (sync) `{projectId, taskId, route}` of the page now. |
 | `hs.settings()` | The mod's settings (secrets as `{set}`). |
 

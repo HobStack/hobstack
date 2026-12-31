@@ -119,6 +119,7 @@ type activeRun struct {
 	cardID      int64             // != 0 = brainstorming run for this card
 	topicID     int64             // the card's topic (the Claude session is per topic and agent)
 	taskSession bool              // the run is on the task's session (task_sessions), not the agent's
+	skillCheck  string            // the always-on skills the run was asked to check (skillTurn); "" = not asked
 	handover    bool              // handover run: at the end the agent's session is cleared (handoverDone)
 	dir         string            // the agent's folder (the git / Docker actions' guard, folder_hold.go)
 	agentName   string

@@ -125,9 +125,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		if background {
 			messageBox("HobStack could not start:\n\n" + err.Error())
+		} else if errors.Is(err, store.ErrNewerDatabase) && !onTerminal() {
+			tellStartError(err) // macOS at login: otherwise it is only in the log
 		}
 		os.Exit(1)
 	}
+}
+
+// onTerminal: someone sees what we print
+func onTerminal() bool {
+	info, err := os.Stderr.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // background: started without a terminal (Windows: the GUI exe or only its own console): the log in a file, errors in a MessageBox.
@@ -370,7 +378,10 @@ func start(args []string) error {
 	}
 	go tm.Run(ctx)
 	// runs from before the tokens column: the tokens are read only once from the logs
-	go backfillTokens(st, paths.Logs)
+	go func() {
+		backfillTokens(st, paths.Logs) // before the old logs go
+		sweepRunLogs(ctx, paths.Logs)
+	}()
 
 	// the "New project with AI" wizard: its MCP tokens are resolved before the team's
 	sm := setup.New(mgr, url, filepath.Join(paths.Root, "setup"))
@@ -680,6 +691,23 @@ func syncSkillSources(ctx context.Context, st *store.Store, r *skillsrc.Remote, 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+	}
+}
+
+// keepRunLogs: how long the raw logs of the runs stay (logs/runs, gigabytes in a month of work).
+const keepRunLogs = 30 * 24 * time.Hour
+
+// sweepRunLogs deletes the old run logs now and once a day, until ctx ends.
+func sweepRunLogs(ctx context.Context, dir string) {
+	for {
+		if n, size := runner.RemoveOldLogs(dir, time.Now().Add(-keepRunLogs)); n > 0 {
+			log.Printf("removed %d run logs older than 30 days (%d MB)", n, size>>20)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
 		}
 	}
 }

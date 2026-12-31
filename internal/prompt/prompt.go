@@ -86,8 +86,11 @@ const howAuto = `Full autonomy is on: the user will not answer questions. Make r
 // howAutoSteps: with Full autonomy, user_steps only for what no agent can do
 const howAutoSteps = `With full autonomy, run every command and check yourself; leave user_steps only for what no agent can do (for example looking at the screen).`
 
-const howLead = `You are a lead: you have a direct team, listed in the turn message. Break the work into small, clear, verifiable tasks ` +
-	`and create them with mcp__team__create_task, only for agents on your direct team, choosing by each one's "Takes" field. ` +
+const howLead = `You are a lead: you have a direct team, listed in the turn message. Give the work to it with ` +
+	`mcp__team__create_task, only to agents on your direct team, choosing by each one's "Takes" field. ` +
+	`Split it only when it helps: the parts are independent and can run at the same time, or they need different agents. Otherwise ` +
+	`create one task, even for a large change: the steps of one change (code, its tests, its docs) stay together with one agent. ` +
+	`Each task must be clear and verifiable on its own. ` +
 	`Do not do their work yourself. When you receive results, check them (you can read the changed files) and call ` +
 	`mcp__team__accept_task or mcp__team__send_back with concrete feedback. Use mcp__team__list_tasks to see the status. ` +
 	`Do not use any task lists other than the mcp__team__ tools. ` +
@@ -108,8 +111,8 @@ const howLinkedRoot = `Questions from linked projects arrive as messages with a 
 	`mcp__team__reply_to_project. Work requested by a linked project arrives as a task: when it is done, call ` +
 	`mcp__team__report_done on it.`
 
-const howSubLead = `When you receive a task from your boss, break it into subtasks for your team and stop without calling report_done. ` +
-	`When the task comes back to you with all subtasks done, check the result and call mcp__team__report_done ` +
+const howSubLead = `When you receive a task from your boss, give it to your team as one or more subtasks, by the same rule: split it only when ` +
+	`it helps. Then stop without calling report_done. When the task comes back to you with all subtasks done, check the result and call mcp__team__report_done ` +
 	`with the summary.`
 
 // howSummary: the short fields the user reads at the top of a task (create_task / start_task goal + done_when,

@@ -48,13 +48,13 @@ type Command struct {
 // Outcome is the result of a finished run, extracted from stream-json.
 type Outcome struct {
 	RunID         string
-	Status        string // "done", "failed" or "stopped"
-	SessionID     string // for --resume
-	Result        string // the agent's final text
-	CostUSD       float64
-	Tokens        int64 // input + cache + output, from the result's "usage"
-	ContextTokens int64 // the context at the agent's last message (input + cache); 0 = unknown
-	ContextWindow int64 // the main model's window; 0 = unknown
+	Status        string  // "done", "failed" or "stopped"
+	SessionID     string  // for --resume
+	Result        string  // the agent's final text
+	CostUSD       float64 // of the whole conversation so far, as claude reports it: store.SessionCost gives the run's own
+	Tokens        int64   // input + cache + output, from the result's "usage"
+	ContextTokens int64   // the context at the agent's last message (input + cache); 0 = unknown
+	ContextWindow int64   // the main model's window; 0 = unknown
 	Error         string
 	Denials       []Denial     // actions refused by permissions
 	Changes       []FileChange // files modified by the agent, in the order of the results
@@ -110,6 +110,7 @@ type Run struct {
 	onBash  func(string) // Spec.OnBash
 	log     *os.File
 	cancel  context.CancelFunc
+	pid     int // claude's process
 
 	activity atomic.Int64 // files modified + Bash commands so far (for report_done during the run)
 
@@ -222,6 +223,25 @@ func RemoveEmptyLogs(dir string) int {
 	return n
 }
 
+// RemoveOldLogs deletes the run logs last written before the given time. Nothing in the app reads them after the run (only the
+// tokens of runs from very old versions, once, at startup). Returns how many and their size.
+func RemoveOldLogs(dir string, before time.Time) (n int, size int64) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, 0
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || filepath.Ext(e.Name()) != ".jsonl" {
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.ModTime().Before(before) && os.Remove(filepath.Join(dir, e.Name())) == nil {
+			n++
+			size += info.Size()
+		}
+	}
+	return n, size
+}
+
 func (m *Manager) Get(id string) (*Run, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -260,6 +280,19 @@ func (m *Manager) ChangedFiles(id string) ([]string, bool) {
 		}
 	}
 	return out, true
+}
+
+// PIDs: the claude processes of the runs in progress.
+func (m *Manager) PIDs() []int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []int
+	for _, r := range m.runs {
+		if r.Status() == "running" {
+			out = append(out, r.pid)
+		}
+	}
+	return out
 }
 
 // Start starts claude with the arguments from spec. onDone (can be nil) is
@@ -337,6 +370,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 		return nil, fmt.Errorf("cannot start claude: %w", err)
 	}
 
+	run.pid = cmd.Process.Pid
 	m.mu.Lock()
 	m.runs[run.ID] = run
 	m.mu.Unlock()

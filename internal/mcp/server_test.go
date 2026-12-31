@@ -73,6 +73,11 @@ func (f *fakeBackend) RequestMCP(c Caller, in MCPRequestInput) (string, error) {
 	return "requested " + in.Name, nil
 }
 
+func (f *fakeBackend) ReportSkillProblem(c Caller, problem string, skills []string, why string) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("report_skill_problem|%s|%s|%s", problem, strings.Join(skills, "+"), why))
+	return "ok", nil
+}
+
 func (f *fakeBackend) ProposeMod(c Caller, path, note string) (string, error) {
 	f.calls = append(f.calls, "mod|"+path+"|"+note)
 	return "proposed " + path, nil
@@ -735,7 +740,7 @@ func TestLinkedProjectTools(t *testing.T) {
 	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,report_skill_problem,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss
@@ -1061,14 +1066,23 @@ func TestReportDoneSummaryFields(t *testing.T) {
 	}
 }
 
+// a list that came as one text is still a list
+func TestTextAsList(t *testing.T) {
+	for in, want := range map[string]string{"ran tinker": "ran tinker", `["a","b"]`: "a|b", "- a\n- b, c\n\n* d": "a|b, c|d", " ": "", "[x] done": "[x] done"} {
+		got, err := strictList(map[string]any{"verified": in}, "verified")
+		if err != nil || strings.Join(got, "|") != want || strings.Join(argList(map[string]any{"k": in}, "k"), "|") != want {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+}
+
 // a list field sent in another shape is refused with a clear message, never dropped silently
 func TestSummaryListsMustBeArrays(t *testing.T) {
 	fb, ts := setup(t)
 	cases := []struct{ token, args, field string }{
-		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":"a"}}`, "done_when must be an array of strings"},
-		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":"[\"a\"]"}}`, "done_when must be an array of strings"},
+		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":{"a":1}}}`, "done_when must be an array of strings"},
 		{"lead", `{"name":"create_task","arguments":{"title":"P","assignee":"Rook","goal":"g","done_when":["a",3]}}`, "done_when must be an array of strings"},
-		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","verified":"ran tinker"}}`, "verified must be an array of strings"},
+		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","verified":7}}`, "verified must be an array of strings"},
 		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","not_done":{"a":1}}}`, "not_done must be an array of strings"},
 		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":[1.7]}}`, "met must be an array of whole numbers"},
 		{"worker", `{"name":"report_done","arguments":{"summary":"s","outcome":"o","met":"1,2"}}`, "met must be an array of whole numbers"},
@@ -1079,7 +1093,7 @@ func TestSummaryListsMustBeArrays(t *testing.T) {
 			t.Fatalf("case %d: %q %v", i, text, isErr)
 		}
 	}
-	_, resp := rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"P","assignee":"Rook","done_when":"a"}}}`)
+	_, resp := rpc(t, ts, "lead", `{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"P","assignee":"Rook","done_when":{"a":1}}}}`)
 	if text, _ := toolText(t, resp); !strings.Contains(text, "goal is required") || !strings.Contains(text, "done_when must be an array") {
 		t.Fatalf("both problems at once: %q", text)
 	}
@@ -1135,8 +1149,8 @@ func TestReportDoneHowItWorks(t *testing.T) {
 		{`{"flow":"f","parts":[` + part + `],"extra":1}`, []string{"how_it_works.extra is not a known field"}},
 		{`{"flow":"","parts":[]}`, []string{"how_it_works.flow is required", "how_it_works.parts is required"}},
 		{`{"flow":"f","parts":[` + many + `]}`, []string{"parts has 13 items; the limit is 12"}},
-		{`{"flow":"` + strings.Repeat("a", 601) + `","parts":[{"name":"` + strings.Repeat("n", 81) + `","file":"` + strings.Repeat("p", 201) + `","role":"` + strings.Repeat("r", 161) + `"}]}`,
-			[]string{"flow is 601 characters", "parts[1].name is 81 characters", "parts[1].file is 201 characters", "parts[1].role is 161 characters"}},
+		{`{"flow":"` + strings.Repeat("a", 1201) + `","parts":[{"name":"` + strings.Repeat("n", 161) + `","file":"` + strings.Repeat("p", 401) + `","role":"` + strings.Repeat("r", 321) + `"}]}`,
+			[]string{"flow is 1201 characters", "parts[1].name is 161 characters", "parts[1].file is 401 characters", "parts[1].role is 321 characters"}},
 		{`{"flow":"f","parts":[{"name":"a\nb","role":""}]}`, []string{"parts[1].name must be one line", "parts[1].role is required"}},
 	}
 	for i, c := range cases {

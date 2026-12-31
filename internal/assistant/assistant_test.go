@@ -329,6 +329,10 @@ func TestFinishSavesAnswerSessionSpend(t *testing.T) {
 	if len(e.eventsOf("message")) < 2 || len(e.eventsOf("status")) < 2 {
 		t.Fatalf("events: %+v", e.events)
 	}
+	// the conversation goes on: claude reports the cost of all of it, only the difference is added
+	if d, err := e.st.SessionCost("s-9", 0.25); err != nil || d != 0 {
+		t.Fatalf("the conversation's cost was not kept: %v %v", d, err)
+	}
 	// a stopped run: "Stopped.", no session
 	e.st.SetAssistantSession("", "")
 	e.m.Send("again", Page{})

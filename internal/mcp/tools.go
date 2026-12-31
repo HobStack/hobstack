@@ -729,6 +729,22 @@ var proposeModTool = Tool{
 	}),
 }
 
+// reportSkillTool: only for an agent that talks to the user (a root), so the same thing is not said by the whole team
+var reportSkillTool = Tool{
+	Name: "report_skill_problem",
+	Description: "Tells the user that the skills loaded in this project do not work out: two or more always-on skills ask for opposite things " +
+		"(conflict), or a skill is about a language, framework or tool this project does not use (not_useful). It appears in the user's " +
+		"Needs you list with buttons to stop a skill or keep them all. Not for style you would do differently, nor for a skill that is " +
+		"only not needed for the current task. What the user decided to keep is not asked again.",
+	InputSchema: schema([]string{"problem", "skills", "why"}, map[string]any{
+		"problem": map[string]any{"type": "string", "enum": []string{"conflict", "not_useful"}},
+		"skills": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
+			"description": "The skills' names, e.g. [\"caveman\", \"ponytail\"]: all that conflict, or the one that is not useful"},
+		"why": str("One plain sentence for the user with the exact disagreement, or why it is of no use here (max 240 characters), " +
+			"e.g. \"caveman drops the closing line, ponytail requires one on what was skipped\""),
+	}),
+}
+
 var attachFilesTool = Tool{
 	Name: "attach_files",
 	Description: "Shows the user files you made, so they can open and check them: screenshots, images, SVGs, PDFs, " +
@@ -801,11 +817,13 @@ var memoryTools = []Tool{
 }
 
 var commentTaskTool = Tool{
-	Name:        "comment_task",
-	Description: "Answers the user in a task's comments (for example after they gave you a value you left for them).",
+	Name: "comment_task",
+	Description: "Writes in a task's comments. On your own task: your answer to the user (for example after they gave you a value you left for them). " +
+		"A lead can also write on a task its team has Queued or In progress (a requirement that changed, a detail that was missing): the agent on it gets the text. " +
+		"A task in Review is changed with send_back, a finished one with a new task.",
 	InputSchema: schema([]string{"task", "text"}, map[string]any{
 		"task": str("The task, e.g. T-124"),
-		"text": str("Your reply, short"),
+		"text": str("Your reply or note, short"),
 	}),
 }
 
@@ -1114,6 +1132,9 @@ func toolsFor(c Caller) []Tool {
 		out = append(out, startTaskTool, takeTaskTool)
 	}
 	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool)
+	if c.IsRoot {
+		out = append(out, reportSkillTool)
+	}
 	out = append(out, hookTools...)
 	out = append(out, memoryTools...)
 	return out

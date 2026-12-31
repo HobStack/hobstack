@@ -130,14 +130,17 @@ func argBrief(args map[string]any) (TaskBrief, error) {
 	return TaskBrief{Goal: g, DoneWhen: items}, err
 }
 
-// strictList reads a list of strings for the summary fields: missing or null = empty; any other shape
-// (a plain string, a JSON-encoded list, a non-string item) is an error, so nothing is dropped silently.
+// strictList reads a list of strings for the summary fields: missing or null = empty; a plain text is a
+// list too (textAsList); any other shape (an object, a non-string item) is an error, so nothing is dropped silently.
 func strictList(args map[string]any, key string) ([]string, error) {
 	v, ok := args[key]
 	if !ok || v == nil {
 		return []string{}, nil
 	}
 	bad := fmt.Errorf(`%s must be an array of strings, like ["ran the tests"]`, key)
+	if s, ok := v.(string); ok {
+		return textAsList(s), nil
+	}
 	raw, ok := v.([]any)
 	if !ok {
 		return nil, bad
@@ -151,6 +154,25 @@ func strictList(args map[string]any, key string) ([]string, error) {
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// textAsList: a list that came as one text: a JSON-encoded list, or one item per line (with or without "- ").
+func textAsList(s string) []string {
+	var list []string
+	if json.Unmarshal([]byte(s), &list) == nil && list != nil {
+		return list
+	}
+	out := []string{}
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.TrimSpace(line)
+		for _, mark := range []string{"- ", "* ", "• "} {
+			line = strings.TrimPrefix(line, mark)
+		}
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 // argHow reads report_done's how_it_works: missing or null = nil; otherwise an object {flow, parts: [{name, file,
@@ -281,6 +303,7 @@ type Backend interface {
 	AttachToChat(c Caller, paths []string, note string) (string, error)
 	RequestMCP(c Caller, in MCPRequestInput) (string, error)
 	ProposeMod(c Caller, path, note string) (string, error)
+	ReportSkillProblem(c Caller, problem string, skills []string, why string) (string, error)
 	CommentTask(c Caller, task, text string) (string, error)
 	ReviewApprove(c Caller, task, note string) (string, error)
 	ReviewReject(c Caller, task, feedback string) (string, error)
@@ -525,6 +548,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			Args: argList(p.Arguments, "args"), Secrets: argList(p.Arguments, "secrets")})
 	case "propose_mod":
 		text, err = s.backend.ProposeMod(c, arg("path"), arg("note"))
+	case "report_skill_problem":
+		text, err = s.backend.ReportSkillProblem(c, arg("problem"), argList(p.Arguments, "skills"), arg("why"))
 	case "attach_files":
 		paths := argList(p.Arguments, "paths")
 		switch {
@@ -727,8 +752,11 @@ func argBoolPtr(args map[string]any, key string) *bool {
 	return &v
 }
 
-// argList reads a list-of-texts argument (ignores elements that are not text).
+// argList reads a list-of-texts argument (ignores elements that are not text; a plain text is a list too).
 func argList(args map[string]any, key string) []string {
+	if s, ok := args[key].(string); ok {
+		return textAsList(s)
+	}
 	raw, _ := args[key].([]any)
 	out := []string{}
 	for _, v := range raw {

@@ -236,7 +236,7 @@ function needsOf(p) {
   return {
     questions: p.questions || [], stuck: p.stuck || [], access: p.access || [], agentRequests: p.agentRequests || [],
     workRequests: p.workRequests || [], fillIns: p.fillIns || [], libraryProposals: p.libraryProposals || [],
-    mcpRequests: p.mcpRequests || [], modRequests: p.modRequests || [], hookRequests: p.hookRequests || [], accountError: p.accountError || "",
+    mcpRequests: p.mcpRequests || [], modRequests: p.modRequests || [], hookRequests: p.hookRequests || [], skillProblems: p.skillProblems || [], accountError: p.accountError || "",
   };
 }
 

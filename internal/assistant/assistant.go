@@ -425,8 +425,8 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 			_ = m.d.DB.SetAssistantContext(o.ContextTokens)
 		}
 	}
-	if o.CostUSD > 0 {
-		_ = m.d.DB.AddAssistantSpend(o.CostUSD, time.Now()) // never a project's Total cost
+	if cost, err := m.d.DB.SessionCost(o.SessionID, o.CostUSD); err == nil && cost > 0 {
+		_ = m.d.DB.AddAssistantSpend(cost, time.Now()) // never a project's Total cost
 	}
 	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id}
 	if m.d.DB.AddAssistantMessage(&msg) == nil {

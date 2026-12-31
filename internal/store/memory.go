@@ -167,8 +167,8 @@ func NormalizeMemoryKey(s string) (string, error) {
 func checkMemoryText(w *MemoryWrite) error {
 	w.Summary = strings.Join(strings.Fields(w.Summary), " ")
 	w.Body = strings.TrimSpace(w.Body)
-	if w.Summary == "" || len([]rune(w.Summary)) > MaxMemorySummary {
-		return MemoryInputError{fmt.Sprintf("summary: 1-%d characters on one line", MaxMemorySummary)}
+	if n := len([]rune(w.Summary)); n == 0 || n > agentSlack*MaxMemorySummary {
+		return MemoryInputError{fmt.Sprintf("summary: 1-%d characters on one line (this one has %d; details go in text)", MaxMemorySummary, n)}
 	}
 	if len([]rune(w.Body)) > MaxMemoryBody {
 		return MemoryInputError{fmt.Sprintf("text: at most %d characters", MaxMemoryBody)}

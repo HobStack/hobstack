@@ -19,6 +19,7 @@ type needsLists struct {
 	MCPRequests      []mcpRequestView    `json:"mcpRequests"`
 	ModRequests      []modRequestView    `json:"modRequests"`
 	HookRequests     []hookRequestView   `json:"hookRequests"`
+	SkillProblems    []skillProblemView  `json:"skillProblems"`
 	WorkRequests     []workRequestView   `json:"workRequests"`
 	FillIns          []store.FillIn      `json:"fillIns"`
 	LibraryProposals []store.LibraryItem `json:"libraryProposals"`
@@ -27,7 +28,7 @@ type needsLists struct {
 // count: how many items the lists hold (the account error is counted by the caller)
 func (n needsLists) count() int {
 	return len(n.Questions) + len(n.Stuck) + len(n.Access) + len(n.AgentRequests) + len(n.MCPRequests) +
-		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals)
+		len(n.ModRequests) + len(n.HookRequests) + len(n.SkillProblems) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals)
 }
 
 // latest: the time of the newest item that has one (fill-ins carry no time); zero when none
@@ -59,6 +60,9 @@ func (n needsLists) latest() time.Time {
 	for _, x := range n.HookRequests {
 		see(x.CreatedAt)
 	}
+	for _, x := range n.SkillProblems {
+		see(x.CreatedAt)
+	}
 	for _, x := range n.WorkRequests {
 		see(x.CreatedAt)
 	}
@@ -82,6 +86,9 @@ func (s *Server) needsOf(p store.Project, agents []store.Agent, tasks []store.Ta
 		return n, err
 	}
 	if n.ModRequests, err = s.modRequestViews(p.ID, agents, tasks); err != nil {
+		return n, err
+	}
+	if n.SkillProblems, err = s.skillProblemViews(p.ID, agents); err != nil {
 		return n, err
 	}
 	if n.HookRequests, err = s.hookRequestViews(p.ID, agents); err != nil {

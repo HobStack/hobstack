@@ -263,6 +263,7 @@ function open() {
   menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   button.setAttribute("aria-expanded", "true");
   drawMenu();
+  loadMachines(); // also tries the machines that did not answer again, now
   setTimeout(() => document.addEventListener("click", outside, true));
 }
 

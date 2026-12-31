@@ -52,9 +52,34 @@ func (s *Store) CreateRun(r *Run) error {
 	return err
 }
 
+// FinishRun: costUSD is what this run cost (SessionCost), not the total claude reports.
 func (s *Store) FinishRun(id, status string, costUSD float64, errText string) error {
 	return mustAffect(s.db.Exec(`UPDATE runs SET status = ?, ended_at = ?, cost_usd = ?, error = ? WHERE id = ?`,
 		status, now(), costUSD, errText, id))
+}
+
+// SessionCost: what a run added to the cost of its conversation. claude reports the total of the whole conversation, also
+// when a run only resumes it, so the runs' reports must never be added up. A total far under the last one = counted from zero again.
+func (s *Store) SessionCost(sessionID string, totalUSD float64) (float64, error) {
+	if sessionID == "" || totalUSD <= 0 {
+		return totalUSD, nil
+	}
+	var last float64
+	err := s.db.QueryRow(`SELECT total_usd FROM session_costs WHERE session_id = ?`, sessionID).Scan(&last)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return totalUSD, err
+	}
+	if _, err := s.db.Exec(`INSERT INTO session_costs (session_id, total_usd) VALUES (?, ?)
+		ON CONFLICT (session_id) DO UPDATE SET total_usd = excluded.total_usd`, sessionID, totalUSD); err != nil {
+		return totalUSD, err
+	}
+	if totalUSD < last {
+		if totalUSD >= 0.8*last {
+			return 0, nil // resumed from a little before its end: what this run added is not known, but it is little
+		}
+		return totalUSD, nil
+	}
+	return totalUSD - last, nil
 }
 
 func (s *Store) GetRun(id string) (Run, error) {

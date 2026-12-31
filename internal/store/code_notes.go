@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -130,16 +131,47 @@ func MissingNotePaths(folders []Folder, paths []NotePath) []NotePath {
 // ResolveNotePaths resolves and de-duplicates the paths of a note (max MaxNotePaths). A new path
 // (not in keep, the note's existing ones) that is missing on disk is refused.
 func (s *Store) ResolveNotePaths(projectID int64, home Folder, raw []string, keep []NotePath) ([]NotePath, error) {
+	out, missing, err := s.resolveNotePaths(projectID, home, raw, keep)
+	if err == nil && len(missing) > 0 {
+		return nil, missingPathsError(missing)
+	}
+	return out, err
+}
+
+// FoundNotePaths is ResolveNotePaths for the agents: the new paths missing on disk are left out and returned as
+// labels, so one wrong path does not lose the note. Refused only when none is left.
+func (s *Store) FoundNotePaths(projectID int64, home Folder, raw []string, keep []NotePath) ([]NotePath, []string, error) {
+	out, missing, err := s.resolveNotePaths(projectID, home, raw, keep)
+	if err == nil && len(missing) > 0 && len(out) == 0 {
+		return nil, nil, missingPathsError(missing)
+	}
+	return out, missing, err
+}
+
+// MissingPathsNote: what the agent is told about the paths left out ("" = none).
+func MissingPathsNote(labels []string) string {
+	if len(labels) == 0 {
+		return ""
+	}
+	return " Left out, not found on disk: " + strings.Join(labels, ", ") + ". If they moved, save the note again with the right paths."
+}
+
+func missingPathsError(labels []string) error {
+	return MemoryInputError{"paths: not found on disk: " + strings.Join(labels, ", ")}
+}
+
+// resolveNotePaths returns the paths that can be saved and the labels of the new ones missing on disk.
+func (s *Store) resolveNotePaths(projectID int64, home Folder, raw []string, keep []NotePath) ([]NotePath, []string, error) {
 	folders, err := s.ListFolders(projectID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	seen := map[NotePath]bool{}
 	var out []NotePath
 	for _, r := range raw {
 		p, err := ResolveNotePath(folders, home, r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !seen[p] {
 			seen[p] = true
@@ -147,7 +179,7 @@ func (s *Store) ResolveNotePaths(projectID int64, home Folder, raw []string, kee
 		}
 	}
 	if len(out) > MaxNotePaths {
-		return nil, MemoryInputError{fmt.Sprintf("paths: at most %d files per note", MaxNotePaths)}
+		return nil, nil, MemoryInputError{fmt.Sprintf("paths: at most %d files per note", MaxNotePaths)}
 	}
 	kept := map[NotePath]bool{}
 	for _, k := range keep {
@@ -159,14 +191,12 @@ func (s *Store) ResolveNotePaths(projectID int64, home Folder, raw []string, kee
 			fresh = append(fresh, p)
 		}
 	}
-	if missing := MissingNotePaths(folders, fresh); len(missing) > 0 {
-		labels := make([]string, len(missing))
-		for i, m := range missing {
-			labels[i] = NotePathLabel(folders, m)
-		}
-		return nil, MemoryInputError{"paths: not found on disk: " + strings.Join(labels, ", ")}
+	var labels []string
+	for _, m := range MissingNotePaths(folders, fresh) {
+		labels = append(labels, NotePathLabel(folders, m))
+		out = slices.DeleteFunc(out, func(p NotePath) bool { return p == m })
 	}
-	return out, nil
+	return out, labels, nil
 }
 
 // NoteCovers: does a note on `note` (a file, or a folder when Path is "") cover `file`?

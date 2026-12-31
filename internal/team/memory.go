@@ -57,7 +57,13 @@ func forgotText(v store.MemoryVersion) string {
 }
 
 // Remember creates or replaces an entry. task = optional "T-N"; defaults to the run's task.
-func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
+func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (reply string, rerr error) {
+	var missing []string // paths left out: not on disk
+	defer func() {
+		if rerr == nil {
+			reply += store.MissingPathsNote(missing)
+		}
+	}()
 	key, task := in.Key, in.Task
 	t.work.Lock()
 	defer t.work.Unlock()
@@ -90,7 +96,7 @@ func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 				keep = old.Paths
 			}
 		}
-		if w.Paths, err = t.st.ResolveNotePaths(c.ProjectID, store.HomeFolder(a, folders), in.Paths, keep); err != nil {
+		if w.Paths, missing, err = t.st.FoundNotePaths(c.ProjectID, store.HomeFolder(a, folders), in.Paths, keep); err != nil {
 			return "", memoryErr(key, err)
 		}
 	}

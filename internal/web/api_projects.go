@@ -211,6 +211,8 @@ type projectCard struct {
 	ModRequests int `json:"modRequests"`
 	// HookRequests: open command hooks proposed by agents (the user approves them)
 	HookRequests int `json:"hookRequests"`
+	// SkillProblems: skills an agent reported as at odds, or of no use here (the user decides)
+	SkillProblems int `json:"skillProblems"`
 	// LibraryProposals: items proposed by agents in the project, awaiting a decision (count in "N need you")
 	LibraryProposals int `json:"libraryProposals"`
 	// CostUSD / Tokens: the total of the project agents' runs ("Total cost" column)
@@ -280,6 +282,8 @@ type projectDetail struct {
 	ModRequests []modRequestView `json:"modRequests"`
 	// HookRequests: the open hook requests (always non-nil)
 	HookRequests []hookRequestView `json:"hookRequests"`
+	// SkillProblems: the open skill reports (always non-nil)
+	SkillProblems []skillProblemView `json:"skillProblems"`
 	// Recurring: the project's recurring tasks (always non-nil)
 	Recurring []recurringView `json:"recurring"`
 	// Links: the linked projects (always non-nil)
@@ -319,6 +323,11 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 	if c.ModRequests, err = s.st.CountOpenModRequests(p.ID); err != nil {
 		return projectCard{}, nil, nil, nil, err
 	}
+	skills, err := s.st.OpenSkillProblems(p.ID)
+	if err != nil {
+		return projectCard{}, nil, nil, nil, err
+	}
+	c.SkillProblems = len(skills)
 	if c.HookRequests, err = s.st.CountOpenHookRequests(p.ID); err != nil {
 		return projectCard{}, nil, nil, nil, err
 	}
@@ -505,7 +514,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		}
 		views[i].FromProject = name
 	}
-	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, HookRequests: needs.HookRequests, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived,
+	d := projectDetail{projectCard: c, Agents: []agentView{}, Tasks: views, Stages: stages, UserDecides: []int64{}, UserCanDecide: []int64{}, Questions: needs.Questions, Stuck: needs.Stuck, Access: needs.Access, AgentRequests: needs.AgentRequests, MCPRequests: needs.MCPRequests, ModRequests: needs.ModRequests, HookRequests: needs.HookRequests, SkillProblems: needs.SkillProblems, Recurring: recurring, Links: links, WorkRequests: needs.WorkRequests, FillIns: needs.FillIns, LibraryProposals: needs.LibraryProposals, Archived: archived,
 		ClaudeHooks: s.team.LiveHooks(p.ID)}
 	for _, t := range tasks {
 		if s.team.UserDecides(t, agents, p.Autonomy) {

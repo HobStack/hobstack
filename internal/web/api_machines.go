@@ -62,6 +62,7 @@ func (s *Server) listMachines(w http.ResponseWriter, r *http.Request) {
 	if !s.machinesOK(w) {
 		return
 	}
+	s.machines.Wake() // a page opened: a computer that was off may be on now
 	writeJSON(w, http.StatusOK, s.machinesView())
 }
 

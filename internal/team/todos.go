@@ -9,6 +9,9 @@ import (
 	"hobstack/internal/store"
 )
 
+// errNotYours: the task belongs to another agent (todoTask still returns it)
+var errNotYours = errors.New("is not assigned to you")
+
 // todoTask: the task from the argument or the current one; only its assignee or the one who reported
 // on it can touch it (report_done may move the task to another assignee, e.g. into the next stage).
 func (t *Team) todoTask(c mcp.Caller, ref string) (store.Task, store.Agent, error) {
@@ -33,7 +36,7 @@ func (t *Team) todoTask(c mcp.Caller, ref string) (store.Task, store.Agent, erro
 		return task, a, err
 	}
 	if task.AssigneeID != c.AgentID && !t.reportedBy(task, a) {
-		return task, a, fmt.Errorf("%s is not assigned to you", task.Ref())
+		return task, a, fmt.Errorf("%s %w", task.Ref(), errNotYours)
 	}
 	return task, a, nil
 }
@@ -187,6 +190,9 @@ func (t *Team) CommentTask(c mcp.Caller, ref, text string) (string, error) {
 	t.work.Lock()
 	defer t.work.Unlock()
 	task, a, err := t.todoTask(c, ref)
+	if errors.Is(err, errNotYours) {
+		return t.leadComment(task, a, text)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -194,6 +200,52 @@ func (t *Team) CommentTask(c mcp.Caller, ref, text string) (string, error) {
 	t.markCommented(a.ID)
 	t.emit(c.ProjectID, "task", task)
 	return "Comment added to " + task.Ref() + ".", nil
+}
+
+// leadComment: a lead writes on a task of its team (direct or below): the text stays on the task and goes to the agent
+// that has it. Only while the work is ahead or going on; after that the change is a send-back or a new task.
+func (t *Team) leadComment(task store.Task, lead store.Agent, text string) (string, error) {
+	agents, err := t.st.ListAgents(task.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	who, ok := store.FindAgent(agents, task.AssigneeID)
+	if !ok || !leads(lead.ID, who, agents) {
+		return "", fmt.Errorf("%s is not assigned to you or your team", task.Ref())
+	}
+	switch task.Status {
+	case store.StatusQueued, store.StatusInProgress:
+	case store.StatusDone:
+		return "", fmt.Errorf("%s is done, %s no longer works on it: give the change as a new task (mcp__team__create_task with continues: %q)", task.Ref(), who.Name, task.Ref())
+	default:
+		return "", fmt.Errorf("%s is in status %s, %s does not work on it now: the one who decides on it asks for the change with mcp__team__send_back", task.Ref(), task.Status, who.Name)
+	}
+	if err := t.noteOnTask(task, who.ID, clip(fmt.Sprintf("Note from %s, your lead, on %s (%s): %s", lead.Name, task.Ref(), task.Title, text))); err != nil {
+		return "", err
+	}
+	t.taskMsg(task, "comment", lead.Name, who.Name, lead.Name+" commented", text)
+	t.emit(task.ProjectID, "task", task)
+	t.mu.Lock()
+	ar, running := t.active[who.ID]
+	t.mu.Unlock()
+	if running && ar.taskID == task.ID {
+		return fmt.Sprintf("Comment added to %s. %s is working on it right now and reads the note only after this run, so its report may not include it: check it, and send it back if needed.", task.Ref(), who.Name), nil
+	}
+	return fmt.Sprintf("Comment added to %s; %s gets it when it works on it.", task.Ref(), who.Name), nil
+}
+
+// leads: is the agent above a, at any level?
+func leads(id int64, a store.Agent, team []store.Agent) bool {
+	for range team { // at most one step per agent, also if the graph had a loop
+		if a.ParentID == nil {
+			return false
+		}
+		if *a.ParentID == id {
+			return true
+		}
+		a, _ = store.FindAgent(team, *a.ParentID)
+	}
+	return false
 }
 
 func plural(n int, one, many string) string {

@@ -194,3 +194,21 @@ func TestPackageDenialKeepsInstallCommand(t *testing.T) {
 		t.Fatalf("%+v", rs)
 	}
 }
+
+// A command on HobStack's own database is refused on purpose: no card to approve it, with Shell or without.
+func TestDenialOnOwnDataMakesNoRequest(t *testing.T) {
+	f := setup(t)
+	for _, tools := range [][]string{{"shell"}, {}} {
+		a := f.lead
+		a.Tools = tools
+		cmd := `sqlite3 ~/.hobstack/hobstack.db "SELECT 1"`
+		tk := &store.Task{ProjectID: f.p.ID, Title: "T", AssigneeID: a.ID}
+		if err := f.st.CreateTask(tk); err != nil {
+			t.Fatal(err)
+		}
+		f.tm.recordDenials(activeRun{projectID: f.p.ID, taskID: tk.ID}, a, []runner.Denial{{Tool: "Bash", Detail: cmd, Command: cmd}})
+	}
+	if reqs, err := f.st.ListOpenAccessRequests(f.p.ID); err != nil || len(reqs) != 0 {
+		t.Errorf("%+v %v", reqs, err)
+	}
+}

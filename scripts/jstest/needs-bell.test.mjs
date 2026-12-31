@@ -192,3 +192,15 @@ test("a remote task row opens the task inside the machine's page", () => {
   const r = bellRows(all.projects[0]).find((x) => x.key === "m1/s:9");
   assert.equal(r.href, "#/m/m1/p/3/tasks/9");
 });
+
+test("skill problem row: one Stop per skill, Keep all; not useful = Turn off here", () => {
+  const [a] = needRows(proj(2, "Shop", { skillProblems: [{ id: 5, kind: "conflict", title: "caveman and ponytail contradict each other", why: "one drops the closing line",
+    skills: [{ id: 3, name: "caveman", everywhere: true }, { id: 4, name: "ponytail" }] }] }));
+  assert.equal(a.key, "sk:5");
+  assert.equal(a.text, "caveman and ponytail contradict each other: one drops the closing line");
+  assert.deepEqual(a.actions.map((x) => [x.label, x.path, x.body]), [
+    ["Stop caveman", "/api/skill-problems/5/stop", { itemId: 3 }], ["Stop ponytail", "/api/skill-problems/5/stop", { itemId: 4 }],
+    ["Keep all", "/api/skill-problems/5/keep", undefined]]);
+  const [b] = needRows(proj(2, "Shop", { skillProblems: [{ id: 6, kind: "unused", title: "t", why: "w", skills: [{ id: 3, name: "laravel-rules" }] }] }));
+  assert.deepEqual(b.actions.map((x) => x.label), ["Turn off here", "Keep it"]);
+});

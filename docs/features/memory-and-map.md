@@ -23,7 +23,7 @@ how a flow or area of the code works, so agents read less code. Migration 055: p
 the kind is fixed at creation (a write of the other kind is MemoryKindError, 400 through the API; a duplicate key on POST is ErrMemoryExists, 409); code notes are always permanent (the store forces ttl 0); rules keep MaxMemoryEntries 200, code notes MaxCodeNotes 300.
 store/code_notes.go resolves paths (absolute, "<folder name>/path" or relative to the writer's folder / the first folder; one folder never strips a
 folder-name prefix, with several the prefix wins unless that target is missing and the home-relative path exists), refuses a new path that does not
-exist (the ones a note already had stay) and computes staleness: Done tasks with task_changes on the note's paths accepted after confirmed_at, or
+exist (the ones a note already had stay; from an agent's remember the missing ones are left out and named in the answer, refused only when none exists) and computes staleness: Done tasks with task_changes on the note's paths accepted after confirmed_at, or
 missing paths (amber badge, task refs). The MCP tools remember / recall / search_memory take kind and paths (search is ranked by words and
 paths; recall shows the paths and the staleness; only a write confirms a note, an unchanged one included, which also moves its task_id so the writer's own task never flags it); the turn (prompt/memory.go) lists the rules index as before plus code
 note hints for the task's files, and the rule howCodeNotes (in the system prompt: read the note first, write one after learning a flow) makes each agent start a new Claude session once after the update. internal/codenotes: the init run ("Map the code into memory" /

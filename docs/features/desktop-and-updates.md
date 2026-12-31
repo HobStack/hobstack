@@ -147,3 +147,9 @@ feedbackAsk (nil = on); GET /api/feedback {due, ask, repo, version, os} (the fir
 PUT {ask?, snooze?} (snooze = now + 7 days: Send, Later, Esc, outside click). app.js calls maybeAskFeedback after the first route: once per
 page load, 5 s later, only after the intro and never over .cs-overlay / .upd-overlay / .modal-overlay. Settings > General > Feedback: the
 weekly switch and Send feedback… (the same popup at any time). Report a bug: the same popup with kind "bug" (other texts, template=bug.md: .github/ISSUE_TEMPLATE/bug.md gives the label bug; it does not move the weekly question), in Settings > General > Feedback and, with Feedback, under the side menu's links (ui.js sideMenu .side-extra, shown only with menu side; feedback.js imported on click).
+
+Done (old run logs): logs/runs keeps 30 days (main.go sweepRunLogs, at startup and daily; runner.RemoveOldLogs, by the file's last write). Only the
+raw stream-json of a run goes; tasks, messages, costs and tokens are in the database and nothing in the UI reads the files after the run.
+
+Done (older version on newer data): store.Open refuses a database with more migrations than the binary knows (ErrNewerDatabase), before touching it.
+The message goes to stderr, the Windows message box or, on macOS with no terminal (start at login), a notification.

@@ -40,6 +40,9 @@ first, and the request's card is in Needs you.
 - **MCP sign-in**: a server that needs signing in shows Connect.
 - **A new agent** a lead wants to add, or **work** a linked project requests: Approve / Dismiss.
 - **A hook** an agent wants to add that runs a command: the exact command, Approve / Decline.
+- **Skills that do not work out**: two always-on skills that ask for opposite things ("Stop <skill>" = no longer loaded by
+  itself, "Keep all"), or one that is of no use in the project ("Turn off here", "Keep it"). The project's lead finds them;
+  what you keep is not asked again.
 - **A mod** an agent proposed: review and install, or decline.
 - **CLAUDE ACCOUNT**: "Claude account <name> failed": Open Settings to replace the token or check it, then Start team.
 
