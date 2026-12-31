@@ -3,7 +3,8 @@
 How it works and why. Read before changing this area; keep it up to date.
 
 Done (terminal panel, spec in docs/superpowers/specs/2026-12-31-hobstack-terminal-design.md): the user's own shell inside a project, in a panel above
-the git and Docker bar (both in `.ws-dock`), on every section. Opened by `>_ Terminal` at the bar's right end or Ctrl+` (terminal.js; the bar now shows
+the git and Docker bar (both in `.ws-dock`), on every section. Opened by `>_ Terminal` at the bar's right end or Cmd+T / Ctrl+T (also Ctrl+`; open without the
+keyboard = focus, else hide; nothing under an open modal) (terminal.js; the bar now shows
 on a project without git or compose files too, when the terminal is available). One tab per shell, always opened in the project's path (its first
 folder; the user asked for no folder question on +); x closes it, after a confirm when a command runs; `exit` closes its tab; the last tab closed hides the panel. The top edge drags the
 height (localStorage "hobstack-term-height"); the panel comes back open with the same tab ("hobstack-term-open-<pid>"). Ask Kai's button stands above the

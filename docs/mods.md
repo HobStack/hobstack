@@ -152,7 +152,7 @@ anything that comes from outside.
 `"space"`. Modifiers: `mod` (Cmd on macOS, Ctrl elsewhere), `ctrl`, `meta`, `shift`, `alt`. The key is compared with
 `event.key` in lower case, and modifiers must match exactly. Two limits: `+` itself cannot be bound, and `shift` with
 a digit never matches (with shift, `event.key` is the symbol, such as `!`, not `1`). A key without Cmd / Ctrl / Alt is
-ignored while the user types in a field. HobStack's own shortcuts (`mod+k`, `mod+p`, `mod+f`, `mod+c`,
+ignored while the user types in a field. HobStack's own shortcuts (`mod+k`, `mod+p`, `mod+t`, `mod+f`, `mod+c`,
 `mod+shift+c`, `mod+enter`, `mod+,`, `escape`, `mod+1` to `mod+9`) always win; a mod key on one of them is listed
 in Settings > Mods as a clash.
 

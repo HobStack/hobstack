@@ -7,6 +7,7 @@ import { el, toast } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
 import { devIcon } from "./devbar.js";
 import { EMBEDDED } from "./embed.js";
+import { isMac, modKey } from "./code-explorer.js";
 
 // taken at load, before any mod runs, and removed from the global: only this module has it. "" = in a browser, no terminal
 const APP_KEY = window.hobstackApp?.terminalKey || "";
@@ -56,12 +57,14 @@ function themeColors() {
   return t;
 }
 
-const isToggle = (e) => e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.code === "Backquote";
+// the shortcut: Cmd+T (macOS; Ctrl+T stays with the shell) / Ctrl+T, and Ctrl+` as in editors
+const isToggle = (e) => !e.altKey && !e.shiftKey &&
+  ((modKey(e) && e.key.toLowerCase() === "t") || (e.ctrlKey && !e.metaKey && e.code === "Backquote"));
 
 // mountTerminal: { panel, button, destroy }. folders() = the project's folders [{id, name}].
 export function mountTerminal({ projectId, folders }) {
   const base = `/api/projects/${projectId}/terminals`;
-  const button = el("button", { type: "button", class: "devbar-chip term-toggle", title: "Terminal (Ctrl+`)", hidden: true,
+  const button = el("button", { type: "button", class: "devbar-chip term-toggle", title: `Terminal (${isMac ? "⌘T" : "Ctrl+T"})`, hidden: true,
     onclick: () => toggle() }, el("span", { class: "term-prompt", "aria-hidden": "true" }, ">_"), "Terminal");
   const tabs = el("div", { class: "term-tabs", role: "tablist", "aria-label": "Terminals" });
   const add = el("button", { type: "button", class: "term-btn", title: "New terminal", "aria-label": "New terminal", onclick: () => create() }, "+");
@@ -256,7 +259,14 @@ export function mountTerminal({ projectId, folders }) {
     themeT = setTimeout(() => { const t = themeColors(); for (const v of views) v.term.options.theme = t; }, 300);
   });
   themes.observe(document.documentElement, { attributes: true });
-  const onKey = (e) => { if (isToggle(e) && !button.hidden) { e.preventDefault(); toggle(); } };
+  const onKey = (e) => {
+    if (!isToggle(e) || button.hidden) return;
+    e.preventDefault();
+    if (e.repeat || document.querySelector(".modal-overlay, .hs-dialog-overlay, .upd-overlay, .iv-overlay, .devbar-modal")) return; // not under an open window
+    // open but the keys go elsewhere: to the terminal first, the next press hides it
+    if (!panel.hidden && current && !panel.contains(document.activeElement)) current.term.focus();
+    else toggle();
+  };
   document.addEventListener("keydown", onKey);
 
   // init: once the project is known. Not inside another machine's frame, nor where the server has no terminal.

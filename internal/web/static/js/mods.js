@@ -17,7 +17,7 @@ import { confirmDialog } from "./dialog.js";
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const ACTIVATE_BUDGET_MS = 5000; // a slower activate() is only a console warning
 // the core shortcuts: a mod key on one of them is logged (the core handler wins anyway: it calls preventDefault)
-const CORE_KEYS = ["mod+k", "mod+p", "mod+f", "mod+c", "mod+shift+c", "mod+enter", "mod+,", "escape",
+const CORE_KEYS = ["mod+k", "mod+p", "mod+t", "mod+f", "mod+c", "mod+shift+c", "mod+enter", "mod+,", "escape",
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `mod+${n}`)];
 
 // registry: what the loaded mods registered, by place ("project-tab", "task-tab", "sidebar", "command", "key",
