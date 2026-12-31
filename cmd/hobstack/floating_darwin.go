@@ -612,7 +612,42 @@ static void hsQuickPlace(void) {
 	[hsQuick setFrame:NSMakeRect(x, y, w, h) display:YES];
 }
 
+// hsTypingAid: the window under the cursor helps with writing here (the emoji picker, an input method, dictation)
+static BOOL hsTypingAid(void) {
+	NSInteger n = [NSWindow windowNumberAtPoint:NSEvent.mouseLocation belowWindowWithWindowNumber:0];
+	NSArray *found = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, (CGWindowID)n));
+	NSNumber *pid = [found.firstObject objectForKey:(__bridge NSString *)kCGWindowOwnerPID];
+	NSString *path = pid == nil ? nil : [NSRunningApplication runningApplicationWithProcessIdentifier:pid.intValue].bundleURL.path;
+	return path != nil && [path containsString:@"/Input Methods/"];
+}
+
+// hsQuickWatch: while the small window is open, a click in another app closes it. A press that moves is a drag, which may be a
+// file on its way to the chat, so a left click counts when the button is let go. The clicks on HobStack's own windows do not come here.
+static id hsQuickMonitor;
+static void hsQuickWatch(BOOL on) {
+	if (!on && hsQuickMonitor != nil) {
+		[NSEvent removeMonitor:hsQuickMonitor];
+		hsQuickMonitor = nil;
+	}
+	if (!on || hsQuickMonitor != nil) return;
+	__block NSPoint from = NSZeroPoint;
+	__block BOOL pressed = NO;
+	hsQuickMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp | NSEventMaskRightMouseDown
+		handler:^(NSEvent *e) {
+			NSPoint at = NSEvent.mouseLocation;
+			if (e.type != NSEventTypeLeftMouseUp) {
+				from = at;
+				pressed = !hsQuickPicking && !hsTypingAid();
+				if (e.type == NSEventTypeLeftMouseDown) return;
+			}
+			BOOL click = pressed && hypot(at.x - from.x, at.y - from.y) < HS_FLOAT_CLICK;
+			pressed = NO;
+			if (click) dispatch_async(dispatch_get_main_queue(), ^{ hsQuickClose(); }); // not from inside its own handler
+		}];
+}
+
 static void hsQuickClose(void) {
+	hsQuickWatch(NO);
 	if (!hsQuickShown()) return;
 	[hsQuick.web evaluateJavaScript:@"window.hsQuick && hsQuick.hidden()" completionHandler:nil];
 	[hsQuick orderOut:nil];
@@ -654,6 +689,7 @@ static void hsQuickToggle(void) {
 	hsQuickPlace();
 	[hsQuick makeKeyAndOrderFront:nil];
 	[hsQuick shown];
+	hsQuickWatch(YES);
 }
 
 // hsFloatFollow: the mouse moves over the other apps, while the button is on (mouse events need no permission)

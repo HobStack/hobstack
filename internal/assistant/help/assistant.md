@@ -146,8 +146,8 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 - **A click on the icon or on its bubble**, while it has something to say, goes straight there: a question or a suggestion opens in its window over `#/kai`, a change that
   waits for Apply opens the chat, a lead's message opens that lead's chat; a plain message or a reminder opens in Quick Chat (on Windows, the chat in HobStack). With nothing to say, a click only makes it react.
 - **Quick Chat** is a small window with the same
-  chat: write, get the answer and Apply changes there, without leaving the app you are in. It stays open while you work elsewhere; Esc, × or
-  Close Quick Chat in the menu closes it, and what you typed is kept. Drag it by its top, or drag the icon: they move together. Drag an edge or a corner to resize it; the size is kept. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.
+  chat: write, get the answer and Apply changes there, without leaving the app you are in. A click outside it, Esc, × or
+  Close Quick Chat in the menu closes it (dragging a file to it does not), and what you typed is kept. Drag it by its top, or drag the icon: they move together. Drag an edge or a corner to resize it; the size is kept. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.
 - Its settings → **Display** → **Bubble next to the desktop icon** (macOS and Windows, with the Floating button on the desktop): while something from it is unread it says a few funny words
   beside its icon, another line after 10 minutes and after an hour, and they stay there until you read its chat: **Ready-made phrases**, **Written by** the assistant (about what it just did) or **Off**.
 - Its settings → **Persona** (`#/kai/settings`) changes who answers: **Picture** (Choose an avatar… = one of 36
