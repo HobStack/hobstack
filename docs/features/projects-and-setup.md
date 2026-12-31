@@ -50,10 +50,14 @@ General and Team in two columns from 1200 px, the other tabs one column (max 880
 show the number turned on; ?tab=team|links|commands|skills|mcp|tools in the address (changed through replaceState, the panes stay in
 the page, so unsaved fields are not lost). libraryInstalls(pid, kind, onRows).
 
-Done (funny names for new agents): static/js/agent-names.js (AGENT_NAMES, 159 names from docs/ideas/agent-names.csv,
-max 40 characters, no "You"; randomAgentName(taken, avoid) picks a free one, otherwise "New agent N"). The wizard (new project and per folder) offers the analyst
-20 random free names from the same list (internal/agentnames, names.txt kept equal to agent-names.js by a test; Session.names, the line
-"Names to use for the new agents" in the turn) and its rule says to use them as written. The AI draft gets 10 free names the same way ("Names to choose from"), and add_agent's
-name is optional: without one, team.freeAgentName picks a free name (not in the team nor in open agent requests) and the result
-says it. The New agent page comes with the
-proposed name and the 🎲 dice in the field (another name; it does not count as touched, so the AI draft can replace it); the new agent on the canvas also takes a name from the list.
+Done (New project asks where it starts): step 1 of the wizard is setup-start.js (setup-start-logic.js tested): A folder on this computer | A git repository | From scratch, nothing chosen at first, then only what that needs;
+model and account under Options. The description is required only when there is nothing to read (setup.EmptyDir: no files or only .git; GET /api/setup/folder?path= -> {exists, empty}), else it is an optional note. Git: POST /api/setup/clone
+{url, dir} (devstate.RepoURL: https / http / ssh / git / git@host: and owner/repo = GitHub, never local paths or ext::; devstate.Clone into <dir>.cloning-<hex>, renamed at the end, an existing folder with files refused, the user's own git access, no
+password prompts) answers one JSON object per line ({progress} ..., then {path, empty} or {error, command, git}: devstate.CloneError says what to do, on which computer, with the command that signs git in); closing the request cancels it. Create goes to #/p/<id>/chat, where the root lead's first message (web.leadHello, only with
+setupId, so not for projects the assistant makes) asks what to start with; no run is started for it. The folder mode (agents for a folder of a project) keeps its own step 1.
+The chat beside the proposal (step 3, hobstack-chat.js) is the assistant's: its name, picture and personality (setup.Manager.Persona, set by web.SetSetup; chatTurn puts them in the turn, so the analyst's session and its system
+prompt stay), a conversation of its own, not the one of #/kai; the Ask Kai button hides while it is on the page.
+
+Done (git from the start): a new project's empty folders become repositories (web.startGit, on only through SetStartRepos in main; devstate.StartRepo: init.defaultBranch or main, .gitignore, "First commit"; not inside another repository, a folder with files is left alone;
+setup.EmptyDir counts .git + .gitignore as empty). A repository with no remote (GitState.hasRemote) has the address form in the Git panel: POST /git/{folder}/connect {url, commit} (commit of the changed files, remote add origin, pushWithHooks; a push not made takes the remote out
+again; devstate.ConnectError says why). Worktrees: devstate/worktrees.go, "N worktrees" in the bar and a tab in the Git panel (branch, folder, changed files, last commit; read only).

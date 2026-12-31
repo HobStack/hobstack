@@ -99,10 +99,10 @@ themselves, the direct team or the first stage (root), and only on the tasks in 
 user's tasks. recurring_tasks.created_by (migration 032), "Created by <agent>" in the Recurring panel; the trim and the limits of the
 title / description are in team (RecurringInput.clean), shared with the UI.
 
-Done (steps for the user only when really needed): user_steps (report_done) are only what the agent could not do and
-maybe only a human can (visual check, account, device); the commands, tests and checks it runs by itself and says so in the
-report (howLeftForUser, the description of user_steps). With Full autonomy the prompt adds howAutoSteps, and the steps (task_todos kind
-step) no longer go into "need you" (store.ListFillIns(pid, withSteps=!autonomy)); they stay on the task, in Your steps.
+Done (steps for the user only when really needed): user_steps (report_done) are only what the delivered work cannot run without, in this project, and the agent
+cannot do (sign in, add a key); asking other people, a deploy or check for later, looking at or trying the work and advice are never steps: one line in the summary when it matters,
+not_done for what was not checked (howLeftForUser, the description of user_steps). With Full autonomy the steps (task_todos kind step) also do not go into "need you"
+(store.ListFillIns(pid, withSteps=!autonomy)); they stay on the task, in Your steps.
 
 Done (files committed on a task): gitsnap.Changes also returns the files that only went into a commit made in the run (already
 modified at start, the same content; the new HEAD descends from the old one, so not reset/checkout back), with the diff from the
@@ -148,7 +148,7 @@ field in another shape ("a", a JSON-encoded list, a non-string item, met 1.7) is
 met stays in report_done's schema on every task (the tool list is per run, not per task). The New task form checks Done when
 (5 items, 120 characters) before sending; server errors say "Done when".
 The New task form is a modal (workspace.js openTaskForm), opened over any section of the project by + Task, a column's
-"+ Add a task" (the stage preselected) and the agent's Give task (the agent preselected); Esc / a click outside ask before
+"+ Add a task" (the stage preselected); Esc / a click outside ask before
 dropping filled-in text or files. It no longer opens above the board.
 
 Done (how it works on tasks): report_done takes an optional how_it_works {flow (max 600), parts (1-12 x {name 80, file 200 relative
@@ -167,3 +167,22 @@ a task made from the answer to a root's chat question is the root's own (taskFro
 ownRootTask closes it after the root's run; Reconcile's pendingNotes keeps a note tied to a task the agent still has (Queued / In
 progress) for that task's run also without a session per task, so a chat run started first (a decision, Run now) no longer takes the
 answer; on pause, without a session per task, the answer still wakes the agent at once.
+
+Done (tasks that wait for the user's OK): tasks.held (migration 078), always together with stopped, so every rule for a stopped task holds for it: New task has "Wait for my OK", POST tasks
+takes hold, the assistant's create_task too. Nobody hears of it (no note to the agent) until Approve = POST /api/tasks/{id}/resume (team.ResumeTaskVia, "You approved it"); assigning it or moving it
+between columns keeps it held; take_task on it is refused unless the user's message names it (namesTask). The assistant approves with resume_task, at once only when the user asked (never direct otherwise in Mixed).
+
+Done (a lead stops and deletes tasks): the MCP tools stop_task / resume_task / delete_task (root leads, chat runs, only from a user message, requestOf; team/lead_control.go): the task menu's Stop / Resume / Delete on any task of the project, "(via <lead>)" in the history;
+a held task is resumed only by a message that names it. A task the lead made itself (not ByUser, not held) it also deletes unasked, when the plan changed ("Atlas deleted it, no longer needed").
+
+Done (wake at the end of a long command): the MCP tools run_long_command {command, label, then} / stop_long_command (runs on a task, agents that write; team/long_command.go; the prompt rule howLong). HobStack starts the command
+(internal/longrun): `hobstack cmd-run <dir>` in a session of its own (projects/<pid>/commands/<id>/: command.json, output.log, pid, result.json) holds a file lock while it runs, so longrun.Wait hears the end from the system (flock / LockFileEx), no polling, and the
+same way after a restart of HobStack (team.recoverLong); a lock let go with no result.json = interrupted. Table long_commands (migration 080). The task waits In progress like one waiting on a linked project (run.go, stuck.go, notWaitingCommand, resumeWaiting,
+report_done refused meanwhile); at the end a note tied to the task (how, how long, the plan, the last 3000 bytes of output) and back to Queued; a command that ended before its run did requeues the task at the run's end (LongCommandEndedInRun).
+prompt.LongCommandProblem lets through only what it can check for sure: the Ask / Block rules minus the task's grants, package installs, no $( ), heredoc, &, wrappers, code on an interpreter's command line, nor git; refused in a project with an enabled PreToolUse hook.
+Max 3 per project, one per task; after 2 h long_ask = asked: Needs you (key lc:<id>), POST /api/tasks/{id}/command/leave or Stop. Stop task / Delete / deleting the project end it (TERM, then KILL after 5 s); Stop team does not. The files it
+changes are not in the task's Changes. The Windows side (LockFileEx, taskkill) only compiles, not tried on a real machine.
+
+Done (split only when it helps, tasks that wait for others): howLead tells a lead to split work only when the parts are independent or need different agents, else one task. create_task takes after (["T-5"], max 5; tasks.after_ids, migration 088; team/after.go): the task
+stays in Queued until those are Done (a deleted one no longer counts), Reconcile skips it, its turn then has their outcomes (TurnContext.After). Refused when it would wait for the task being split (that one waits for its subtasks). Shown as "Starts after T-5"
+(card, status line, work column); Start now in the task = POST /api/tasks/{id}/resume on a task that is not stopped (startNow); take_task clears it too.

@@ -34,6 +34,7 @@ tab keeps when its project was last on screen ("hobstack-tab-seen", the current 
 ones close on their own, never the current one; only Monday-Friday time counts (weekdayMs, local time), so tabs do not close over the weekend,
 and "1 week" = 5 weekdays (the old 7-day value is mapped); a tab with no time yet starts counting then (project-tabs-logic.js pruneTabs, tested).
 The tab's x always keeps its place (visibility only), so the tabs do not move on hover.
+A right click on a tab (tab-menu.js) pins it: "hobstack-tabs-pinned" (+ "-leads"), pinned first (pinnedFirst, tested), the pin in the x's place (click = unpin), never pruned nor pushed out, not counted in the 8.
 The transition between pages (app.js route): the new page is drawn hidden (.view-pending, absolute over #view) while the old one
 stays on screen faded (.view-leaving, only under the top bar: .ws-body on a project); when r.view ends (or after 2.5 s)
 the old one leaves, scroll to top and an opacity fade (no transform: it would move the fixed elements). The thin .route-progress bar
@@ -55,14 +56,6 @@ to the root lead, opening that chat) is the last row; without the assistant, no 
 its own table search instead (Cmd/Ctrl+K focuses it). The pure logic is in omnibox-logic.js, tested with
 `node --test scripts/jstest/*.test.mjs` (Node 22; a directory argument does not work).
 
-Done (onboarding, spec in docs/superpowers/specs/2026-11-30-hobstack-onboarding-design.md): onboarding.js. On #/ the first time, a 5-step
-intro modal (what HobStack is, project = folders + team, the board, Needs you, ⌘K and tabs; Back / Next / Skip, Esc, arrows; the end
-"Set up a project with AI" or "I'll look around"), never over the Claude setup page (app.js waits for claude-setup.claudeChecked; closing that
-page calls maybeShowIntro) or the update window. Then each page shows once a tip card ("Got it") at the top of .ws-main / .page /
-.settings-page, placed by app.js after every route and on a project's section change (before .lib-page / .lib-item, which redraw); the texts sit in onboarding.js TIPS by page key
-(onboarding-logic.js pageKey, tested; add MCP / skill have none). No tips before the intro is done. localStorage "hobstack-intro-done" /
-"hobstack-tips-seen"; Settings > App "Show tips again" clears both.
-
 Done (project avatars and the theme-driven sidebar, spec in docs/superpowers/specs/2026-12-08-hobstack-project-avatar-sidebar-design.md):
 a project can have an avatar (an uploaded image) instead of its colored initial. projects.avatar (migration 051; "" = the initial,
 "image:<16 hex of the PNG's sha256>.png"; emoji avatars existed briefly and were removed: migration 052 clears them), changed only through store.SetProjectAvatar (UpdateProject never touches it).
@@ -80,7 +73,7 @@ by default (pixel-identical Default). layouts.css: brand name shows the name in 
 only from 1280 px (rail: never); menu side with nav side / rail (from 1101 px) makes the menu the sidebar's last grid row, pinned at the
 bottom (the tabs scroll, the team and the update badge above it), icons only with the label visually hidden in the rail, active / hover
 like the project tabs, and hides .tb-row2 .mainnav; with nav top (and under 1100 px) the menu stays on row 2. Neon night: brand name +
-menu side; Sakura: menu side. .logo-name / .side-menu are in docs/themes.md's stable contract.
+menu side. .logo-name / .side-menu are in docs/themes.md's stable contract.
 
 Done (agent names in bold): on a project's pages every name of one of its agents is bold wherever it appears in text: markdown
 (chat, reports, descriptions, conversation, memory, map notes), the user's messages, the chat's event rows, task titles on cards and
@@ -96,3 +89,25 @@ list or the current project changes (md.js projectRe).
 Done (windows ask before dropping text): dialog.js guardClose(overlay, close, {dirty, busy}) closes a window on a click outside and returns the
 asking close for Esc; with something written it asks "Discard what you wrote?" (Keep editing / Discard). Cancel closes without asking. Every
 new window with fields uses it.
+
+Done (first start: setup, tips; it replaces the text intro of docs/superpowers/specs/2026-11-30-hobstack-onboarding-design.md): setup-first.js maybeShowSetup on the first #/ (after claude-setup.js, never with the
+update window or inside another machine's frame): a panel at the bottom (.first-setup) over the real, inert page; steps in setup-logic.js STEPS (tested: every zone of theme-logic ZONES has its place): how you work, theme, navigation, board, projects,
+chat, done. Each pick is PUT /api/appearance at once and the page behind is the one it changes (pageOf: Kai / a board / Projects). A pick equal to the theme's own value is no override. localStorage "hobstack-setup-step" = where a reload goes on,
+"hobstack-intro-done" = done; a workLayout already chosen elsewhere = done. Skip keeps the choices. Settings > Interface "Set up again" resets both and the tips. The drawings of the zones are in layout-tiles.js, shared with Settings > Appearance.
+onboarding.js keeps the tip card of each page's first visit ("Got it"; texts in TIPS by onboarding-logic.js pageKey, tested; localStorage "hobstack-tips-seen"), none before the setup is done.
+
+Done (assistant layout, spec in docs/superpowers/specs/2026-12-28-hobstack-assistant-layout-design.md): app.json workLayout "assistant" | "board"
+("" = not chosen, shown as the board), read / written through /api/appearance (event "appearance"); work-layout.js holds it in the page
+(html[data-work="assistant"]; always the board inside another machine's frame), themes cannot set it. Chosen in the setup's first step
+(work-choice.js; Skip = board), on a one-time card on Projects (workOffer) and in Settings → Appearance → Layout ("How you work"). In the
+assistant layout the tabs are Kai (kaiTab, no x) and the projects' leads, ids "<project>/<agent>" in their own lists (localStorage
+"hobstack-tabs-leads"..., "hobstack-lead-last" = the lead last talked to per project), "+" = agent-picker over the leads (leadPlus). The rules are in
+lead-logic.js (tested): leadTabs (a gone lead -> the current one, none -> the project's tab) and leadAddress, asked by app.js route() before every page
+(#/p/N -> #/p/N/chat/<lead>; a task over the chat, ?task=, unless the project's own board was the previous address, taken from the hashchange
+event's oldURL; null = the projects' list is read first). The page is the project section "chat" (workspace.js placeChat moves the panel's
+own head, Team dropdown and chat into .lead-page and back; works in the board layout too, by address; no side panel there; drafts kept per
+agent in memory; chatAsks = the agent's chat questions and access requests, the last child of the thread, with no scroll of its own), with kai-work.js workColumn({projectId}) on the right,
+shared with Kai's page. What waits on the user with no task is drawn there too (needs-logic.js chatNeeds, the board's own boxes: needBox), so the work column's rows open the chat (#/p/N/chat, or the asking root lead's), never the board; a row pressed in that very chat brings its box into view.
+
+Done (no blink in the sidebar): project-tabs.js draw keeps each tab's element while it shows the same thing (kits: id -> {key, node}; the highlight and the href change in place) and a new page takes the old page's row of tabs (keepStrip, app.js reveal);
+rail-tip.js does not show a clicked icon's box again until the mouse goes elsewhere.

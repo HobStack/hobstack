@@ -10,27 +10,6 @@ The MCP tool propose_library_item (local MCP only with Shell). API + UI #/librar
 Instructions > Library with secrets per project, "Recent use" on the item's page (with the task's project, linked; tool anchored on <build>/<pid>-<hash>/bin/<name>/ in the
 Bash commands, MCP by mcp__<name>__*, only runs on a task).
 
-Done (MCP install from the registry, spec in docs/superpowers/specs/2026-10-09-foreman-mcp-install-design.md): the package
-internal/mcpregistry searches the official registry (GET /v0/servers, cache 10 min, timeout 10 s, HOBSTACK_MCP_REGISTRY_URL
-only http/https) and builds the command (npx/uvx/docker, without optional runtimeArguments; required arguments or headers
-= not installable) and reads the servers from ~/.claude.json and Claude Desktop with the credential values hidden
-(<hidden>, the server becomes not installable). Library > MCP > + Add server (#/library/mcp/add[?project=]): search, From
-your Claude, Install with a name, the exact command confirmed, the key values for the project (secretValues, used for the
-probe) and Install without test; POST /api/library/install-mcp creates the published item and installs it in the project
-atomically.
-The Add manually form (library.js newForm) takes the arguments and the secret names one per field (row-list.js rowList: remove, "+ Add", Enter adds a row); a pasted command line fills the rows (row-list-logic.js splitArgs, quotes and backslashes kept, tested), a pasted "NAME=value" keeps NAME, and a whole command pasted into Command splits into command + arguments.
-A remote server's secrets are HTTP headers (library.ValidHeaderName, any case; the ones the client sets are refused), sent with the value exactly as written (mcpServer); AUTH_TOKEN stays the shortcut for "Authorization: Bearer <value>". The form has Headers rows with name + value (row-list.js headerList, headerOf / parseHeader tested: a pasted "Name: value" or curl -H fills both); POST /api/library takes secretValues, saved as global keys. Own headers win over OAuth (no probe, no sign-in).
-
-Done (local MCP catalog, spec in docs/superpowers/specs/2026-10-10-hobstack-mcp-catalog-design.md): the official registry
-answers in 5-40 s to new searches, so mcpregistry.Catalog keeps the latest version of each server in
-~/.hobstack/mcp-registry.db (a separate file, schema with user_version, rebuilt if broken). The first full sync
-goes page by page (full_cursor + full_started in meta, resumed after a restart; a rejected cursor = restart from page 1), then
-an update with updated_since = last_sync_at - 1 h (deleted/deprecated and the versions refused by normalize remove the row).
-A goroutine in cmd/hobstack: at startup and every hour if Due (24 h). GET /api/library/registry searches locally when it is
-ready (words with instr, exact name first, 30 per page), otherwise at the registry with a 60 s timeout; the response has catalog
-(state/count/updatedAt/syncing/lastError); /registry/status and POST /registry/sync (202/409). UI: the status row
-with Update now (poll every 3 s while it runs), cancellable search (api() takes signal; errors have status and data).
-
 Done (Add skill from Claude and skills.sh, spec in docs/superpowers/specs/2026-10-10-hobstack-skill-install-design.md): limits of
 200 files / 10 MB for skills; library_sources (migration 031) keeps the item's source. Package internal/skillsrc: skills.sh search,
 the Official list from anthropics/skills, Fetch in two passes pinned to the folder's commit, local sources (Claude Code, claude.ai
@@ -110,3 +89,20 @@ declined): the rows go by cascade (versions, installs, keys, sign-ins), then its
 project loses it from the next run. The status "unpublished" is only left on items of older versions: hidden, and when no project has them
 installed they do not hold their name (library.NameHolder / ReleaseName; itemsHoldingName for "In library"). Item names are lowercased
 on save (library.ValidateInput), so capital letters are not an error.
+
+Done (Add MCP server, spec in docs/superpowers/specs/2026-10-09-foreman-mcp-install-design.md; since 2026-12-29 with no search in the official registry and no local copy of it: startup deletes the old mcp-registry.db): #/library/mcp/add[?project=] has Recommended
+(web/mcp_recommended.go, icons static/mcp-icons/<name>.svg drawn as a mask in the text's color; only servers where HobStack can register by itself: Figma, Asana, Slack and Google refuse or do not offer it), From your Claude (package internal/mcpconfig: ~/.claude.json and
+Claude Desktop, credential values hidden = not installable) and Add manually. Install: a name, the exact command confirmed, the key values for the project (secretValues, used for the probe), Install without test; POST /api/library/install-mcp creates the published item and installs it in the project atomically.
+The Add manually form (library.js newForm) takes the arguments and the secret names one per field (row-list.js rowList: remove, "+ Add", Enter adds a row); a pasted command line fills the rows (row-list-logic.js splitArgs, quotes and backslashes kept, tested), a pasted "NAME=value" keeps NAME, and a whole command pasted into Command splits into command + arguments.
+A remote server's secrets are HTTP headers (library.ValidHeaderName, any case; the ones the client sets are refused), sent with the value exactly as written (mcpServer); AUTH_TOKEN stays the shortcut for "Authorization: Bearer <value>". The form has Headers rows with name + value (row-list.js headerList, headerOf / parseHeader tested: a pasted "Name: value" or curl -H fills both); POST /api/library takes secretValues, saved as global keys. Own headers win over OAuth (no probe, no sign-in).
+
+Done (working skills): planning, debugging, test-first, verify come with HobStack (internal/web/seed/skills, adapted from Superpowers by Jesse Vincent, MIT, each with its LICENSE; seedWorkSkills, once each, made_by "HobStack", default for all projects).
+A description alone hardly ever makes an agent load a skill, so Build adds the "Working skills:" line (library/work_skills.go: when to load which) for those that are on and not always loaded. A user's own skill of the same name is left alone and gets no line.
+The Memory tab's note on a full list has Tidy up: a message to the root lead (memory-logic.js tidyText), which lists every rule with search_memory "*" (team.allRules).
+
+Done (skills only the user starts): claude refuses the Skill tool for a skill with disable-model-invocation: true, so Always load and "/name" failed for it. library/user_only.go takes the line out of the plugin's copy (the Library's files stay); one not always loaded is named in the turn as "only when the user asks" (OnlyAskedLine).
+
+Done (agents' own tools; migration 090): a tool brings test.sh (library/own_tools.go TestTool: run in a temporary copy, 1 min, without the environment's keys; missing / failing = the proposal is refused). Risks (text scan, only what is new against the version in use: commands under an Ask / Block rule,
+other hosts, network, unreadable files) -> library_items.review, shown on the card (toolReview). team/own_tools.go: propose_library_item with a published tool's name = its next version: no reasons = published at once (PublishToolUpdate moves the installs that were on the version before), else a library_updates row (one per
+tool, key lu:<id>, same publish / decline routes; ListOpenProposals returns it with Update). Versions → Use again = POST /api/library/{id}/go-back (an old version's files as the next version). report_tool_problem (all agents): projects.is_tool (Settings → General "This project is a tool") = a work request already approved to
+that project's root, else how to repair it. A tool project's root is told to publish (toolProjectTurn, toolNotPublished once per run). The assistant's order_tool (also in its daily look, one a day, commands counted >= 5 times by habits.go) = team.OrderTool, a task for the root; onlyMadeTool: no user review when only the proposal is left.

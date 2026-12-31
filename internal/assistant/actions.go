@@ -220,6 +220,8 @@ var elsewhere = map[string]string{
 	"POST /api/projects/{id}/agents":                     "use add_agent",
 	"PUT /api/agents/{id}":                               "use update_agent",
 	"POST /api/agents/{id}/messages":                     "use message_agent",
+	"POST /api/projects/{id}/terminals":                  "the terminal is the user's own: they open it in the HobStack window",
+	"DELETE /api/projects/{id}/terminals/{term}":         "the terminal is the user's own: they close it themselves",
 	"PUT /api/projects/{id}/stages":                      "use set_stages",
 	"POST /api/projects/{id}/tasks":                      "use create_task",
 	"POST /api/projects/{id}/recurring":                  "use create_recurring",

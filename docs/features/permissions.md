@@ -68,3 +68,18 @@ only for that task's runs), Allow in this project = a project Allow rule (closes
 POST /api/access/{id}/dismiss -> team.KeepBlocked (wakes the agent to finish without it or report what is left). UI: access.js "BLOCKED
 COMMAND" card (Needs you and, under the summary, in the task window), the card's band "Needs "<prefix>" · blocked" (your-turn-logic),
 the status line "Can't go on without "<prefix>", blocked in this project", the bell's row with the three actions.
+
+Done (rules by meaning): a command rule covers what a command does, however it is written (package internal/cmdmatch, pure, tested; on gitcmd.Commands, the quote / heredoc aware tokenizer): rm -r = rm -rf, git -C x push -f =
+"git push --force" (also --force-with-lease, +ref), docker compose options, sail / docker exec artisan, wrappers (env, xargs, sudo, bash -c, find -exec, $(...)). prompt.Decision{Rules, Granted, Unblocked, Roots}.Decide: per simple command Block
+wins, then the longest rule. An Ask rule has exceptions (cmdmatch.HasExceptions): an rm whose targets can all be made again (node_modules, dist, build, caches, scratch / temp, inside Roots or the temp folder), a local rsync, git clean -n,
+migrate:fresh --env=testing; a Block has none. Enforced by a PreToolUse hook on Bash in every run: `hobstack command-check || exit 2` (prompt/command_check.go; the Decision as JSON in HOBSTACK_COMMAND_RULES through Spec.HookEnv; unreadable =
+refused); a hook's denial comes in permission_denials like a deny rule's (verified with claude 2.1.358), so recordDenials makes the same cards. Claude's deny list stays under it (BackstopPrefixes: Block, and Ask without exceptions).
+
+Done (what is risky, in words): Settings → Commands lists descriptions (store/dangers.go Dangers: files, data, git, remote, publish, install, admin; own ones "own-<hex>", max 20 a level) with Allow / Ask / Block; danger_rules (migration 085) keeps only changed modes and own texts,
+project over global. The agent judges: prompt.DangerTurn (in the turn, not the system prompt, so sessions stay) lists them, and the MCP tool ask_permission {command, danger, effect, why} (every run but brainstorming; team/dangers.go) opens an access request of kind "danger" (detail = the
+exact command, prefix = the description's key, effect / reason in the agent's words). Allow = that exact command on the task / in the chat (command_grants "cmd:<command>", Decision.Approved, listed in the turn), Allow in this project = the description's mode there, Don't allow
+= KeepBlocked; each wakes the agent. Under it each description has Commands HobStack stops by itself (no language or framework: those are the agent's to judge); such a denial opens the same card. team.EffectiveCommandRules: the global descriptions' commands < global exact commands < the
+descriptions the project changed < its exact commands; an exact command on Ask / Block keeps its old card.
+
+Done (a short order is only that): "push it" is not a merge and a push. internal/orders (pure, tested): Read = the user's short messages (6 words) that name or refuse a git step -> the steps left out (push, merge, tag, release; committing is never limited; main / prod / deploy / publish or a longer
+message = no limit); Extra = the step a command would add. team/orders.go orderOf: the run's messages, on a task the chat request above it. In every turn (prompt.OrderLine + the order word for word) and in `hobstack command-check` (Decision.Order): refused, no card, the agent offers the step at the end; ask_permission still allows that exact command.

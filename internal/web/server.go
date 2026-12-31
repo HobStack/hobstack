@@ -132,8 +132,8 @@ func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, 
 	dirs Dirs, pick func(context.Context) (string, error), canPick bool) *Server {
 	s := &Server{st: st, team: tm, runs: runs, hub: hub, mcp: mcpHandler, dirs: dirs, pick: pick, canPick: canPick,
 		codeCache: codefiles.NewCache(30 * time.Second), terms: term.NewManager(),
-		home:      os.UserHomeDir,
-		skills:    skillsrc.NewRemote(), preps: newPreparations(), now: time.Now, clip: clipfiles.Paths,
+		home:   os.UserHomeDir,
+		skills: skillsrc.NewRemote(), preps: newPreparations(), now: time.Now, clip: clipfiles.Paths,
 		modLookup: net.DefaultResolver.LookupHost}
 	if tm != nil {
 		// a leader's install_mcp at the user's request from chat: the same path as Library > MCP > Add server
