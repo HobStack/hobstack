@@ -1,7 +1,7 @@
 // Tests for the avatars' movement (bot-motion.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newMotion, roomAt, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, signOf, waitKind, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy } from "../../internal/web/static/js/bot-motion.js";
+import { newMotion, roomAt, setMotion, clickMotion, stepMotion, aimAt, pace, leadState, assistantState, signOf, waitKind, LEAN, MAD, isMad, dizzyMotion, flyMotion, spinBy, keepIn, SIGN_BOX } from "../../internal/web/static/js/bot-motion.js";
 
 // run: the poses of a motion from time a to b (ms), 60 a second
 function run(m, a, b, { aim = null, hover = false } = {}) {
@@ -282,4 +282,22 @@ test("the assistant: a question before a suggestion before plain news", () => {
   assert.equal(assistantState({ unread: true, nudge: null }), "news");
   assert.equal(assistantState({ unread: true, error: "x" }), "hurt");
   assert.equal(assistantState({ working: true, error: "x" }), "thinking");
+});
+
+test("a sign stays whole in the desktop icon's window, however the head is tilted", () => {
+  const room = 15, near = 1e-6;
+  const drawn = (p, x, y) => { // what bot-live.js paint does to a point
+    const sx = 50 + p.sx * (x - 50), sy = 90 + p.sy * (y - 90), a = (p.rot * Math.PI) / 180;
+    return [p.x + 50 + (sx - 50) * Math.cos(a) - (sy - 62) * Math.sin(a), p.y + 62 + (sx - 50) * Math.sin(a) + (sy - 62) * Math.cos(a)];
+  };
+  for (const [kind, [l, t, r, b]] of Object.entries(SIGN_BOX)) {
+    for (const rot of [-30, -24, -14, 0, 14, 24, 30]) for (const y of [0, -9]) {
+      const p = { x: 0, y, rot, sx: 1.04, sy: 0.96 }, by = keepIn([l, t, r, b], p, room);
+      for (const [x0, y0] of [[l, t], [r, t], [l, b], [r, b]]) {
+        const [px, py] = drawn(p, x0 + by.x, y0 + by.y);
+        assert.ok(px >= -room - near && py >= -room - near, `${kind} at ${rot}: ${px} ${py}`);
+      }
+    }
+  }
+  assert.deepEqual(keepIn(SIGN_BOX.bang, { x: 0, y: 0, rot: 0, sx: 1, sy: 1 }, room), { x: 0, y: 0 }, "one that fits is left where it is");
 });

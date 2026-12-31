@@ -24,6 +24,19 @@ const TAU = Math.PI * 2;
 export const FACE = { needs: "wow", asks: "ask", news: "hey", idea: "hey", hurt: "hurt", paused: "shut" };
 const SIGN = { needs: "bang", asks: "query", idea: "bulb", paused: "sleep" };
 export const signOf = (state, face) => (FACE[state] === face && SIGN[state]) || "";
+// SIGN_BOX: how far each drawn sign goes, its line included (bot-live.js SIGNS): left, top, right, bottom of the 100 x 100 drawing
+export const SIGN_BOX = { bang: [3.5, -12.5, 19.7, 30.7], query: [-3, -13.1, 20.2, 26.2], sleep: [-11.5, -13.5, 20.5, 21.5], bulb: [-1.5, -9.5, 23.5, 24.5] };
+// keepIn: how much to move a sign, in the head's own drawing, so that the pose p (bot-live.js paint) leaves it whole in a window
+// with only `room` around the avatar: the desktop icon's, which cuts what goes past its edge
+export function keepIn([l, t, r, b], p, room) {
+  const a = (p.rot * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  const at = [[l, t], [r, t], [l, b], [r, b]].map(([x, y]) => {
+    const dx = p.sx * (x - 50), dy = 28 + p.sy * (y - 90);
+    return [p.x + 50 + dx * cos - dy * sin, p.y + 62 + dx * sin + dy * cos];
+  });
+  const x = Math.max(0, -room - Math.min(...at.map((c) => c[0]))), y = Math.max(0, -room - Math.min(...at.map((c) => c[1])));
+  return x || y ? { x: (x * cos + y * sin) / p.sx, y: (y * cos - x * sin) / p.sy } : { x: 0, y: 0 };
+}
 
 // newMotion: seed = any number, so two bots never move together
 export function newMotion(seed, now, rest = { tilt: LEAN, x: 0, y: 0 }) {

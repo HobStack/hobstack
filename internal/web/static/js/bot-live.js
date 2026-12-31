@@ -4,7 +4,7 @@
 import { el, svg } from "./ui.js";
 import { needSprite, eyeRoom, botColors, edged } from "./bot.js";
 import { restOf } from "./bot-logic.js";
-import { newMotion, setMotion, clickMotion, dizzyMotion, flyMotion, isMad, stepMotion, aimAt, pace, FACE, signOf } from "./bot-motion.js";
+import { newMotion, setMotion, clickMotion, dizzyMotion, flyMotion, isMad, stepMotion, aimAt, pace, FACE, signOf, SIGN_BOX, keepIn } from "./bot-motion.js";
 
 const KEEP_MS = 20000;
 const still = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -18,6 +18,7 @@ const SIGNS = {
   sleep: [[Z(2, 3, 16, 4), ""], [Z(-9, -11, 11, 3), ""]],
   bulb: [[BULB, ""], ["M7.5 17h7v2.6q0 2.4 -3.5 2.4t-3.5 -2.4z", "bot-cap"]],
 };
+const FLOAT_ROOM = 15;     // free around the desktop icon in its window (float.html: 11 of its 68 px), in the drawing's units
 const states = new Map();  // id -> {state, last}
 const marks = new Set();   // {key, node, move, look, lid, faces, signs, face, born}
 const mouse = { x: 0, y: 0, at: -Infinity, fed: false }; // fed: told by feedCursor, not seen by the page
@@ -41,9 +42,10 @@ export function liveMark(bot, cls, { place, id, style = "" }) {
   const lid = svg("g", { class: "bot-lid" }, faces.eyes);
   const look = svg("g", {}, lid, faces.happy, faces.shut, faces.wow, faces.hey, faces.mad, faces.dizzy, faces.ask, faces.hurt);
   const signs = Object.fromEntries(Object.entries(SIGNS).map(([kind, parts]) => [kind, svg("g", { class: `bot-sign bot-${kind} off` }, parts.map(([d, c]) => svg("path", { d, class: c || null })))]));
-  const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, Object.values(signs));
+  const signAt = svg("g", {}, Object.values(signs)); // moved only on the desktop (paint)
+  const move = svg("g", {}, svg("use", { href: `#bot-${bot.shape}` }), look, signAt);
   const node = edged(el("span", { class: `${cls} bot-mark bot-live`, style: `${botColors(bot)};${style}`, "aria-hidden": "true" }, svg("svg", { viewBox: "0 0 100 100" }, move)), bot.body);
-  const mark = { key, node, move, look, lid, faces, signs, face: "", born: now };
+  const mark = { key, node, move, look, lid, faces, signs, signAt, tight: place === "float", face: "", born: now };
   marks.add(mark);
   paint(mark, still.matches ? stillPose(own.m) : stepMotion(own.m, now, null, false));
   wake();
@@ -67,6 +69,7 @@ function paint(k, p) {
   const sign = signOf(motions.get(k.key)?.m.state, p.face);
   if (k.sign !== sign) {
     k.sign = sign;
+    k.at = ""; // its place too
     for (const [kind, g] of Object.entries(k.signs)) g.classList.toggle("off", kind !== sign);
   }
   const now = `${n(p.x)} ${n(p.y)} ${n(p.rot)} ${n(p.sx)} ${n(p.sy)} ${n(p.ex)} ${n(p.ey)} ${n(p.ew)} ${n(p.eh)} ${n(p.lid)} ${p.face}`;
@@ -74,6 +77,10 @@ function paint(k, p) {
   k.at = now;
   // around the feet for the squash, around the middle for the tilt
   k.move.setAttribute("transform", `translate(${n(p.x)} ${n(p.y)}) rotate(${n(p.rot)} 50 62) translate(50 90) scale(${n(p.sx)} ${n(p.sy)}) translate(-50 -90)`);
+  if (k.tight && sign) { // a sign that goes keeps its place while it fades
+    const by = keepIn(SIGN_BOX[sign], p, FLOAT_ROOM);
+    k.signAt.setAttribute("transform", `translate(${n(by.x)} ${n(by.y)})`);
+  }
   const at = eyeRoom(motions.get(k.key)?.shape), cx = at?.cx ?? 50, cy = at?.cy ?? 50;
   k.look.setAttribute("transform", `translate(${n(p.ex + cx)} ${n(p.ey + cy)}) scale(${n(p.ew)} ${n(p.eh)}) translate(${n(-cx)} ${n(-cy)})`);
   const lid = p.lid < 1 ? `scaleY(${n(p.lid)})` : "";
