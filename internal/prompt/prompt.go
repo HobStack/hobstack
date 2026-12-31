@@ -185,6 +185,12 @@ const howSolo = `You talk directly with the user and have no team. Answer their 
 const LinkLine = `When you point the user to a file, a folder or a page, write it as a link: [name](/absolute/path) or the plain web address. ` +
 	`A click opens it, so never give a terminal command (open, cat, cd) to look at something, whatever a skill says about commands.`
 
+// OrderLine: what the user orders is done as said, no more. In the turn, not in the system prompt (sessions stay).
+const OrderLine = `Do the action the user named, and only that. "Push" is a push of what is committed on the current branch: not a merge, a tag, a release ` +
+	`or a deploy; "commit" is not a push; "merge" is not a push. When their words differ from what you had offered, their words count, not the offer. A yes ` +
+	`("da", "ok") covers exactly what you offered. A step they did not name: leave it, and offer it at the end; when theirs cannot be done without it, stop and ask. ` +
+	`When you hand the work on, quote their order and add no step to it.`
+
 // ReadOnlyTurn: the line in the turn of a run without a task (chat, notifications, comments). It is in the turn, not in the system
 // prompt, so the session is the same for runs with and without a task.
 const ReadOnlyTurn = `This conversation is read-only: you can read and analyze, but not change files or run commands that change anything. ` +

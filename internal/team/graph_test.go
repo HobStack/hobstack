@@ -179,7 +179,7 @@ func TestRootsIgnoreMaxParallel(t *testing.T) {
 	if c.IsLead || c.HasParent || c.IsReviewer {
 		t.Fatalf("the root alone: %+v", c)
 	}
-	if got := turn(f.fs.last(t, solo)); got != "Notifications:\n- User: hello\n\n"+f.tm.dangerTurn(f.p.ID, solo.ID, 0)+"\n\n"+prompt.ReadOnlyTurn+"\n\n"+prompt.LinkLine+"\n\n"+f.tm.repliesTurn(f.p.ID) {
+	if got := turn(f.fs.last(t, solo)); got != "Notifications:\n- User: hello\n\n"+f.tm.dangerTurn(f.p.ID, solo.ID, 0)+"\n\n"+prompt.ReadOnlyTurn+"\n\n"+prompt.LinkLine+"\n\n"+prompt.OrderLine+"\n\n"+f.tm.repliesTurn(f.p.ID) {
 		t.Fatalf("Solo turn: %q", got)
 	}
 }

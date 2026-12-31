@@ -23,6 +23,9 @@ type Cmd struct {
 	disposable bool
 }
 
+// Words: the program and its arguments, in that form.
+func (c Cmd) Words() []string { return c.words }
+
 // Split returns the simple commands of a command line, with the ones run by a wrapper (env, xargs, bash -c, sudo, find
 // -exec, docker exec...) as well. roots: the project's folders, for judging what an rm deletes.
 func Split(command string, roots []string) []Cmd {

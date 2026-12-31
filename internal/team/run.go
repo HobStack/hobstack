@@ -15,6 +15,7 @@ import (
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
+	"hobstack/internal/orders"
 	"hobstack/internal/prompt"
 	"hobstack/internal/replies"
 	"hobstack/internal/runner"
@@ -166,6 +167,11 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if card == nil && !o.Handover {
 		turn += "\n\n" + prompt.LinkLine
 	}
+	var order orders.Order
+	if card == nil && !o.Handover {
+		order = t.orderOf(taskID, o.Asks)
+		turn += "\n\n" + orderTurn(order)
+	}
 	if card == nil && !o.Handover && a.ParentID == nil { // only the root leads' messages are answered by the user
 		turn += "\n\n" + t.repliesTurn(p.ID)
 	}
@@ -297,7 +303,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
 		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask, between: o.Between,
-		gitStop: gitStop}
+		gitStop: gitStop, order: order}
 	t.mu.Unlock()
 	t.emitDoing(p.ID, a.ID)
 
@@ -332,7 +338,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		log.Printf("agent %d: approved commands: %v", a.ID, err)
 		approved = nil
 	}
-	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved, Roots: commandRoots(p, t.filesDir(p.ID))}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved, Roots: commandRoots(p, t.filesDir(p.ID)), Order: order}
 	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
@@ -863,7 +869,7 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 	if err != nil {
 		log.Printf("agent %d: approved commands: %v", a.ID, err)
 	}
-	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved, Order: ar.order}
 	home := ""
 	if folders, err := t.st.ListFolders(ar.projectID); err != nil {
 		log.Printf("agent %d: folders: %v", a.ID, err)
@@ -895,6 +901,10 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 			cmd := d.Command // the whole command; Detail is cut to 120 characters
 			if cmd == "" {
 				cmd = d.Detail
+			}
+			if decision.Unasked(cmd) != "" { // refused as more than the user's order: nothing to approve, the agent offers it
+				t.denialEvent(task, a, d)
+				continue
 			}
 			// `rm` on files created by the agent itself: HobStack deletes them, without a card (a Block rule stays Block)
 			if task != nil {

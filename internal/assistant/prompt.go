@@ -183,7 +183,7 @@ func turn(page Page, mode string, notes []string, msgs []store.AssistantMessage)
 	if page.Route == QuickRoute {
 		b.WriteString(": quick questions, over another app. Answer in a few sentences; a page you open comes up in HobStack.")
 	}
-	b.WriteString("\n" + prompt.LinkLine)
+	b.WriteString("\n" + prompt.LinkLine + "\n" + prompt.OrderLine)
 	b.WriteString("\nMode: ")
 	if mode == "" {
 		b.WriteString("not chosen (every change waits for the user's Apply)")

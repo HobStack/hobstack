@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"hobstack/internal/orders"
 	"hobstack/internal/store"
 )
 
@@ -74,6 +75,7 @@ func TestApprovedCommand(t *testing.T) {
 
 func TestCheckCommand(t *testing.T) {
 	raw, _ := json.Marshal(Decision{Rules: store.DefaultCommandRules})
+	order, _ := json.Marshal(Decision{Rules: store.DefaultCommandRules, Order: orders.Read([]string{"dai push"}), Approved: []string{"git merge ok"}})
 	input := func(cmd string) string {
 		b, _ := json.Marshal(map[string]any{"tool_input": map[string]string{"command": cmd}})
 		return string(b)
@@ -86,6 +88,9 @@ func TestCheckCommand(t *testing.T) {
 		{string(raw), input("git push"), 0, ""},
 		{string(raw), input("git push -f"), 2, "approval"},
 		{string(raw), input("sudo ls"), 2, "blocked"},
+		{string(order), input("git push"), 0, ""},
+		{string(order), input("git merge x && git push"), 2, `only for "dai push", and this command would also do a merge`},
+		{string(order), input("git merge ok"), 0, ""}, // the user allowed this very command
 		{"", input("ls"), 2, "could not read"},
 		{string(raw), "{", 2, "could not read"},
 	} {

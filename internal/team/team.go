@@ -19,6 +19,7 @@ import (
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
+	"hobstack/internal/orders"
 	"hobstack/internal/remind"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -126,6 +127,7 @@ type activeRun struct {
 	replyTask   int64             // != 0 = a run with no task that only delivered replies on this task (a comment): its answer goes on the task, not in chat
 	between     betweenProjects   // the linked project it works for: its final text stays out of the chat
 	choices     []string          // the short answers its final text proposes (internal/replies), known at its end
+	order       orders.Order      // the user's short order for this run's work (orders.go)
 	told        string            // what the run told the user with notify_user (the last one)
 	commented   bool              // the run commented on a task itself (comment_task)
 	questions   []int64           // questions from other projects delivered to the run: it cannot ask in turn (anti-loop), and they are closed at the end

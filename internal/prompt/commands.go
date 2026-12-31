@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"hobstack/internal/cmdmatch"
+	"hobstack/internal/orders"
 	"hobstack/internal/store"
 )
 
@@ -75,6 +76,7 @@ type Decision struct {
 	Unblocked []string            `json:"unblocked,omitempty"` // Block rules lifted on this task
 	Approved  []string            `json:"approved,omitempty"`  // exact commands the user allowed for this task or chat
 	Roots     []string            `json:"roots,omitempty"`     // the project's folders: where files that can be made again may be deleted
+	Order     orders.Order        `json:"order,omitzero"`      // what the user asked this run for, when it is a short order: the steps it left out are refused
 }
 
 // Decide returns the mode and the prefix of the rule that decides the command ("", "" = none). A rule covers what the
@@ -104,6 +106,15 @@ func (d Decision) Decide(command string) (mode, prefix string) {
 		}
 	}
 	return mode, prefix
+}
+
+// Unasked: the step of the command the user's order did not name ("merge" after "push it"); "" = none, or the user allowed
+// exactly this command.
+func (d Decision) Unasked(command string) string {
+	if d.approved(command) {
+		return ""
+	}
+	return d.Order.Extra(command)
 }
 
 // approved: the user allowed exactly this command.

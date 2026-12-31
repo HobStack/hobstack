@@ -15,6 +15,8 @@ Commands (`#/p/{project}/edit?tab=commands`).
   counts as `rm -rf`, `git push -f` as `git push --force`).
 - No question for a plain `git push`, for what can be made again (node_modules, build output, caches, temporary
   files) and for what the agent created itself on the task.
+- A short order is only that order: after "push it" or "commit", an agent that also tries a merge, a tag, a release (or, after "commit", a push) is
+  refused by HobStack and offers the step at the end instead. Name the step ("merge and push"), or where it goes ("push to main"), and it may do it.
 - It is a safety net, not a sandbox: a command the agent misjudges, or a script that hides one, can still run.
 - **Exact commands** (folded, under the list): a rule for one command, e.g. `docker`. It wins over the descriptions; of two the
   longer decides, and Block always wins.

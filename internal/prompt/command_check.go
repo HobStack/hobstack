@@ -29,6 +29,11 @@ func CheckCommand(rules string, stdin io.Reader, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "HobStack could not read the command, so it was refused.")
 		return 2
 	}
+	if step := d.Unasked(in.ToolInput.Command); step != "" {
+		fmt.Fprintf(stderr, "HobStack: the user asked only for %q, and this command would also do a %s. Do only what they asked, without this step; "+
+			"offer it at the end. If what they asked cannot be done without it, stop and ask them. Do not work around it.\n", d.Order.Text, step)
+		return 2
+	}
 	switch mode, prefix := d.Decide(in.ToolInput.Command); mode {
 	case store.CmdAsk:
 		fmt.Fprintf(stderr, "HobStack: %q needs the user's approval; the request is already on its way to them. Do not work around it.\n", prefix)
