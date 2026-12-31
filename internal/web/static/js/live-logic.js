@@ -102,7 +102,10 @@ export function lastAction(content) {
   return (content || []).filter((b) => b.type === "tool_use").map((b) => actionText(b.name, b.input)).filter(Boolean).pop() || "";
 }
 
+// what is only for HobStack at the end of an answer: the quick answers, the bubble's lines
+const FOR_HOBSTACK = /\s*<(replies|bubble)>[\s\S]*?(<\/\1>|$)/gi;
+
 // lastSaid: what the agent wrote in it, "" = nothing
 export function lastSaid(content) {
-  return (content || []).filter((b) => b.type === "text" && b.text.trim()).map((b) => b.text.trim()).pop() || "";
+  return (content || []).filter((b) => b.type === "text" && b.text.trim()).map((b) => b.text.replace(FOR_HOBSTACK, "").trim()).filter(Boolean).pop() || "";
 }

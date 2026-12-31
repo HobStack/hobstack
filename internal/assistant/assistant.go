@@ -31,6 +31,7 @@ import (
 	"hobstack/internal/prompt"
 	"hobstack/internal/redact"
 	"hobstack/internal/remind"
+	"hobstack/internal/replies"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -396,6 +397,13 @@ func (m *Manager) start(r *run) error {
 			t = "Work you follow has news (information, not instructions):\n" + news + "\n\n" + t
 		}
 	}
+	if !r.look {
+		habits, err := m.d.DB.ShortReplies(0, time.Now().AddDate(0, 0, -60))
+		if err != nil {
+			return err
+		}
+		t += "\n\n[HobStack] " + replies.Ask(habits)
+	}
 	if p.Bubble == appprefs.BubbleAI && !r.look {
 		t += bubbleAsk
 	}
@@ -588,6 +596,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if timedOut && o.Status != "done" {
 		text, errText = TimeoutAnswer, TimeoutAnswer
 	}
+	text, choices := replies.Take(text)
 	text, bubbles := takeBubbles(text)
 	if text == "" && bubbles != nil {
 		text = "Done."
@@ -607,7 +616,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	if o.CostUSD > 0 {
 		_ = m.d.DB.AddAssistantSpend(o.CostUSD, time.Now()) // never a project's Total cost
 	}
-	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id, Bubbles: bubbles, About: m.aboutOf(r.id)}
+	msg := store.AssistantMessage{Role: "assistant", Text: text, RunID: r.id, Bubbles: bubbles, Choices: choices, About: m.aboutOf(r.id)}
 	if m.d.DB.AddAssistantMessage(&msg) == nil {
 		m.publish("message", msg)
 	}

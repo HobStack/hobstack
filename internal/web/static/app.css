@@ -3342,6 +3342,11 @@ section.kai-ideas :is(a, button).kai-row, section.kai-ideas .kai-idea.open { bac
 .msg:hover .msg-reply, .msg-reply:focus-visible { opacity: 1; }
 .msg-reply:hover { color: var(--amber); background: var(--amber-bg); }
 @media (hover: none) { .msg-reply { opacity: 1; } }
+/* the short answers under the last message (reply-choices.js), gone once something newer is under it */
+.msg-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.msg-choices .btn { height: auto; min-height: 30px; white-space: normal; text-align: left; color: var(--amber); border-color: var(--amber-line); background: var(--amber-bg); }
+.msg-choices .btn:hover:not(:disabled) { border-color: var(--amber); }
+.msg:has(~ .msg) .msg-choices, .hsa-msg:has(~ .hsa-user, ~ .hsa-answer) .msg-choices { display: none; }
 .msg-quote { display: block; max-width: min(90%, 480px); text-align: left; border: 0; border-left: 3px solid var(--amber-line); border-radius: 4px 10px 10px 4px;
   background: color-mix(in srgb, var(--text) 3.5%, transparent); padding: 6px 10px; font: inherit; font-size: 13px; line-height: 1.45; color: var(--muted); cursor: pointer; }
 .msg-quote:hover { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--soft); }

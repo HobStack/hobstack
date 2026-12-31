@@ -18,8 +18,9 @@ type AssistantMessage struct {
 	BatchID   int64           `json:"batchId,omitempty"` // role "batch": the change card it shows
 	About     int64           `json:"about,omitempty"`   // the suggestion (batch) it is about: the user replies to it, or a run does it (assistant/suggestions.go)
 	CreatedAt time.Time       `json:"createdAt"`
-	Files     []AssistantFile `json:"files,omitempty"` // what the user attached; user rows only
-	Bubbles   []string        `json:"-"`               // its lines for the desktop bubble, saved with an answer; read by AssistantNudge
+	Files     []AssistantFile `json:"files,omitempty"`   // what the user attached; user rows only
+	Bubbles   []string        `json:"-"`                 // its lines for the desktop bubble, saved with an answer; read by AssistantNudge
+	Choices   []string        `json:"choices,omitempty"` // the short answers it proposes, drawn as buttons (internal/replies)
 }
 
 // AssistantFile: a file attached to a message to the assistant, kept as Stored in its files folder.
@@ -77,8 +78,8 @@ func (s *Store) AddAssistantMessage(m *AssistantMessage) error {
 		}
 		files = string(raw)
 	}
-	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files, bubbles, about) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files, bubbles, m.About)
+	res, err := s.db.Exec(`INSERT INTO assistant_messages (role, text, page, run_id, batch_id, created_at, files, bubbles, about, choices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.Role, m.Text, m.Page, m.RunID, m.BatchID, ts, files, bubbles, m.About, listText(m.Choices))
 	if err != nil {
 		return err
 	}
@@ -110,7 +111,7 @@ func (s *Store) AssistantPage(fromID, before int64, limit int) (msgs []Assistant
 }
 
 func (s *Store) assistantMessages(fromID, before int64, limit int) ([]AssistantMessage, error) {
-	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at, files, about FROM
+	rows, err := s.db.Query(`SELECT id, role, text, page, run_id, batch_id, created_at, files, about, choices FROM
 		(SELECT * FROM assistant_messages WHERE id >= ? AND id < ? ORDER BY id DESC LIMIT ?) ORDER BY id`, fromID, before, limit)
 	if err != nil {
 		return nil, err
@@ -119,10 +120,11 @@ func (s *Store) assistantMessages(fromID, before int64, limit int) ([]AssistantM
 	var out []AssistantMessage
 	for rows.Next() {
 		var m AssistantMessage
-		var created, files string
-		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created, &files, &m.About); err != nil {
+		var created, files, choices string
+		if err := rows.Scan(&m.ID, &m.Role, &m.Text, &m.Page, &m.RunID, &m.BatchID, &created, &files, &m.About, &choices); err != nil {
 			return nil, err
 		}
+		m.Choices = textList(choices)
 		if files != "" {
 			if err := json.Unmarshal([]byte(files), &m.Files); err != nil {
 				return nil, err

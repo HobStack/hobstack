@@ -1,4 +1,5 @@
 import { workRequestBox } from "./project-requests.js";
+import { choicesNode } from "./reply-choices.js";
 import { api, upload } from "./api.js";
 import { resetText, switchChoices, usageLine } from "./usage-logic.js";
 import { openButtons } from "./open-file.js";
@@ -2294,6 +2295,7 @@ export async function workspaceView(root, projectId, route) {
       m.replyQuote ? quoteNode(m) : null,
       m.text ? messageBody(m.text, mine) : null,
       m.attachments && m.attachments.length > 0 && el("div", { class: "attachments" }, m.attachments.map(attachmentNode)),
+      !mine && canTalk(selectedAgent()) && choicesNode(m.choices, sendChoice),
       mine && !m.delivered && el("span", { class: "pending" }, "queued"));
   }
 
@@ -2366,6 +2368,21 @@ export async function workspaceView(root, projectId, route) {
   // Measured after appending, a long answer would look "far from the bottom" and the chat would no longer scroll down.
   function scrollDown(force) {
     if (force || chatEnd.atEnd()) chatEnd.end();
+  }
+
+  // sendChoice: a quick answer pressed under the agent's last message; the draft in the field stays
+  async function sendChoice(text) {
+    if (!state.selected || sending) return false;
+    const agentId = state.selected;
+    sending = true;
+    try {
+      const m = await api(`/api/agents/${agentId}/messages`, { method: "POST", body: { text } });
+      if (state.selected === agentId) { addMessage(m); scrollDown(true); }
+      return true;
+    } catch (err) {
+      toast(err.message);
+      return false;
+    } finally { sending = false; }
   }
 
   async function send(e) {

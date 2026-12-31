@@ -16,6 +16,7 @@ import (
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
 	"hobstack/internal/prompt"
+	"hobstack/internal/replies"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 	"hobstack/internal/winpath"
@@ -164,6 +165,9 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	}
 	if card == nil && !o.Handover {
 		turn += "\n\n" + prompt.LinkLine
+	}
+	if card == nil && !o.Handover && a.ParentID == nil { // only the root leads' messages are answered by the user
+		turn += "\n\n" + t.repliesTurn(p.ID)
 	}
 
 	linkedProjects, err := t.st.LinkedProjects(p.ID)
@@ -459,6 +463,7 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 		ar.gitStop()
 	}
 
+	o.Result, ar.choices = replies.Take(o.Result)
 	if o.Status == "failed" {
 		log.Printf("project %d: run %s of agent %d failed: %s", ar.projectID, o.RunID, agentID, firstLine(o.Error, 300))
 	}
@@ -475,6 +480,15 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	t.tellMessages(ar.projectID)
 }
 
+// repliesTurn: how to propose short answers, with the words the user usually writes
+func (t *Team) repliesTurn(projectID int64) string {
+	habits, err := t.st.ShortReplies(projectID, time.Now().AddDate(0, 0, -60))
+	if err != nil {
+		log.Printf("the user's short messages: %v", err) // the run goes on without them
+	}
+	return replies.Ask(habits)
+}
+
 // agentReply puts the run's final answer in chat (if it has one).
 func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 	text := strings.TrimSpace(o.Result)
@@ -484,7 +498,7 @@ func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 	if text == "" {
 		return nil
 	}
-	m := store.Message{ProjectID: ar.projectID, AgentID: a.ID, Kind: store.KindMsg, Author: a.Name, Text: text, RunID: o.RunID, Delivered: true}
+	m := store.Message{ProjectID: ar.projectID, AgentID: a.ID, Kind: store.KindMsg, Author: a.Name, Text: text, RunID: o.RunID, Delivered: true, Choices: ar.choices}
 	if ar.taskID == 0 && ar.replyTask != 0 {
 		// the run only answered on a task (the user's comment): the answer stays on the task. Kept as a reply tied to
 		// the task (hidden from chat, like the user's answers), and posted as the agent's comment unless it commented itself

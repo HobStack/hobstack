@@ -59,3 +59,17 @@ func TestBubblesFromTheAnswer(t *testing.T) {
 		t.Errorf("seen: %+v", s)
 	}
 }
+
+// quick answers: asked for in every answer, saved apart from the text, beside the bubble's lines
+func TestQuickAnswers(t *testing.T) {
+	e := newEnv(t)
+	e.m.Send("hi", Page{})
+	if !strings.Contains(e.f.specs[0].Prompt, "<replies>") {
+		t.Error("not asked for")
+	}
+	e.f.finish(0, runner.Outcome{Status: "done", Result: "Ready.\n<replies>push it | wait</replies>\n<bubble>Psst</bubble>", SessionID: "s"})
+	msgs := e.messages(t)
+	if last := msgs[len(msgs)-1]; last.Text != "Ready." || strings.Join(last.Choices, "|") != "push it|wait" {
+		t.Errorf("%q %q", last.Text, last.Choices)
+	}
+}

@@ -16,6 +16,9 @@ To steer one agent's work, comment on its task.
 
 ## What you can do
 - Write a message; Attach files, paste images or files. **Open T-N**, under the field while the agent has a task, opens it.
+- Buttons under the last message are **quick answers**: what you could say next ("push the commits", "yes"). A press sends that text at once, as if you had
+  typed it; what is in the field stays. They use the short messages you write most often, learned from your chats of the last 60 days, and go away once you answer.
+  The assistant's chat has them too.
 - **Reply** (on hover over an agent's message) answers that message: a bar above the field shows what you reply to (×
   or Esc drops it); your message shows the quote above it (click it to jump to the original) and the agent gets the quote
   with your text.

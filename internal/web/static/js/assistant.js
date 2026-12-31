@@ -1,4 +1,5 @@
 import { openForWork } from "./project-tabs.js";
+import { choicesNode } from "./reply-choices.js";
 import { setKaiOpen, viewingChanged } from "./viewing.js";
 import { api, upload } from "./api.js";
 import { onPasteFiles, dropZone, pendingFiles, releaseThumb } from "./paste.js";
@@ -586,7 +587,7 @@ function messageNode(m) {
   linkRoutes(body);
   paths.linkPlain(body);
   // "aside": what it says before it looks something up; the answer comes after it
-  return el("div", { class: "hsa-msg hsa-answer" }, el("div", { class: "hsa-bubble" }, body), madeNode(m));
+  return el("div", { class: "hsa-msg hsa-answer" }, el("div", { class: "hsa-bubble" }, body), madeNode(m), choicesNode(m.choices, (text) => send(text)));
 }
 
 // madeNode: under the summary of an accepted suggestion, the changes behind it, folded, each with its Undo

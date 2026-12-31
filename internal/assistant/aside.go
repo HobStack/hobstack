@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"hobstack/internal/replies"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -69,7 +70,8 @@ func (m *Manager) heard(r *run, line []byte) {
 		if b.Type != "tool_use" || r.said == "" {
 			continue
 		}
-		text, _ := takeBubbles(r.said)
+		text, _ := replies.Take(r.said)
+		text, _ = takeBubbles(text)
 		r.said = ""
 		if text == "" {
 			continue

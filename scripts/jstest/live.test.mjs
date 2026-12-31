@@ -40,6 +40,7 @@ test("a message: its last action and its last words", () => {
   assert.equal(lastSaid(c), "Let me look.");
   assert.equal(lastAction([{ type: "text", text: "x" }]), "");
   assert.equal(lastSaid(undefined), "");
+  assert.equal(lastSaid([{ type: "text", text: "Ready.\n<replies>push | wait</replies>\n<bubble>a" }]), "Ready.");
 });
 
 test("the assistant: a sentence of its own for every tool it has", () => {
