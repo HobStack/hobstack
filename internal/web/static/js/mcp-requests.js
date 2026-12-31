@@ -1,5 +1,5 @@
 import { agentText } from "./md.js";
-import { el, toast, avatar, kindOf } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 import { api } from "./api.js";
 import { confirmDialog } from "./dialog.js";
 
@@ -44,7 +44,7 @@ export function mcpRequestBox(r, { agent, onDone }) {
 
   const what = local ? [r.command, ...(r.args || [])].join(" ") : r.url;
   return el("div", { class: "question mcp-request" },
-    el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+    el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
       el("strong", {}, `${r.agentName || "An agent"} wants the MCP server ${r.name}`),
       r.ref ? ` · ${r.ref}` : null),
     r.description ? el("p", { class: "question-text" }, r.description) : null,

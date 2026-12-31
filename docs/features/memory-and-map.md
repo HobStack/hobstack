@@ -14,7 +14,7 @@ deleted key revives it unpinned, and Restore / Undo keep the pin. API /api/proje
 (the part before the first "."), and an inspector on the right with the selected entry, Edit / Lock / Delete inline and the history;
 container queries: below 1080 px of width, e.g. with the agent drawer open, the inspector sits above the table), the SSE event "memory". The active list has inIndex
 (prompt.MemoryIndexShown, the same limits as the index); when they do not all fit, the tab shows the warning "The memory index is
-full" and the label "Not in turn" on the entries left out. Verified with claude
+full" and the label "When it matches" on the entries left out. Verified with claude
 2.1.332: the lead saved a decision from chat by itself, and a new session answered from the index.
 
 Done (code notes, spec in docs/superpowers/specs/2026-12-10-hobstack-code-notes-design.md): project memory also holds code notes, short maps of
@@ -56,3 +56,6 @@ code explorer (a linked project's file opens that project's explorer). API /api/
 The canvas reaches the bottom of the window (notes under it); on open a small diagram is scaled up to fill it (fitView growOnly; a
 large one stays at scale 1) until the user zooms / pans (view.moved); Fit fits it fully; Full screen (setFull) puts the title row +
 canvas over the page (z 25, under the modals), refitted, Esc exits.
+
+Done (memory that is read more): a summary over 140 characters from an agent is cut at a word and kept whole at the start of the text (store.ShortenMemorySummary; the user's own writes are still refused). prompt.CodeNotesForTask gives the text of the code notes on the task's files
+(changed by its thread, or named in its title / description: pathWords, noteNamed), max 3 and 5000 characters; the others stay lines. When the rules index does not fit, matchingFirst puts the ones that match the task (in chat: the user's messages) right after the locked ones and the agent's lessons.

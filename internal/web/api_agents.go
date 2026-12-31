@@ -165,6 +165,22 @@ func (s *Server) listMessages(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// ?limit=20[&before=<id>][&chat=1]: one part of the chat, the newest first asked (the page loads the older ones as they are read)
+	if q := r.URL.Query(); q.Get("limit") != "" {
+		limit, err := strconv.Atoi(q.Get("limit"))
+		if err != nil || limit < 1 || limit > 200 {
+			writeErr(w, http.StatusBadRequest, "limit must be between 1 and 200")
+			return
+		}
+		before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+		page, err := s.st.ChatPage(id, q.Get("chat") != "1", before, limit)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, page)
+		return
+	}
 	// ?chat=1: only the current chat (since the last "New chat") and how many messages are hidden
 	if r.URL.Query().Get("chat") == "1" {
 		msgs, earlier, err := s.st.ListChat(id)
@@ -210,6 +226,10 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if a.Detached {
 		fail(w, badRequest("the agent is not linked. Link it to You or to a lead so it can work"))
+		return
+	} else if a.ParentID != nil {
+		// the user talks to the root leads; the others get their work from their lead
+		fail(w, badRequest(a.Name+" takes its work from its lead: write to the project's lead instead"))
 		return
 	}
 	var text string
@@ -269,7 +289,7 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request) {
 	for _, a := range saved {
 		ids = append(ids, a.ID)
 	}
-	m, err := s.team.UserReply(id, text, ids, replyTo)
+	m, err := s.team.UserReplyVia(id, text, ids, replyTo, viaOf(r))
 	if err != nil {
 		s.discardUploads(saved)
 		if errors.Is(err, team.ErrReplyTarget) {

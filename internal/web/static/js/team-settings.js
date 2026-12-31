@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast, agentBody, avatar, kindOf } from "./ui.js";
+import { el, agentAvatar, toast, agentBody } from "./ui.js";
 import { teamCanvas } from "./canvas.js";
 import { agentEditor } from "./agent.js";
 import { randomAgentName } from "./agent-names.js";
@@ -51,15 +51,17 @@ export function teamSettings(projectId, startAgent) {
     if (!a) return null;
     modal?.close(false);
     select(id);
+    const headFace = el("span", { class: "avatar-mark" }, agentAvatar(a, 30));
     const editor = agentEditor({
       projectId, project, info, agent: a,
+      onAvatar: () => { headFace.replaceChildren(agentAvatar(a, 30)); reload(); },
       onSaved: async () => { m.close(false); await reload(); },
       onDeleted: async () => { m.close(false); selected = null; await reload(); },
     });
     const closeBtn = el("button", { type: "button", class: "modal-close", "aria-label": "Close", title: "Close", onclick: () => m.close(true) }, "\u00d7");
     const dialog = el("div", { class: "modal agent-modal", role: "dialog", "aria-modal": "true", "aria-label": `Settings of ${a.name}` },
       el("div", { class: "agent-modal-head" },
-        avatar(a.name, kindOf(a), 30),
+        headFace,
         el("div", { class: "grow" }, el("h2", {}, a.name), a.role ? el("p", { class: "hint" }, a.role) : null),
         closeBtn),
       el("div", { class: "agent-modal-body" }, editor.el));
@@ -91,7 +93,7 @@ export function teamSettings(projectId, startAgent) {
     return editor;
   }
 
-  // createAgent: a new agent at pos on the canvas, linked as link says ({parentId, detached}), with a free funny name;
+  // createAgent: a new agent at pos on the canvas, linked as link says ({parentId, detached}), with a free name;
   // its settings open so it gets a role
   async function createAgent(pos, { parentId, detached }) {
     const body = agentBody({

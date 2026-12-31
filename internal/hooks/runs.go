@@ -234,6 +234,9 @@ func (m *Manager) finish(r *liveRun, ran bool, code int, startErr, waitErr error
 		}
 	}
 	m.runChanged(r)
+	if !failed && Deploys(r.run.HookName, r.command) {
+		m.n.Deployed(r.run.ProjectID, r.run.HookName)
+	}
 	if m.finished != nil {
 		m.finished <- r.run.ID
 	}

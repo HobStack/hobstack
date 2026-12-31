@@ -5,10 +5,12 @@ package assistant
 // model gets from the app's data, its API or its log goes through redactText.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +23,7 @@ import (
 
 // toolNames: the assistant's read and navigation tools; with changeTools, mcp's assistantTools (the run allows only these).
 var toolNames = []string{"get_overview", "get_project", "api_get", "read_help", "search_help", "read_app_log",
-	"open_page", "draft_bug_report"}
+	"open_page", "draft_bug_report", "get_task", "get_agent_chat", "follow_work", "stop_following", "remind_user", "cancel_reminder"}
 
 const (
 	apiMaxBytes    = 20 << 10 // api_get answers longer than this are cut
@@ -34,7 +36,8 @@ const (
 // apiPrefixes: the read routes api_get may call. A prefix ending in "/" matches anything under it; the others match
 // themselves, or themselves followed by "/" or "?".
 var apiPrefixes = []string{"/api/projects", "/api/tasks/", "/api/agents/", "/api/library", "/api/needs", "/api/update",
-	"/api/info", "/api/accounts", "/api/hooks", "/api/recurring/", "/api/memory"}
+	"/api/info", "/api/accounts", "/api/hooks", "/api/recurring/", "/api/memory", "/api/brainstorm/", "/api/work", "/api/settings",
+	"/api/machines", "/api/mods", "/api/themes", "/api/appearance", "/api/gallery", "/api/app", "/api/avatar-shapes", "/api/notices", "/api/claude", "/api/setup", "/api/assistant/library"}
 
 // Wrap puts the assistant's tools in front of the app's MCP backend; it must be the outermost wrapper, so the MCP
 // server finds AssistantTool on it.
@@ -64,11 +67,57 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return "", errors.New("this run is no longer running")
 	}
 	switch name {
+	case "remind_user", "cancel_reminder":
+		if r.woken {
+			return "", errors.New("nobody wrote to you now; suggest the reminder in your report")
+		}
+	case "follow_work", "stop_following":
+		if r.woken { // what it may do by itself hangs on what it follows
+			return "", errors.New("nobody wrote to you now, so what you follow stays as it is; suggest it in your report")
+		}
+	case "open_page", "draft_bug_report":
+		if r.woken {
+			return "", errors.New("nobody wrote to you now, so do not open anything on their screen; say in your report where to look")
+		}
+	}
+	if r.look && slices.Contains(changeTools, name) {
+		return "", errors.New("nobody asked for this now: change nothing, suggest it with suggest_idea")
+	}
+	switch name {
+	case "get_habits":
+		return b.m.getHabits(args)
+	case "suggest_idea":
+		return b.m.suggestTool(r.id, args)
+	case "order_tool":
+		return b.m.orderTool(r, args)
+	case "ask_question":
+		return b.m.askTool(r.id, args)
+	case "decide_suggestion":
+		return b.m.decideSuggestion(r, args)
+	case "remember_fact":
+		return b.m.rememberTool(args)
+	case "forget_fact":
+		return b.m.forgetTool(args)
+	case "follow_work":
+		return b.m.followWork(args)
+	case "stop_following":
+		id := int64(toFloat(args["follow"]))
+		if err := b.m.StopFollowing(id); err != nil {
+			return "", fmt.Errorf("no open follow with id %d (get_overview lists them)", id)
+		}
+		return "You no longer follow it.", nil
+	case "remind_user":
+		return b.m.remindUser(args)
+	case "cancel_reminder":
+		return b.m.cancelReminder(args)
 	case "get_overview":
 		return b.m.overview()
 	case "get_project":
 		return b.m.project(args["project"])
 	case "api_get":
+		if machine := argString(args, "machine"); machine != "" {
+			return b.m.farGet(machine, argString(args, "path"))
+		}
 		return b.m.apiGet(argString(args, "path"))
 	case "read_help":
 		return readHelpWithRoutes(argString(args, "topic"))
@@ -76,6 +125,8 @@ func (b *backend) AssistantTool(c mcp.Caller, name string, args map[string]any) 
 		return searchHelp(argString(args, "query")), nil
 	case "read_app_log":
 		return b.m.readLog(args["lines"]), nil
+	case "get_task", "get_agent_chat":
+		return b.m.Read(name, args)
 	case "open_page":
 		return b.m.openPage(r, argString(args, "route"))
 	case "draft_bug_report":
@@ -100,7 +151,37 @@ func asJSON(v any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return redactText(string(data)), nil
+	return redactJSON(data), nil
+}
+
+// redactJSON redacts each text of the JSON before it is escaped (a quoted secret, KEY="x", reads KEY=\"x\" inside JSON and
+// would slip through), then the whole, for secrets named by a field.
+func redactJSON(data []byte) string {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber() // ids stay as written
+	var v any
+	if dec.Decode(&v) == nil {
+		if clean, err := json.Marshal(redactValue(v)); err == nil {
+			data = clean
+		}
+	}
+	return redactText(string(data))
+}
+
+func redactValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return redactText(x)
+	case []any:
+		for i := range x {
+			x[i] = redactValue(x[i])
+		}
+	case map[string]any:
+		for k := range x {
+			x[k] = redactValue(x[k])
+		}
+	}
+	return v
 }
 
 func cut(s string, max int) string {
@@ -160,7 +241,13 @@ func (m *Manager) overview() (string, error) {
 			library[it.Kind]++
 		}
 	}
-	return asJSON(map[string]any{"version": config.Version, "projects": out, "claudeAccounts": accs, "library": library})
+	reminders := []store.Reminder{}
+	if m.clock != nil {
+		if reminders, err = m.clock.Waiting(0); err != nil {
+			return "", err
+		}
+	}
+	return asJSON(map[string]any{"reminders": reminders, "version": config.Version, "projects": out, "claudeAccounts": accs, "library": library, "follows": m.Follows(), "otherMachines": m.machinesView()})
 }
 
 // ---- get_project ----
@@ -301,14 +388,18 @@ func (m *Manager) project(arg any) (string, error) {
 	}
 
 	questions, _ := db.ListOpenQuestions(p.ID)
-	type question struct{ Agent, Task, Text string }
+	type question struct {
+		ID                int64    `json:"id"` // for answer_question
+		Options           []string `json:"options"`
+		Agent, Task, Text string
+	}
 	qs := []question{}
 	for _, q := range questions {
 		task := ""
 		if q.TaskID != nil {
 			task = ref[*q.TaskID]
 		}
-		qs = append(qs, question{agentName[q.AgentID], task, cut(q.Text, textMax)})
+		qs = append(qs, question{q.ID, q.Options, agentName[q.AgentID], task, cut(q.Text, textMax)})
 	}
 	access, _ := db.ListOpenAccessRequests(p.ID)
 	type request struct{ Agent, Tool, Detail string }
@@ -339,7 +430,7 @@ func (m *Manager) project(arg any) (string, error) {
 	return asJSON(map[string]any{
 		"id": p.ID, "name": p.Name, "goal": p.Goal, "context": cut(p.Context, 1000), "category": p.Category,
 		"paused": p.Paused, "pauseReason": p.PauseReason, "fullAutonomy": p.Autonomy, "maxParallel": p.MaxParallel,
-		"budgetUsd": p.BudgetUSD, "claudeAccount": account, "sessionPerTask": p.TaskSessions, "contextLimit": p.ContextLimit,
+		"budgetUsd": p.BudgetUSD, "claudeAccount": account, "sessionPerTask": p.TaskSessions, "contextLimit": p.ContextLimit, "isTool": p.IsTool,
 		"folders": fs, "agents": as, "stages": ss, "recurring": rs, "taskCounts": counts, "openTasks": open,
 		"openQuestions": qs, "accessRequests": ar, "failedRuns": fr, "library": is,
 	})
@@ -397,8 +488,16 @@ func refusedRoute(segs []string) string {
 		at(0) == "tasks" && at(2) == "file",
 		at(0) == "tasks" && at(2) == "changes", // the Edit / Write diffs carry whole file contents
 		at(0) == "library" && at(2) == "files",
+		at(0) == "brainstorm" && at(2) == "files" && len(segs) > 3,
+		at(0) == "themes" && at(2) == "export",
 		at(0) == "library" && at(1) == "skills" && at(2) == "prepare":
 		return "file contents are not readable through api_get"
+	case at(0) == "app" && len(segs) > 1:
+		return "only /api/app is readable"
+	case at(0) == "mods" && len(segs) > 1:
+		return "a mod's data and settings are its own; /api/mods lists the mods"
+	case at(0) == "machines" && at(2) == "api":
+		return "to read from another machine, give its name in machine"
 	case at(0) == "library" && at(1) == "registry" && len(segs) == 2,
 		at(0) == "library" && at(1) == "skills" && at(2) == "search":
 		return "searches on the internet are not available through api_get"
@@ -407,18 +506,33 @@ func refusedRoute(segs []string) string {
 }
 
 func (m *Manager) apiGet(path string) (string, error) {
-	if err := checkAPIPath(path); err != nil {
-		return "", err
-	}
 	if m.d.APIGet == nil {
 		return "", errors.New("the API is not available")
 	}
-	status, body := m.d.APIGet(path)
+	return m.readAPI(path, func(path string) (int, []byte, error) {
+		status, body := m.d.APIGet(path)
+		return status, body, nil
+	})
+}
+
+// readAPI: an allowed path read through get, redacted and cut
+func (m *Manager) readAPI(path string, get func(path string) (int, []byte, error)) (string, error) {
+	if err := checkAPIPath(path); err != nil {
+		return "", err
+	}
+	status, body, err := get(path)
+	if err != nil {
+		return "", err
+	}
 	route, _, _ := strings.Cut(path, "?")
 	if route == "/api/accounts" || strings.HasPrefix(route, "/api/accounts/") {
 		body = dropSecretFields(body)
 	}
-	text := redactLines(string(body))
+	text := string(body)
+	if json.Valid(body) {
+		text = redactJSON(body)
+	}
+	text = redactLines(text)
 	if n := len(text); n > apiMaxBytes {
 		cutAt := apiMaxBytes
 		for cutAt > 0 && !utf8.RuneStart(text[cutAt]) {
@@ -479,6 +593,9 @@ func dropSecretFields(body []byte) []byte {
 
 // readHelpWithRoutes: the page, then the route map entries it names
 func readHelpWithRoutes(topic string) (string, error) {
+	if strings.TrimSpace(topic) == "actions" { // written from the list itself (actions.go)
+		return ActionsHelp(), nil
+	}
 	text, err := ReadHelp(topic)
 	if err != nil {
 		return "", err

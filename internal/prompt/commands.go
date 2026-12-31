@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"hobstack/internal/cmdmatch"
+	"hobstack/internal/orders"
 	"hobstack/internal/store"
 )
 
@@ -67,57 +69,74 @@ func EffectiveRules(global, project []store.CommandRule) []store.CommandRule {
 	return out
 }
 
-// matchPart: the rule with the longest prefix for a single command (whole words).
-func matchPart(cmd string, rules []store.CommandRule) (store.CommandRule, bool) {
-	var best store.CommandRule
-	found := false
-	for _, r := range rules {
-		if cmd == r.Prefix || strings.HasPrefix(cmd, r.Prefix+" ") {
-			if !found || len(r.Prefix) > len(best.Prefix) {
-				best, found = r, true
+// Decision is what the rules say about a command, with what the user already allowed for the run.
+type Decision struct {
+	Rules     []store.CommandRule `json:"rules"`
+	Granted   []string            `json:"granted,omitempty"`   // Ask rules allowed for this task or chat
+	Unblocked []string            `json:"unblocked,omitempty"` // Block rules lifted on this task
+	Approved  []string            `json:"approved,omitempty"`  // exact commands the user allowed for this task or chat
+	Roots     []string            `json:"roots,omitempty"`     // the project's folders: where files that can be made again may be deleted
+	Order     orders.Order        `json:"order,omitzero"`      // what the user asked this run for, when it is a short order: the steps it left out are refused
+}
+
+// Decide returns the mode and the prefix of the rule that decides the command ("", "" = none). A rule covers what the
+// command does, however it is written (package cmdmatch). For each simple command in it a Block wins, then the
+// longest rule; over the whole line Block > Ask > Allow.
+func (d Decision) Decide(command string) (mode, prefix string) {
+	if d.approved(command) {
+		return store.CmdAllow, ""
+	}
+	rank := map[string]int{store.CmdAllow: 1, store.CmdAsk: 2, store.CmdBlock: 3}
+	for _, c := range cmdmatch.Split(command, d.Roots) {
+		m, p := "", ""
+		for _, r := range d.Rules {
+			rm := r.Mode
+			if !c.Matches(r.Prefix, rm == store.CmdBlock) {
+				continue
+			}
+			if rm == store.CmdAsk && slices.Contains(d.Granted, r.Prefix) || rm == store.CmdBlock && slices.Contains(d.Unblocked, r.Prefix) {
+				rm = store.CmdAllow
+			}
+			if block := rm == store.CmdBlock; m == "" || block && m != rm || block == (m == store.CmdBlock) && len(r.Prefix) > len(p) {
+				m, p = rm, r.Prefix
 			}
 		}
-	}
-	return best, found
-}
-
-// EffectiveMode: the mode of the rule that decides a single command (the longest whole-word prefix, as in
-// MatchCommand for one piece); matched = false when no rule applies. The rules must already be normalized.
-func EffectiveMode(rules []store.CommandRule, command string) (mode string, matched bool) {
-	r, ok := matchPart(command, rules)
-	return r.Mode, ok
-}
-
-// MatchCommand returns the state and the prefix of the rule that decides the command (Block > Ask > Allow across pieces);
-// "", "" if no rule matches.
-func MatchCommand(command string, rules []store.CommandRule) (mode, prefix string) {
-	rank := map[string]int{store.CmdAllow: 1, store.CmdAsk: 2, store.CmdBlock: 3}
-	for _, cmd := range splitCommand(command) {
-		if r, ok := matchPart(cmd, rules); ok && rank[r.Mode] > rank[mode] {
-			mode, prefix = r.Mode, r.Prefix
+		if rank[m] > rank[mode] || m != "" && m == mode && len(p) > len(prefix) {
+			mode, prefix = m, p
 		}
 	}
 	return mode, prefix
 }
 
-// DenyingRule: the Ask/Block rule that actually denied the command (in claude any matching deny wins,
-// even if a longer Allow also matches). Block > Ask, then the longest prefix; "", "" if there is none.
-func DenyingRule(command string, rules []store.CommandRule) (mode, prefix string) {
-	var deny []store.CommandRule
-	for _, r := range rules {
-		if r.Mode == store.CmdAsk || r.Mode == store.CmdBlock {
-			deny = append(deny, r)
-		}
+// Unasked: the step of the command the user's order did not name ("merge" after "push it"); "" = none, or the user allowed
+// exactly this command.
+func (d Decision) Unasked(command string) string {
+	if d.approved(command) {
+		return ""
 	}
-	rank := map[string]int{store.CmdAsk: 1, store.CmdBlock: 2}
-	for _, cmd := range splitCommand(command) {
-		r, ok := matchPart(cmd, deny)
-		if !ok {
-			continue
-		}
-		if rank[r.Mode] > rank[mode] || (r.Mode == mode && len(r.Prefix) > len(prefix)) {
-			mode, prefix = r.Mode, r.Prefix
-		}
+	return d.Order.Extra(command)
+}
+
+// approved: the user allowed exactly this command.
+func (d Decision) approved(command string) bool {
+	return slices.Contains(d.Approved, strings.TrimSpace(command))
+}
+
+// EffectiveMode: the mode of the rule that decides a command; matched = false when no rule applies.
+func EffectiveMode(rules []store.CommandRule, command string) (mode string, matched bool) {
+	mode, _ = Decision{Rules: rules}.Decide(command)
+	return mode, mode != ""
+}
+
+// MatchCommand returns the state and the prefix of the rule that decides the command, with nothing granted.
+func MatchCommand(command string, rules []store.CommandRule) (mode, prefix string) {
+	return Decision{Rules: rules}.Decide(command)
+}
+
+// DenyingRule: the Ask / Block rule that denies the command; "", "" if there is none.
+func DenyingRule(command string, rules []store.CommandRule) (mode, prefix string) {
+	if mode, prefix = MatchCommand(command, rules); mode == store.CmdAllow {
+		return "", ""
 	}
 	return mode, prefix
 }
@@ -135,6 +154,27 @@ func DenyPrefixes(rules []store.CommandRule, granted []string, unblocked ...stri
 	return out
 }
 
+// BackstopPrefixes: the DenyPrefixes that also go in claude's own deny list, under HobStack's check of every command
+// (command_check.go). What an approved command needs stays out; so does an Ask rule when a plain prefix would refuse too much: it has exceptions, or a longer
+// rule under it is allowed.
+func (d Decision) BackstopPrefixes() []string {
+	var approved []cmdmatch.Cmd
+	for _, c := range d.Approved {
+		approved = append(approved, cmdmatch.Split(c, d.Roots)...)
+	}
+	return slices.DeleteFunc(DenyPrefixes(d.Rules, d.Granted, d.Unblocked...), func(p string) bool {
+		if slices.ContainsFunc(approved, func(c cmdmatch.Cmd) bool { return c.Matches(p, true) }) {
+			return true
+		}
+		if slices.Contains(d.Rules, store.CommandRule{Prefix: p, Mode: store.CmdBlock}) {
+			return false
+		}
+		return cmdmatch.HasExceptions(p) || slices.ContainsFunc(d.Rules, func(r store.CommandRule) bool {
+			return strings.HasPrefix(r.Prefix, p+" ") && (r.Mode == store.CmdAllow || slices.Contains(d.Granted, r.Prefix) || slices.Contains(d.Unblocked, r.Prefix))
+		})
+	})
+}
+
 // BlockedPrefixes: the prefixes on Block (for the line in the prompt), sorted.
 func BlockedPrefixes(rules []store.CommandRule) []string {
 	out := []string{}
@@ -147,7 +187,7 @@ func BlockedPrefixes(rules []store.CommandRule) []string {
 	return out
 }
 
-// RuleWarnings: a longer Allow under a shorter Ask/Block cannot be honored (in claude deny wins).
+// RuleWarnings: a longer Allow under a shorter Block cannot be honored: a Block always wins.
 func RuleWarnings(rules []store.CommandRule) []string {
 	out := []string{}
 	for _, a := range rules {
@@ -155,8 +195,8 @@ func RuleWarnings(rules []store.CommandRule) []string {
 			continue
 		}
 		for _, d := range rules {
-			if d.Mode != store.CmdAllow && strings.HasPrefix(a.Prefix, d.Prefix+" ") {
-				out = append(out, fmt.Sprintf("%q can't be allowed while %q is %s: the shorter rule wins.", a.Prefix, d.Prefix, d.Mode))
+			if d.Mode == store.CmdBlock && strings.HasPrefix(a.Prefix, d.Prefix+" ") {
+				out = append(out, fmt.Sprintf("%q can't be allowed while %q is on Block: Block always wins.", a.Prefix, d.Prefix))
 			}
 		}
 	}

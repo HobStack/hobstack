@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"hobstack/internal/appprefs"
 	"hobstack/internal/models"
@@ -23,7 +24,9 @@ import (
 // changeTools: the assistant's tools that change something (each call = one batch).
 var changeTools = []string{"update_project", "add_agent", "update_agent", "remove_agent", "set_library_item",
 	"create_task", "start_team", "stop_team", "set_stages", "create_recurring", "update_recurring", "delete_recurring",
-	"add_folder", "update_folder", "remove_folder", "install_mcp", "install_skill"}
+	"add_folder", "update_folder", "remove_folder", "install_mcp", "install_skill",
+	"create_project", "delete_project", "message_agent", "answer_question", "decide_task", "move_task", "comment_task",
+	"stop_task", "resume_task", "delete_task", "start_debate", "do_action"}
 
 // op kinds
 const (
@@ -39,8 +42,12 @@ const (
 type op struct {
 	Kind      string         `json:"kind"`
 	ProjectID int64          `json:"projectId"`
+	Machine   string         `json:"machine,omitempty"` // far_message: the project and the agent are on this machine
 	AgentID   int64          `json:"agentId,omitempty"`
-	ItemID    int64          `json:"itemId,omitempty"`
+	ItemID    int64          `json:"itemId,omitempty"` // a Library item, or the question of an answer
+	TaskID    int64          `json:"taskId,omitempty"`
+	Path      string         `json:"path,omitempty"` // add_project: the route; action: "METHOD /api/path"
+	Send      any            `json:"send,omitempty"` // action: the body, an object or a list
 	Set       map[string]any `json:"set,omitempty"`  // project / agent: API field -> new value
 	Body      map[string]any `json:"body,omitempty"` // add_agent / task: the POST body
 	On        *bool          `json:"on,omitempty"`   // library: installed; team: running
@@ -48,6 +55,12 @@ type op struct {
 	Before    map[string]any `json:"before,omitempty"` // the values the fields had
 	After     map[string]any `json:"after,omitempty"`  // the values saved (Undo checks nobody changed them since)
 	CreatedID int64          `json:"createdId,omitempty"`
+	Result    string         `json:"result,omitempty"` // what it made, told to the model ("T-14, task id 88")
+	// message / task: follow the work from the moment it is applied; Into = the follow a woken run wrote about; From = the
+	// followed project it reported on
+	Follow bool  `json:"follow,omitempty"`
+	Into   int64 `json:"into,omitempty"`
+	From   int64 `json:"from,omitempty"`
 }
 
 // Change is one line of a card: "Goal: <from> → <to>". From is "" for something new.
@@ -55,6 +68,7 @@ type Change struct {
 	Label string `json:"label"`
 	From  string `json:"from,omitempty"`
 	To    string `json:"to"`
+	Full  bool   `json:"full,omitempty"` // a text sent to an agent: the card shows all of it
 }
 
 // BatchView is a batch as the chat draws it (GET /api/assistant, the "batch" event, Apply / Drop / Undo answers).
@@ -62,7 +76,10 @@ type BatchView struct {
 	store.AssistantBatch
 	ProjectName string   `json:"projectName,omitempty"`
 	Changes     []Change `json:"changes"`
-	Keys        []string `json:"keys,omitempty"` // a Proposed install_mcp: the keys the card asks for at Apply
+	Options     []string `json:"options,omitempty"` // a question that waits: the answers to choose from
+	Keys        []string `json:"keys,omitempty"`    // a Proposed install_mcp: the keys the card asks for at Apply
+	NoUndo      bool     `json:"noUndo,omitempty"`
+	result      string   // what applying it made (resultOf), for the tool's answer
 }
 
 // keysOf: the names of the keys the batch's installs need (the values come with Apply).
@@ -82,6 +99,8 @@ func keysOf(ops []op) []string {
 	return out
 }
 
+const maxThen = 1000 // characters
+
 // ErrBatchState: Apply / Drop on a batch that is no longer Proposed, Undo on one that is not applied.
 var ErrBatchState = errors.New("this change was already decided")
 
@@ -93,10 +112,11 @@ type planned struct {
 	changes []Change
 	always  string // != "": always Proposed, whatever the mode (why, shown on the card)
 	direct  bool   // Mixed mode applies it directly (tasks, start / stop team)
+	asked   bool   // the user asked for it in the conversation: Mixed mode applies it directly too
 }
 
 // mustAsk: the batch waits for the user's Apply. Until a mode is chosen everything is Proposed; Ask = everything;
-// Mixed = everything but tasks and start / stop team; Direct = nothing but what always asks.
+// Mixed = what the user did not ask for, but tasks and start / stop team; Direct = nothing but what always asks.
 func mustAsk(mode string, p planned) bool {
 	if p.always != "" {
 		return true
@@ -105,7 +125,7 @@ func mustAsk(mode string, p planned) bool {
 	case appprefs.AssistantDirect:
 		return false
 	case appprefs.AssistantMixed:
-		return !p.direct
+		return !p.direct && !p.asked
 	}
 	return true
 }
@@ -113,33 +133,51 @@ func mustAsk(mode string, p planned) bool {
 // Change runs a change tool for the run runID: validates, saves the batch with its card, then applies it when the
 // mode allows. The answer tells the model what happened (or that the user decides).
 func (m *Manager) Change(runID, tool string, args map[string]any) (string, error) {
+	then := argString(args, "then")
+	if utf8.RuneCountInString(then) > maxThen {
+		return "", fmt.Errorf("then is too long (%d characters at most)", maxThen)
+	}
+	goOn := ""
+	if then != "" {
+		goOn = " Go on now with: " + then
+	}
 	p, err := m.plan(tool, args)
 	if err != nil {
 		return "", err
 	}
 	if len(p.changes) == 0 {
-		return "Nothing to change: the values are already the ones asked.", nil
+		return "Nothing to change: the values are already the ones asked." + goOn, nil
 	}
+	p.asked = args["user_asked"] == true
+	m.limitWoken(runID, &p)
 	ops, _ := json.Marshal(p.ops)
 	changes, _ := json.Marshal(p.changes)
 	b := store.AssistantBatch{Status: store.BatchProposed, Tool: tool, ProjectID: p.project, Title: p.title,
-		Ops: string(ops), Changes: string(changes), Note: p.always}
+		Ops: string(ops), Changes: string(changes), Note: p.always, Then: then}
 	if err := m.d.DB.AddAssistantBatch(&b); err != nil {
 		return "", err
 	}
-	msg := store.AssistantMessage{Role: "batch", Text: p.title, RunID: runID, BatchID: b.ID}
+	msg := store.AssistantMessage{Role: "batch", Text: p.title, RunID: runID, BatchID: b.ID, About: m.aboutOf(runID)}
 	if err := m.d.DB.AddAssistantMessage(&msg); err != nil {
 		return "", err
 	}
 	m.publish("message", msg)
 	m.publishBatch(b.ID)
+	team := ""
+	if k := p.ops[0].Kind; k == opMessage || k == opTask || k == opComment {
+		team = m.teamNote(p.project, k != opTask)
+	}
 	if mustAsk(m.prefs().Mode, p) {
 		why := ""
 		if p.always != "" {
 			why = " (" + p.always + ")"
 		}
+		after := "Do not ask them to do it by hand; you will be told in your next turn."
+		if then != "" {
+			after = "Do not ask them to do it by hand. After their Apply you are started again to go on with: " + then
+		}
 		return fmt.Sprintf("Proposed to the user as #%d: %s%s. Nothing changed yet: it waits for their Apply on the card "+
-			"in the chat. Do not ask them to do it by hand; you will be told in your next turn.", b.ID, p.title, why), nil
+			"in the chat. %s%s", b.ID, p.title, why, after, team), nil
 	}
 	v, err := m.applyBatch(b.ID, false, nil)
 	if err != nil {
@@ -148,17 +186,42 @@ func (m *Manager) Change(runID, tool string, args map[string]any) (string, error
 	if v.Status == store.BatchFailed {
 		return "", fmt.Errorf("could not apply #%d (%s): %s", b.ID, p.title, v.Error)
 	}
-	return fmt.Sprintf("Done #%d: %s. The user can Undo it from the card in the chat.", b.ID, p.title), nil
+	undo := "The user can Undo it from the card in the chat."
+	if v.NoUndo {
+		undo = "It can't be undone."
+	}
+	made := ""
+	if v.result != "" {
+		made = " (" + v.result + ")"
+	}
+	undo += team
+	if p.ops[0].Follow {
+		undo += m.offNote()
+	}
+	return fmt.Sprintf("Done #%d: %s%s. %s%s", b.ID, p.title, made, undo, goOn), nil
 }
 
 // ---- planning: arguments -> ops + card lines ----
 
 func (m *Manager) plan(tool string, args map[string]any) (planned, error) {
+	if tool == "create_project" {
+		return m.planCreateProject(args)
+	}
+	if tool == "do_action" {
+		return m.planAction(args)
+	}
+	if tool == "message_agent" && argString(args, "machine") != "" {
+		return m.planFar(args)
+	}
 	p, err := m.findProject(args["project"])
 	if err != nil {
 		return planned{}, err
 	}
 	switch tool {
+	case "delete_project", "message_agent", "answer_question", "decide_task", "move_task", "comment_task", "stop_task", "resume_task", "delete_task":
+		return m.planWork(p, tool, args)
+	case "start_debate":
+		return m.planDebate(p, args)
 	case "update_project":
 		return m.planProject(p, args)
 	case "add_agent":
@@ -186,7 +249,11 @@ func (m *Manager) plan(tool string, args map[string]any) (planned, error) {
 		}
 		state := map[bool]string{true: "running", false: "stopped"}
 		verb := map[bool]string{true: "Start", false: "Stop"}
-		return planned{title: verb[run] + " the team of " + p.Name, project: p.ID, direct: true,
+		always := ""
+		if run && args["user_asked"] != true {
+			always = askStartTeam
+		}
+		return planned{always: always, title: verb[run] + " the team of " + p.Name, project: p.ID, direct: true,
 			ops:     []op{{Kind: opTeam, ProjectID: p.ID, On: &run}},
 			changes: []Change{{Label: "Team", From: state[!run], To: state[run]}}}, nil
 	}
@@ -201,12 +268,21 @@ var projectFields = []struct{ arg, api, label string }{
 	{"category", "category", "Category"},
 	{"max_parallel", "maxParallel", "Agents working at once"},
 	{"full_autonomy", "autonomy", "Full autonomy"},
+	{"account_id", "accountId", "Claude account"},
+	{"task_sessions", "taskSessions", "A new session for each task"},
+	{"context_limit", "contextLimit", "Fresh session after (tokens)"},
+	{"is_tool", "isTool", "Builds a tool for the other projects"},
 }
 
 // projectBody: the fields PUT /api/projects/{id} replaces (the folders are left out: the route keeps them).
 func projectBody(p store.Project) map[string]any {
+	var account int64 // Default
+	if p.AccountID != nil {
+		account = *p.AccountID
+	}
 	return normalizeMap(map[string]any{"name": p.Name, "goal": p.Goal, "context": p.Context, "category": p.Category,
-		"maxParallel": p.MaxParallel, "budgetUsd": p.BudgetUSD, "autonomy": p.Autonomy})
+		"maxParallel": p.MaxParallel, "budgetUsd": p.BudgetUSD, "autonomy": p.Autonomy,
+		"accountId": account, "taskSessions": p.TaskSessions, "contextLimit": p.ContextLimit, "isTool": p.IsTool})
 }
 
 func (m *Manager) planProject(p store.Project, args map[string]any) (planned, error) {
@@ -224,6 +300,14 @@ func (m *Manager) planProject(p store.Project, args map[string]any) (planned, er
 			n, ok := v.(float64)
 			if !ok || n < 1 || n != float64(int(n)) {
 				return planned{}, errors.New("max_parallel must be a whole number, 1 or more")
+			}
+		case "accountId", "contextLimit":
+			if n, ok := v.(float64); !ok || n < 0 || n != float64(int64(n)) {
+				return planned{}, fmt.Errorf("%s must be a whole number, 0 or more", f.arg)
+			}
+		case "taskSessions", "isTool":
+			if _, ok := v.(bool); !ok {
+				return planned{}, fmt.Errorf("%s must be true or false", f.arg)
 			}
 		case "autonomy":
 			on, ok := v.(bool)
@@ -250,8 +334,8 @@ func (m *Manager) planProject(p store.Project, args map[string]any) (planned, er
 		set[f.api] = v
 		changes = append(changes, Change{Label: f.label, From: show(cur[f.api]), To: show(v)})
 	}
-	if len(set) == 0 && !hasAny(args, "name", "goal", "context", "category", "max_parallel", "full_autonomy") {
-		return planned{}, errors.New("give at least one field to change: name, goal, context, category, max_parallel, full_autonomy")
+	if len(set) == 0 && !hasAny(args, "name", "goal", "context", "category", "max_parallel", "full_autonomy", "account_id", "task_sessions", "context_limit", "is_tool") {
+		return planned{}, errors.New("give at least one field to change: name, goal, context, category, max_parallel, full_autonomy, account_id, task_sessions, context_limit, is_tool")
 	}
 	return planned{title: "Update " + p.Name, project: p.ID, always: always,
 		ops: []op{{Kind: opProject, ProjectID: p.ID, Set: set}}, changes: changes}, nil
@@ -269,6 +353,8 @@ var agentFields = []struct{ arg, api, label string }{
 	{"instructions", "instructions", "Extra instructions"},
 	{"background", "background", "Background"},
 	{"done_def", "doneDef", "Definition of done"},
+	{"tools", "tools", "Extra tools"},
+	{"folder", "folderId", "Folder"},
 }
 
 // agentBody: the fields PUT /api/agents/{id} replaces.
@@ -289,12 +375,29 @@ func noOne(s string) bool {
 }
 
 // agentValues turns the tool's fields into API values (names -> ids, checks); self = the agent being changed (0 = new).
-func (m *Manager) agentValues(agents []store.Agent, args map[string]any, self int64) (map[string]any, error) {
+func (m *Manager) agentValues(project int64, agents []store.Agent, args map[string]any, self int64) (map[string]any, error) {
 	out := map[string]any{}
 	var problems []string
 	for _, f := range agentFields {
 		v, ok := args[f.arg]
 		if !ok || v == nil {
+			continue
+		}
+		if f.api == "tools" {
+			list, isList := v.([]any)
+			tools := []string{}
+			for _, x := range list {
+				t, _ := x.(string)
+				if !slices.Contains(extraTools, t) {
+					isList = false
+				}
+				tools = append(tools, t)
+			}
+			if !isList {
+				problems = append(problems, "tools must be a list of: "+strings.Join(extraTools, ", "))
+				continue
+			}
+			out[f.api] = store.WithAlwaysTools(tools)
 			continue
 		}
 		s, isStr := v.(string)
@@ -322,6 +425,17 @@ func (m *Manager) agentValues(agents []store.Agent, args map[string]any, self in
 				continue
 			}
 			out[f.api] = float64(a.ID)
+		case "folderId":
+			folders, err := m.d.DB.ListFolders(project)
+			if err != nil {
+				return nil, err
+			}
+			i := slices.IndexFunc(folders, func(x store.Folder) bool { return strings.EqualFold(x.Name, s) || x.Path == s })
+			if i < 0 {
+				problems = append(problems, fmt.Sprintf("folder: the project has no folder %q", s))
+				continue
+			}
+			out[f.api] = float64(folders[i].ID)
 		case "model":
 			if !models.Valid(s) {
 				problems = append(problems, fmt.Sprintf("unknown model %q; use one of: %s", s, modelIDs()))
@@ -354,6 +468,9 @@ func (m *Manager) agentValues(agents []store.Agent, args map[string]any, self in
 	return out, nil
 }
 
+// extraTools: what an agent can get besides writing files and the shell, which every agent has
+var extraTools = []string{"git", "web", "packages"}
+
 func modelIDs() string {
 	ids := make([]string, len(models.All))
 	for i, m := range models.All {
@@ -372,8 +489,33 @@ func agentNamed(agents []store.Agent, name string) (store.Agent, bool) {
 }
 
 // showAgentField: a value of an agent field as the card shows it (ids -> names)
-func showAgentField(agents []store.Agent, api string, v any) string {
+func (m *Manager) showAgentField(agents []store.Agent, api string, v any) string {
 	switch api {
+	case "tools":
+		var out []string
+		list, _ := normalize(v).([]any)
+		for _, t := range list {
+			if s, _ := t.(string); slices.Contains(extraTools, s) {
+				out = append(out, s)
+			}
+		}
+		if len(out) == 0 {
+			return "none"
+		}
+		return strings.Join(out, ", ")
+	case "folderId":
+		if v == nil {
+			return "the project's first folder"
+		}
+		if len(agents) > 0 {
+			folders, _ := m.d.DB.ListFolders(agents[0].ProjectID)
+			for _, f := range folders {
+				if f.ID == int64(toFloat(v)) {
+					return f.Name
+				}
+			}
+		}
+		return "folder #" + show(v)
 	case "parentId":
 		if v == nil {
 			return "you (it is a root)"
@@ -408,7 +550,7 @@ func (m *Manager) planAgent(p store.Project, args map[string]any, remove bool) (
 	if remove {
 		// detach, like the canvas: it keeps its tasks and history and can be linked back
 		want = map[string]any{"parentId": nil, "detached": true}
-	} else if want, err = m.agentValues(agents, args, a.ID); err != nil {
+	} else if want, err = m.agentValues(p.ID, agents, args, a.ID); err != nil {
 		return planned{}, err
 	}
 	set := map[string]any{}
@@ -423,8 +565,8 @@ func (m *Manager) planAgent(p store.Project, args map[string]any, remove bool) (
 			continue
 		}
 		set[f.api] = v
-		changes = append(changes, Change{Label: a.Name + " · " + f.label, From: showAgentField(agents, f.api, cur[f.api]),
-			To: showAgentField(agents, f.api, v)})
+		changes = append(changes, Change{Label: a.Name + " · " + f.label, From: m.showAgentField(agents, f.api, cur[f.api]),
+			To: m.showAgentField(agents, f.api, v)})
 	}
 	if remove {
 		if a.Detached {
@@ -437,7 +579,7 @@ func (m *Manager) planAgent(p store.Project, args map[string]any, remove bool) (
 		changes = append(changes, Change{Label: a.Name, From: "detached", To: "in the team"})
 	}
 	if len(want) == 0 {
-		return planned{}, errors.New("give at least one field to change: name, role, model, effort, lead, reviewer, responsibilities, instructions, background, done_def")
+		return planned{}, errors.New("give at least one field to change: name, role, model, effort, lead, reviewer, responsibilities, instructions, background, done_def, tools, folder")
 	}
 	title := "Update " + a.Name
 	if remove {
@@ -463,7 +605,7 @@ func (m *Manager) planAddAgent(p store.Project, args map[string]any) (planned, e
 	if argString(args, "name") == "" || argString(args, "role") == "" {
 		return planned{}, errors.New("name and role are required")
 	}
-	vals, err := m.agentValues(agents, args, 0)
+	vals, err := m.agentValues(p.ID, agents, args, 0)
 	if err != nil {
 		return planned{}, err
 	}
@@ -481,7 +623,7 @@ func (m *Manager) planAddAgent(p store.Project, args map[string]any) (planned, e
 			if s, isStr := v.(string); isStr && s == "" {
 				continue
 			}
-			changes = append(changes, Change{Label: f.label, To: showAgentField(agents, f.api, v)})
+			changes = append(changes, Change{Label: f.label, To: m.showAgentField(agents, f.api, v)})
 		}
 	}
 	if _, ok := body["parentId"]; !ok {
@@ -580,20 +722,32 @@ func (m *Manager) planTask(p store.Project, args map[string]any) (planned, error
 		body["doneWhen"] = items
 		changes = append(changes, Change{Label: "Done when", To: strings.Join(items, " · ")})
 	}
+	if args["hold"] == true {
+		body["hold"] = true
+		changes = append(changes, Change{Label: "Starts", To: "Only after your OK"})
+	}
 	return planned{title: "New task in " + p.Name + ": " + cut(title, 80), project: p.ID, direct: true,
-		ops: []op{{Kind: opTask, ProjectID: p.ID, Body: normalizeMap(body)}}, changes: changes}, nil
+		ops: []op{{Kind: opTask, ProjectID: p.ID, Body: normalizeMap(body), Follow: args["follow"] == true}}, changes: changes}, nil
 }
 
 // ---- Apply / Drop / Undo ----
 
-// Apply: the user's Apply on a Proposed card.
-func (m *Manager) Apply(id int64) (BatchView, error) { return m.applyBatch(id, true, nil) }
-
-// ApplyWithKeys: Apply with the key values the user typed on the card (install_mcp with secrets). Every key the card
+// ApplyFrom: the user's Apply on a Proposed card, on the page they are on. When the card says what comes next (then), a
+// run goes on with it. keys: the key values the user typed on the card (install_mcp with secrets). Every key the card
 // asks for needs a value, or nothing happens and the card stays Proposed. The values are passed to the install and
 // never saved with the batch.
-func (m *Manager) ApplyWithKeys(id int64, keys map[string]string) (BatchView, error) {
-	return m.applyBatch(id, true, keys)
+func (m *Manager) ApplyFrom(id int64, keys map[string]string, page Page) (BatchView, error) {
+	_ = m.d.DB.ResetExchanges() // the user's word
+	v, err := m.applyBatch(id, true, keys)
+	if err == nil && v.Status == store.BatchApplied && v.Then != "" {
+		m.goOn(v, page)
+	}
+	return v, err
+}
+
+// projectGone: the batch was about a project deleted since (its id may already belong to another one)
+func projectGone(b store.AssistantBatch, ops []op) bool {
+	return b.ProjectID == 0 && len(ops) > 0 && ops[0].Machine == "" && (ops[0].ProjectID != 0 || ops[0].Kind == opProjAdd && ops[0].CreatedID != 0)
 }
 
 // applyBatch applies a Proposed batch, op by op, stopping at the first failure (the card says what failed).
@@ -616,7 +770,14 @@ func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (Bat
 	}
 	b.Status = store.BatchApplied
 	for i := range ops {
-		if err := m.applyOp(&ops[i], keys); err != nil {
+		err := errors.New("the project no longer exists")
+		if !projectGone(b, ops) {
+			err = m.applyFollowed(&ops[i], keys)
+		}
+		if keep := (keepErr{}); i == 0 && errors.As(err, &keep) {
+			return BatchView{}, err
+		}
+		if err != nil {
 			b.Status, b.Error = store.BatchFailed, err.Error()
 			break
 		}
@@ -628,27 +789,45 @@ func (m *Manager) applyBatch(id int64, byUser bool, keys map[string]string) (Bat
 	} else if !ok {
 		return BatchView{}, ErrBatchState
 	}
-	if byUser {
-		m.noteForNextTurn(b, "applied")
+	if o := ops[0]; o.Kind == opProjAdd && b.Status == store.BatchApplied {
+		_ = m.d.DB.SetAssistantBatchProject(id, o.CreatedID)
 	}
-	return m.publishBatch(id), nil
+	result := resultOf(ops)
+	if byUser {
+		what := "applied it"
+		switch {
+		case b.Status == store.BatchFailed:
+			what = "applied it, but it failed: " + b.Error
+		case result != "":
+			what = "applied it; " + result
+		}
+		m.noteForNextTurn(b, what)
+	}
+	v := m.publishBatch(id)
+	v.result = result
+	return v, nil
 }
 
 // Drop: the user's Drop on a Proposed card.
 func (m *Manager) Drop(id int64) (BatchView, error) {
 	m.changeMu.Lock()
 	defer m.changeMu.Unlock()
-	b, _, err := m.loadBatch(id, store.BatchProposed)
+	b, ops, err := m.loadBatch(id, store.BatchProposed)
 	if err != nil {
 		return BatchView{}, err
 	}
 	b.Status = store.BatchDropped
+	if idea, ok := ideaOf(ops); ok {
+		if err := m.d.DB.DecideIdea(idea, store.IdeaLater); err != nil {
+			return BatchView{}, err
+		}
+	}
 	if ok, err := m.d.DB.SaveAssistantBatch(b, store.BatchProposed, true); err != nil {
 		return BatchView{}, err
 	} else if !ok {
 		return BatchView{}, ErrBatchState
 	}
-	m.noteForNextTurn(b, "dropped")
+	m.noteForNextTurn(b, "dropped it")
 	return m.publishBatch(id), nil
 }
 
@@ -660,6 +839,9 @@ func (m *Manager) Undo(id int64) (BatchView, error) {
 	b, ops, err := m.loadBatch(id, store.BatchApplied)
 	if err != nil {
 		return BatchView{}, err
+	}
+	if projectGone(b, ops) && !noUndo(ops) {
+		return BatchView{}, errors.New("cannot undo: the project no longer exists")
 	}
 	for i := len(ops) - 1; i >= 0; i-- {
 		if err := m.canUndo(ops[i]); err != nil {
@@ -680,7 +862,7 @@ func (m *Manager) Undo(id int64) (BatchView, error) {
 	} else if !ok {
 		return BatchView{}, ErrBatchState
 	}
-	m.noteForNextTurn(b, "undone")
+	m.noteForNextTurn(b, "undid it")
 	return m.publishBatch(id), nil
 }
 
@@ -701,9 +883,20 @@ func (m *Manager) loadBatch(id int64, want string) (store.AssistantBatch, []op, 
 
 // noteForNextTurn: the user's decision goes into the next run's turn ("Since your last turn").
 func (m *Manager) noteForNextTurn(b store.AssistantBatch, what string) {
+	text := fmt.Sprintf("#%d %s: the user %s.", b.ID, m.cardName(b), what)
 	m.mu.Lock()
-	m.notes = append(m.notes, fmt.Sprintf("#%d %s: the user %s it.", b.ID, b.Title, what))
+	m.notes = append(m.notes, text)
 	m.mu.Unlock()
+}
+
+// cardName: a card's title with its project, when the title does not name it
+func (m *Manager) cardName(b store.AssistantBatch) string {
+	if b.ProjectID != 0 {
+		if p, err := m.d.DB.GetProject(b.ProjectID); err == nil && !strings.Contains(b.Title, p.Name) {
+			return b.Title + " (project " + p.Name + ")"
+		}
+	}
+	return b.Title
 }
 
 // api calls the app's route; a non-2xx answer becomes the route's own error text.
@@ -726,6 +919,14 @@ func (m *Manager) api(method, path string, body any) ([]byte, error) {
 
 func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 	switch o.Kind {
+	case opIdea: // the work comes after it, in the run that goes on with the card's "then"
+		return m.d.DB.DecideIdea(o.ItemID, store.IdeaApplied)
+	case opQuestion:
+		return keepErr{errors.New("answer the question on its card")}
+	case opAction:
+		return m.applyAction(o)
+	case opDebate:
+		return m.applyDebate(o)
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
 		if err != nil {
@@ -773,6 +974,9 @@ func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 			return err
 		}
 		o.CreatedID = idOf(out)
+		if t, err := m.d.DB.GetTask(o.CreatedID); err == nil {
+			o.Result = fmt.Sprintf("%s, task id %d", t.Ref(), t.ID)
+		}
 		return nil
 	case opLibrary:
 		_, err := m.api("PUT", fmt.Sprintf("/api/projects/%d/library/%d", o.ProjectID, o.ItemID), map[string]any{"installed": *o.On})
@@ -785,18 +989,33 @@ func (m *Manager) applyOp(o *op, secrets map[string]string) error {
 		_, err := m.api("POST", fmt.Sprintf("/api/projects/%d/%s", o.ProjectID, action), map[string]any{})
 		return err
 	}
+	if isWork(o.Kind) {
+		return m.applyWork(o)
+	}
 	return m.applyMore(o, secrets)
 }
 
 // canUndo: the state the op left is still there (nobody changed it since).
 func (m *Manager) canUndo(o op) error {
 	switch o.Kind {
+	case opAction:
+		body, ok := addedHook(o)
+		if !ok {
+			return errors.New("this has no Undo")
+		}
+		_, err := m.madeHook(o, body)
+		return err
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
 		if err != nil {
 			return err
 		}
 		return sameSince(projectBody(p), o.After, "the project")
+	case opDebate:
+		if _, err := m.d.DB.GetTopic(o.CreatedID); err != nil {
+			return errors.New("the debate no longer exists")
+		}
+		return nil
 	case opAgent:
 		a, err := m.d.DB.GetAgent(o.AgentID)
 		if err != nil {
@@ -843,11 +1062,25 @@ func (m *Manager) canUndo(o op) error {
 		}
 		return nil
 	}
+	if isWork(o.Kind) {
+		return m.canUndoWork(o)
+	}
 	return m.canUndoMore(o)
 }
 
 func (m *Manager) undoOp(o op) error {
 	switch o.Kind {
+	case opAction:
+		body, _ := addedHook(o)
+		id, err := m.madeHook(o, body)
+		if err != nil {
+			return err
+		}
+		_, err = m.api("DELETE", fmt.Sprintf("/api/hooks/%d", id), nil)
+		return err
+	case opDebate:
+		_, err := m.api("DELETE", fmt.Sprintf("/api/brainstorm/%d", o.CreatedID), nil)
+		return err
 	case opProject:
 		p, err := m.d.DB.GetProject(o.ProjectID)
 		if err != nil {
@@ -887,6 +1120,9 @@ func (m *Manager) undoOp(o op) error {
 		_, err := m.api("POST", fmt.Sprintf("/api/projects/%d/%s", o.ProjectID, action), map[string]any{})
 		return err
 	}
+	if isWork(o.Kind) {
+		return m.undoWork(o)
+	}
 	return m.undoMore(o)
 }
 
@@ -906,10 +1142,22 @@ func sameSince(cur, after map[string]any, what string) error {
 func (m *Manager) View(b store.AssistantBatch) BatchView {
 	v := BatchView{AssistantBatch: b, Changes: []Change{}}
 	_ = json.Unmarshal([]byte(b.Changes), &v.Changes)
-	if b.Status == store.BatchProposed {
-		var ops []op
-		if json.Unmarshal([]byte(b.Ops), &ops) == nil {
+	var ops []op
+	if json.Unmarshal([]byte(b.Ops), &ops) == nil {
+		v.NoUndo = noUndo(ops)
+		if len(ops) == 1 {
+			if body, ok := addedHook(ops[0]); ok {
+				v.Changes = m.hookLines(b.ProjectID, body)
+			}
+		}
+		if b.Status == store.BatchProposed {
 			v.Keys = keysOf(ops)
+			if len(ops) == 1 && ops[0].Kind == opQuestion {
+				list, _ := ops[0].Body["options"].([]any)
+				for _, x := range list {
+					v.Options = append(v.Options, show(x))
+				}
+			}
 		}
 	}
 	if b.ProjectID != 0 {
@@ -920,12 +1168,14 @@ func (m *Manager) View(b store.AssistantBatch) BatchView {
 	return v
 }
 
-// Batches: the views of the batches the visible chat rows show.
+// Batches: the views of the batches the visible chat rows show or are about.
 func (m *Manager) Batches(msgs []store.AssistantMessage) []BatchView {
 	var ids []int64
 	for _, msg := range msgs {
-		if msg.BatchID != 0 {
-			ids = append(ids, msg.BatchID)
+		for _, id := range []int64{msg.BatchID, msg.About} {
+			if id != 0 && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
 		}
 	}
 	list, _ := m.d.DB.AssistantBatches(ids)

@@ -60,6 +60,7 @@ type TurnContext struct {
 	// RootReport: a root on a task outside stages: report_done takes it to the user's Review (how_it_works when its work
 	// changed code); the line goes in the turn, so the root's session (system prompt) stays the same
 	RootReport bool
+	After      []string // what the tasks this one waited for delivered (create_task's after)
 }
 
 // rootReportLine: the turn line for a root on its own task.
@@ -78,16 +79,25 @@ const howDenied = `Command and tool permissions are set in HobStack, not in Clau
 const howShellSimple = `Keep each Bash command simple enough to check: do not put rm in the same command as bash -c or $(...). ` +
 	`Run such steps as separate commands, and put longer shell logic (functions, loops building arguments) in a script file in your folder, then run the script.`
 
+// howNotify: only the root leads, who talk to the user.
+const howNotify = `When the user asks to be told about something ("let me know when it is ready", "ping me"), remember it and call ` +
+	`mcp__team__notify_user as soon as it happens, also when it fails, even if it takes several runs: a chat message alone is easy to miss. For a message at a set time ("remind me at 17:00"), call it at once with in_seconds or at.`
+
+// howLong: a command in the background dies with the run or ends with nobody listening.
+const howLong = `For a command that may take more than about 5 minutes (a Docker build, a long test suite, an import), use ` +
+	`mcp__team__run_long_command on your task and end your run: HobStack wakes you when it ends. Never promise to come back to a command you left in the background; nothing would wake you.`
+
 const howAskWait = `Do not call report_done while you wait for the answer.`
 
 // howAuto replaces howAsk / howAskWait when the project is in full autonomy mode.
 const howAuto = `Full autonomy is on: the user will not answer questions. Make reasonable decisions yourself and state your assumptions in your report.`
 
-// howAutoSteps: with Full autonomy, user_steps only for what no agent can do
-const howAutoSteps = `With full autonomy, run every command and check yourself; leave user_steps only for what no agent can do (for example looking at the screen).`
-
-const howLead = `You are a lead: you have a direct team, listed in the turn message. Break the work into small, clear, verifiable tasks ` +
-	`and create them with mcp__team__create_task, only for agents on your direct team, choosing by each one's "Takes" field. ` +
+const howLead = `You are a lead: you have a direct team, listed in the turn message. Give the work to it with ` +
+	`mcp__team__create_task, only to agents on your direct team, choosing by each one's "Takes" field. ` +
+	`Split it only when it helps: the parts are independent and can run at the same time, or they need different agents. Otherwise ` +
+	`create one task, even for a large change: the steps of one change (code, its tests, its docs) stay together with one agent. ` +
+	`Each task must be clear and verifiable on its own. When a task needs another one's result or changes the same files, pass ` +
+	`after: ["T-5"] and create it right away: it waits and starts by itself. Tasks without after may run at the same time. ` +
 	`Do not do their work yourself. When you receive results, check them (you can read the changed files) and call ` +
 	`mcp__team__accept_task or mcp__team__send_back with concrete feedback. Use mcp__team__list_tasks to see the status. ` +
 	`Do not use any task lists other than the mcp__team__ tools. ` +
@@ -128,9 +138,11 @@ const howLeftForUser = `If the work needs values only the user can give (a compa
 	`The user answers in the task's comments; then fill them in through a follow-up task (mcp__team__start_task with ` +
 	`continues set to that task), tick them with mcp__team__tick_left_for_user and reply with mcp__team__comment_task. ` +
 	`If you have a question for the user at the end, put it in decisions when you call report_done, not in the summary text. ` +
-	`user_steps are only for what you could not do yourself and only a person can (a visual check, signing in to an ` +
-	`account, a physical device). Run commands, tests and checks yourself and do not list them as steps or as a guide ` +
-	`to try the work; say in the summary what you ran and the result.`
+	`Leave user_steps out of almost every report: when the task is done, the user has nothing left to do. A step is only ` +
+	`something in this project that the delivered work cannot run without, and that you cannot do (signing in to an account, ` +
+	`adding a key). Never a step: asking other people or companies for something, a deploy or a check for later, looking at ` +
+	`or trying the work, advice, a next idea. When one of those really matters, say it in one line of the summary. Run ` +
+	`commands, tests and checks yourself; what you could not check goes in not_done.`
 
 const howFiles = `When the task asks for a file as its result (a document, an image, an export), save it in your folder ` +
 	`(or in the project files folder, with its absolute path) and list its path in files when you call report_done, ` +
@@ -168,6 +180,16 @@ const howReviewer = `You check the work of the agents listed under "You review t
 	`Read the changed files to check the work; do not rely only on the summary.`
 
 const howSolo = `You talk directly with the user and have no team. Answer their messages; any change to the project is done in a task you start with mcp__team__start_task.`
+
+// LinkLine: files and pages are for clicking. In the turn, not in the system prompt (sessions stay).
+const LinkLine = `When you point the user to a file, a folder or a page, write it as a link: [name](/absolute/path) or the plain web address. ` +
+	`A click opens it, so never give a terminal command (open, cat, cd) to look at something, whatever a skill says about commands.`
+
+// OrderLine: what the user orders is done as said, no more. In the turn, not in the system prompt (sessions stay).
+const OrderLine = `Do the action the user named, and only that. "Push" is a push of what is committed on the current branch: not a merge, a tag, a release ` +
+	`or a deploy; "commit" is not a push; "merge" is not a push. When their words differ from what you had offered, their words count, not the offer. A yes ` +
+	`("da", "ok") covers exactly what you offered. A step they did not name: leave it, and offer it at the end; when theirs cannot be done without it, stop and ask. ` +
+	`When you hand the work on, quote their order and add no step to it.`
 
 // ReadOnlyTurn: the line in the turn of a run without a task (chat, notifications, comments). It is in the turn, not in the system
 // prompt, so the session is the same for runs with and without a task.
@@ -278,9 +300,6 @@ func System(p store.Project, a store.Agent, l Links) string {
 	case p.Autonomy:
 		// agents do not ask questions: they decide on their own and state their assumptions
 		how = append(how, howAuto)
-		if slices.Contains(how, howLeftForUser) {
-			how = append(how, howAutoSteps)
-		}
 	case isRoot:
 		how = append(how, howAsk)
 	default:
@@ -290,7 +309,10 @@ func System(p store.Project, a store.Agent, l Links) string {
 		how = append(how, howEdits)
 	}
 	if slices.Contains(a.Tools, "shell") {
-		how = append(how, howShellSimple)
+		how = append(how, howShellSimple, howLong)
+	}
+	if isRoot {
+		how = append(how, howNotify)
 	}
 	how = append(how, howMemory, howCodeNotes, howVisuals, howDenied)
 	if len(l.BlockedCommands) > 0 {
@@ -412,6 +434,9 @@ func TaskTurn(c TurnContext, t store.Task, subtasks, notes []string, userFiles [
 			fmt.Fprintf(&b, "\n- %s (%s)", f.Path, f.Name)
 		}
 		parts = append(parts, b.String())
+	}
+	if len(c.After) > 0 {
+		parts = append(parts, bullets("This task started after these were done; build on their result:", c.After))
 	}
 	if len(subtasks) > 0 {
 		parts = append(parts, bullets("Subtasks already created for this task (do not create them again):", subtasks))

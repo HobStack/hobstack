@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"slices"
+
 	"hobstack/internal/models"
 	"hobstack/internal/store"
 )
@@ -85,6 +87,8 @@ var createTaskTool = Tool{
 		"assignee":    str("The worker's name, exactly as in the team list. Required without stage; with stage optional (an agent from that stage to take it first; empty = the first free agent)"),
 		"stage":       str("Optional, only in projects with board stages: the stage the task enters, by name, exactly as in the stages list"),
 		"continues":   str(continuesArg),
+		"after": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 5,
+			"description": "Optional: tasks of this project that must be Done before this one starts (e.g. [\"T-5\"]). It waits in Queued and starts by itself once they are accepted, with their outcome in its turn. Use it when the task builds on their result or changes the same files"},
 	}),
 }
 
@@ -110,6 +114,28 @@ var takeTaskTool = Tool{
 	InputSchema: schema([]string{"task"}, map[string]any{
 		"task": str("The task, e.g. T-9"),
 	}),
+}
+
+// leadControlTools: a root lead's in chat: the task menu's Stop, Resume and Delete, for the user who asks
+var leadControlTools = []Tool{
+	{
+		Name: "stop_task",
+		Description: "Stops the work on a task of the project, anyone's, when the user asks you for it in this conversation: the agent on it stops at once and the task waits in Queued. " +
+			"Use it instead of telling the user to wait or to stop it themselves. It also works when a linked project asks you to stop work it requested from you. Files already changed stay as they are.",
+		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
+	},
+	{
+		Name:        "resume_task",
+		Description: "Starts a stopped task again, when the user asks you for it in this conversation.",
+		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
+	},
+	{
+		Name: "delete_task",
+		Description: "Deletes a task of the project and its subtasks, when the user asks you to delete it in this conversation; any work on them stops. The user can restore it. " +
+			"A task you created yourself and no longer need (the plan changed, another task replaced it) you may delete without being asked. " +
+			"When they only want the work to stop, use stop_task.",
+		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
+	},
 }
 
 var reportTool = Tool{
@@ -177,7 +203,7 @@ var reportTool = Tool{
 		"user_steps": map[string]any{
 			"type":        "array",
 			"items":       map[string]any{"type": "string"},
-			"description": "Optional: up to 10 things only a person can do and you could not (a visual check, signing in to an account, a physical device). Never commands, tests or checks you can run yourself, and not a guide to try the work. They appear as a checklist for the user.",
+			"description": "Almost always left out. Only what the delivered work cannot run without, in this project, and you cannot do (signing in to an account, adding a key). Never: asking other people or companies for something, a deploy or a check for later, looking at or trying the work, advice; if one of those matters, one line in the summary. They appear as a checklist the user has to do.",
 		},
 		"files": map[string]any{
 			"type":        "array",
@@ -225,6 +251,29 @@ var proposeAgentTool = Tool{
 		"doneDef":      str("What it hands over when it finishes"),
 	}),
 }
+
+// drawAvatarsTool: only for the avatar window's run (Caller.AvatarDrawID, internal/avatardraw)
+var drawAvatarsTool = Tool{
+	Name:        "draw_avatars",
+	Description: "Submits the drawn avatars. Call it once, with all the variants. If you get an error, fix what it says and send all of them again.",
+	InputSchema: schema([]string{"variants"}, map[string]any{
+		"variants": map[string]any{"type": "array", "minItems": 1, "maxItems": 4, "items": schema([]string{"name", "body_color", "eyes_color", "parts", "eyes"}, map[string]any{
+			"name":       str("What it is, 1-3 words, e.g. Sleepy owl"),
+			"body_color": str("#rrggbb"),
+			"eyes_color": str("#rrggbb"),
+			"parts": map[string]any{"type": "array", "minItems": 1, "maxItems": 14, "items": schema([]string{"role", "d"}, map[string]any{
+				"role":  map[string]any{"type": "string", "enum": []string{"body", "detail"}},
+				"d":     str("The path's data in the 100 x 100 space"),
+				"color": str("#rrggbb; only for a detail"),
+			})},
+			"eyes": map[string]any{"type": "array", "minItems": 1, "maxItems": 2, "items": schema([]string{"cx", "cy", "rx", "ry"}, map[string]any{
+				"cx": number, "cy": number, "rx": number, "ry": number,
+			})},
+		})},
+	}),
+}
+
+var number = map[string]any{"type": "number"}
 
 // the project map's tools: only for the cartographer run (Caller.MapRunID)
 var mapTools = []Tool{
@@ -274,7 +323,8 @@ var assistantTools = []Tool{
 	{
 		Name:        "api_get",
 		Description: "Reads HobStack's own API (GET only) and returns the JSON, shortened if long. Use it for details the other tools do not give.",
-		InputSchema: schema([]string{"path"}, map[string]any{"path": str("The API path, e.g. /api/projects/3/memory")}),
+		InputSchema: schema([]string{"path"}, map[string]any{"path": str("The API path, e.g. /api/projects/3/memory"),
+			"machine": str("Read it from the HobStack on this other machine (its name, from get_overview); empty = this computer")}),
 	},
 	{
 		Name:        "read_help",
@@ -317,6 +367,10 @@ var assistantTools = []Tool{
 			"category":      str("Category (\"\" = none)"),
 			"max_parallel":  map[string]any{"type": "integer", "minimum": 1, "description": "How many agents work at once"},
 			"full_autonomy": map[string]any{"type": "boolean", "description": "Full autonomy: agents do not ask, the root decides; turning it on always waits for Apply"},
+			"account_id":    map[string]any{"type": "integer", "description": "The Claude account it works on (id from get_overview), 0 = Default; the team must be stopped"},
+			"task_sessions": map[string]any{"type": "boolean", "description": "A new Claude session for each task"},
+			"context_limit": map[string]any{"type": "integer", "enum": []int{0, 100000, 200000, 300000, 500000}, "description": "Start a fresh session over this many tokens, 0 = never"},
+			"is_tool":       map[string]any{"type": "boolean", "description": "What the project builds is a tool for the other projects: its team publishes new versions, and problems the others have with it reach it as tasks"},
 		}),
 	},
 	{
@@ -352,6 +406,8 @@ var assistantTools = []Tool{
 			"instructions":     str("Extra instructions"),
 			"background":       str("Who the agent is and what it knows"),
 			"done_def":         str("Definition of done"),
+			"tools":            extraToolsArg,
+			"folder":           str("The project folder it works in (name or path)"),
 		}),
 	},
 	{
@@ -380,6 +436,8 @@ var assistantTools = []Tool{
 			"description": str("What to do, self-contained"),
 			"assignee":    str("The agent's name; empty = the root lead decides"),
 			"done_when":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Up to 5 checks that say it is done"},
+			"follow":      map[string]any{"type": "boolean", "description": "Follow it: you are started again when it is done or needs the user (default false)"},
+			"hold":        map[string]any{"type": "boolean", "description": "true = it only waits in Queued: no agent starts it until the user approves it (resume_task, or Approve on the task). Set it when the user asks for a task to be prepared, kept for later or not started yet (default false)"},
 		}),
 	},
 	{
@@ -498,6 +556,266 @@ var assistantTools = []Tool{
 			"name":    str("Library name (default: the skill id)"),
 		}),
 	},
+	{
+		Name:        "get_task",
+		Description: "Returns one task: where it stands and why, its goal, result, last steps, open questions (with their ids) and what is left for the user.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name:        "get_agent_chat",
+		Description: "Returns the last 20 messages of an agent's chat with the user.",
+		InputSchema: schema([]string{"project", "agent"}, map[string]any{
+			"project": str("The project's name or numeric id"), "agent": str("The agent's name"),
+		}),
+	},
+	{
+		Name: "create_project",
+		Description: "Creates a project with its folders and first agents. Always waits for the user's Apply. Without agents it gets one, " +
+			"named Lead. For a proposal made by reading an existing folder's code, open New project (#/setup) instead.",
+		InputSchema: schema([]string{"name"}, map[string]any{
+			"name":     str("The project's name, max 80"),
+			"goal":     str("Goal: what done looks like"),
+			"context":  str("Shared context: what every agent reads (stack, conventions, commands)"),
+			"category": str("Category, max 40"),
+			"folders": map[string]any{"type": "array", "description": "Working folders, the first is the default; empty = a new one in ~/HobStack", "items": map[string]any{
+				"type": "object", "properties": map[string]any{
+					"path":    str("Absolute path (or ~/...); created if missing. Empty = a new folder in ~/HobStack"),
+					"name":    str("Short name, max 40"),
+					"context": str("What is in this folder"),
+				},
+			}},
+			"agents": map[string]any{"type": "array", "description": "The first agents; one of them, with no lead, is the root lead", "items": map[string]any{
+				"type": "object", "required": []string{"name", "role"}, "properties": map[string]any{
+					"name":             str("The agent's name, unique in the project"),
+					"role":             str("Role, e.g. Go Backend Developer"),
+					"model":            str("Model id (e.g. sonnet, opus, haiku); default sonnet"),
+					"lead":             str("The name of the agent it reports to; empty = a root (talks to the user)"),
+					"responsibilities": str("What it takes: the area it owns"),
+					"folder":           str("The name of the folder it works in; empty = the first"),
+				},
+			}},
+		}),
+	},
+	{
+		Name: "delete_project",
+		Description: "Deletes a project from HobStack with its agents, tasks and chats; the working folders on disk stay. Always waits for " +
+			"the user's Apply and can't be undone. Refused while its team works.",
+		InputSchema: schema([]string{"project"}, map[string]any{"project": str("The project's name or numeric id")}),
+	},
+	{
+		Name: "follow_work",
+		Description: "Follows a task, or a whole project: HobStack starts you again when it is done, waits for the user, is stuck or needs " +
+			"them, so you can report. message_agent already follows what it asks for. A whole project only when the user asked for it in a message. Changes nothing in the project.",
+		InputSchema: schema([]string{"project"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"task":    str("The task's number, e.g. T-12; empty = the whole project, only when the user asked for that"),
+		}),
+	},
+	{
+		Name:        "stop_following",
+		Description: "Stops following something; its news no longer come.",
+		InputSchema: schema([]string{"follow"}, map[string]any{
+			"follow": map[string]any{"type": "integer", "description": "The follow's id, from get_overview or your turn"},
+		}),
+	},
+	{
+		Name: "remind_user",
+		Description: "Sends the user a short message at a set time (\"notify me in 10 seconds\", \"remind me at 17:00 to call Ana\"), or now " +
+			"without a time: it pops up on their screen and shows in this chat. It only carries the text: you are not started then, so it cannot check anything.",
+		InputSchema: schema([]string{"text"}, map[string]any{
+			"text":       str("What they are told, one short sentence in their language, at most 140 characters"),
+			"in_seconds": whenIn, "at": whenAt,
+		}),
+	},
+	{
+		Name:        "cancel_reminder",
+		Description: "Cancels a reminder that still waits for its time.",
+		InputSchema: schema([]string{"reminder"}, map[string]any{
+			"reminder": map[string]any{"type": "integer", "description": "The reminder's id, from remind_user or get_overview"},
+		}),
+	},
+	{
+		Name: "get_habits",
+		Description: "What the user and the agents do again and again in the last two months, counted by HobStack: what the user writes, why they send work back, " +
+			"the commands that repeat, what needed approval, what failed; next to it what the project already has set up, what you know about the user and what you already suggested. " +
+			"For \"what could be better?\", or before suggest_idea.",
+		InputSchema: schema(nil, map[string]any{
+			"project": str("One project's name or id, in more detail; empty = the busiest projects"),
+		}),
+	},
+	{
+		Name: "suggest_idea",
+		Description: "Leaves the user a card with something that would save them work: a hook, a tool, a skill, a recurring task, a command rule, a connection " +
+			"(MCP server), a change in the team. It changes nothing: after their Apply you are started to do what `do` says. Refused when they said never, or not now recently. " +
+			"Check first that it still happens and that nothing does it already.",
+		InputSchema: schema([]string{"topic", "title", "seen", "benefit", "do"}, ideaFields(map[string]any{
+			"project": str("The project it is about, name or id; empty = not one project"),
+		})),
+	},
+	{
+		Name: "order_tool",
+		Description: "Asks a project's lead to make a small script for commands its agents run again and again (get_habits lists them), so they stop writing them each time. " +
+			"No approval now: the user sees the finished, tested tool on a card and publishes it or not. One a day, only for commands HobStack counted 5 times or more, " +
+			"and only when the steps are always the same; what needs thought stays with the agents.",
+		InputSchema: schema([]string{"project", "name", "commands", "what"}, map[string]any{
+			"project":  str("The project's name or id"),
+			"name":     str("The tool's name, lowercase-with-dashes, e.g. deploy-check"),
+			"commands": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "The repeated commands it replaces, exactly as get_habits writes them"},
+			"what":     str("What the tool does, what it takes as arguments, what it prints and when it fails; at most 1500 characters, without passwords or keys"),
+		}),
+	},
+	{
+		Name: "ask_question",
+		Description: "Asks the user one short thing that only they know and that would help you help them (how a project is put in production, where the requests come from). " +
+			"One a day. The answer is kept with what you know about them. Not for what the conversation needs right now: ask that in your message.",
+		InputSchema: schema([]string{"topic", "question", "options"}, map[string]any{
+			"topic":    str("Two or three words that name the subject, always the same for the same subject, e.g. \"deploy\""),
+			"question": str("One question, in the user's language, at most 300 characters"),
+			"options":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "2 to 5 short answers to choose from; the user can also write their own"},
+			"why":      str("Why you ask, one sentence, at most 300 characters"),
+			"next":     str("What you do once you have the answer, for yourself; empty = only remember it"),
+			"project":  str("The project it is about, name or id; empty = not one project"),
+		}),
+	},
+	{
+		Name: "decide_suggestion",
+		Description: "Settles one of your open suggestions when the user decided on it in words, in the conversation: yes = you do it now, as you agreed; later = not now; never = never again. " +
+			"Not when they press the card's buttons, and never before they decided.",
+		InputSchema: schema([]string{"suggestion", "decision"}, map[string]any{
+			"suggestion": map[string]any{"type": "integer", "description": "The number of its card, e.g. 17"},
+			"decision":   map[string]any{"type": "string", "enum": []string{"yes", "later", "never"}},
+		}),
+	},
+	{
+		Name: "remember_fact",
+		Description: "Keeps something lasting about the user or how a project works (a rule they repeat, how a project is deployed), for your later conversations. The user sees and edits " +
+			"the list. Only what they said or what you checked; never a password, a key or a guess.",
+		InputSchema: schema([]string{"text"}, map[string]any{
+			"text":     str("One sentence, at most 300 characters"),
+			"project":  str("The project it holds for, name or id; empty = everywhere"),
+			"replaces": map[string]any{"type": "integer", "description": "The id of the fact it corrects"},
+		}),
+	},
+	{
+		Name:        "forget_fact",
+		Description: "Deletes something you know about the user that is no longer true.",
+		InputSchema: schema([]string{"fact"}, map[string]any{
+			"fact": map[string]any{"type": "integer", "description": "The fact's id"},
+		}),
+	},
+	{
+		Name:        "message_agent",
+		Description: "Writes a message in a root lead's chat for the user (marked via Raphael); with machine, to a lead on another computer connected in Settings → Machines. It answers in its chat. Other agents get no messages: their lead passes the work on. Can't be undone.",
+		InputSchema: schema([]string{"project", "text"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"machine": str("The other machine's name, from get_overview, when the project is there; empty = this computer"),
+			"agent":   str("The root lead's name, when the project has several; empty = the root lead"),
+			"text":    str("The whole message, self-contained"),
+			"follow":  map[string]any{"type": "boolean", "description": "Follow the answer and the work it leads to: you are started again with the news (default true)"},
+		}),
+	},
+	{
+		Name:        "answer_question",
+		Description: "Answers an agent's open question for the user; the agent goes on with it. Can't be undone.",
+		InputSchema: schema([]string{"project", "question", "answer"}, map[string]any{
+			"project":  str("The project's name or numeric id"),
+			"question": map[string]any{"type": "integer", "description": "The question's id, from get_project or get_task"},
+			"answer":   str("The answer"),
+		}),
+	},
+	{
+		Name:        "comment_task",
+		Description: "Adds a comment to a task for the user; its agent reads it and replies there. Can't be undone.",
+		InputSchema: schema([]string{"project", "task", "text"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"), "text": str("The comment"),
+		}),
+	},
+	{
+		Name:        "decide_task",
+		Description: "Accepts a task that waits for the user's decision, or sends it back to its agent with feedback. Can't be undone.",
+		InputSchema: schema([]string{"project", "task", "decision"}, map[string]any{
+			"project":  str("The project's name or numeric id"),
+			"task":     str("The task's T-number, e.g. T-12"),
+			"decision": map[string]any{"type": "string", "enum": []string{"accept", "send_back"}},
+			"feedback": str("send_back: what to change (required); accept: an optional note"),
+		}),
+	},
+	{
+		Name:        "move_task",
+		Description: "Moves a task to another column, as a drag on the board: Queued, Done or one of the project's own columns. Can't be undone.",
+		InputSchema: schema([]string{"project", "task", "to"}, map[string]any{
+			"project": str("The project's name or numeric id"),
+			"task":    str("The task's T-number, e.g. T-12"),
+			"to":      str("The column's name"),
+			"reason":  str("Required when a task in Review or Done goes back: what to change"),
+		}),
+	},
+	{
+		Name:        "stop_task",
+		Description: "Stops work on a task: it waits in Queued until resumed.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name:        "resume_task",
+		Description: "Resumes a stopped task, or approves one that waits for the user's OK (waitsForUserOK) so that its agent starts it. Approve one only when the user asked for it.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name:        "delete_task",
+		Description: "Deletes a task with its sub-tasks from the board; the user can restore it.",
+		InputSchema: schema([]string{"project", "task"}, map[string]any{
+			"project": str("The project's name or numeric id"), "task": str("The task's T-number, e.g. T-12"),
+		}),
+	},
+	{
+		Name: "start_debate",
+		Description: "Starts a debate in a project's Brainstorm: the agents you name answer the question, react to each other, and the user gets a consensus " +
+			"and then a verdict. It starts at once, also with the team stopped, and costs a run per agent and round.",
+		InputSchema: schema([]string{"project", "title", "question", "participants"}, map[string]any{
+			"project":      str("The project's name or numeric id"),
+			"title":        str("Short title, max 60 characters"),
+			"question":     str("The whole question with what the agents must know, self-contained, max 4000 characters. Keep the user's own text when they gave one"),
+			"participants": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of agents of the project; 3 or 4 with different roles work best"},
+			"rounds":       map[string]any{"type": "integer", "minimum": 1, "maximum": 5, "description": "How many rounds it may go on by itself (default 3)"},
+		}),
+	},
+	{
+		Name: "do_action",
+		Description: "Does anything else the user can do in HobStack that has no tool of its own: debates, memory, map, hooks, command rules, approvals agents ask for, " +
+			"git and Docker, linked projects, themes and layout, notifications, updates, machines and more. Read the list first: read_help with topic \"actions\". Can't be undone.",
+		InputSchema: schema([]string{"method", "path"}, map[string]any{
+			"method": map[string]any{"type": "string", "enum": []string{"POST", "PUT", "PATCH", "DELETE"}},
+			"path":   str("The path from the list, with real ids, e.g. /api/projects/3/links"),
+			"body":   map[string]any{"description": "The fields the list gives for it: an object, or a list where it says so"},
+		}),
+	},
+}
+
+// extraToolsArg: the whole list replaces the one there
+var extraToolsArg = map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"git", "web", "packages"}},
+	"description": "All the extra tools it has: git (commit), web, packages (install packages); [] = none"}
+
+// assistantReads: the assistant's tools that change nothing in HobStack
+var assistantReads = []string{"get_overview", "get_project", "get_task", "get_agent_chat", "api_get", "read_help", "search_help",
+	"read_app_log", "open_page", "draft_bug_report", "follow_work", "stop_following", "remind_user", "cancel_reminder",
+	"get_habits", "suggest_idea", "order_tool", "ask_question", "decide_suggestion", "remember_fact", "forget_fact"}
+
+// every change tool takes "then" (what the assistant goes on with after the user's Apply) and "user_asked"
+func init() {
+	for _, t := range assistantTools {
+		if !slices.Contains(assistantReads, t.Name) {
+			t.InputSchema["properties"].(map[string]any)["then"] = str("Optional: what you still have to do once this is applied, max 1000. " +
+				"Shown on the card; after the user's Apply you are started again to do it")
+			t.InputSchema["properties"].(map[string]any)["user_asked"] = map[string]any{"type": "boolean",
+				"description": "true when the user asked for this very change in the conversation; it is then done without asking again (unless their mode is Ask). Leave it out for your own ideas"}
+		}
+	}
 }
 
 // kaiSchedule: the assistant's recurring schedule (its own copy: the agents' scheduleArg may change on its own)
@@ -729,6 +1047,17 @@ var proposeModTool = Tool{
 	}),
 }
 
+var installThemeTool = Tool{
+	Name: "install_theme",
+	Description: "Installs a HobStack theme you built: a folder in your folder with theme.json (and optionally theme.css, a background, fonts) " +
+		"that changes how HobStack looks. The folder is checked and any problem comes back to you. Install it again after each change; a theme " +
+		"of the same name is replaced only if this project made it. No approval is needed: a theme has no code.",
+	InputSchema: schema([]string{"path"}, map[string]any{
+		"path": str("The theme's folder, relative to your folder, e.g. themes/forest"),
+		"use":  map[string]any{"type": "boolean", "description": "true = also switch HobStack to it now, when the user asked for the theme or wants to see it"},
+	}),
+}
+
 var attachFilesTool = Tool{
 	Name: "attach_files",
 	Description: "Shows the user files you made, so they can open and check them: screenshots, images, SVGs, PDFs, " +
@@ -753,6 +1082,68 @@ var deleteFilesTool = Tool{
 	}),
 }
 
+// whenIn / whenAt: the moment of a reminder (internal/remind)
+var (
+	whenIn = map[string]any{"type": "number", "description": "Optional: this many seconds from now, e.g. 10 or 3600"}
+	whenAt = str("Optional, instead of in_seconds: the user's local time, \"17:00\" (tomorrow when it has passed) or \"2026-12-31 17:00\"")
+)
+
+var notifyUserTool = Tool{
+	Name: "notify_user",
+	Description: "Gets the user's attention: a short message pops up on their screen and stays on you in the sidebar until they " +
+		"open your chat. Use it when the user asked to be told about something (\"let me know when the build is ready\", " +
+		"\"ping me\") and it has just happened, also when it failed. Not for ordinary answers. The details go in your chat message. For a message at a set time (\"notify me in 10 minutes\", \"remind me at 17:00\") give " +
+		"in_seconds or at: HobStack sends it then, also when you are not running.",
+	InputSchema: schema(nil, map[string]any{
+		"in_seconds":     whenIn,
+		"at":             whenAt,
+		"cancel_waiting": map[string]any{"type": "boolean", "description": "true = send nothing and cancel all your messages that wait for their time"},
+		"text":           str("One short sentence with the news itself, in the user's language, at most 140 characters, e.g. \"The Docker image is ready, port 8084 answers\""),
+	}),
+}
+
+// ideaFields: what a suggestion says (the assistant's tool and the leads')
+func ideaFields(more map[string]any) map[string]any {
+	out := map[string]any{
+		"topic":   str("Two or three words that name the subject, always the same for the same subject, e.g. \"commit after accept\""),
+		"title":   str("What you propose, one short sentence in the user's language, at most 100 characters"),
+		"seen":    str("What you noticed and how often, with numbers you counted, at most 400 characters"),
+		"benefit": str("What it saves them, at most 250 characters"),
+		"do":      str("What gets done after their Apply, concrete steps, shown on the card, at most 1000 characters. Whatever reaches production, sends or publishes still asks each time"),
+	}
+	for k, v := range more {
+		out[k] = v
+	}
+	return out
+}
+
+// suggestIdeaTool: root leads, in any run.
+var suggestIdeaTool = Tool{
+	Name: "suggest_idea",
+	Description: "Suggests to the user something that would save them work, when you notice that the same thing comes up again and again in this project: a hook, " +
+		"a tool, a skill, a recurring task, a connection (MCP server), a change in the team. They get a card and decide; you do nothing about it and go on with your work. " +
+		"Only for something that repeats and that nothing here does already; refused when they already said no.",
+	InputSchema: schema([]string{"topic", "title", "seen", "benefit", "do"}, ideaFields(nil)),
+}
+
+// longCommandTools: on a task, for a command that takes minutes or hours.
+var longCommandTools = []Tool{{
+	Name: "run_long_command",
+	Description: "Runs a long command (a Docker build, a long test suite, an import) for you while you are not running: end your run right after, " +
+		"without report_done. The task stays in progress and you are woken on it when the command ends, with its result, the end of its output and your plan. " +
+		"Use it for anything that may take more than about 5 minutes, instead of waiting or leaving it in the background (a background command cannot wake you). " +
+		"Not for quick commands, nor for servers that never end. It runs in your folder, one per task, under the same command rules as Bash.",
+	InputSchema: schema([]string{"command", "label", "then"}, map[string]any{
+		"command": str("The exact command, e.g. \"docker compose build api\". No $( ), heredocs or trailing &; put longer logic in a script in your folder."),
+		"label":   str("What it is, for the user, at most 60 characters, e.g. \"docker build\""),
+		"then":    str("What you do when it ends, for yourself: what to check and report, also if it fails, and whom to tell."),
+	}),
+}, {
+	Name:        "stop_long_command",
+	Description: "Stops the long command that runs on your current task (run_long_command), when you no longer need it.",
+	InputSchema: schema([]string{}, map[string]any{}),
+}}
+
 var needCommandTool = Tool{
 	Name: "need_command",
 	Description: "Tells the user that your task cannot be finished without a command that is blocked in this project " +
@@ -762,6 +1153,19 @@ var needCommandTool = Tool{
 	InputSchema: schema([]string{"command", "why"}, map[string]any{
 		"command": str("The exact command you need to run, e.g. \"docker compose up -d db\""),
 		"why":     str("One or two sentences: what the task needs it for and why there is no way around it (at most 500 characters)"),
+	}),
+}
+
+var askPermissionTool = Tool{
+	Name: "ask_permission",
+	Description: "Asks the user for their OK to run one command that does something listed under \"Risky commands\" in your turn. " +
+		"Call it before running the command, not after a refusal. The user sees the command and your explanation and allows exactly that command, or not. " +
+		"After calling it, end your run without report_done: you are woken with the answer.",
+	InputSchema: schema([]string{"command", "danger", "effect", "why"}, map[string]any{
+		"command": str("The exact command you will run, complete (at most 4000 characters)"),
+		"danger":  str("The name in front of the description it fits, e.g. \"data\""),
+		"effect":  str("In plain words, for someone who does not read commands: what it does and what is lost or changed, with the name of the thing (at most 200 characters)"),
+		"why":     str("One or two sentences: what you need it for"),
 	}),
 }
 
@@ -946,7 +1350,9 @@ var requestWorkTool = Tool{
 var proposeLibraryTool = Tool{
 	Name: "propose_library_item",
 	Description: "Proposes something you built here for the shared Library, so other projects can use it: a script (tool), " +
-		"instructions (skill, a folder with SKILL.md) or an MCP server. The user reviews and publishes it; keep using it in this project meanwhile.",
+		"instructions (skill, a folder with SKILL.md) or an MCP server. The user reviews and publishes it; keep using it in this project meanwhile. " +
+		"Make a tool when you run the same few commands for the third time, or write a helper another task will need. A tool has test.sh among its files: HobStack runs it, exit 0 = it works. " +
+		"The name of a tool already in the Library = its next version: give all its files; when the test passes and it asks for nothing new, every project that uses it gets it at once.",
 	InputSchema: schema([]string{"kind", "name", "description", "files"}, map[string]any{
 		"kind":        map[string]any{"type": "string", "enum": []string{"tool", "skill", "mcp"}},
 		"name":        str("lowercase-with-dashes, e.g. pdf-offer"),
@@ -958,6 +1364,17 @@ var proposeLibraryTool = Tool{
 		"url":         str("mcp (remote): the server URL"),
 		"needs":       map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"network", "write", "browser", "shell"}}},
 		"secrets":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Names of secrets each project provides, e.g. META_TOKEN (not PATH, HOME, LD_*, DYLD_* and similar). For a remote mcp they are HTTP header names, e.g. X-Api-Key, or AUTH_TOKEN (sent as Authorization: Bearer). A tool with secrets cannot use run as its entry."},
+	}),
+}
+
+// reportToolProblemTool: every agent of a team; the Library's tools are in its turn.
+var reportToolProblemTool = Tool{
+	Name: "report_tool_problem",
+	Description: "A tool from the Library (listed in your turn) fails, gives wrong results or lacks something you need. Either its own project gets it as a task, with no approval, " +
+		"or you are told how to repair it yourself. Not for a mistake in how you called it: read the tool first.",
+	InputSchema: schema([]string{"tool", "problem"}, map[string]any{
+		"tool":    str("The tool's name"),
+		"problem": str("What you ran, what happened and what you expected; without passwords or keys"),
 	}),
 }
 
@@ -1036,6 +1453,9 @@ func toolsFor(c Caller) []Tool {
 	if c.BrainstormCardID != 0 {
 		return []Tool{brainstormToolFor(c.BrainstormKind)}
 	}
+	if c.AvatarDrawID != "" {
+		return []Tool{drawAvatarsTool}
+	}
 	if c.DraftID != "" {
 		return []Tool{proposeAgentTool}
 	}
@@ -1105,15 +1525,25 @@ func toolsFor(c Caller) []Tool {
 			out = append(out, deleteFilesTool)
 		}
 	}
+	out = append(out, askPermissionTool)
 	// on a task: a command blocked in the project that the task cannot do without goes to the user
 	if c.TaskID != 0 {
 		out = append(out, needCommandTool)
+		if c.CanWrite {
+			out = append(out, longCommandTools...)
+		}
 	}
 	// run without a task (chat, notifications): changes are made only on a task, started by the agent
 	if c.TaskID == 0 {
 		out = append(out, startTaskTool, takeTaskTool)
+		if c.IsRoot { // the only ones the user talks to
+			out = append(out, leadControlTools...)
+		}
 	}
-	out = append(out, askUserTool, attachFilesTool, installMCPTool, proposeModTool)
+	out = append(out, reportToolProblemTool, askUserTool, attachFilesTool, installMCPTool, proposeModTool, installThemeTool)
+	if c.IsRoot {
+		out = append(out, notifyUserTool, suggestIdeaTool)
+	}
 	out = append(out, hookTools...)
 	out = append(out, memoryTools...)
 	return out

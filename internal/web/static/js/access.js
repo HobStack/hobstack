@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, avatar, kindOf, toast } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 import { stuckAge } from "./stuck.js";
 import { signInButton } from "./mcp-signin.js";
 
@@ -8,14 +8,16 @@ import { signInButton } from "./mcp-signin.js";
 // Open <agent>, Dismiss.
 // A need_command card (r.kind "blocked"): the task cannot go on without a command on Block: Allow on T-N (lifts the
 // Block only there), Allow in this project, Keep blocked (the agent goes on without it).
+// A command that does something described as risky (r.kind "danger"): Allow (exactly this command, on the task or in the
+// chat), Don't allow (the agent is told), Allow in this project (the whole description).
 // With a prefix (r.kind "ask" or "command"): Allow "<prefix>" on T-N (or in this chat), Allow in this
 // project (ask only), Block (ask only), Dismiss. Every agent has write and shell (store.AlwaysTools).
 // onDone is called after a successful action; onOpen(href, event) as in stuckBox.
 export function accessBox(r, { agent, projectId, onDone, onOpen }) {
   const name = r.agentName || "Agent";
   const buttons = [];
-  const act = (label, cls, path) => {
-    const b = el("button", { type: "button", class: cls, onclick: async () => {
+  const act = (label, cls, path, title) => {
+    const b = el("button", { type: "button", class: cls, ...(title ? { title } : {}), onclick: async () => {
       for (const x of buttons) x.disabled = true;
       try { await api(path, { method: "POST" }); await onDone?.(); }
       catch (err) { toast(err.message); for (const x of buttons) x.disabled = false; }
@@ -27,7 +29,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
     // a remote MCP server from Library that needs a sign-in: Connect starts this project's sign-in in the
     // browser; the card closes by itself after it (SSE "mcp_auth"). itemId 0 = the server is no longer in Library.
     return el("div", { class: "question access mcp-auth" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("strong", {}, `${r.server} needs you to sign in`),
         el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
       el("p", { class: "question-text" },
@@ -41,7 +43,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
     // need_command: the agent says its task cannot go on without a command on Block. The task waits on this card.
     const where = r.ref || "this task";
     return el("div", { class: "question access cmd-blocked" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("span", { class: "label" }, "BLOCKED COMMAND"),
         el("strong", {}, `${name} can't go on without "${r.prefix}"`),
         el("span", {}, r.ref ? ` · ${r.ref}` : "")),
@@ -54,12 +56,29 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
         act(`Allow "${r.prefix}" in this project`, "btn small", `/api/access/${r.id}/allow-project`),
         act("Keep blocked", "btn small", `/api/access/${r.id}/dismiss`)));
   }
+  if (r.kind === "danger") {
+    // ask_permission, or a known risky command HobStack stopped: what it does in words, then exactly what will run
+    const where = r.taskId ? `on ${r.ref || "this task"}` : "in this chat";
+    return el("div", { class: "question access cmd-danger" },
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
+        el("strong", {}, `${name} wants your OK`),
+        el("span", {}, r.ref ? ` · ${r.ref}` : "", " · "),
+        el("span", { class: "stuck-age", "data-since": r.updatedAt }, stuckAge(r.updatedAt)), el("span", {}, " ago")),
+      el("p", { class: "question-text danger-effect" }, r.effect || r.danger),
+      r.reason ? el("p", { class: "question-text cmd-reason" }, r.reason) : null,
+      el("pre", { class: "danger-command" }, el("code", {}, r.detail)),
+      r.effect ? el("p", { class: "question-text cmd-note" }, r.danger) : null,
+      el("div", { class: "actions" },
+        act("Allow", "btn small primary", `/api/access/${r.id}/allow-task`, `Only this command, ${where}`),
+        act("Don't allow", "btn small", `/api/access/${r.id}/dismiss`, `${name} looks for another way`),
+        act("Allow in this project", "btn small", `/api/access/${r.id}/allow-project`, `No more questions here about: ${r.danger}`)));
+  }
   if (r.prefix) {
     // ask = the Ask rule (with Shell); command = a command outside the tools of an agent without Shell
     // by taskId, not by ref: a task missing from the project's list still gets the grant on the task
     const where = r.taskId ? `on ${r.ref || "this task"}` : "in this chat";
     return el("div", { class: "question access cmd-ask" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("span", { class: "label" }, r.kind === "ask" ? "COMMAND · ASK" : "COMMAND"),
         el("strong", {}, `${name} wants to run`),
         el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
@@ -80,7 +99,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
       : el("a", { class: "btn small primary", href: `#/library/skill/add?project=${projectId}&q=${encodeURIComponent(r.skill)}` },
         `Add "${r.skill}" to this project`);
     return el("div", { class: "question access" },
-      el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
         el("strong", {}, `${name} wanted the skill "${r.skill}"`),
         el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
       el("p", { class: "question-text" },
@@ -91,7 +110,7 @@ export function accessBox(r, { agent, projectId, onDone, onOpen }) {
         act("Dismiss", "btn small", `/api/access/${r.id}/dismiss`)));
   }
   return el("div", { class: "question access" },
-    el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+    el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
       el("strong", {}, `${name} was denied ${r.tool}`),
       el("span", {}, (r.count > 1 ? ` (${r.count}×)` : "") + (r.ref ? ` · ${r.ref}` : ""))),
     el("p", { class: "question-text" },

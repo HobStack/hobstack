@@ -53,7 +53,7 @@ func (m *Manager) serveProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	escProject, rest, _ := strings.Cut(rest, "/")
 	projectID, err := strconv.ParseInt(escProject, 10, 64)
-	if err != nil || projectID <= 0 {
+	if err != nil || projectID < 0 {
 		http.NotFound(w, r)
 		return
 	}
@@ -80,7 +80,12 @@ func (m *Manager) serveProxy(w http.ResponseWriter, r *http.Request) {
 
 	// Which connection: resolved at every request, so a project that just moved to another Claude account
 	// (or just got its own sign-in) uses the new one at once.
-	conn, _, err := m.st.EffectiveMCPOAuth(it.ID, projectID)
+	var conn store.MCPOAuthKey
+	if projectID == 0 { // the assistant
+		conn, _, err = m.st.EffectiveAssistantOAuth(it.ID, m.assistantAccount())
+	} else {
+		conn, _, err = m.st.EffectiveMCPOAuth(it.ID, projectID)
+	}
 	if err != nil {
 		http.NotFound(w, r) // an unknown (or deleted) project
 		return

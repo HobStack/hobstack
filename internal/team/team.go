@@ -19,6 +19,8 @@ import (
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
+	"hobstack/internal/orders"
+	"hobstack/internal/remind"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
@@ -53,6 +55,8 @@ type Team struct {
 	installMCP MCPInstaller
 	// stageMod: checks an agent's mod folder for propose_mod (web); nil = no mods, propose_mod fails.
 	stageMod ModStager
+	// installTheme: imports an agent's theme folder for install_theme (web); nil = no themes.
+	installTheme ThemeInstaller
 	// hooks gets the board-column changes of tasks (project hooks); nil = no hooks.
 	hooks HookSink
 
@@ -72,6 +76,13 @@ type Team struct {
 	hookExe string
 	// live: the Claude Code hook commands running now, as the wrapper reports them (claude_hooks_live.go)
 	live *liveHooks
+
+	// notify_user (notify_user.go), set by web; nil in tests
+	suggest       func(projectID int64, agent string, args map[string]any) (string, error) // suggest_idea (suggest.go); nil = not available
+	clock         *remind.Clock                                                            // notices at a set time (remind.go); nil = not available
+	noticeViewing func(agentID int64) bool
+	noticeSent    func(store.Notice)
+	toldMessages  map[int64]int64 // agent -> the notice of its last message already told (unread.go), under mu
 	// moderator reads a brainstorm round once all its cards ended; nil = moderations stay waiting (tests).
 	moderator ModeratorStarter
 
@@ -87,7 +98,8 @@ type Team struct {
 	mu      sync.Mutex          // protects the fields below
 	active  map[int64]activeRun // agentID -> its active run
 	tokens  map[string]mcp.Caller
-	pending map[int64]bool // projects that must be reconciled
+	lastRun map[int64]string // agentID -> how its last run ended since the start ("done", "failed", "stopped")
+	pending map[int64]bool   // projects that must be reconciled
 	// cardHold: project -> the moment of the last account error. Until Start team only the brainstorming
 	// cards touched by the user after it start (the others would fail the same way, each with its own note).
 	cardHold map[int64]time.Time
@@ -98,6 +110,7 @@ type Team struct {
 	// switches: projects moving to another Claude account (account_limit.go): no run starts until the
 	// project's runs end, then the account changes; guarded by mu.
 	switches map[int64]accountSwitch
+	offline  map[int64]offline // projects whose last runs could not reach Claude (offline.go); guarded by mu
 	// folderHolds: checkouts (repo roots) where a git or Docker action runs now: no run starts in them
 	// (folder_hold.go). Key -> how many actions hold it.
 	folderHolds map[string]int
@@ -112,9 +125,14 @@ type activeRun struct {
 	accountID   int64             // the run's Claude account; 0 = Default
 	request     *store.Message    // the user's last message delivered at start (chat runs only)
 	replyTask   int64             // != 0 = a run with no task that only delivered replies on this task (a comment): its answer goes on the task, not in chat
+	between     betweenProjects   // the linked project it works for: its final text stays out of the chat
+	choices     []string          // the short answers its final text proposes (internal/replies), known at its end
+	order       orders.Order      // the user's short order for this run's work (orders.go)
+	told        string            // what the run told the user with notify_user (the last one)
 	commented   bool              // the run commented on a task itself (comment_task)
 	questions   []int64           // questions from other projects delivered to the run: it cannot ask in turn (anti-loop), and they are closed at the end
 	snap        *gitsnap.Snapshot // the folder's git state at start (run on a task that can write); nil = no repo
+	stopVia     string            // who pressed that Stop for the user ("Kai"); "" = the user
 	userStop    bool              // the user pressed Stop on the agent / task: the task stays stopped in the queue
 	cardID      int64             // != 0 = brainstorming run for this card
 	topicID     int64             // the card's topic (the Claude session is per topic and agent)
@@ -124,6 +142,9 @@ type activeRun struct {
 	agentName   string
 	started     time.Time // when the run started (the menu bar's age)
 	gitStop     func()    // ends the run's git watcher (After commit / push hooks); nil = none
+	// own_tools.go
+	toolVersions []int64 // the tool versions this run published
+	toolAsked    bool    // a tool project's lead was told once that the tool is not published
 }
 
 // setRequest keeps the user message that started the agent's active run.
@@ -210,10 +231,12 @@ func New(st *store.Store, runs Starter, hub *events.Hub, baseURL string) *Team {
 		live:        newLiveHooks(),
 		now:         time.Now,
 		active:      map[int64]activeRun{},
+		lastRun:     map[int64]string{},
 		tokens:      map[string]mcp.Caller{},
 		pending:     map[int64]bool{},
 		cardHold:    map[int64]time.Time{},
 		switches:    map[int64]accountSwitch{},
+		offline:     map[int64]offline{},
 		folderHolds: map[string]int{},
 		lateStart:   map[int64]int64{},
 		wake:        make(chan struct{}, 1),
@@ -304,6 +327,30 @@ func (t *Team) ActiveRunID(agentID int64) string {
 	return t.active[agentID].runID
 }
 
+// Doing: what the agent does now ("task" = a run on a task, "chat" = any other run, "" = nothing) and how its last run
+// ended ("" = none since HobStack started). For its avatar.
+func (t *Team) Doing(agentID int64) (doing, last string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if ar, ok := t.active[agentID]; ok {
+		doing = "chat"
+		if ar.taskID != 0 {
+			doing = "task"
+		}
+	}
+	return doing, t.lastRun[agentID]
+}
+
+// emitDoing tells every open page what the agent does now: a run of it started or ended. A page then moves its avatar
+// without reading the projects' list again.
+func (t *Team) emitDoing(projectID, agentID int64) {
+	if t.hub == nil {
+		return
+	}
+	doing, last := t.Doing(agentID)
+	t.hub.PublishApp("doing", map[string]any{"projectId": projectID, "agentId": agentID, "doing": doing, "lastRun": last})
+}
+
 // ProjectActive says whether any agent of the project is running now.
 func (t *Team) ProjectActive(projectID int64) bool {
 	t.mu.Lock()
@@ -335,6 +382,8 @@ func (t *Team) activeTaskID(agentID int64) int64 {
 type RunInfo struct {
 	AgentID, TaskID, CardID int64
 	Since                   time.Time
+	Request                 string // a chat run: the user's message it answers, "" = none
+	Via                     string // who wrote that message for the user ("Kai"); "" = they did
 }
 
 // ActiveRuns: the project's active runs, the oldest first (then by agent id).
@@ -343,7 +392,11 @@ func (t *Team) ActiveRuns(projectID int64) []RunInfo {
 	var out []RunInfo
 	for id, ar := range t.active {
 		if ar.projectID == projectID {
-			out = append(out, RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started})
+			info := RunInfo{AgentID: id, TaskID: ar.taskID, CardID: ar.cardID, Since: ar.started}
+			if ar.request != nil {
+				info.Request, info.Via = ar.request.Text, ar.request.Via
+			}
+			out = append(out, info)
 		}
 	}
 	t.mu.Unlock()
@@ -466,6 +519,11 @@ func (t *Team) ProposeSetup(mcp.Caller, json.RawMessage) (string, error) {
 // ProposeAgent: only the AI agent draft has the tool (see internal/draft).
 func (t *Team) ProposeAgent(mcp.Caller, json.RawMessage) (string, error) {
 	return "", errors.New("propose_agent is only for agent drafts")
+}
+
+// DrawAvatars: only the avatar window's run has the tool (see internal/avatardraw).
+func (t *Team) DrawAvatars(mcp.Caller, json.RawMessage) (string, error) {
+	return "", errors.New("draw_avatars is only for the avatar window")
 }
 
 // SaveDiagram / DeleteDiagram: only the project map's cartographer has them (see internal/cartograph).

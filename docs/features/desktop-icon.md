@@ -1,0 +1,26 @@
+# The assistant on the desktop
+
+The icon over all windows, its bubble and the small chat window. Read before changing this area; keep it up to date.
+
+The plain button it grew from: desktop-and-updates.md, "floating button". The faces and the motion: avatars.md.
+
+Done (the desktop icon can be thrown): let go while the hand moves over 900 pt/s (the last ~60 ms of the drag; a hand that stopped = a plain drop), it flies straight to the edge of its screen, two small bounces, and stays there: floating_logic.go floatThrow (pure, tested) gives the whole way,
+floating_darwin.go throwAt plays it (a press catches it; Reduce motion = it is there at once), the page rolls and squashes it (hsFloatButton.fly -> bot-motion.js flyMotion).
+
+Done (the desktop icon's bubble): while something is unread (Status.nudge = store.AssistantNudge: the newest unread, ask / bad / lines) float.js speaks at 0, 10 min and 1 h of its age (bubble-logic.js, tested: 83 phrases by moment; not while it works,
+not twice in 60 s at arrival); floating_darwin.go draws it in its own panel (hsBubbleShow), which stays, also along a drag (hsBubblePlace), until the chat is read; hidden with the icon, told again as it comes back (back()). app.json assistant.bubble: "" phrases | "ai" (assistant/bubble.go: the turn asks for
+<bubble>a | b | c</bubble> after the answer, takeBubbles takes it out, assistant_messages.bubbles, migration 077) | "off".
+
+Done (a lead's words leave the bubble by themselves): 5-10 s on screen (bubble-logic.js fadeMs; counted by the native side, hsBubbleFade, not while the icon is hidden nor under the cursor, then hsFloatButton.gone), the unread signs stay; the assistant's own words and reminders stay until read.
+
+Done (the assistant on the desktop): the floating button (floating_darwin.go) shows the assistant's icon, alive: a transparent WKWebView (its own non-persistent data store) on /float.html (float.js: personaMark + bot-live with place "float",
+/api/assistant + the app stream). The native view over it keeps the mouse (the menu, drag) and tells the page where the cursor is, anywhere on the screens (a global NSEvent monitor for mouse moves, no permission needed; window.hsFloatButton.move -> bot-live feedCursor): it always looks at it and rests after 5 s without a move. Every avatar at rest leans LEAN = 6 degrees (bot-motion.js; app.css for the still ones). Until the page says
+"ready" (script message "float") or without an assistant it draws HobStack's icon. Panel 90 pt (floatSize), icon 68; turned off = the panel and its page are let go.
+
+Done (the assistant on the desktop, Windows): floating_windows.go, the same page and behavior; three topmost windows that never take the focus, on one thread: icon (/float.html in a WebView2 with a clear background, WS_EX_NOREDIRECTIONBITMAP, the data folder of HobStack's window: endFloating lets go
+of it before a restart), glass over it (alpha 1 of 255: takes the mouse), bubble (UpdateLayeredWindow, drawn by bubblePixels). The cursor is heard through raw input, then read 30 times a second until it rests. floating_desk.go (pure, tested everywhere) turns pixels with y down into the points of floating_logic.go, per screen scale;
+app.json floatPos is in pixels there. Its menu has the Running / Waiting rows; closed = "Show the Desktop Icon" in the menu next to the clock. No Quick Chat and no hiding under a full-screen video yet. Compiled, vetted and the page tried in Chrome; not yet seen on a real Windows machine.
+
+Done (the small window on the desktop, macOS): Quick Chat in the desktop icon's menu (a right click, HSFloatView menuForEvent: also Open HobStack, the menu bar's Running / Waiting rows (hsAddWork), Quiet for 1 Hour, Settings…, Close until Next Start = floatHooks.closed, the setting stays, notices go to the system notifications, "Show the Desktop Icon" in the H menu; a plain click makes the icon react, and with something to say goes there) opens HSQuickPanel (floating_darwin.go: a non-activating panel that takes the keyboard, so the app the user is in stays in front; 400 x 560 at first, resized by its edges (quick.js {resize}, HSQuickPanel resize:, app.json floatChat), beside the icon, moves with it, also dragged by its top: HSQuickGrip; Esc / Cmd+W / x / the menu close it, HobStack
+coming forward too; and a click in another app, hsQuickWatch: not a drag, nor the emoji picker) with /quick.html (quick.js): the same conversation through assistant.js attachChat, its web view kept (a draft stays), its own non-persistent store. Nothing opens in it: links, open_page and hash changes go to HobStack (message {open}, goFloatOpen, checked by
+windowHash; a task over Kai's page); while open it counts as read (viewing.js setFocus), no bubble shows, and the leads' notices are rows at its top. A click on the icon or on its bubble (float.js open -> bubble-logic.js goTo, tested; the native side only opens the route it is told, {open}): a lead's words = its chat, a question / suggestion = #/kai/ideas/<batch> (AssistantNudge.card; kai-work.js showIdea), a card for Apply or a failure = #/kai, a mere message or reminder = this window (#/quick; #/kai on Windows). The turn says the user is on #/quick (assistant.QuickRoute: short answers).

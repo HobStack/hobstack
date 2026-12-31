@@ -2,8 +2,12 @@ package web
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +18,7 @@ import (
 	"hobstack/internal/appprefs"
 	"hobstack/internal/assistant"
 	"hobstack/internal/runner"
+	"hobstack/internal/store"
 )
 
 type asstStarter struct {
@@ -241,5 +246,137 @@ func TestAssistantSettingsEvent(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no settings event on /api/events")
+	}
+}
+
+func TestAssistantPersonaAPI(t *testing.T) {
+	e, root := asstEnv(t)
+	for _, bad := range []map[string]any{{"name": strings.Repeat("a", 41)}, {"persona": strings.Repeat("a", 4001)}} {
+		if code, _ := e.do(t, "PUT", "/api/assistant/settings", bad); code != 400 {
+			t.Fatalf("%v = %d", bad, code)
+		}
+	}
+	code, raw := e.do(t, "PUT", "/api/assistant/settings", map[string]any{"name": " Ada ", "persona": "Be brief.", "avatar": "image:../../x"})
+	a := appprefs.Load(root).Assistant
+	if code != 200 || a.Name != "Ada" || a.Persona != "Be brief." || a.Avatar != "" {
+		t.Fatalf("%d %s %+v", code, raw, a)
+	}
+	e.do(t, "PUT", "/api/assistant/settings", map[string]any{"mode": "mixed"})
+	if a = appprefs.Load(root).Assistant; a.Name != "Ada" || a.Persona != "Be brief." {
+		t.Fatalf("another setting dropped the persona: %+v", a)
+	}
+	// the form shows the default personality; saved as it is, it stays the default
+	var got struct{ DefaultPersona string }
+	_, raw = e.do(t, "GET", "/api/assistant", nil)
+	if json.Unmarshal(raw, &got); got.DefaultPersona != appprefs.DefaultPersona {
+		t.Fatalf("defaultPersona: %.80q", got.DefaultPersona)
+	}
+	e.do(t, "PUT", "/api/assistant/settings", map[string]any{"persona": got.DefaultPersona})
+	if a = appprefs.Load(root).Assistant; a.Persona != "" {
+		t.Fatalf("the default was saved as the user's own: %q", a.Persona)
+	}
+}
+
+func TestAssistantAvatar(t *testing.T) {
+	e, root := asstEnv(t)
+	put := func(b []byte) (int, string) {
+		code, raw := e.putImageTo(t, "/api/assistant/avatar", b)
+		var out struct{ Avatar string }
+		json.Unmarshal(raw, &out)
+		return code, out.Avatar
+	}
+	if code, _ := put([]byte("not a png")); code != 400 {
+		t.Fatalf("bad image = %d", code)
+	}
+	code, first := put(pngBytes(t, 30, 30))
+	if code != 200 || !imageAvatarRe.MatchString(first) {
+		t.Fatalf("%d %q", code, first)
+	}
+	_, second := put(pngBytes(t, 40, 40))
+	files, _ := os.ReadDir(filepath.Join(root, "assistant-avatar"))
+	if len(files) != 1 || "image:"+files[0].Name() != second {
+		t.Fatalf("files: %v", files)
+	}
+	get := func(v string) int {
+		code, _ := e.do(t, "GET", "/api/assistant/avatar/"+strings.TrimPrefix(v, "image:"), nil)
+		return code
+	}
+	if get(second) != 200 || get(first) != 404 || get("app.json") != 404 {
+		t.Fatal("only the current picture is served")
+	}
+	if code, _ := e.do(t, "DELETE", "/api/assistant/avatar", nil); code != 200 {
+		t.Fatalf("delete = %d", code)
+	}
+	if a := appprefs.Load(root).Assistant; a.Avatar != "" || get(second) != 404 {
+		t.Fatalf("after delete: %+v", a)
+	}
+}
+
+// Files attached to a message to the assistant: saved, shown, served; another name is not.
+func TestAssistantFiles(t *testing.T) {
+	e, _ := asstEnv(t)
+	send := func(page string) (int, []byte) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		mw.WriteField("text", "")
+		mw.WriteField("page", page)
+		p, _ := mw.CreateFormFile("files", "../a b.txt")
+		p.Write([]byte("hello"))
+		mw.Close()
+		req, _ := http.NewRequest("POST", e.ts.URL+"/api/assistant/messages", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("X-HobStack", "1")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, raw
+	}
+	if code, _ := send("nonsense"); code != 400 {
+		t.Fatalf("a bad page = %d", code)
+	}
+	code, raw := send(`{"route":"#/"}`)
+	var got struct{ Message store.AssistantMessage }
+	json.Unmarshal(raw, &got)
+	if code != 200 || len(got.Message.Files) != 1 || got.Message.Files[0].Name != "a b.txt" || got.Message.Files[0].Size != 5 {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if _, raw = e.do(t, "GET", "/api/assistant", nil); !strings.Contains(string(raw), got.Message.Files[0].Stored) {
+		t.Fatalf("not in the conversation: %s", raw)
+	}
+	if code, raw := e.do(t, "GET", "/api/assistant/files/"+url.PathEscape(got.Message.Files[0].Stored), nil); code != 200 || string(raw) != "hello" {
+		t.Fatalf("%d %s", code, raw)
+	}
+	for _, bad := range []string{"other.txt", "..%2F..%2Fapp.json"} {
+		if code, _ := e.do(t, "GET", "/api/assistant/files/"+bad, nil); code == 200 {
+			t.Fatalf("%s = %d", bad, code)
+		}
+	}
+}
+
+// The assistant's conversation in parts: the last 20 with it, then the ones before, only of this chat.
+func TestAssistantInParts(t *testing.T) {
+	e, _ := asstEnv(t)
+	for range 25 {
+		e.st.AddAssistantMessage(&store.AssistantMessage{Role: "assistant", Text: "x"})
+	}
+	var got struct {
+		Messages []store.AssistantMessage
+		More     bool
+	}
+	_, raw := e.do(t, "GET", "/api/assistant", nil)
+	if json.Unmarshal(raw, &got); len(got.Messages) != 20 || !got.More {
+		t.Fatalf("%d, more %v", len(got.Messages), got.More)
+	}
+	first := got.Messages[0].ID
+	got.Messages = nil
+	_, raw = e.do(t, "GET", "/api/assistant/messages?before="+itoa(first), nil)
+	if json.Unmarshal(raw, &got); len(got.Messages) != 5 || got.More || got.Messages[4].ID != first-1 {
+		t.Fatalf("%s", raw)
+	}
+	if code, _ := e.do(t, "GET", "/api/assistant/messages", nil); code != 400 {
+		t.Fatalf("without before = %d", code)
 	}
 }

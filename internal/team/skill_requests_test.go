@@ -38,7 +38,7 @@ func TestRequestedSkills(t *testing.T) {
 		{"no skills", []string{"/review"}, nil, nil},
 	}
 	for _, c := range cases {
-		if got := requestedSkills(c.asks, c.skills); !reflect.DeepEqual(got, c.want) {
+		if got := library.RequestedSkills(c.asks, c.skills); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}

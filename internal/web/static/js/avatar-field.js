@@ -9,7 +9,7 @@ import { refreshTabs } from "./project-tabs.js";
 
 const SIZE = 256; // the saved picture's side, in px
 // squareBlob: the picture file cut to a centered square ("cover") and shrunk to SIZE x SIZE, as PNG
-async function squareBlob(file) {
+export async function squareBlob(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();

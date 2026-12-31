@@ -1,4 +1,4 @@
-import { el, toast, avatar, kindOf } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 import { api } from "./api.js";
 import { ruleSummary } from "./hooks-logic.js";
 
@@ -21,7 +21,7 @@ export function hookRequestBox(r, { agent, stages = [], folders = [], onDone }) 
   const btn = (label, cls, fn) => { const b = el("button", { type: "button", class: cls, onclick: fn }, label); buttons.push(b); return b; };
   const who = r.agentName || "An agent";
   return el("div", { class: "question hook-request" },
-    el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+    el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
       el("strong", {}, `${who} ${r.hookId ? "wants to change the hook" : "wants a hook:"} ${r.name}`)),
     el("p", { class: "question-text hint" }, ruleSummary({ ...r, from: r.from, to: r.to }, stages, folders) + (r.enabled ? "" : " · off")),
     el("pre", { class: "hook-request-cmd" }, r.text),

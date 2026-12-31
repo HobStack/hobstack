@@ -5,7 +5,7 @@
 import { api } from "./api.js";
 import { el, svg, toast } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
-import { segments, ago } from "./devbar-logic.js";
+import { baseText, segments, ago, filesChanged, treeWhere } from "./devbar-logic.js";
 
 const POLL_MS = 20000;
 
@@ -82,9 +82,10 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat, tail
         title: `Git: ${g.branch}${s.label ? ` (${s.label})` : ""}`, onclick: (e) => togglePanel("git", s.folderId, e.currentTarget) },
         devIcon("branch"), s.label ? el("span", { class: "devbar-folder" }, s.label) : null,
         el("span", { class: "devbar-mono" }, g.branch)));
-      if (g.vsBase) parts.push(el("span", { class: "devbar-item devbar-vs" }, arrows(g.vsBase.ahead, g.vsBase.behind), ` vs ${g.vsBase.base}`));
       if (g.changed) parts.push(el("span", { class: "devbar-item devbar-changed" }, el("span", { class: "devbar-dot" }), g.changed));
       if (g.remote) parts.push(el("span", { class: "devbar-item devbar-remote" }, g.remote));
+      if (g.worktrees) parts.push(el("button", { type: "button", class: "devbar-item devbar-trees", title: "The repository's other worktrees",
+        onclick: () => openGit(s.folderId, "worktrees") }, g.worktrees));
     }
     if (s.docker) {
       const d = s.docker;
@@ -102,14 +103,20 @@ export function mountDevbar({ projectId, getProject, openFile, prefillChat, tail
   }
 
   // ---------- panels ----------
-  function togglePanel(kind, folderId, chip) {
+  // the Git panel on one of its tabs, from the bar
+  function openGit(folderId, tab) {
+    const chip = bar.querySelector(`[data-panel="git-${folderId}"]`);
+    closePanel();
+    if (chip) togglePanel("git", folderId, chip, tab);
+  }
+  function togglePanel(kind, folderId, chip, tab) {
     if (panel && panel.kind === kind && panel.folderId === folderId) { closePanel(); return; }
     closePanel();
     const node = el("div", { class: "devbar-panel", role: "dialog", "aria-label": kind === "git" ? "Git" : "Docker" });
     panel = { kind, folderId, node, chip, refresh: () => {} };
     chip.classList.add("open");
     document.body.append(node);
-    const ctx = { projectId, folderId, node, getProject, openFile, prefillChat, refreshBar: refresh, place, close: closePanel,
+    const ctx = { projectId, folderId, node, tab, getProject, openFile, prefillChat, refreshBar: refresh, place, close: closePanel,
       folderName: () => (dev?.folders || []).find((f) => f.id === folderId)?.name || "" };
     panel.refresh = kind === "git" ? gitPanel(ctx) : dockerPanelLoader(ctx);
     place();
@@ -236,10 +243,15 @@ function gitPanel(ctx) {
   const { projectId, folderId, node } = ctx;
   const base = `/api/projects/${projectId}/git/${folderId}`;
   let data = null;
-  let tab = "local";   // the branches shown: local | remote
+  let tab = ctx.tab || "local";   // what is shown: local | remote (branches) | worktrees
   let working = false; // an action is running from this panel
   let pushing = false; // a push is waiting (its Before push hooks may run): the foot shows "Running hooks…" + Stop
   let blocked = null;  // the last push stopped by a hook: {name, output}
+  let refused = "";    // why the last Connect and push failed
+  // a repository with no remote: its address goes here. Kept between redraws, with what is typed in it
+  const address = el("input", { type: "text", class: "devbar-connect-url", placeholder: "https://github.com/owner/repo", spellcheck: "false",
+    autocapitalize: "off", autocomplete: "off", "aria-label": "The repository's address", onkeydown: (e) => { if (e.key === "Enter") connect(); } });
+  const withFiles = el("input", { type: "checkbox", checked: true });
 
   const cacheKey = panelCache.key("git", projectId, folderId);
   // always: redraw even when the answer is the same (after an action, to drop "working…")
@@ -276,6 +288,35 @@ function gitPanel(ctx) {
     ctx.refreshBar();
   }
 
+  async function connect() {
+    if (working || data?.busy) return;
+    if (!address.value.trim()) { address.focus(); return; }
+    working = pushing = true;
+    blocked = null;
+    refused = "";
+    draw();
+    try {
+      const r = await api(`${base}/connect`, { method: "POST", body: { url: address.value, commit: withFiles.checked } });
+      if (r && r.blockedBy) blocked = { name: r.blockedBy, output: String(r.output || "").trim() };
+      else if (r && r.ok === false) refused = String(r.output || "").trim() || "Git could not push to this address.";
+      else toast("Connected and pushed", "ok");
+    } catch (err) { refused = err.message; }
+    working = pushing = false;
+    await load(true);
+    ctx.refreshBar();
+  }
+
+  function connectForm(changed, off) {
+    return el("div", { class: "devbar-connect" },
+      el("strong", {}, "Put it on GitHub or another git server"),
+      el("p", { class: "devbar-muted" }, "Make an empty repository there (no README) and paste its address."),
+      el("div", { class: "devbar-connect-row" }, address,
+        el("button", { type: "button", class: "btn small primary", disabled: off, onclick: connect }, "Connect and push")),
+      changed ? el("label", { class: "devbar-connect-files" }, withFiles,
+        changed === 1 ? "Commit the changed file first" : `Commit the ${changed} changed files first`) : null,
+      refused ? el("div", { class: "devbar-connect-error", role: "alert" }, refused) : null);
+  }
+
   // the delete call: a not-merged answer comes back quietly (the panel then asks about force), the rest is told like
   // any action
   async function runDelete(name, force) {
@@ -291,6 +332,8 @@ function gitPanel(ctx) {
   function draw() {
     if (!data) return;
     const st = data.state;
+    const typing = document.activeElement === address;
+    const alone = st.hasRemote === false;
     if (!st.repo) { node.replaceChildren(el("div", { class: "devbar-panel-empty" }, "This folder is not a git repository.")); return; }
     const busy = data.busy || "";
     const off = !!busy || working;
@@ -301,7 +344,7 @@ function gitPanel(ctx) {
 
     const head = el("div", { class: "devbar-panel-head" },
       devIcon("branch"), el("strong", { class: "devbar-mono", title: st.branch }, st.branch),
-      st.base && st.base !== st.branch ? el("span", { class: "devbar-muted" }, `from ${st.base}`) : null,
+      baseText(st) ? el("span", { class: "devbar-muted" }, baseText(st)) : null,
       el("span", { class: "grow" }),
       el("span", { class: "devbar-muted" }, st.worktree || ""));
 
@@ -334,14 +377,10 @@ function gitPanel(ctx) {
       await load(true);
       ctx.refreshBar();
     };
-    // only the current branch shows ↑ / ↓ (from the panel's state, no extra git call): against its upstream when it is
-    // the base branch, else against the base
-    const vsUp = st.branch === st.base;
+    // only the current branch shows ↑ / ↓ (from the panel's state, no extra git call): what is left to push and to pull
     const currentName = (b) => el("span", { class: "devbar-bcell" },
       el("span", { class: "devbar-mono devbar-bname", title: b.name }, b.name),
-      vsUp && !st.hasUpstream ? null : el("span", { class: "devbar-counts" },
-        arrows(vsUp ? st.ahead || 0 : st.baseAhead || 0, vsUp ? st.behind || 0 : st.baseBehind || 0),
-        " ", el("span", { class: "devbar-muted" }, vsUp ? st.upstream : st.base || "")));
+      st.hasUpstream ? el("span", { class: "devbar-counts" }, arrows(st.ahead || 0, st.behind || 0), " ", el("span", { class: "devbar-muted" }, st.upstream)) : null);
     const rows = (data.branches || []).map((b) => el("div", { class: "devbar-branch-line" }, el(b.current ? "div" : "button", {
       type: b.current ? null : "button", class: "devbar-branch-row" + (b.current ? " current" : " pick"), disabled: !b.current && off ? true : null,
       title: b.current ? `${b.name}: the current branch` : tip(`Switch to ${b.name}`),
@@ -369,15 +408,29 @@ function gitPanel(ctx) {
         el("span", { class: "devbar-who" }, b.author ? `${b.author}, ${ago(b.when)}` : ""),
         el("span", { class: "devbar-local" + (b.local ? "" : " none") }, what));
     });
+    // the repository's worktrees: a click copies the folder's path
+    const trees = data.worktrees || [];
+    if (tab === "worktrees" && trees.length < 2) tab = "local";
+    const main = trees.find((w) => w.main)?.path;
+    const treeRows = trees.map((w) => el("button", { type: "button", class: "devbar-branch-row devbar-tree-row pick" + (w.current ? " current" : ""),
+      title: `${w.path}\nClick to copy the path`,
+      onclick: () => navigator.clipboard.writeText(w.path).then(() => toast("Path copied", "ok"), () => toast("Could not copy the path")) },
+      el("span", { class: "devbar-bcell" },
+        el("span", { class: "devbar-mono devbar-bname" }, w.branch),
+        el("span", { class: "devbar-tree-path" }, w.main ? "main folder" : treeWhere(w.path, main))),
+      el("span", { class: "devbar-who" }, w.missing ? "" : ago(w.when)),
+      el("span", { class: "devbar-local" + (w.changed ? " devbar-amber" : " none") },
+        w.missing ? "folder gone" : filesChanged(w.changed) || (w.current ? "this folder" : "no changes"))));
     const tabBtn = (key, label) => el("button", { type: "button", class: "devbar-tab" + (tab === key ? " on" : ""), "aria-pressed": tab === key ? "true" : "false",
       onclick: () => { tab = key; draw(); } }, label);
     const tabs = el("div", { class: "devbar-tabs" },
       tabBtn("local", `Local ${(data.branches || []).length}`), tabBtn("remote", `Remote ${remotes.length}`),
+      trees.length > 1 ? tabBtn("worktrees", `Worktrees ${trees.length}`) : null,
       el("span", { class: "grow" }),
       tab === "remote" ? el("span", { class: "devbar-muted devbar-fetched" }, data.lastFetch ? `fetched ${ago(data.lastFetch)}` : "as of the last fetch") : null);
-    const branchList = tab === "remote"
+    const branchList = tab === "worktrees" ? el("div", { class: "devbar-branches" }, treeRows) : tab === "remote"
       ? (remoteRows.length ? el("div", { class: "devbar-branches" }, remoteRows)
-        : el("div", { class: "devbar-panel-empty" }, "No remote branches. Fetch to read them, or Push to create one."))
+        : el("div", { class: "devbar-panel-empty" }, alone ? "This repository has no remote yet." : "No remote branches. Fetch to read them, or Push to create one."))
       : el("div", { class: "devbar-branches" }, rows);
 
     // Changed files: the diff window with every changed file on the left (only what changed)
@@ -393,10 +446,11 @@ function gitPanel(ctx) {
       head,
       tabs,
       branchList,
+      alone ? connectForm(changes.total, off) : null,
       el("div", { class: "devbar-panel-foot" },
-        iconBtn("fetch", "Fetch: update the remote's branches", "fetch", "Fetched", false),
-        iconBtn("pull", "Pull (fast-forward only)", "pull", "Pulled", !!busy),
-        iconBtn("push", st.hasUpstream ? `Push to ${st.upstream}` : "Push (sets the upstream on origin)", "push", "Pushed", !!busy),
+        iconBtn("fetch", "Fetch: update the remote's branches", "fetch", "Fetched", alone),
+        iconBtn("pull", "Pull (fast-forward only)", "pull", "Pulled", alone || !!busy),
+        iconBtn("push", st.hasUpstream ? `Push to ${st.upstream}` : "Push (sets the upstream on origin)", "push", "Pushed", alone || !!busy),
         el("button", { type: "button", class: "btn small devbar-files-btn", disabled: !changes.total,
           title: "The uncommitted changes, file by file", onclick: openChanged },
           "Changed files", el("span", { class: "devbar-amber" }, String(changes.total)),
@@ -409,6 +463,7 @@ function gitPanel(ctx) {
         el("div", { class: "devbar-blocked-head" }, blocked.name === "(stopped)" ? "Push stopped" : `Push stopped by hook ${blocked.name}`),
         blocked.output ? el("pre", { class: "devbar-blocked-out" }, blocked.output) : null) : null,
     ].filter(Boolean));
+    if (typing) address.focus();
     ctx.place();
   }
 

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -491,7 +492,7 @@ func TestSkillInstall(t *testing.T) {
 	if it.Source == nil || it.Source.Ref != shaPath1 || it.Source.Path != "skills/pdf" || it.UpdateAvailable {
 		t.Fatalf("source %+v", it.Source)
 	}
-	if fi, err := os.Stat(filepath.Join(it.Version.Dir, "bin", "tool")); err != nil || fi.Mode()&0o111 == 0 {
+	if fi, err := os.Stat(filepath.Join(it.Version.Dir, "bin", "tool")); err != nil || runtime.GOOS != "windows" && fi.Mode()&0o111 == 0 {
 		t.Fatalf("executable bit: %v %v", fi, err)
 	}
 	if dirExists(dir) {
@@ -834,6 +835,9 @@ func TestSkillUpdateNotPublished(t *testing.T) {
 }
 
 func TestSkillUpdateModeOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no executable bit")
+	}
 	e := setupSkills(t)
 	mine := e.localSkill(t, "mine", map[string]string{"SKILL.md": "---\nname: mine\ndescription: M.\n---\n", "run": "echo\n"})
 	it := e.install(t, map[string]any{"token": e.prepare(t, map[string]string{"kind": "local", "path": mine}).Token, "name": "mine"})

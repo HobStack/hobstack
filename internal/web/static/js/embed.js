@@ -1,5 +1,5 @@
 // embed.js: this HobStack shown inside another HobStack's window (?embed=1, a project tab of a remote machine; the parent side
-// is remote-view.js). The first row of the top bar (logo, project tabs, bell) is hidden, since the parent draws its own, and
+// is remote-view.js). The first row of the top bar (logo, project tabs) is hidden, since the parent draws its own, and
 // every route change and title is posted to the parent, so its address and its tab follow what happens in here.
 
 const params = new URLSearchParams(location.search);

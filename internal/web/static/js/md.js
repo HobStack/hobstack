@@ -2,11 +2,12 @@ import { el } from "./ui.js";
 import { highlightInto, languageFor } from "./highlight.js";
 import { mentionRegex, splitMentions, projectMentions } from "./agent-mention-logic.js";
 import { cachedProjects } from "./project-cache.js";
-import { isDiffBlock } from "./md-block-logic.js";
+import { isDiffBlock, tableAt } from "./md-block-logic.js";
+import { LINK, linkTarget, openTargets, WEB, webAddress, splitWeb } from "./md-link-logic.js";
 
 // Minimal Markdown for the texts written by agents (reports, messages).
-// It knows: paragraphs, lists (- * 1.), headings (#), ``` blocks and diff lines (+/-),
-// and inline: `code` and **bold**. Everything is built with el(), so the text
+// It knows: paragraphs, lists (- * 1.), headings (#), tables, ``` blocks and diff lines (+/-),
+// and inline: `code`, **bold** and [name](address), of which only the name shows. Everything is built with el(), so the text
 // stays text: an agent cannot inject HTML.
 //
 // stats (optional): Map path -> { added, removed, kind } from the Changes tab;
@@ -81,18 +82,43 @@ function plain(text, stats) {
   return out;
 }
 
-// inline: `code` and **bold**; the rest stays text
-function inline(text, stats) {
+// linkNode: [name](address): a web page opens in the browser; a file is a path-cand, which paths.js makes clickable where the
+// project is known. The address is in the tooltip.
+function linkNode(name, to, stats) {
+  const kids = inline(name, stats, false);
+  return to.url ? el("a", { href: to.url, target: "_blank", rel: "noopener", title: to.url }, kids)
+    : el("span", { class: "path-cand", "data-path": to.path, title: to.path }, kids);
+}
+
+// openNode: what a command such as open "/a/b.mp4" opens, as a link: the user clicks, no terminal. The path shows whole until
+// paths.js knows the file; then only its name (data-name).
+const openNode = (t) => t.url ? webNode(t.url) : el("span", { class: "path-cand", "data-path": t.path, "data-name": t.name }, t.path);
+
+// inline: `code`, **bold** and links; the rest stays text
+// webNode: an address written as it is; it opens in the browser
+const webNode = (url) => el("a", { href: url, target: "_blank", rel: "noopener" }, url);
+const userLine = (text) => splitWeb(text).flatMap((p) => typeof p === "string" ? richText(p) : [webNode(p.url)]);
+
+function inline(text, stats, links = true) {
   const out = [];
-  const re = /`([^`]+)`|\*\*([^*]+)\*\*/g;
+  const re = new RegExp("`([^`]+)`|\\*\\*([^*]+)\\*\\*|" + LINK.source + "|(" + WEB.source + ")", "gi");
   let last = 0, m;
   while ((m = re.exec(text))) {
+    const to = m[3] != null ? linkTarget(m[3], m[4]) : null;
+    const web = m[5] && links ? webAddress(m[5]) : "";
+    if (m[5] && !web) continue; // also inside a link's name: no link in a link
+    if (m[3] != null && !to) { re.lastIndex = m.index + 1; continue; } // not a link: it stays in the text
     if (m.index > last) out.push(...plain(text.slice(last, m.index), stats));
-    if (m[1] != null) {
-      const s = fileStat(m[1], stats);
-      out.push(s ? fileLabel(m[1], s) : el("code", {}, m[1]));
+    if (web) {
+      out.push(webNode(web));
+      re.lastIndex = m.index + web.length;
+    } else if (to) {
+      out.push(linkNode(m[3], to, stats));
+    } else if (m[1] != null) {
+      const s = fileStat(m[1], stats), opens = !s && links && openTargets(m[1]);
+      out.push(opens ? openNode(opens[0]) : s ? fileLabel(m[1], s) : el("code", {}, m[1]));
     } else {
-      out.push(el("strong", {}, ...inline(m[2], stats)));
+      out.push(el("strong", {}, ...inline(m[2], stats, links)));
     }
     last = re.lastIndex;
   }
@@ -134,6 +160,11 @@ export function renderMarkdown(text, stats) {
       i++;
       while (i < lines.length && !/^\s*```/.test(lines[i])) body.push(lines[i++]);
       i++; // the closing ``` (or the end of the text)
+      const opens = openTargets(body.join("\n"));
+      if (opens) {
+        root.append(el("p", {}, opens.flatMap((t, n) => (n ? [el("br"), openNode(t)] : [openNode(t)]))));
+        continue;
+      }
       if (!isDiffBlock(tag, body)) {
         // the code is colored by the label (```php, ```ts); without a label, guessed
         const code = el("code", {});
@@ -165,6 +196,16 @@ export function renderMarkdown(text, stats) {
       continue;
     }
 
+    const table = tableAt(lines, i);
+    if (table) {
+      const cell = (tag) => (c, n) => el(tag, { class: table.align[n] === "left" ? null : `to-${table.align[n]}` }, inline(c, stats));
+      root.append(el("div", { class: "md-table" }, el("table", {},
+        el("thead", {}, el("tr", {}, table.head.map(cell("th")))),
+        el("tbody", {}, table.rows.map((r) => el("tr", {}, r.map(cell("td"))))))));
+      i = table.next;
+      continue;
+    }
+
     if (LIST.test(line)) {
       const ordered = /^\s*\d/.test(line);
       const start = ordered ? parseInt(line, 10) : null; // "2." stays 2, does not become 1
@@ -172,7 +213,7 @@ export function renderMarkdown(text, stats) {
       while (i < lines.length && lines[i].trim()) {
         const m = LIST.exec(lines[i]);
         if (m && (/^\d/.test(m[1]) === ordered)) items.push([m[2]]);
-        else if (m) break; // another kind of list: a new block starts
+        else if (m || tableAt(lines, i)) break; // another kind of list: a new block starts
         else if (items.length) items[items.length - 1].push(lines[i].trim()); // the continuation of the item
         i++;
       }
@@ -182,7 +223,7 @@ export function renderMarkdown(text, stats) {
 
     const body = [];
     while (i < lines.length && lines[i].trim() && !LIST.test(lines[i]) && !/^\s*```/.test(lines[i])
-      && !/^#{1,6}\s/.test(lines[i]) && !DIFF.test(lines[i])) body.push(lines[i++]);
+      && !/^#{1,6}\s/.test(lines[i]) && !DIFF.test(lines[i]) && !tableAt(lines, i)) body.push(lines[i++]);
     if (!body.length) body.push(lines[i++]); // line "+ x" without a pair: stays text
     root.append(para(body, stats));
   }
@@ -239,14 +280,14 @@ export function codeBlock(pre, raw) {
 // become colored code, so a pasted snippet reads well.
 export function userText(text) {
   const parts = text.split(/^\s*```[^\n]*$/m);
-  if (parts.length < 3) { const frag = document.createDocumentFragment(); frag.append(...richText(text)); return frag; }
+  if (parts.length < 3) { const frag = document.createDocumentFragment(); frag.append(...userLine(text)); return frag; }
   const frag = document.createDocumentFragment();
   const tags = [...text.matchAll(/^\s*```([^\n]*)$/gm)].map((m) => m[1].trim());
   parts.forEach((part, i) => {
     const inCode = i % 2 === 1 && i < parts.length - 1; // an unclosed ``` stays text
     if (!inCode) {
       const t = part.replace(/^\n|\n$/g, "");
-      if (t) frag.append(...richText(t));
+      if (t) frag.append(...userLine(t));
       return;
     }
     const tag = tags[i - 1] || "";

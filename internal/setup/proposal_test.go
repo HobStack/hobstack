@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -114,7 +115,7 @@ func TestProposalFolders(t *testing.T) {
 }
 
 func TestCheckFolderPaths(t *testing.T) {
-	two := []string{"/c/client", "/c/landing"}
+	two := []string{filepath.FromSlash("/c/client"), filepath.FromSlash("/c/landing")}
 	ok := &Proposal{Folders: []ProposedFolder{{Path: "/c/landing/"}, {Path: "/c/client"}}}
 	if err := CheckFolderPaths(ok, two); err != nil {
 		t.Fatal(err)
@@ -185,7 +186,7 @@ func TestValidateProposalExternalBoss(t *testing.T) {
 func TestCheckFolderProposal(t *testing.T) {
 	ok := []*Proposal{{}, {Folders: []ProposedFolder{{Path: "/c/landing/"}}}, {Folders: []ProposedFolder{{Name: "Landing"}}}}
 	for _, p := range ok {
-		if err := CheckFolderProposal(p, "/c/landing"); err != nil {
+		if err := CheckFolderProposal(p, filepath.FromSlash("/c/landing")); err != nil {
 			t.Fatalf("%+v: %v", p.Folders, err)
 		}
 	}
@@ -194,7 +195,7 @@ func TestCheckFolderProposal(t *testing.T) {
 		{Folders: []ProposedFolder{{Path: "/c/landing"}, {Path: "/c/client"}}},
 	}
 	for _, p := range bad {
-		if err := CheckFolderProposal(p, "/c/landing"); err == nil {
+		if err := CheckFolderProposal(p, filepath.FromSlash("/c/landing")); err == nil {
 			t.Fatalf("should have been refused: %+v", p.Folders)
 		}
 	}

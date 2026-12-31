@@ -54,3 +54,12 @@ test("a blocked command the task needs names it on the band", () => {
   const p = { access: [{ taskId: 7, kind: "ask", prefix: "make" }, { taskId: 7, kind: "blocked", prefix: "docker" }] };
   assert.deepEqual(yourTurn({ id: 7, status: "in_progress" }, p), { kind: "access", text: 'Needs "docker" · blocked' });
 });
+
+test("a long command: only once the user is asked about it, in Needs you", () => {
+  const t = (ask) => ({ id: 1, status: "in_progress", command: { label: "import", ask } });
+  assert.equal(yourTurn(t(""), {}, null), null);
+  assert.equal(yourTurn(t("leave"), {}, null), null);
+  const turn = yourTurn(t("asked"), {}, null);
+  assert.equal(turn.text, "import has been running for hours");
+  assert.equal(inNeeds(turn), true);
+});

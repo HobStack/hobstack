@@ -14,6 +14,10 @@ const (
 	QuestionDismissed = "dismissed"
 )
 
+// DeployQuestionRun is the run_id of a question that no run asked: HobStack's own, for the address where a deployed
+// project can be tested (team/deployed.go).
+const DeployQuestionRun = "deploy-address"
+
 // Question is a question from an agent to the user (the ask_user tool).
 type Question struct {
 	ID        int64      `json:"id"`
@@ -90,6 +94,25 @@ func (s *Store) ListOpenQuestions(projectID int64) ([]Question, error) {
 			return nil, err
 		}
 		out = append(out, q)
+	}
+	return out, rows.Err()
+}
+
+// LastQuestionsClosed: per agent of the project, when its last settled question was closed.
+func (s *Store) LastQuestionsClosed(projectID int64) (map[int64]time.Time, error) {
+	rows, err := s.db.Query(`SELECT agent_id, MAX(closed_at) FROM questions WHERE project_id = ? AND closed_at IS NOT NULL GROUP BY agent_id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]time.Time{}
+	for rows.Next() {
+		var id int64
+		var at string
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = parseTime(at)
 	}
 	return out, rows.Err()
 }

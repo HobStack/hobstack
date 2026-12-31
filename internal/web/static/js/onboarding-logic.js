@@ -20,6 +20,7 @@ export function pageKey(hash) {
   const parts = (p[1] || "").split("/").filter(Boolean);
   if (parts[0] === "edit") return "project-edit";
   if (parts[0] === "agents" && parts[1] === "new") return "new-agent";
+  if (parts[0] === "chat") return null; // a conversation: no card over it
   if (parts[0] === "mod") return null; // a mod's tab: the mod's own content
   const section = LEGACY[parts[0]] || parts[0];
   return SECTIONS.includes(section) ? section : "tasks";

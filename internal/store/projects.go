@@ -28,17 +28,18 @@ type Project struct {
 	ContextLimit int64     `json:"contextLimit"` // above this many tokens, the chat hands over and resets; 0 = off
 	LimitWait    bool      `json:"limitWait"`    // paused because its account hit a usage limit; starts again at the reset (team/account_limit.go)
 	HomeAccount  *int64    `json:"homeAccount"`  // moved off its used-up account: the account to go back to at the reset (0 = Default); nil = not moved
+	IsTool       bool      `json:"isTool"`       // what it builds is a tool in the Library: other projects' problems with it come here as tasks
 	CreatedAt    time.Time `json:"createdAt"`
 	Folders      []Folder  `json:"folders"` // at least one; the first is the default
 }
 
-const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account`
+const projectCols = `id, name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, favorite, created_at, account_id, category, notify, task_sessions, context_limit, avatar, pause_reason, limit_wait, home_account, is_tool`
 
 func scanProject(sc scanner) (Project, error) {
 	var p Project
 	var created string
 	var account, home sql.NullInt64
-	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home)
+	err := sc.Scan(&p.ID, &p.Name, &p.Goal, &p.Context, &p.Workdir, &p.Paused, &p.MaxParallel, &p.BudgetUSD, &p.Autonomy, &p.Favorite, &created, &account, &p.Category, &p.Notify, &p.TaskSessions, &p.ContextLimit, &p.Avatar, &p.PauseReason, &p.LimitWait, &home, &p.IsTool)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Project{}, ErrNotFound
 	}
@@ -75,7 +76,11 @@ func (s *Store) CreateProject(p *Project) (Agent, error) {
 	if err := insertAgent(tx, &lead); err != nil {
 		return Agent{}, err
 	}
-	return lead, tx.Commit()
+	team := []Agent{lead}
+	if err := leadAvatars(tx, team); err != nil {
+		return Agent{}, err
+	}
+	return team[0], tx.Commit()
 }
 
 // NewMember is an agent of a new project's team. Parent and Reviewer are
@@ -107,6 +112,9 @@ func (s *Store) CreateProjectWithTeam(p *Project, team []NewMember) ([]Agent, er
 	if err := s.addDefaultHooks(tx, p.ID); err != nil {
 		return nil, err
 	}
+	if err := leadAvatars(tx, agents); err != nil {
+		return nil, err
+	}
 	return agents, tx.Commit()
 }
 
@@ -119,9 +127,9 @@ func insertProject(tx *sql.Tx, p *Project) error {
 	if p.Category, err = canonicalCategory(tx, p.Category, 0); err != nil {
 		return err
 	}
-	res, err := tx.Exec(`INSERT INTO projects (name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, created_at, account_id, category, task_sessions, context_limit)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.Name, p.Goal, p.Context, p.Workdir, p.Paused, p.MaxParallel, p.BudgetUSD, p.Autonomy, created, nullPtr(p.AccountID), p.Category, p.TaskSessions, p.ContextLimit)
+	res, err := tx.Exec(`INSERT INTO projects (name, goal, context, workdir, paused, max_parallel, budget_usd, autonomy, created_at, account_id, category, task_sessions, context_limit, is_tool)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.Name, p.Goal, p.Context, p.Workdir, p.Paused, p.MaxParallel, p.BudgetUSD, p.Autonomy, created, nullPtr(p.AccountID), p.Category, p.TaskSessions, p.ContextLimit, p.IsTool)
 	if err != nil {
 		return err
 	}
@@ -196,8 +204,8 @@ func (s *Store) UpdateProject(p Project) error {
 	if err != nil {
 		return err
 	}
-	if err := mustAffect(tx.Exec(`UPDATE projects SET name = ?, goal = ?, context = ?, workdir = ?, max_parallel = ?, budget_usd = ?, autonomy = ?, category = ?, task_sessions = ?, context_limit = ?
-		WHERE id = ?`, p.Name, p.Goal, p.Context, p.Workdir, p.MaxParallel, p.BudgetUSD, p.Autonomy, category, p.TaskSessions, p.ContextLimit, p.ID)); err != nil {
+	if err := mustAffect(tx.Exec(`UPDATE projects SET name = ?, goal = ?, context = ?, workdir = ?, max_parallel = ?, budget_usd = ?, autonomy = ?, category = ?, task_sessions = ?, context_limit = ?, is_tool = ?
+		WHERE id = ?`, p.Name, p.Goal, p.Context, p.Workdir, p.MaxParallel, p.BudgetUSD, p.Autonomy, category, p.TaskSessions, p.ContextLimit, p.IsTool, p.ID)); err != nil {
 		return err
 	}
 	if len(p.Folders) > 0 {
@@ -222,12 +230,22 @@ func (s *Store) DeleteProject(id int64) error {
 	if err := mustAffect(tx.Exec(`DELETE FROM projects WHERE id = ?`, id)); err != nil {
 		return err
 	}
-	// command_rules has no FK to projects, so we delete them explicitly, only after the project exists
-	if _, err := tx.Exec(`DELETE FROM command_rules WHERE project_id = ?`, id); err != nil {
-		return err
+	// command_rules and danger_rules have no FK to projects, so we delete them explicitly, only after the project exists
+	for _, table := range []string{"command_rules", "danger_rules"} {
+		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE project_id = ?`, id); err != nil {
+			return err
+		}
 	}
 	// mcp_oauth.scope_id has no FK either (it points at a project or at an account): the project's own sign-ins go here
 	if _, err := tx.Exec(`DELETE FROM mcp_oauth WHERE scope = ? AND scope_id = ?`, ScopeProject, id); err != nil {
+		return err
+	}
+	// nor have the themes its agents made: they stay, as the user's
+	if _, err := tx.Exec(`DELETE FROM theme_makers WHERE project_id = ?`, id); err != nil {
+		return err
+	}
+	// nor have the assistant's follows: a machine's project may have the same id
+	if _, err := tx.Exec(`DELETE FROM assistant_follows WHERE project_id = ? AND machine_id = ''`, id); err != nil {
 		return err
 	}
 	return tx.Commit()

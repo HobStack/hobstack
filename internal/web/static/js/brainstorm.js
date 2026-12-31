@@ -5,9 +5,9 @@
 // a verdict, which the participants sign. The pure part is in brainstorm-logic.js; "Read all" in brainstorm-read.js;
 // the verdict view in brainstorm-verdict.js.
 import { api, upload } from "./api.js";
-import { el, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
+import { el, agentAvatar, avatar, kindOf, toneOf, toast, clock } from "./ui.js";
 import { userText } from "./md.js";
-import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
+import { onPasteFiles, pendingFiles, releaseThumb, dropZone } from "./paste.js";
 import { attachAgentMentions } from "./mentions.js";
 import { openReadAll, syncReadAll, closeReadAll } from "./brainstorm-read.js";
 import { verdictView, failNote } from "./brainstorm-verdict.js";
@@ -43,7 +43,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   const agentsNow = () => (typeof agents === "function" ? agents() : agents) || [];
   const agentBy = (id) => agentsNow().find((a) => a.id === id);
   const nameOf = (id) => agentBy(id)?.name || st.data?.cards.find((c) => c.agentId === id)?.agentName || "an agent";
-  const face = (name, id, size) => avatar(name, kindOf(agentBy(id)), size);
+  const face = (name, id, size) => (agentBy(id) ? agentAvatar(agentBy(id), size) : avatar(name, "worker", size));
   const tone = (id, name) => toneOf(name || nameOf(id), kindOf(agentBy(id)))[0];
   const topicHref = (id) => `#/p/${projectId}/brainstorm/${id}`;
   const archived = () => !!st.data?.topic.archived;
@@ -726,11 +726,7 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
   }
   function renderPending() {
     syncSend(); // the hint on Send depends on the files
-    chips.replaceChildren(...st.pending.map((f, i) => el("span", { class: "chip" }, fileThumb(f), f.name,
-      el("button", {
-        type: "button", "aria-label": `Remove ${f.name}`,
-        onclick: () => { releaseThumb(f); st.pending.splice(i, 1); renderPending(); },
-      }, "×"))));
+    chips.replaceChildren(...pendingFiles(st.pending, (f) => { st.pending.splice(st.pending.indexOf(f), 1); renderPending(); }));
   }
 
   // sendRound: the composer's message with its files; selection = a "Work only on the selection" round (the
@@ -939,21 +935,4 @@ export function brainstormView(projectId, { agents, onBadge, newTask }) {
 // fill: like replaceChildren, but skips null (replaceChildren would write "null")
 function fill(node, ...kids) {
   node.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
-}
-
-// dropZone: files dragged over the node; the counter accounts for dragenter/dragleave on children
-function dropZone(node, onFiles) {
-  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
-  let depth = 0;
-  node.addEventListener("dragenter", (e) => { if (hasFiles(e)) { depth++; node.classList.add("dropping"); } });
-  node.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
-  node.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; node.classList.remove("dropping"); } });
-  node.addEventListener("drop", (e) => {
-    depth = 0;
-    node.classList.remove("dropping");
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onFiles(e.dataTransfer.files);
-  });
 }

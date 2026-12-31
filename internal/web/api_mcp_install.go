@@ -1,9 +1,7 @@
 package web
 
 import (
-	"context"
 	"errors"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,18 +12,14 @@ import (
 
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
-	"hobstack/internal/mcpregistry"
+	"hobstack/internal/mcpconfig"
 	"hobstack/internal/store"
 )
 
 // mcpProbeTimeout: how long we wait at Install for a local MCP server (an `npx` / `uvx` may download the package).
 var mcpProbeTimeout = 30 * time.Second
 
-const registryDownMsg = "The MCP registry is slow or not reachable right now. Try again in a minute."
-
-const catalogReadMsg = "The local MCP catalog cannot be read right now. Try again in a minute."
-
-// mcpIndex: which MCP servers Library already has (for "In library" in the results).
+// mcpIndex: which MCP servers Library already has (for "In library" in the lists).
 type mcpIndex struct {
 	names, commands, urls map[string]bool
 }
@@ -66,99 +60,8 @@ func (ix mcpIndex) has(name, command string, args []string, url string) bool {
 	return command != "" && ix.commands[commandKey(command, args)]
 }
 
-type registryView struct {
-	mcpregistry.Server
-	InLibrary bool `json:"inLibrary"`
-}
-
-// catalogStatus: the local catalog's state, nil (null in JSON) when there is no catalog.
-func (s *Server) catalogStatus() *mcpregistry.CatalogStatus {
-	if s.catalog == nil {
-		return nil
-	}
-	st := s.catalog.Status()
-	return &st
-}
-
-// searchRegistry: GET /api/library/registry?search=&cursor= — from the local catalog when ready, otherwise a proxy
-// to the MCP registry (the browser stays on localhost). The response also has the catalog state.
-func (s *Server) searchRegistry(w http.ResponseWriter, r *http.Request) {
-	if !s.libraryOK(w) {
-		return
-	}
-	q := r.URL.Query()
-	var servers []mcpregistry.Server
-	var next string
-	var err error
-	if s.catalog != nil && s.catalog.Ready() {
-		servers, next, err = s.catalog.Search(q.Get("search"), q.Get("cursor"))
-		if errors.Is(err, mcpregistry.ErrBadCursor) {
-			// with the catalog state, so the UI can reload from the first page
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Invalid cursor.", "catalog": s.catalogStatus()})
-			return
-		}
-		if err != nil {
-			// the catalog file cannot be read (spec: the only 502 with the catalog ready)
-			log.Printf("mcp catalog: search: %v", err)
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": catalogReadMsg, "catalog": s.catalogStatus()})
-			return
-		}
-	} else {
-		servers, next, err = s.registry.Search(r.Context(), q.Get("search"), q.Get("cursor"))
-		if err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]any{"error": registryDownMsg, "catalog": s.catalogStatus()})
-			return
-		}
-	}
-	ix, err := s.mcpLibraryIndex()
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	out := make([]registryView, 0, len(servers))
-	for _, sv := range servers {
-		// the name proposed in Library is the one that would collide with an existing item
-		in := ix.has(sv.SuggestedName, sv.Command, sv.Args, sv.URL)
-		out = append(out, registryView{Server: sv, InLibrary: in})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"servers": out, "nextCursor": next, "catalog": s.catalogStatus()})
-}
-
-// registryStatus: GET /api/library/registry/status — the catalog state (null without a catalog).
-func (s *Server) registryStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"catalog": s.catalogStatus()})
-}
-
-// syncRegistry: POST /api/library/registry/sync — "Update now". The sync runs in the background on the app's
-// context, not the request's (otherwise it would stop when we respond).
-func (s *Server) syncRegistry(w http.ResponseWriter, r *http.Request) {
-	if s.catalog == nil {
-		writeErr(w, http.StatusNotFound, "The MCP catalog is not available.")
-		return
-	}
-	st := s.catalog.Status()
-	if st.Syncing {
-		writeErr(w, http.StatusConflict, "The catalog is already updating.")
-		return
-	}
-	ctx := s.catalogCtx
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	cat := s.catalog
-	go func() {
-		// ErrSyncRunning (another one started in the meantime) is not a problem; the other errors are saved in the catalog (last_error)
-		if err := cat.Sync(ctx); err != nil && !errors.Is(err, mcpregistry.ErrSyncRunning) && ctx.Err() == nil {
-			log.Printf("mcp catalog: sync: %v", err)
-		}
-	}()
-	// the goroutine may not have started yet: the response already says it is updating
-	st.Syncing = true
-	writeJSON(w, http.StatusAccepted, map[string]any{"catalog": st})
-}
-
 type localView struct {
-	mcpregistry.LocalServer
+	mcpconfig.LocalServer
 	InLibrary bool `json:"inLibrary"`
 }
 
@@ -179,7 +82,7 @@ func (s *Server) localMCP(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	for _, ls := range mcpregistry.LocalServers(home) {
+	for _, ls := range mcpconfig.LocalServers(home) {
 		in := ix.has(ls.Name, ls.Command, ls.Args, ls.URL) || ix.names[ls.SuggestedName]
 		out = append(out, localView{LocalServer: ls, InLibrary: in})
 	}
@@ -196,7 +99,8 @@ type mcpInstall struct {
 	Secrets     []string `json:"secrets"`
 	SkipTest    bool     `json:"skipTest"`  // "Install without test", after the user's confirmation
 	ProjectID   int64    `json:"projectId"` // 0 = only in Library; otherwise installed and enabled in the project
-	// SecretValues: the secret values for the project (only with projectId). They go into the probe's environment and are saved
+	Assistant   bool     `json:"assistant"` // only for the assistant: turned on there, not offered to projects
+	// SecretValues: the secret values for the project or the assistant (only with one of them). They go into the probe's environment and are saved
 	// as the project's secrets; they never appear in a response.
 	SecretValues map[string]string `json:"secretValues"`
 	// AgentID / AgentName: a lead's direct install_mcp (installForAgent); the item appears "made by" it.
@@ -272,7 +176,7 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 		return store.LibraryItem{}, &mcpFail{err: badRequest(msg)}
 	}
 	// a hidden argument from the Claude configs is not the real value: it is never installed
-	if hasMarker(in, mcpregistry.Hidden) {
+	if hasMarker(in, mcpconfig.Hidden) {
 		return bad("this server has a credential in its command, arguments or URL; move it to env in your Claude config, then install")
 	}
 	// ${DIR} is the folder of an agent proposal's files; a server installed from here has no files
@@ -300,7 +204,10 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 	if (in.Kind == "remote") != (v.URL != "") {
 		return bad("an mcp needs command (local) or url (remote)")
 	}
-	if len(in.SecretValues) > 0 && in.ProjectID == 0 {
+	if in.Assistant && in.ProjectID != 0 {
+		return bad("either for a project or for the assistant")
+	}
+	if len(in.SecretValues) > 0 && in.ProjectID == 0 && !in.Assistant {
 		return bad("secretValues need projectId: secret values are kept per project")
 	}
 	if err := checkSecretValues(in.Kind == "remote", v.Secrets, in.SecretValues, nil); err != nil {
@@ -333,7 +240,7 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 			msg := strings.TrimSpace(err.Error())
 			// the server may repeat a secret's value in the error: it does not leave the server
 			for _, val := range env {
-				msg = strings.ReplaceAll(msg, val, mcpregistry.Hidden)
+				msg = strings.ReplaceAll(msg, val, mcpconfig.Hidden)
 			}
 			if r := []rune(msg); len(r) > 300 {
 				msg = string(r[:300]) + "..."
@@ -394,6 +301,12 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 		}
 		s.hub.Publish(in.ProjectID, "project", map[string]int64{"id": in.ProjectID})
 	}
+	if in.Assistant {
+		if err := s.giveToAssistant(it, in.SecretValues); err != nil {
+			undo()
+			return store.LibraryItem{}, &mcpFail{err: err}
+		}
+	}
 	if in.OAuth {
 		if err := s.st.SetLibraryItemAuth(it.ID, store.AuthOAuth); err != nil {
 			undo()
@@ -405,6 +318,9 @@ func (s *Server) createMCP(in mcpInstall) (store.LibraryItem, *mcpFail) {
 	cur, err := s.st.GetLibraryItem(it.ID)
 	if err != nil {
 		return store.LibraryItem{}, &mcpFail{err: err}
+	}
+	if in.Assistant {
+		s.readOwnTools(cur)
 	}
 	return cur, nil
 }

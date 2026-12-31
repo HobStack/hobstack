@@ -2,6 +2,8 @@
 // (solid line with an arrow) and reviews (amber dotted line).
 // Everything is built with svg()/el(), never with innerHTML.
 import { api } from "./api.js";
+import { parseBot } from "./bot-logic.js";
+import { botShape } from "./bot.js";
 import { el, svg, kindOf, toneOf, agentBody, folderOf, toast } from "./ui.js";
 
 // COG: a 16 x 16 cog outline (the same shape as ui.js's settings icon), drawn on each node
@@ -254,6 +256,7 @@ export function teamCanvas({ onSelect, onEdit, onChanged, onCreate, onDelete, on
     // the active run's task (not the agent's first In progress task)
     const workingOn = a.workingTaskId ? (project.tasks || []).find((t) => t.id === a.workingTaskId) : null;
     const [tone, ink] = toneOf(a.name, kindOf(a));
+    const bot = parseBot(a.avatar);
     // the status line: what the agent is doing now (or why it is idle)
     const state = a.detached ? ["detached", "asks"]
       : asks ? ["needs you", "asks"]
@@ -284,8 +287,9 @@ export function teamCanvas({ onSelect, onEdit, onChanged, onCreate, onDelete, on
       tip ? svg("title", {}, tip) : null,
       svg("g", { "clip-path": "url(#node-clip)" },
         svg("rect", { class: "card", width: NODE_W, height: NODE_H, rx: 12 }),
-        svg("circle", { class: "avatar-c", cx: 32, cy: NODE_H / 2, r: 17, style: `fill:${tone}` }),
-        svg("text", { class: "avatar-t", x: 32, y: NODE_H / 2 + 5, "text-anchor": "middle", style: `fill:${ink}` }, (a.name || "?").charAt(0).toUpperCase()),
+        bot ? botShape(bot, 12, NODE_H / 2 - 20, 40) : null,
+        bot ? null : svg("circle", { class: "avatar-c", cx: 32, cy: NODE_H / 2, r: 17, style: `fill:${tone}` }),
+        bot ? null : svg("text", { class: "avatar-t", x: 32, y: NODE_H / 2 + 5, "text-anchor": "middle", style: `fill:${ink}` }, (a.name || "?").charAt(0).toUpperCase()),
         svg("text", { class: "name", x: 60, y: 25 }, shorten(a.name || "", 17)),
         svg("text", { class: "sub", x: 60, y: 43 }, shorten([a.role, modelShort(a.model), folder].filter(Boolean).join(" \u00b7 "), 19)),
         svg("circle", { class: "status-dot " + state[1], cx: 64, cy: 56, r: 3 }),

@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast, clock, avatar, kindOf as kindOf_ } from "./ui.js";
+import { el, agentAvatar, toast, clock } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
 
 // Labels for a task's states (for the link to the last created task).
@@ -215,7 +215,7 @@ export function recurringPanel({ projectId, project, assignable, onClose, onChan
         el("span", { class: "label-tag recurring" }, "↻ recurring"),
         el("strong", {}, title.value.trim() || "Untitled"),
         el("span", { class: "rec-preview-foot" }, el("span", { class: "task-id" }, r ? `R-${r.id}` : "R-new"),
-          el("span", { class: "grow" }), agent ? avatar(agent.name, kindOf_(agent), 24) : el("span", { class: "avatar empty", style: "--size:24px" })));
+          el("span", { class: "grow" }), agent ? agentAvatar(agent, 24) : el("span", { class: "avatar empty", style: "--size:24px" })));
       const runs = nextRuns(kindOf(), maskOf(), at.value, Number(hours.value) || 1, 3);
       nextList.replaceChildren(...(runs.length ? runs.map((d) => el("div", { class: "rec-next-row" },
         el("span", {}, d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })),

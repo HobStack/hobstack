@@ -22,7 +22,7 @@ func markDelivered(t *testing.T, f *fixture, a store.Agent) {
 	for i, m := range msgs {
 		ids[i] = m.ID
 	}
-	if err := f.st.MarkDelivered(ids); err != nil {
+	if err := f.st.MarkDelivered(ids, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -466,5 +466,43 @@ func TestStuckOrphanWaitingForAccess(t *testing.T) {
 	f.tm.CheckStuck(task.UpdatedAt.Add(6 * time.Minute))
 	if got, _ := f.st.GetTask(task.ID); got.Status != store.StatusInProgress || got.NudgedAt != nil {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// The lead answered the nudge by asking the user; once the user answers, the lead is nudged again before the user hears that nobody decides.
+func TestStuckNudgedAgainAfterAnswer(t *testing.T) {
+	f := setup(t)
+	f.st.SetPaused(f.p.ID, false)
+	task := f.task(t, "A", f.rook, store.StatusReview)
+	markDelivered(t, f, f.lead)
+	nudged := task.UpdatedAt.Add(-time.Hour)
+	if err := f.st.SetTaskNudged(task.ID, nudged); err != nil { // nudged long ago
+		t.Fatal(err)
+	}
+	if st, _ := f.tm.StuckTasks(f.p.ID, f.tm.Now()); len(st) != 1 {
+		t.Fatalf("visible with no question: %+v", st)
+	}
+	q := store.Question{ProjectID: f.p.ID, AgentID: f.lead.ID, Text: "Which story?"}
+	if err := f.st.AddQuestion(&q); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.CloseQuestion(q.ID, store.QuestionAnswered, "The new one"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if st, _ := f.tm.StuckTasks(f.p.ID, now.Add(6*time.Minute)); len(st) != 0 {
+		t.Fatalf("the user is told before the lead: %+v", st)
+	}
+	f.tm.CheckStuck(now.Add(time.Minute))
+	if n := undelivered(t, f, f.lead); len(n) != 0 {
+		t.Fatalf("too early: %+v", n)
+	}
+	f.tm.CheckStuck(now.Add(6 * time.Minute))
+	if n := undelivered(t, f, f.lead); len(n) != 1 || !strings.Contains(n[0].Text, "T-1 is waiting for your decision") || !strings.Contains(n[0].Text, "delete_task") {
+		t.Fatalf("%+v", n)
+	}
+	markDelivered(t, f, f.lead)
+	if st, _ := f.tm.StuckTasks(f.p.ID, now.Add(12*time.Minute)); len(st) != 1 {
+		t.Fatalf("still undecided: %+v", st)
 	}
 }

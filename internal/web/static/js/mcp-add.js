@@ -1,42 +1,21 @@
 import { api } from "./api.js";
 import { el, toast, topbar } from "./ui.js";
 import { newForm } from "./library.js";
+import { personaName } from "./persona.js";
 
-// The "Add MCP server" page (#/library/mcp/add, optional ?project=<id>): search in the MCP registry,
+// The "Add MCP server" page (#/library/mcp/add, optional ?project=<id>): the recommended servers,
 // the servers from the user's Claude configurations and the Install window.
-// Names, descriptions and commands come from outside (registry / config files): only through el() / textContent.
+// Names, descriptions and commands come from outside (config files): only through el() / textContent.
 
 // same rule as safeName from internal/library, plus "team" reserved for MCP (validate.go)
 const NAME_RE = /^[a-z][a-z0-9-]{1,39}$/;
 const RESERVED = new Set(["team"]);
 const NAME_HINT = "2-40 characters, starting with a letter; lowercase letters, digits and dashes.";
-const MAX_DESC = 300; // the server refuses longer descriptions
 
-// kindText: "local · npx" / "remote"
-const kindText = (s) => (s.kind === "remote" ? "remote" : "local" + (s.runtime ? " · " + s.runtime : ""));
 // quoteArg: empty arguments or ones with spaces appear in quotes (JSON), so exactly what is sent is visible
 const quoteArg = (a) => (a === "" || /\s/.test(a) ? JSON.stringify(a) : a);
 // commandText: the exact command (local) or the URL (remote)
 const commandText = (s) => (s.kind === "remote" ? s.url : [s.command, ...(s.args || [])].map(quoteArg).join(" "));
-
-// truncate: cuts to max characters (by runes, not UTF-16 units), with "…" at the end
-function truncate(text, max) {
-  const chars = [...(text || "")];
-  return chars.length <= max ? chars.join("") : chars.slice(0, max - 1).join("") + "…";
-}
-
-// ago: "just now", "12 min ago", "3 h ago", "2 d ago" (ui.js has no common helper)
-function ago(iso) {
-  const mins = (Date.now() - new Date(iso).getTime()) / 60000;
-  if (!(mins >= 1)) return "just now"; // also for a slightly off clock (negative value)
-  if (mins < 60) return `${Math.floor(mins)} min ago`;
-  if (mins < 60 * 24) return `${Math.floor(mins / 60)} h ago`;
-  return `${Math.floor(mins / 60 / 24)} d ago`;
-}
-
-const num = (n) => (n || 0).toLocaleString("en-US");
-const POLL_MS = 3000; // while the catalog is updating, the state is requested every 3 s
-const BUILDING_WAIT = "Searching the registry\u2026 this can take up to a minute.";
 
 // postInstall: like api(), but keeps testFailed from the 422 response (failed probe)
 async function postInstall(body) {
@@ -52,181 +31,43 @@ async function postInstall(body) {
   return data;
 }
 
-export async function mcpAddView(root, projectId) {
+// mine = for the assistant only (#/library/mcp/add?for=assistant): turned on for it, not offered to projects.
+export async function mcpAddView(root, projectId, mine = false) {
   let project = null;
   if (projectId) {
     project = await api(`/api/projects/${projectId}`).catch(() => null);
   }
   let closed = false;
-  let timer = null;
-  let seq = 0; // the current search: an old response does not overwrite a new one
-  let query = "";
-  let cursor = "";
-  let results = [];
-  let ctrl = null; // the AbortController of the search in progress (a new search cancels the old one)
-  let searching = false; // the first page of the current search is still waiting for the response
-  let catalog; // the local catalog's state: undefined = not known yet, null = no catalog
-  let pollTimer = null;
-
-  const search = el("input", {
-    type: "search", class: "mcp-search", placeholder: "Search the MCP registry: postgres, github, notion…",
-    "aria-label": "Search the MCP registry", autocomplete: "off",
-  });
-  const status = el("p", { class: "hint mcp-status", role: "status" });
-  // the local catalog's status row, under the search (hidden without a catalog)
-  const catalogRow = el("p", { class: "hint mcp-catalog", hidden: true });
-  const list = el("div", { class: "mcp-list" });
-  const more = el("div", { class: "mcp-more" });
+  const recommended = el("div", { class: "mcp-picks" });
   const localList = el("div", { class: "mcp-list" }, el("p", { class: "hint" }, "Reading your Claude config…"));
 
-  search.addEventListener("input", () => {
-    clearTimeout(timer);
-    const q = search.value.trim();
-    // 1 character searches nothing (too broad); without text: the first results
-    if (q.length === 1) return;
-    timer = setTimeout(() => { query = q; load(false); }, 300);
-  });
-
-  // waitText: how long the search waits; in "building" mode it goes to the registry and may take a while
-  const waitText = () => (catalog?.state === "building" ? BUILDING_WAIT : "Searching\u2026");
-
-  // updateButton: "Update now" (link-button) or "Updating…" while the catalog is updating
-  function updateButton() {
-    if (catalog.syncing) return el("span", { class: "mcp-catalog-busy" }, "Updating\u2026");
-    const btn = el("button", { type: "button", class: "link-btn mcp-catalog-act" }, "Update now");
-    btn.addEventListener("click", () => syncNow(btn));
-    return btn;
-  }
-
-  // drawCatalog: the status row from the last known state
-  function drawCatalog() {
-    if (!catalog) { catalogRow.hidden = true; catalogRow.replaceChildren(); return; }
-    catalogRow.hidden = false;
-    const c = catalog;
-    if (c.state === "building" && (c.syncing || !c.lastError)) {
-      catalogRow.replaceChildren(`Building local catalog\u2026 ${num(c.count)} servers so far. Search uses the live registry until it's done.`);
-    } else if (c.lastError && !c.syncing) {
-      catalogRow.replaceChildren(el("span", { class: "mcp-catalog-err" }, `Last update failed: ${c.lastError}`), " \u00b7 ", updateButton());
-    } else {
-      catalogRow.replaceChildren(`Catalog: ${num(c.count)} servers`,
-        c.updatedAt ? ` \u00b7 updated ${ago(c.updatedAt)}` : "", " \u00b7 ", updateButton());
-    }
-  }
-
-  // setCatalog: the new state (from any response). From building to ready the current search is redone (now local);
-  // while syncing, the state is requested again every 3 s.
-  function setCatalog(c) {
-    if (closed || c === undefined) return;
-    const was = catalog;
-    catalog = c;
-    drawCatalog();
-    if (searching) status.textContent = waitText();
-    if (was?.state === "building" && c?.state === "ready") load(false);
-    clearTimeout(pollTimer);
-    pollTimer = c?.syncing ? setTimeout(poll, POLL_MS) : null;
-  }
-
-  async function poll() {
-    pollTimer = null;
-    try {
-      const data = await api("/api/library/registry/status");
-      setCatalog(data.catalog);
-    } catch {
-      // a transient error: we try again in 3 s, as long as we know it is updating
-      if (!closed && catalog?.syncing) pollTimer = setTimeout(poll, POLL_MS);
-    }
-  }
-
-  // syncNow: "Update now". 409 (already updating) = just the state; another error = toast
-  async function syncNow(btn) {
-    btn.disabled = true;
-    try {
-      const data = await api("/api/library/registry/sync", { method: "POST" });
-      setCatalog(data?.catalog);
-    } catch (err) {
-      if (closed) return;
-      if (err.status === 409) { poll(); return; }
-      btn.disabled = false;
-      toast(err.message);
-    }
-  }
-
-  // load: the first page (append=false) or "Load more" (append=true, with the cursor)
-  async function load(append) {
-    const my = ++seq;
-    ctrl?.abort(); // the previous request no longer matters
-    ctrl = new AbortController();
-    const signal = ctrl.signal;
-    if (!append) {
-      cursor = ""; results = []; list.replaceChildren(); more.replaceChildren();
-      searching = true;
-      status.textContent = waitText();
-    }
-    const params = new URLSearchParams();
-    if (query) params.set("search", query);
-    if (append && cursor) params.set("cursor", cursor);
-    let data;
-    try {
-      data = await api(`/api/library/registry?${params}`, { signal });
-    } catch (err) {
-      // cancelled by a new search / by leaving the page: no error
-      if (err.name === "AbortError" || closed || my !== seq) return;
-      // invalid cursor (from the live registry, the catalog became ready in the meantime): new search, first page
-      if (err.status === 400 && append && cursor) {
-        if (err.data && "catalog" in err.data) setCatalog(err.data.catalog);
-        load(false);
-        return;
-      }
-      searching = false;
-      if (err.data && "catalog" in err.data) setCatalog(err.data.catalog);
-      status.textContent = "";
-      const retry = el("button", { type: "button", class: "btn small" }, "Retry");
-      retry.addEventListener("click", () => load(append));
-      const box = el("div", { class: "mcp-error", role: "alert" }, el("span", {}, err.message), retry);
-      if (append) more.replaceChildren(box); else list.replaceChildren(box);
-      return;
-    }
-    if (closed || my !== seq) return;
-    searching = false;
-    results.push(...(data.servers || []));
-    cursor = data.nextCursor || "";
-    status.textContent = results.length ? "" : (query ? `No servers match “${query}”.` : "The registry returned no servers.");
-    list.replaceChildren(...results.map(registryRow));
-    if (cursor) {
-      const btn = el("button", { type: "button", class: "btn ghost" }, "Load more");
-      btn.addEventListener("click", () => { btn.disabled = true; btn.textContent = "Loading…"; load(true); });
-      more.replaceChildren(btn);
-    } else more.replaceChildren();
-    // at the end: if the state goes from building to ready, setCatalog redoes the search
-    setCatalog(data.catalog);
-  }
-
   // action: Install / In library / Install disabled with the reason
-  function action(s, onInstall) {
+  function action(s, onInstall, name = s.name, cls = "primary") {
     if (s.inLibrary) return el("span", { class: "label-tag mcp-in" }, "In library");
     const btn = el("button", {
-      type: "button", class: "btn small" + (s.installable ? " primary" : ""),
-      disabled: !s.installable, title: s.installable ? null : s.reason,
+      type: "button", class: "btn small" + (s.installable ? ` ${cls}` : ""),
+      disabled: !s.installable, "aria-label": `Install ${name}`, title: s.installable ? null : s.reason,
     }, "Install");
     if (s.installable) btn.addEventListener("click", onInstall);
     return btn;
   }
 
-  function registryRow(s) {
-    const title = s.title || s.name;
-    return el("article", { class: "mcp-row" },
-      el("div", { class: "mcp-row-main" },
-        el("div", { class: "mcp-row-top" },
-          el("span", { class: "mcp-title" }, title),
-          el("span", { class: "label-tag" }, kindText(s)),
-          s.version ? el("span", { class: "mono muted mcp-ver" }, "v" + s.version) : null),
-        title !== s.name ? el("span", { class: "mono muted mcp-id" }, s.name) : null,
-        s.description ? el("p", { class: "mcp-desc", title: s.description }, s.description) : null,
-        !s.installable && s.reason ? el("p", { class: "mcp-reason" }, s.reason) : null),
-      el("div", { class: "mcp-row-act" }, action(s, () => installDialog({
-        title, name: s.suggestedName, kind: s.kind, command: s.command, args: s.args || [], url: s.url,
-        env: s.env || [], description: truncate(s.description || title, MAX_DESC),
-      }))));
+  // pick: a recommended server: its icon, its name, Install; what it does shows under it on hover or focus
+  function pick(s) {
+    const icon = el("span", { class: "mcp-icon", "aria-hidden": "true" });
+    icon.style.setProperty("--icon", `url("/mcp-icons/${s.name}.svg")`);
+    return el("div", { class: "mcp-pick" }, icon, el("span", { class: "mcp-pick-name" }, s.title),
+      action({ ...s, installable: true }, () => installDialog({ ...s, args: s.args || [], env: [] }), s.title, ""),
+      el("span", { class: "mcp-tip", role: "tooltip" }, s.description));
+  }
+
+  async function loadRecommended() {
+    try {
+      const { servers } = await api("/api/library/recommended-mcp");
+      if (!closed) recommended.replaceChildren(...servers.map(pick));
+    } catch (err) {
+      if (!closed) recommended.replaceChildren(el("p", { class: "hint" }, err.message));
+    }
   }
 
   function localRow(s) {
@@ -270,7 +111,7 @@ export async function mcpAddView(root, projectId) {
     const local = s.kind !== "remote";
 
     const envBox = el("div", { class: "mcp-env" });
-    // stored = becomes a secret in Library (from the registry only the required ones, from the Claude configurations all);
+    // stored = becomes a secret in Library ;
     // the others are only shown: a secret without a value would stop the server for agents
     const stored = s.env.filter((v) => v.stored);
     const optional = s.env.filter((v) => !v.stored);
@@ -289,7 +130,7 @@ export async function mcpAddView(root, projectId) {
           v.description ? el("span", { class: "hint" }, v.description) : null))),
         el("p", { class: "hint" }, "Optional \u2014 not stored; set it in your environment if needed."),
       ] : [];
-      if (enable?.checked) {
+      if (mine || enable?.checked) {
         envBox.replaceChildren(el("span", { class: "label" }, "Environment variables"),
           ...stored.map((v) => {
             let input = values.get(v.name);
@@ -301,7 +142,7 @@ export async function mcpAddView(root, projectId) {
             let warn = missing.get(v.name);
             if (!warn) {
               warn = el("span", { class: "hint bad", role: "alert", hidden: true },
-                `Required \u2014 fill it in or uncheck Enable in ${project.name}.`);
+                mine ? "Required." : `Required \u2014 fill it in or uncheck Enable in ${project.name}.`);
               missing.set(v.name, warn);
               input.addEventListener("input", () => { if (input.value) warn.hidden = true; });
             }
@@ -311,7 +152,7 @@ export async function mcpAddView(root, projectId) {
               v.required ? warn : null,
               v.description ? el("span", { class: "hint" }, v.description) : null);
           }),
-          ...(stored.length ? [el("p", { class: "hint" }, `Saved as ${project.name}'s secrets on this machine and used for the test. Never shown again.`)] : []),
+          ...(stored.length ? [el("p", { class: "hint" }, `Saved as ${mine ? personaName() : project.name}'s secrets on this machine and used for the test. Never shown again.`)] : []),
           ...optionalBlock());
       } else {
         envBox.replaceChildren(el("span", { class: "label" }, "Environment variables"),
@@ -398,14 +239,14 @@ export async function mcpAddView(root, projectId) {
     }
 
     async function send(button, skipTest) {
-      const withProject = !!enable?.checked;
+      const withProject = mine || !!enable?.checked;
       const payload = {
         name: name.value.trim(), description: s.description, kind: local ? "local" : "remote",
         command: local ? s.command : "", args: local ? s.args : [], url: local ? "" : s.url,
         secrets: stored.map((v) => v.name), skipTest,
       };
       if (withProject) {
-        payload.projectId = project.id;
+        if (mine) payload.assistant = true; else payload.projectId = project.id;
         const secretValues = {};
         for (const [k, input] of values) if (input.value) secretValues[k] = input.value;
         if (Object.keys(secretValues).length) payload.secretValues = secretValues;
@@ -418,11 +259,11 @@ export async function mcpAddView(root, projectId) {
       try {
         const it = await postInstall(payload);
         busy = false;
-        toast(withProject ? `${it.name} installed in ${project.name}` : `${it.name} is in the library`, "ok");
+        toast(mine ? `${personaName()} has ${it.name}` : withProject ? `${it.name} installed in ${project.name}` : `${it.name} is in the library`, "ok");
         // page left in the meantime (Back in the browser): only the toast, no navigation
         if (closed) return;
         close();
-        location.hash = `#/library/item/${it.id}`;
+        location.hash = mine ? "#/kai/settings/tools" : `#/library/item/${it.id}`;
       } catch (err) {
         busy = false;
         if (closed) { toast(err.message); return; }
@@ -445,36 +286,30 @@ export async function mcpAddView(root, projectId) {
   const dialogs = new Set();
 
   const manual = el("a", { href: "#", class: "mcp-manual" }, "Add manually");
-  manual.addEventListener("click", (e) => { e.preventDefault(); newForm("mcp", () => { location.hash = "#/library/mcp"; }); });
+  manual.addEventListener("click", (e) => { e.preventDefault(); newForm("mcp", () => { location.hash = mine ? "#/kai/settings/tools" : "#/library/mcp"; }, mine); });
 
   root.append(
     topbar("library"),
     el("div", { class: "page lib-page mcp-add" },
       el("div", { class: "mcp-head" },
         el("nav", { class: "lib-crumbs", "aria-label": "Breadcrumb" },
-          el("a", { href: "#/library/mcp" }, "MCP"), el("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"),
+          mine ? el("a", { href: "#/kai/settings/tools" }, personaName()) : el("a", { href: "#/library/mcp" }, "MCP"), el("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"),
           el("span", { class: "current" }, "Add server")),
         el("div", { class: "mcp-head-row" },
           el("h1", { class: "mcp-h1" }, "Add MCP server"),
           manual),
-        el("p", { class: "lib-sub" }, project
-          ? `Search the official MCP registry or install a server you already use in Claude. Installs into the Library and ${project.name}.`
-          : "Search the official MCP registry or install a server you already use in Claude.")),
-      el("section", { class: "mcp-section" }, search, catalogRow, status, list, more),
+        el("p", { class: "lib-sub" }, mine ? `Only ${personaName()} gets it, not the projects.`
+          : project ? `Installs into the Library and ${project.name}.` : "Installs into the Library; turn it on per project.")),
+      el("section", { class: "mcp-section" }, el("h2", { class: "mcp-h2" }, "Recommended"), recommended),
       el("section", { class: "mcp-section" },
         el("h2", { class: "mcp-h2" }, "From your Claude"),
         el("p", { class: "hint" }, "Servers in ~/.claude.json and Claude Desktop. Only variable names are read, never their values."),
         localList)));
-  search.focus();
-  poll(); // the catalog's state (the row under the search and the waiting text), without waiting for the search
-  load(false);
+  loadRecommended();
   loadLocal();
 
   return () => {
     closed = true;
-    clearTimeout(timer);
-    clearTimeout(pollTimer);
-    ctrl?.abort();
     dialogs.forEach((d) => d.remove());
   };
 }

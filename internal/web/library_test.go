@@ -636,3 +636,56 @@ func TestLibraryCreateAcceptsOneMegabyteFile(t *testing.T) {
 		t.Fatalf("%d %.200s", code, raw)
 	}
 }
+
+// a published tool's new version that asks for more: seen on the board, its diff on the item's page, decided with the same routes
+func TestToolUpdateRoutes(t *testing.T) {
+	e := setupLib(t)
+	e.srv.team.SetLibrary(e.lib)
+	p := e.project(t)
+	it := e.propose(t, store.KindTool, "hi", p.ID, map[string]string{"run.sh": "echo 1", "test.sh": "exit 0"}, nil)
+	path := "/api/library/" + itoa(it.ID)
+	if code, raw := e.do(t, "POST", path+"/publish", nil); code != 200 {
+		t.Fatalf("%d %s", code, raw)
+	}
+	v1, _ := e.st.ListLibraryVersions(it.ID)
+	propose := func() {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, "run.sh"), []byte("echo 2"), 0o755)
+		os.WriteFile(filepath.Join(dir, "test.sh"), []byte("exit 0"), 0o755)
+		staged, _, _, err := e.lib.CopyStaged(store.KindTool, dir, []string{"run.sh", "test.sh"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if staged, err = e.lib.KeepUpdate(staged); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.SaveToolUpdate(&store.ToolUpdate{ItemID: it.ID, ProjectID: p.ID, Base: v1[0].ID, Description: "better", Reasons: []string{"It uses the network"}, Dir: staged}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	propose()
+	_, _, body := e.get(t, "/api/projects/"+itoa(p.ID))
+	if !strings.Contains(string(body), `"reasons":["It uses the network"]`) {
+		t.Fatalf("board: %s", body)
+	}
+	_, _, body = e.get(t, path)
+	var d struct {
+		Diff []struct{ Path, Change string }
+	}
+	if json.Unmarshal(body, &d); len(d.Diff) == 0 || d.Diff[0].Path != "run.sh" || d.Diff[0].Change != "modified" {
+		t.Fatalf("diff: %s", body)
+	}
+	if code, raw := e.do(t, "POST", path+"/decline", map[string]any{"keep": false}); code != 204 {
+		t.Fatalf("decline %d %s", code, raw)
+	}
+	propose()
+	if code, raw := e.do(t, "POST", path+"/publish", nil); code != 200 || !strings.Contains(string(raw), `"1.1"`) {
+		t.Fatalf("publish %d %s", code, raw)
+	}
+	if code, raw := e.do(t, "POST", path+"/go-back", map[string]any{"versionId": v1[0].ID}); code != 200 || !strings.Contains(string(raw), `"1.2"`) {
+		t.Fatalf("back %d %s", code, raw)
+	}
+	if code, _ := e.do(t, "POST", path+"/go-back", map[string]any{"versionId": 9999}); code != 409 {
+		t.Fatalf("unknown version: %d", code)
+	}
+}

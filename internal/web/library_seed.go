@@ -23,14 +23,14 @@ var atlassianItem = mcpInstall{
 	OAuth:       true,
 }
 
-// SeedLibrary adds the startup data that is not there yet (the Atlassian MCP server and the hobstack-mods skill).
+// SeedLibrary adds the startup data that is not there yet (the Atlassian MCP server, the hobstack-mods skill and the working skills).
 // Each seed runs once: an item the user deletes afterwards is not added again. On error nothing is marked, so the
 // next start tries again. The seeds are independent: one failing does not stop the other; the errors are joined.
 func (s *Server) SeedLibrary() error {
 	if s.lib == nil {
 		return nil
 	}
-	return errors.Join(s.seedAtlassian(), s.seedModsSkill())
+	return errors.Join(s.seedAtlassian(), s.seedModsSkill(), s.seedWorkSkills())
 }
 
 // seedAtlassian: an existing server on the same host (any name or state) counts as done.

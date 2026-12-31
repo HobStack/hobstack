@@ -23,7 +23,7 @@ type HelpTopic struct{ Key, Title, Summary string }
 // HelpHit is one line of a page that contains every word of a search.
 type HelpHit struct{ Key, Title, Line string }
 
-// Route is one entry of the route map: a hash route (with {project}, {task}, {item}, {agent}, {topic} placeholders), the page's
+// Route is one entry of the route map: a hash route (with {project}, {task}, {item}, {agent}, {topic}, {card} placeholders), the page's
 // name and what the user finds there.
 type Route struct {
 	Route string `json:"route"`
@@ -63,7 +63,7 @@ func loadHelp() {
 		}
 		for _, r := range helpRoutes {
 			pattern := regexp.QuoteMeta(r.Route)
-			for _, p := range []string{"project", "task", "item", "agent", "topic"} {
+			for _, p := range []string{"project", "task", "item", "agent", "topic", "card"} {
 				pattern = strings.ReplaceAll(pattern, regexp.QuoteMeta("{"+p+"}"), "[0-9]+")
 			}
 			routeREs = append(routeREs, regexp.MustCompile("^"+pattern+"$"))
@@ -100,7 +100,7 @@ func ReadHelp(key string) (string, error) {
 	for _, t := range helpTopics {
 		keys = append(keys, t.Key)
 	}
-	return "", fmt.Errorf("unknown help topic %q; topics: %s", key, strings.Join(keys, ", "))
+	return "", fmt.Errorf("unknown help topic %q; topics: actions, %s", key, strings.Join(keys, ", "))
 }
 
 // foldMap: the common diacritics (Romanian and Latin) -> base letter, as in the store's memory search.

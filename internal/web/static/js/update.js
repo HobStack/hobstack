@@ -118,7 +118,7 @@ async function setAuto(on) {
 function maybeAutoOpen() {
   const s = status;
   if (autoShown || overlay || !s || !s.available || busy(s)) return;
-  if (document.querySelector(".intro-overlay")) return; // the first-start intro is open: the badge stays, the window waits for the next page
+  if (document.querySelector(".first-setup")) return; // the first-start setup is open: the badge stays, the window waits for the next page
   if (s.autoUpdate) return; // it installs by itself; the badge says it is coming
   if (s.skipped === s.latest || getKey("session", LATER_KEY) === s.latest) return;
   autoShown = true;

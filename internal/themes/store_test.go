@@ -33,7 +33,7 @@ func builtinFS() fstest.MapFS {
 		return &fstest.MapFile{Data: []byte(fmt.Sprintf(`{"schema":2,"name":%q,"vars":{"--bg":"#000000"}}`, name))}
 	}
 	return fstest.MapFS{
-		"sakura/theme.json":     mk("Sakura"),
+		"rebel/theme.json":      mk("Rebel"),
 		"default/theme.json":    {Data: []byte(`{"schema":2,"name":"Default"}`)},
 		"neon-night/theme.json": mk("Neon night"),
 	}
@@ -144,7 +144,7 @@ func TestRevChangesOnReimport(t *testing.T) {
 	if second.Rev == first.Rev {
 		t.Fatal("rev must change on re-import")
 	}
-	b, _ := s.Get("sakura")
+	b, _ := s.Get("rebel")
 	if b.Rev == "" {
 		t.Fatal("built-in themes have a rev too")
 	}
@@ -272,7 +272,7 @@ func TestListOrder(t *testing.T) {
 	for _, th := range list {
 		got = append(got, th.Slug)
 	}
-	if want := []string{"default", "neon-night", "sakura", "alpha", "zeta"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"default", "neon-night", "rebel", "alpha", "zeta"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v", got)
 	}
 	if !list[0].Builtin || list[3].Builtin {
@@ -282,7 +282,7 @@ func TestListOrder(t *testing.T) {
 
 func TestDeleteBuiltin(t *testing.T) {
 	s := newStore(t)
-	if err := s.Delete("sakura"); !errors.Is(err, ErrBuiltin) {
+	if err := s.Delete("rebel"); !errors.Is(err, ErrBuiltin) {
 		t.Fatalf("got %v", err)
 	}
 	s.ImportFiles(goodFiles())
@@ -301,7 +301,7 @@ func TestOpenOnlyAllowed(t *testing.T) {
 	s := newStore(t)
 	s.ImportFiles(goodFiles())
 	os.WriteFile(filepath.Join(s.dir, "app.json"), []byte("{}"), 0o644)
-	for _, slug := range []string{"my-theme", "sakura"} {
+	for _, slug := range []string{"my-theme", "rebel"} {
 		f, err := s.Open(slug, "theme.json")
 		if err != nil {
 			t.Fatal(slug, err)
@@ -341,7 +341,7 @@ func TestExportRoundTrip(t *testing.T) {
 		t.Fatal(string(b))
 	}
 	buf.Reset()
-	if err := s.Export("sakura", &buf); err != nil || !strings.Contains(buf.String(), "theme.json") {
+	if err := s.Export("rebel", &buf); err != nil || !strings.Contains(buf.String(), "theme.json") {
 		t.Fatalf("builtin export: %v", err)
 	}
 }

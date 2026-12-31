@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,6 +27,15 @@ func (f *fakeBackend) CreateTask(c Caller, title, desc, assignee, continues, sta
 	return "Created T-1 for " + assignee, f.err
 }
 func (f *fakeBackend) TakeTask(c Caller, task string) (string, error) { return "took " + task, nil }
+func (f *fakeBackend) LeadStopTask(c Caller, task string) (string, error) {
+	return "stopped " + task, nil
+}
+func (f *fakeBackend) LeadResumeTask(c Caller, task string) (string, error) {
+	return "resumed " + task, nil
+}
+func (f *fakeBackend) LeadDeleteTask(c Caller, task string) (string, error) {
+	return "deleted " + task, nil
+}
 
 func (f *fakeBackend) StartTask(c Caller, title, desc, continues string, b TaskBrief) (string, error) {
 	f.lastBrief = b
@@ -73,6 +83,7 @@ func (f *fakeBackend) RequestMCP(c Caller, in MCPRequestInput) (string, error) {
 	return "requested " + in.Name, nil
 }
 
+func (f *fakeBackend) InstallTheme(c Caller, path string, use bool) (string, error) { return "", nil }
 func (f *fakeBackend) ProposeMod(c Caller, path, note string) (string, error) {
 	f.calls = append(f.calls, "mod|"+path+"|"+note)
 	return "proposed " + path, nil
@@ -80,6 +91,24 @@ func (f *fakeBackend) ProposeMod(c Caller, path, note string) (string, error) {
 
 func (f *fakeBackend) AttachToChat(c Caller, paths []string, note string) (string, error) {
 	return "attached to chat", nil
+}
+
+func (f *fakeBackend) RunLongCommand(c Caller, command, label, then string) (string, error) {
+	return "long|" + command + "|" + label + "|" + then, nil
+}
+
+func (f *fakeBackend) StopLongCommand(c Caller) (string, error) { return "stopped", nil }
+
+func (f *fakeBackend) SuggestIdea(c Caller, args map[string]any) (string, error) {
+	return fmt.Sprintf("suggested: %v", args["title"]), nil
+}
+func (f *fakeBackend) NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error) {
+	return fmt.Sprintf("later: %s %v %q %v", text, in, at, cancel), nil
+}
+func (f *fakeBackend) NotifyUser(c Caller, text string) (string, error) { return "told: " + text, nil }
+
+func (f *fakeBackend) AskPermission(c Caller, command, danger, effect, why string) (string, error) {
+	return "asked " + danger + ": " + command + " | " + effect + " | " + why, nil
 }
 
 func (f *fakeBackend) NeedCommand(c Caller, command, why string) (string, error) {
@@ -117,6 +146,7 @@ func (f *fakeBackend) ProposeAgent(c Caller, args json.RawMessage) (string, erro
 	return "ok", f.err
 }
 
+func (*fakeBackend) DrawAvatars(Caller, json.RawMessage) (string, error) { return "", nil }
 func (f *fakeBackend) SaveDiagram(c Caller, args json.RawMessage) (string, error) {
 	f.calls = append(f.calls, "save_diagram|"+c.MapRunID+"|"+string(args))
 	return "Saved.", f.err
@@ -285,6 +315,11 @@ func (f *fakeBackend) RequestProjectWork(c Caller, project, title, description s
 	return "ok", f.err
 }
 
+func (f *fakeBackend) ReportToolProblem(c Caller, tool, problem string) (string, error) {
+	f.calls = append(f.calls, "report_tool_problem|"+tool+"|"+problem)
+	return "ok", f.err
+}
+
 func (f *fakeBackend) ProposeLibraryItem(c Caller, in LibraryInput) (string, error) {
 	f.calls = append(f.calls, "propose_library_item|"+in.Kind+"|"+in.Name+"|"+strings.Join(in.Files, ","))
 	return "ok", f.err
@@ -314,6 +349,7 @@ func setup(t *testing.T) (*fakeBackend, *httptest.Server) {
 		"rootsolo":     {ProjectID: 1, AgentID: 11, CanAddAgents: true},
 		"linkedworker": {ProjectID: 1, AgentID: 20, HasParent: true, HasLinks: true},
 		"linkedlead":   {ProjectID: 1, AgentID: 21, IsLead: true, CanAddAgents: true, IsRoot: true, HasLinks: true},
+		"rootchat":     {ProjectID: 1, AgentID: 23, IsRoot: true, CanAddAgents: true},
 		"rootfromreq":  {ProjectID: 1, AgentID: 22, IsRoot: true, CanAddAgents: true, TaskID: 9, FromRequest: true},
 	}}
 	mux := http.NewServeMux()
@@ -417,19 +453,19 @@ func TestToolsListByRole(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("lead"), ","); got != "create_task,list_tasks,accept_task,send_back,comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("lead: %s", got)
 	}
-	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,need_command,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("worker"), ","); got != "report_done,tick_left_for_user,comment_task,ask_permission,need_command,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("worker: %s", got)
 	}
-	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("sublead"), ","); got != "create_task,list_tasks,accept_task,send_back,report_done,tick_left_for_user,comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("sublead: %s", got)
 	}
-	if got := strings.Join(names("reviewer"), ","); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("reviewer"), ","); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("reviewer: %s", got)
 	}
-	if got := strings.Join(names("solo"), ","); got != "comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := strings.Join(names("solo"), ","); got != "comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("solo: %s", got)
 	}
 }
@@ -591,10 +627,10 @@ func TestStageTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("stagework"); got != "report_done,tick_left_for_user,comment_task,need_command,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("stagework"); got != "report_done,tick_left_for_user,comment_task,ask_permission,need_command,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("work: %s", got)
 	}
-	if got := names("stagecheck"); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,need_command,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("stagecheck"); got != "report_done,review_approve,review_reject,tick_left_for_user,comment_task,ask_permission,need_command,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("check: %s", got)
 	}
 }
@@ -687,11 +723,11 @@ func TestAddAgentTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("leadadd"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("leadadd"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("leadadd: %s", got)
 	}
 	// root without a team: create_task + list_tasks so it can give work to the new agent, without accept/send_back
-	if got := names("rootsolo"); got != "create_task,list_tasks,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("rootsolo"); got != "create_task,list_tasks,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("rootsolo: %s", got)
 	}
 	for _, token := range []string{"worker", "sublead", "setup"} {
@@ -732,10 +768,10 @@ func TestLinkedProjectTools(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedworker"); got != "report_done,list_linked_projects,ask_project,tick_left_for_user,comment_task,ask_permission,start_task,take_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedworker: %s", got)
 	}
-	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,start_task,take_task,ask_user,attach_files,install_mcp,propose_mod,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
+	if got := names("linkedlead"); got != "create_task,list_tasks,accept_task,send_back,add_agent,remove_agent,list_recurring,create_recurring,update_recurring,delete_recurring,list_linked_projects,ask_project,reply_to_project,request_project_work,comment_task,ask_permission,start_task,take_task,stop_task,resume_task,delete_task,report_tool_problem,ask_user,attach_files,install_mcp,propose_mod,install_theme,notify_user,suggest_idea,list_hooks,create_hook,update_hook,delete_hook,remember,recall,search_memory,forget" {
 		t.Fatalf("linkedlead: %s", got)
 	}
 	// root in a run on a task coming from another project: report_done even without a boss
@@ -1175,11 +1211,11 @@ func TestRootTaskToolsHaveReport(t *testing.T) {
 		return "," + strings.Join(out, ",") + ","
 	}
 	onTask := names(Caller{ProjectID: 1, AgentID: 1, TaskID: 9, IsRoot: true, CanAddAgents: true})
-	if !strings.Contains(onTask, ",report_done,") || strings.Contains(onTask, ",take_task,") {
+	if !strings.Contains(onTask, ",report_done,") || strings.Contains(onTask, ",take_task,") || strings.Contains(onTask, ",stop_task,") {
 		t.Fatalf("root on a task: %s", onTask)
 	}
 	chat := names(Caller{ProjectID: 1, AgentID: 1, IsRoot: true, CanAddAgents: true})
-	if strings.Contains(chat, ",report_done,") || !strings.Contains(chat, ",take_task,") {
+	if strings.Contains(chat, ",report_done,") || !strings.Contains(chat, ",take_task,stop_task,resume_task,delete_task,") {
 		t.Fatalf("root in chat: %s", chat)
 	}
 }
@@ -1198,9 +1234,21 @@ func TestAssistantToolsOnly(t *testing.T) {
 	}
 	want := "get_overview,get_project,api_get,read_help,search_help,read_app_log,open_page,draft_bug_report," +
 		"update_project,add_agent,update_agent,remove_agent,set_library_item,create_task,start_team,stop_team," +
-		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill"
+		"set_stages,create_recurring,update_recurring,delete_recurring,add_folder,update_folder,remove_folder,install_mcp,install_skill," +
+		"get_task,get_agent_chat,create_project,delete_project,follow_work,stop_following,remind_user,cancel_reminder,get_habits,suggest_idea,order_tool,ask_question,decide_suggestion,remember_fact,forget_fact,message_agent,answer_question,comment_task,decide_task,move_task," +
+		"stop_task,resume_task,delete_task,start_debate,do_action"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("assistant tools = %v", names)
+	}
+	// every change can carry what comes next; the reads cannot
+	for _, tl := range toolsFor(Caller{AssistantRunID: "r"}) {
+		_, then := tl.InputSchema["properties"].(map[string]any)["then"]
+		if then == slices.Contains(assistantReads, tl.Name) {
+			t.Fatalf("%s: then = %v", tl.Name, then)
+		}
+		if _, asked := tl.InputSchema["properties"].(map[string]any)["user_asked"]; asked != then {
+			t.Fatalf("%s: user_asked = %v", tl.Name, asked)
+		}
 	}
 	// its create_task is its own (answered by AssistantTool), and it has none of the agents' team tools
 	for _, team := range []string{"report_done", "ask_user", "start_task", "remember"} {

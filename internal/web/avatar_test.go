@@ -39,12 +39,17 @@ func pngBytes(t *testing.T, w, h int) []byte {
 // putImage uploads body as the multipart field "image".
 func (e *env) putImage(t *testing.T, id int64, body []byte) (int, []byte) {
 	t.Helper()
+	return e.putImageTo(t, "/api/projects/"+itoa(id)+"/avatar", body)
+}
+
+func (e *env) putImageTo(t *testing.T, path string, body []byte) (int, []byte) {
+	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	fw, _ := mw.CreateFormFile("image", "a.png")
 	fw.Write(body)
 	mw.Close()
-	req, _ := http.NewRequest("PUT", e.ts.URL+"/api/projects/"+itoa(id)+"/avatar", &buf)
+	req, _ := http.NewRequest("PUT", e.ts.URL+path, &buf)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("X-HobStack", "1")
 	res, err := http.DefaultClient.Do(req)

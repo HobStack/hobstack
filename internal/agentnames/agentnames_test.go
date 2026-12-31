@@ -26,15 +26,20 @@ func TestSameAsUIList(t *testing.T) {
 	}
 }
 
+var oneWord = regexp.MustCompile(`^[A-Z][a-z]{1,11}$`)
+
 func TestPick(t *testing.T) {
 	all := All()
-	if len(all) < 50 {
+	if len(all) < 400 {
 		t.Fatalf("only %d names", len(all))
 	}
+	dup := map[string]bool{}
 	for _, n := range all {
-		if len(n) > 40 || strings.EqualFold(n, "You") {
+		// one plain word; not the user, not the assistant
+		if !oneWord.MatchString(n) || n == "You" || n == "Raphael" || dup[n] {
 			t.Fatalf("bad name %q", n)
 		}
+		dup[n] = true
 	}
 	got := Pick(20, []string{strings.ToUpper(all[0]), all[1]})
 	if len(got) != 20 || slices.Contains(got, all[0]) || slices.Contains(got, all[1]) {

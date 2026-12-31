@@ -3,10 +3,15 @@ import { el, toast, effortSelect } from "./ui.js";
 import { railEnabled, setRailEnabled } from "./recent-rail.js";
 import { tabsEnabled, setTabsEnabled, tabMaxAge, setTabMaxAge } from "./project-tabs.js";
 import { TAB_AGES } from "./project-tabs-logic.js";
-import { resetOnboarding, maybeShowIntro } from "./onboarding.js";
+import { setupAgain } from "./setup-first.js";
 import { feedbackRows } from "./feedback.js";
-import { MODES, MODES_NOW, refreshAssistant, newChat } from "./assistant.js";
+import { MODES, refreshAssistant, newChat } from "./assistant.js";
 import { confirmDialog } from "./dialog.js";
+import { personaSettings } from "./persona-settings.js";
+import { factsSettings } from "./facts-settings.js";
+import { ownTools } from "./own-tools.js";
+import { personaName, setPersona } from "./persona.js";
+import { SETTINGS_TABS } from "./kai-logic.js";
 
 // app-settings.js: the app's own settings, one section each in Settings: General (start at login, window,
 // floating button, feedback, quit), Interface (tabs, recent projects, tips), Notifications and Assistant. HobStack runs without a
@@ -106,7 +111,7 @@ export function generalSettings() {
           { off: !st.supported }),
         openIn(st),
         st.floatingSupported && settingRow("Floating button on the desktop",
-          "A round HobStack button above all windows; click it to open HobStack, drag it to move it.",
+          `${personaName()}'s icon above all windows. Right-click it for ${st.os === "darwin" ? "Quick Chat and the rest of its menu" : "its menu"}, drag it to move it.`,
           toggle(!!st.floating, "Floating button on the desktop", (on) => s.put("/api/app/floating", { on }), s.busy)),
         st.os === "windows" && settingRow("Notification area", "HobStack also sits next to the clock: click the H to open it, right-click to quit.", null)),
       el("h3", { class: "set-sub" }, "Feedback"),
@@ -141,12 +146,8 @@ export function interfaceSettings() {
         window.hobstackApp && settingRow("Recent projects on the side",
           "Up to 5 recently opened projects at the left edge of this window; click one to open it.",
           toggle(railEnabled(), "Recent projects on the side", (on) => setRailEnabled(on))),
-        settingRow("Tips", "The welcome intro and the short note at the top of each page the first time you open it.",
-          el("button", { type: "button", class: "btn small", onclick: () => {
-            resetOnboarding();
-            toast("Tips will show again", "ok");
-            if (location.hash === "#/" || !location.hash) maybeShowIntro(); else location.hash = "#/";
-          } }, "Show tips again"))));
+        settingRow("Setup", "Goes through how you work, the theme and the layouts again, and brings back the short note at the top of each page.",
+          el("button", { type: "button", class: "btn small", onclick: setupAgain }, "Set up again"))));
   }
   draw();
   return box;
@@ -165,26 +166,36 @@ export function notificationSettings() {
       sectionHead("Notifications", "System notifications while you are not looking at the project. A project can turn them off in its Settings."),
       el("div", { class: "set-group" },
         row("done", st.notifyDone !== false, "When a project finishes", "A project that was working has stopped for a minute."),
-        row("needs", st.notifyNeeds !== false, "When something needs me", "New questions, approvals and blocked tasks in Needs you.")));
+        row("needs", st.notifyNeeds !== false, "When something needs me", "New questions, approvals and blocked tasks in Needs you."),
+        row("kai", st.notifyKai !== false, `${personaName()}'s reports`, `${personaName()} reported by itself about work it follows, while you were not looking at its chat.`)));
   }
   draw();
   s.load();
   return box;
 }
 
-// assistantSettings: Settings → Assistant (HobStack's own assistant; app.json assistant, PUT /api/assistant/settings)
+// assistantSettings: the assistant's settings (app.json assistant, PUT /api/assistant/settings), drawn in the window over its
+// page (assistant-window.js), one pane per tab (kai-logic.js SETTINGS_TABS). Returns { el, show(tab), isDirty() } (dirty = a name
+// or personality typed and not saved).
 export function assistantSettings() {
-  const box = el("section", { class: "section set-section" });
-  let d = null, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+  const note = el("p", { class: "hint" }); // until it is read
+  const panes = Object.fromEntries(SETTINGS_TABS.map(([key]) => [key, el("div", { class: "as-pane", id: `as-${key}`, role: "tabpanel", "aria-labelledby": `as-tab-${key}`, hidden: true })]));
+  const box = el("section", { class: "section set-section" }, note, Object.values(panes));
+  let d = null, app = {}, info = { models: [], efforts: [] }, accounts = [], busy = false, failed = "";
+  const facts = factsSettings();
+  let tools = null; // read when its tab is first opened
+  let persona = null; // the Persona group: built once, so a text not saved yet survives the redraws below
 
   async function load() {
     try {
-      [d, info, accounts] = await Promise.all([
+      [d, info, accounts, app] = await Promise.all([
         api("/api/assistant"),
         api("/api/info").catch(() => ({ models: [], efforts: [] })),
         api("/api/accounts").catch(() => []),
+        api("/api/app").catch(() => ({})),
       ]);
     } catch (err) { failed = err.message; }
+    if (d) persona = personaSettings(d.prefs || {}, d.defaultPersona, (prefs) => { d.prefs = prefs; setPersona(prefs); draw(); });
     draw();
   }
   async function put(body) {
@@ -198,9 +209,10 @@ export function assistantSettings() {
 
   function draw() {
     if (!d) {
-      fill(box, sectionHead("Assistant"), el("p", { class: "hint" }, failed ? `The assistant is not available: ${failed}` : "Loading…"));
+      note.textContent = failed ? `The assistant is not available: ${failed}` : "Loading…";
       return;
     }
+    note.hidden = true;
     const p = d.prefs || {};
     const modes = el("div", { class: "set-modes", role: "radiogroup", "aria-label": "Mode" },
       MODES.map(([key, title, text]) => el("label", { class: "set-mode" + (p.mode === key ? " on" : "") },
@@ -228,6 +240,17 @@ export function assistantSettings() {
         ? el("option", { value: String(p.accountId) }, "(deleted account)") : null);
     account.value = String(p.accountId || 0);
 
+    const bubble = el("select", { class: "select-small", "aria-label": "Bubble next to the desktop icon", disabled: busy,
+      onchange: (e) => put({ bubble: e.target.value }) },
+      [["", "Ready-made phrases"], ["ai", `Written by ${personaName()}`], ["off", "Off"]].map(([v, label]) => el("option", { value: v }, label)));
+    bubble.value = p.bubble || "";
+
+    const perDay = [1, 3, 5, 10, 20], max = Number(p.ideasMax) || 5;
+    const ideasMax = el("select", { class: "select-small", "aria-label": "Suggestions a day", disabled: busy || p.ideasOff,
+      onchange: (e) => put({ ideasMax: Number(e.target.value) }) },
+      [...new Set([...perDay, max])].sort((a, b) => a - b).map((v) => el("option", { value: String(v) }, String(v))));
+    ideasMax.value = String(max);
+
     // the context limit: -1 = never, 0 = the default (150K); a value set by hand elsewhere still shows
     const limits = [[50000, "50K tokens"], [100000, "100K tokens"], [0, "150K tokens (default)"], [200000, "200K tokens"], [-1, "Never"]];
     const cur = Number(p.contextLimit) || 0;
@@ -237,33 +260,56 @@ export function assistantSettings() {
       limits.some(([v]) => v === cur) ? null : el("option", { value: String(cur) }, `${Math.round(cur / 1000)}K tokens`));
     context.value = String(cur);
 
+    const focused = box.contains(document.activeElement) ? document.activeElement : null; // the persona form is moved, not rebuilt
     const usd = (n) => "$" + (Number(n) || 0).toFixed(2);
     const sp = d.spend || {};
-    fill(box,
-      sectionHead("Assistant", "Kai, HobStack's own helper: the ✦ Ask Kai button at the bottom right of every page, or a question in the ⌘K field. It answers questions about the app, opens the right page, and explains why something does not work."),
+    fill(panes.persona, persona);
+    fill(panes.about, facts);
+    fill(panes.behavior,
       el("h3", { class: "set-sub" }, "Mode"),
       el("div", { class: "set-group" }, el("div", { class: "set-row set-modes-row" }, modes)),
-      el("p", { class: "hint set-note" }, MODES_NOW),
-      el("p", { class: "hint set-note" }, "In every mode, anything with a key or token, installing an MCP server that runs a command, installing a skill and turning on Full autonomy always wait for you."),
+      el("h3", { class: "set-sub" }, "Following"),
+      el("div", { class: "set-group" },
+        settingRow("Follow work", `${personaName()} follows the work it was given and what you ask it to follow, and reports by itself when it is done, stuck or needs you: at most once a minute and 30 times a day. Off: what it follows is kept, but it does not look.`,
+          toggle(!p.followOff, "Follow work", (on) => put({ followOff: !on }), busy))),
+      el("h3", { class: "set-sub" }, "Suggestions"),
+      el("div", { class: "set-group" },
+        settingRow("Suggest things by itself", `Once a day, after you worked, ${personaName()} looks at what you and the agents do again and again and suggests what would save you work: a hook, a tool, a skill, a recurring task, a connection. It may ask one short question a day, and the leads can suggest things too. Nothing starts before you press Apply.`,
+          toggle(!p.ideasOff, "Suggest things by itself", (on) => put({ ideasOff: !on }), busy)),
+        settingRow("Suggestions a day", "At most this many cards, from it and the leads together.", ideasMax, { off: p.ideasOff }),
+        settingRow("Look now", "Looks through the last two months right away. It takes a few minutes; what it finds shows under Suggestions, beside its chat.",
+          el("button", { type: "button", class: "btn small", disabled: busy || p.ideasOff, onclick: async (e) => {
+            const btn = e.currentTarget;
+            btn.disabled = true;
+            try { await api("/api/assistant/ideas/look", { method: "POST", body: {} }); toast(`${personaName()} is looking`, "ok"); }
+            catch (err) { toast(err.message); }
+            btn.disabled = false;
+          } }, "Look now"), { off: p.ideasOff })));
+    fill(panes.model,
       el("h3", { class: "set-sub" }, "Model"),
       el("div", { class: "set-group" },
         settingRow("Model", "The Claude model that answers. Sonnet by default.", model),
         settingRow("Effort", "How hard it thinks before answering. Higher is better on hard questions, but slower and costs more. Default lets Claude Code choose.", effort),
         settingRow("Claude account", "Default uses the Claude Code you are signed in with. Add other accounts in Settings → Claude accounts.", account),
-        settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context)),
-      el("h3", { class: "set-sub" }, "Panel"),
-      el("div", { class: "set-group" },
-        settingRow("Show the floating button", "The \"✦ Ask Kai\" button at the bottom right of every page. Off: only ⌘K opens Kai.",
-          toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
         settingRow("Spend", "What the assistant cost. It is not counted in any project's Total cost.",
           el("span", { class: "set-spend" }, el("span", {}, el("strong", {}, usd(sp.monthUsd)), " this month"),
-            el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time"))),
+            el("span", {}, el("strong", {}, usd(sp.totalUsd)), " all time")))),
+      el("h3", { class: "set-sub" }, "Conversation"),
+      el("div", { class: "set-group" },
+        settingRow("Start a fresh session after", "When the conversation's context passes this size, the next message starts a fresh Claude session with a short recap of the last messages. A smaller context is cheaper and faster. The chat itself stays.", context),
         settingRow("New chat", "Starts a fresh conversation. Earlier messages stay saved.",
           el("button", { type: "button", class: "btn small", disabled: busy, onclick: async () => {
             if (await newChat()) toast("New chat started", "ok");
           } }, "New chat"))));
+    fill(panes.display,
+      el("div", { class: "set-group" },
+        settingRow("Show the floating button", `The "Ask ${personaName()}" button at the bottom right of every page. Off: its page and ⌘K still open it.`,
+          toggle(!p.hidden, "Show the floating button", (on) => put({ hidden: !on }), busy)),
+        app.floatingSupported && settingRow("Bubble next to the desktop icon", `While you have something unread, ${personaName()} says a few funny words beside its icon on the desktop, until you read it: other ones after 10 minutes and after an hour. Written by ${personaName()}: about what it just did, in your language, with a few extra words in each answer. It shows over every app, also when you share your screen.${app.floating ? "" : " Needs the Floating button on the desktop (Settings → General)."}`, bubble)));
+    if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   }
   draw();
   load();
-  return box;
+  const show = (tab) => { if (tab === "tools" && !tools) fill(panes.tools, tools = ownTools()); for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== tab; };
+  return { el: box, show, isDirty: () => !!persona?.isDirty() };
 }

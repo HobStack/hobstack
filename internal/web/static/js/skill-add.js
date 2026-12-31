@@ -2,6 +2,7 @@ import { api } from "./api.js";
 import { el, toast, topbar } from "./ui.js";
 import { newForm } from "./library.js";
 import { dropToken, githubURL, plural, preparedFiles, sourceNode } from "./skill-source.js";
+import { personaName } from "./persona.js";
 
 // The "Add skill" page (#/library/skill/add, optionally ?project=<id>[&q=<search>]): search on skills.sh (Official = anthropics/skills),
 // the Official list when the field is empty, the skills from Claude ("From your Claude") and the Install window.
@@ -27,7 +28,8 @@ function truncate(text, max) {
   return chars.length <= max ? chars.join("") : chars.slice(0, max - 1).join("") + "…";
 }
 
-export async function skillAddView(root, projectId, initialQuery = "") {
+// mine = for the assistant only (#/library/skill/add?for=assistant)
+export async function skillAddView(root, projectId, initialQuery = "", mine = false) {
   let project = null;
   if (projectId) {
     project = await api(`/api/projects/${projectId}`).catch(() => null);
@@ -255,6 +257,7 @@ export async function skillAddView(root, projectId, initialQuery = "") {
       const d = desc.value.trim();
       if (d) payload.description = d;
       if (withProject) payload.projectId = project.id;
+      if (mine) payload.assistant = true;
       busy = true;
       foot.querySelectorAll("button").forEach((b) => { b.disabled = true; });
       button.classList.add("busy");
@@ -263,9 +266,9 @@ export async function skillAddView(root, projectId, initialQuery = "") {
         const it = await api("/api/library/skills/install", { method: "POST", body: payload });
         token = ""; // used: there is nothing left to delete
         busy = false;
-        toast(withProject ? `${it.name} installed in ${project.name}` : `${it.name} is in the library`, "ok");
+        toast(mine ? `${personaName()} has ${it.name}` : withProject ? `${it.name} installed in ${project.name}` : `${it.name} is in the library`, "ok");
         close();
-        if (!closed) location.hash = `#/library/item/${it.id}`;
+        if (!closed) location.hash = mine ? "#/kai/settings/tools" : `#/library/item/${it.id}`;
       } catch (err) {
         busy = false;
         // page left while installing: only the toast, the window (and the preparation) disappear
@@ -287,19 +290,19 @@ export async function skillAddView(root, projectId, initialQuery = "") {
   }
 
   const manual = el("a", { href: "#", class: "mcp-manual" }, "Add manually");
-  manual.addEventListener("click", (e) => { e.preventDefault(); newForm("skill", () => { location.hash = "#/library/skills"; }); });
+  manual.addEventListener("click", (e) => { e.preventDefault(); newForm("skill", () => { location.hash = mine ? "#/kai/settings/tools" : "#/library/skills"; }, mine); });
 
   root.append(
     topbar("library"),
     el("div", { class: "page lib-page mcp-add" },
       el("div", { class: "mcp-head" },
         el("nav", { class: "lib-crumbs", "aria-label": "Breadcrumb" },
-          el("a", { href: "#/library/skills" }, "Skills"), el("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"),
+          mine ? el("a", { href: "#/kai/settings/tools" }, personaName()) : el("a", { href: "#/library/skills" }, "Skills"), el("span", { class: "crumb-sep", "aria-hidden": "true" }, "/"),
           el("span", { class: "current" }, "Add skill")),
         el("div", { class: "mcp-head-row" },
           el("h1", { class: "mcp-h1" }, "Add skill"),
           manual),
-        el("p", { class: "lib-sub" }, project
+        el("p", { class: "lib-sub" }, mine ? `Only ${personaName()} gets it, not the projects.` : project
           ? `Search skills.sh, pick an Official skill from Anthropic or install one you already use in Claude. Installs into the Library and ${project.name}.`
           : "Search skills.sh, pick an Official skill from Anthropic or install one you already use in Claude.")),
       el("section", { class: "mcp-section" }, search, listTitle, listHint, status, list),

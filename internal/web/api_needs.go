@@ -9,7 +9,7 @@ import (
 	"hobstack/internal/team"
 )
 
-// needsLists: what waits for the user in one project ("Needs you"). getProject (the board) and GET /api/needs (the bell)
+// needsLists: what waits for the user in one project ("Needs you"). getProject (the board) and GET /api/needs (every project)
 // build it through needsOf, so the two cannot disagree. Every list is non-nil (JSON [] rather than null).
 type needsLists struct {
 	Questions        []store.Question    `json:"questions"`
@@ -22,12 +22,14 @@ type needsLists struct {
 	WorkRequests     []workRequestView   `json:"workRequests"`
 	FillIns          []store.FillIn      `json:"fillIns"`
 	LibraryProposals []store.LibraryItem `json:"libraryProposals"`
+	LongCommands     []longAsk           `json:"longCommands"` // they run for hours: leave them or stop them
+	Notices          []store.Notice      `json:"notices"`      // what a lead told the user; on the board only its lead shows it
 }
 
 // count: how many items the lists hold (the account error is counted by the caller)
 func (n needsLists) count() int {
 	return len(n.Questions) + len(n.Stuck) + len(n.Access) + len(n.AgentRequests) + len(n.MCPRequests) +
-		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals)
+		len(n.ModRequests) + len(n.HookRequests) + len(n.WorkRequests) + len(n.FillIns) + len(n.LibraryProposals) + len(n.LongCommands) + len(n.Notices)
 }
 
 // latest: the time of the newest item that has one (fill-ins carry no time); zero when none
@@ -65,6 +67,12 @@ func (n needsLists) latest() time.Time {
 	for _, x := range n.LibraryProposals {
 		see(x.CreatedAt)
 	}
+	for _, x := range n.LongCommands {
+		see(x.StartedAt)
+	}
+	for _, x := range n.Notices {
+		see(x.CreatedAt)
+	}
 	return t
 }
 
@@ -96,6 +104,12 @@ func (s *Server) needsOf(p store.Project, agents []store.Agent, tasks []store.Ta
 	if n.LibraryProposals, err = s.st.ListOpenProposals(p.ID); err != nil {
 		return n, err
 	}
+	if n.LongCommands, err = s.longAsks(p.ID, tasks); err != nil {
+		return n, err
+	}
+	if n.Notices, err = s.st.ListNotices(p.ID); err != nil {
+		return n, err
+	}
 	// the view builders already return non-nil lists; the store ones may not
 	if n.Questions == nil {
 		n.Questions = []store.Question{}
@@ -112,7 +126,7 @@ func (s *Server) needsOf(p store.Project, agents []store.Agent, tasks []store.Ta
 	return n, nil
 }
 
-// needsAgent: the little the bell needs to draw an agent's avatar
+// needsAgent: the little the page needs to draw an agent's avatar
 type needsAgent struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
@@ -134,7 +148,7 @@ type needsProject struct {
 	latest time.Time
 }
 
-// getNeeds: GET /api/needs, everything that waits for the user in every project (the bell on the top bar).
+// getNeeds: GET /api/needs, everything that waits for the user in every project.
 // Only projects with something waiting, the one with the newest item first.
 func (s *Server) getNeeds(w http.ResponseWriter, r *http.Request) {
 	projects, err := s.st.ListProjects()
@@ -166,7 +180,7 @@ func (s *Server) getNeeds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "projects": out})
 }
 
-// needsProjectOf reads only what the bell needs of a project (no usage, activity, counts or links as card does: the bell
+// needsProjectOf reads only what GET /api/needs shows of a project (no usage, activity, counts or links as card does: it
 // polls every 15 s). Needs = the items plus 1 for a failed Claude account.
 func (s *Server) needsProjectOf(p store.Project) (needsProject, needsLists, error) {
 	np := needsProject{ID: p.ID, Name: p.Name, Avatar: p.Avatar, Agents: []needsAgent{}}
@@ -213,4 +227,26 @@ func (s *Server) needsProjectOf(p store.Project) (needsProject, needsLists, erro
 		np.Agents = append(np.Agents, needsAgent{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot})
 	}
 	return np, n, nil
+}
+
+// longAsk: a long command (run_long_command) that has been running for hours.
+type longAsk struct {
+	store.LongCommand
+	Ref string `json:"ref"`
+}
+
+func (s *Server) longAsks(projectID int64, tasks []store.Task) ([]longAsk, error) {
+	running, err := s.st.RunningLongCommands(projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := []longAsk{}
+	for _, c := range running {
+		for _, t := range tasks {
+			if t.ID == c.TaskID && c.Ask == store.LongAsked {
+				out = append(out, longAsk{c, t.Ref()})
+			}
+		}
+	}
+	return out, nil
 }

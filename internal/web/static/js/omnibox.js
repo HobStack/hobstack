@@ -1,3 +1,4 @@
+import { assistantLayout } from "./work-layout.js";
 import { el, avatar, toast } from "./ui.js";
 import { needsCount } from "./projects.js";
 import { cachedProjects, projectsStale, loadProjects, cachedRemoteProjects, remoteProjectsStale, loadRemoteProjects } from "./project-cache.js";
@@ -6,6 +7,7 @@ import { omniRows, enterAction } from "./omnibox-logic.js";
 import { isMac } from "./code-explorer.js";
 import { commandItems, commandSource, runCommand } from "./mods.js";
 import { assistantAvailable, openAssistant } from "./assistant.js";
+import { personaName, personaMark } from "./persona.js";
 
 // omnibox.js: the shared field in the middle of the top bar's second row. It searches the current project's tasks
 // and the projects; a question goes to HobStack's assistant (Kai: the "Ask Kai" row, assistant.js); with no match,
@@ -126,8 +128,8 @@ export function omnibox(getCtx = () => null) {
         el("span", { class: "omni-cat" }, "Set up with AI"));
     }
     if (r.kind === "ask") {
-      return el("li", attrs, el("span", { class: "omni-enter omni-ask-mark", "aria-hidden": "true" }, "✦"),
-        el("span", { class: "omni-name" }, "Ask Kai: ", el("q", {}, r.text)));
+      return el("li", attrs, personaMark("omni-enter omni-ask-mark"),
+        el("span", { class: "omni-name" }, `Ask ${personaName()}: `, el("q", {}, r.text)));
     }
     if (r.kind === "send") {
       return el("li", attrs, el("span", { class: "omni-enter", "aria-hidden": "true" }, "↵"),
@@ -176,7 +178,7 @@ export function omnibox(getCtx = () => null) {
       if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + action.route, "_blank");
       else location.hash = action.route;
     } else if (action.type === "project") {
-      const href = `#/p/${action.id}` + (currentSection() ? "/" + currentSection() : "");
+      const href = `#/p/${action.id}` + (currentSection() && !assistantLayout() ? "/" + currentSection() : "");
       close(); input.value = ""; input.blur();
       // in the app's own window (a single window) "new tab" stays in the same window
       if (action.newTab && !window.hobstackApp) window.open(location.pathname + location.search + href, "_blank");

@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast, avatar, kindOf } from "./ui.js";
+import { el, agentAvatar, toast } from "./ui.js";
 import { highlightInto, languageFor } from "./highlight.js";
 import { renderDoc } from "./md-doc.js";
 import { diffList, sizeText, plural } from "./skill-source.js";
@@ -200,7 +200,7 @@ export function modRequestBox(r, { agent, onDone }) {
 
   const reviewBtn = btn("Review…", "btn small primary", review);
   return el("div", { class: "question mod-request" },
-    el("div", { class: "question-head" }, agent ? avatar(agent.name, kindOf(agent), 20) : null,
+    el("div", { class: "question-head" }, agent ? agentAvatar(agent, 20) : null,
       el("strong", {}, `${who} made a mod: ${r.name || r.slug}${r.version ? " v" + r.version : ""}`),
       r.update ? el("span", { class: "mcp-badge req" }, "update") : null,
       r.ref ? ` · ${r.ref}` : null),

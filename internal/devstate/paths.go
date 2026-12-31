@@ -16,6 +16,9 @@ func SameCheckout(a, b string) bool {
 	return a == b || inside(a, b) || inside(b, a)
 }
 
+// samePath: the same folder, however it is written.
+func samePath(a, b string) bool { return norm(a) == norm(b) }
+
 func norm(p string) string {
 	p = filepath.Clean(p)
 	// symlinks resolved: git answers with the real path (/private/var/... on macOS for /var/...)

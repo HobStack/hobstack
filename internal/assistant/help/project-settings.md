@@ -11,6 +11,8 @@ Linked projects, Commands and the Library tabs save at once.
 ## General
 - **Brief**: Avatar (Upload image…, Remove), Name, "Category · filters projects in the list", "Goal · what done looks
   like", "Shared context · every agent reads it".
+- **This project is a tool**: its team publishes new versions of a Library tool for your other projects, and the problems they
+  have with it arrive here as tasks (see Library: tools).
 - **Folders** (+ Add folder): Name, Path (Browse...), "Context for this folder" (Load CLAUDE.md), Remove folder, and
   **Set up agents with AI** (an AI reads that folder and proposes new agents; save your changes first). Each agent
   works and writes in its own folder and reads the others; the first folder is the default. When another project already
@@ -29,6 +31,7 @@ Linked projects, Commands and the Library tabs save at once.
 ## Linked projects
 "Link a project..." + Link, Remove. Linked projects' agents can ask each other questions and request work (you approve
 work requests in Needs you; a task that asked for work waits In progress, "Waiting on <project>", until it is delivered).
+What they ask each other stays between them: the lead that answers does not write to you about it, unless something needs you (then its message in the chat says what); the lead that asked tells you the result.
 With a Category, the list shows only projects in the same category.
 
 ## Commands, Skills, MCP servers, Tools

@@ -1,6 +1,10 @@
-import { tabStrip } from "./project-tabs.js";
+import { tabStrip, leadPlus } from "./project-tabs.js";
 import { omnibox, focusOmnibox } from "./omnibox.js";
 import { menuSection } from "./menu-logic.js";
+import { parseBot } from "./bot-logic.js";
+import { botMark } from "./bot.js";
+import { liveMark } from "./bot-live.js";
+import { personaName, personaMark } from "./persona.js";
 import { modPages, modSidebar } from "./mods.js";
 import { EMBEDDED } from "./embed.js";
 // Small utilities for building the DOM without a framework.
@@ -106,19 +110,23 @@ export function avatar(name, kind, size = 32) {
   }, (name || "?").charAt(0).toUpperCase());
 }
 
+// agentAvatar: an agent's own avatar (a shape with its colors, avatar-picker.js), else its letter. place: it lives there (bot-live.js)
+export function agentAvatar(a, size = 32, place = "") {
+  const bot = parseBot(a?.avatar);
+  if (bot && place) return liveMark(bot, "avatar", { place, id: `a${a.id}`, style: `--size:${size}px` });
+  return bot ? botMark(bot, "avatar", `--size:${size}px`) : avatar(a?.name, kindOf(a), size);
+}
+
 // topbarExtra: an element put in every top bar, before the buttons on the right (the update badge, update.js)
 let topbarExtra = null;
 export function setTopbarExtra(fn) { topbarExtra = fn; }
-// topbarBell: the Needs you bell (needs-bell.js), put in every top bar just before topbarExtra
-let topbarBell = null;
-export function setTopbarBell(fn) { topbarBell = fn; }
-// topbarMachines: the other machines' button (machines.js), hidden while there are none; just before the bell
+// topbarMachines: the other machines' button (machines.js), hidden while there are none
 let topbarMachines = null;
 export function setTopbarMachines(fn) { topbarMachines = fn; }
 
 // topbar: each page's top bar: logo, breadcrumbs (crumbs: [text, href?]),
 // then what it gets on the right (buttons, tabs).
-// crumbs can also be "projects" / "library" / "gallery" / "settings": then the main navigation appears instead of breadcrumbs.
+// crumbs can also be "kai" / "projects" / "library" / "gallery" / "settings": then the main navigation appears instead of breadcrumbs.
 // The top bar has two rows on every page. Row 1: the logo (Projects), the project tabs, + (the shared field), and on the
 // right the team (only on a project) and the update badge. Row 2: the navigation (the main nav, the breadcrumbs or the
 // project's sections), the shared search / ask field (omnibox.js) and the page's own buttons. Row 1 also holds the
@@ -131,10 +139,10 @@ function barRow1(team) {
     tabStrip(),
     el("button", { type: "button", class: "tb-plus", title: "Open a project or search (" + (/Mac|iPhone|iPad/.test(navigator.platform) ? "\u2318K" : "Ctrl+K") + ")",
       "aria-label": "Open a project or search", onclick: () => focusOmnibox() }, "+"),
+    leadPlus(),
     el("span", { class: "grow" }),
     team || el("div", { class: "tb-team" }, modSidebar()),
     topbarMachines && topbarMachines(),
-    topbarBell && topbarBell(),
     topbarExtra && topbarExtra(),
     sideMenu());
 }
@@ -142,20 +150,23 @@ function barRow1(team) {
 // MAIN_NAV: the main menu's links, shared by row 2's nav (topbar) and the side menu (row 1): [id, label, href]
 const MAIN_NAV = [["projects", "Projects", "#/"], ["library", "Library", "#/library/tools"], ["gallery", "Mods", "#/mods"], ["settings", "Settings", "#/settings"]];
 
-// mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one)
+// mainNav: MAIN_NAV plus "Mods" before Settings while a mod has a page (it opens the first one). Framed inside another
+// HobStack there is no Kai entry: the assistant there is the outer one's (app.css hides this one's button too).
 function mainNav() {
+  const nav = EMBEDDED ? MAIN_NAV : [["kai", personaName(), "#/kai"], ...MAIN_NAV]; // the assistant first, by its name
   const page = modPages()[0];
-  if (!page) return MAIN_NAV;
-  return [...MAIN_NAV.slice(0, -1), ["mods", "Mods", `#/mod/${page.slug}.${page.id}`], MAIN_NAV[MAIN_NAV.length - 1]];
+  if (!page) return nav;
+  return [...nav.slice(0, -1), ["mods", "Mods", `#/mod/${page.slug}.${page.id}`], nav[nav.length - 1]];
 }
 
 // mainNavLinks: row 2's links, with the active one
 function mainNavLinks(active) {
   return mainNav().map(([id, label, href]) =>
-    el("a", { class: "navlink" + (id === active ? " active" : ""), href, "data-id": id, "aria-current": id === active ? "page" : null }, label));
+    el("a", { class: "navlink" + (id === active ? " active" : ""), href, "data-id": id, title: id === "kai" ? label : null,
+      "aria-current": id === active ? "page" : null }, label));
 }
 
-// refreshMainNav: the mods' pages changed (mods.js): the menus already on the page get or lose "Mods"
+// refreshMainNav: the mods' pages changed (mods.js: the menus already on the page get or lose "Mods"), or the assistant's name
 export function refreshMainNav() {
   for (const nav of document.querySelectorAll("nav.mainnav")) {
     nav.replaceChildren(...mainNavLinks(nav.querySelector(".navlink.active")?.dataset.id ?? menuSection(location.hash)));
@@ -165,10 +176,12 @@ export function refreshMainNav() {
 
 // the side menu's 16 px icons (stroked with currentColor in a 16 x 16 box): the path data of each link
 const MENU_ICONS = {
+  kai: ["M8 1.8c.6 3.7 2.5 5.6 6.2 6.2-3.7.6-5.6 2.5-6.2 6.2-.6-3.7-2.5-5.6-6.2-6.2 3.7-.6 5.6-2.5 6.2-6.2z"],
   projects: ["M2.5 2.5h4.5v4.5h-4.5z", "M9 2.5h4.5v4.5h-4.5z", "M2.5 9h4.5v4.5h-4.5z", "M9 9h4.5v4.5h-4.5z"],
   library: ["M2.5 2.5h3v11h-3z", "M5.5 2.5h3v11h-3z", "M9.2 3.2l2.9-.8 2.4 10.6-2.9.8z"],
   gallery: ["M8 1.8l5.7 3.1v6.2L8 14.2l-5.7-3.1V4.9z", "M2.3 4.9L8 8l5.7-3.1", "M8 8v6.2"],
   mods: ["M2.5 2.5h4.5v4.5h-4.5z", "M9 2.5h4.5v4.5h-4.5z", "M2.5 9h4.5v4.5h-4.5z", "M11.25 9.2v4.1M9.2 11.25h4.1"],
+  pin: ["M5.5 2.5h5M6.3 2.5v4l-2 2.7h7.4l-2-2.7v-4", "M8 9.2v4.3"],
   feedback: ["M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"],
   bug: ["M5.5 6.5a2.5 2.5 0 0 1 5 0v3.5a2.5 2.5 0 0 1-5 0z", "M6.5 4.3l-1-1.3M9.5 4.3l1-1.3M5.5 8H3M13 8h-2.5M5.5 11l-2 1.5M10.5 11l2 1.5M8 6.5v6"],
   // a cog: 8 teeth (outer radius 6.4, inner 4.9) around a 2.2 hole
@@ -191,7 +204,7 @@ function sideMenu() {
   return el("nav", { class: "side-menu", "aria-label": "Main" },
     mainNav().map(([id, label, href]) => el("a", { class: "side-link" + (id === current ? " active" : ""), href, title: label,
       "aria-current": id === current ? "page" : null },
-      svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
+      id === "kai" ? personaMark("side-icon side-persona") : svg("svg", { class: "side-icon", width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor",
         "stroke-width": 1.4, "stroke-linejoin": "round", "stroke-linecap": "round", "aria-hidden": "true" },
         MENU_ICONS[id].map((d) => svg("path", { d }))),
       el("span", { class: "side-label" }, label))),
@@ -213,7 +226,7 @@ function barRow2(nav, right, withField = true, omniCtx = () => null) {
     el("div", { class: "topbar-right" }, right));
 }
 
-// topbar: the bar of the pages outside a project (and the project's sub-pages). crumbs = "projects" | "library" |
+// topbar: the bar of the pages outside a project (and the project's sub-pages). crumbs = "kai" | "projects" | "library" |
 // "gallery" | "settings" (the main nav, with that link active) or [[text, href|null], ...] (breadcrumbs); right = the
 // page's buttons.
 export function topbar(crumbs, ...right) {
@@ -233,12 +246,12 @@ export function topbar(crumbs, ...right) {
   return el("header", { class: "topbar" }, barRow1(null), barRow2(nav, right, page !== "projects" && page !== "gallery"));
 }
 
-// projectTopbar: the bar of a project page. sections = the project's sections (row 2, left); team + teamActions go on
-// row 1, right; right = the buttons on row 2, right; omni = the shared field's context getter (omnibox.js).
-export function projectTopbar({ sections, team, teamActions, right, omni }) {
-  const teamBox = el("div", { class: "tb-team" }, modSidebar(), team, teamActions);
+// projectTopbar: the bar of a project page. sections = the project's sections (row 2, left); team goes on
+// row 1, right (not in the assistant layout, where the lead has its tab); right = the buttons on row 2, right; omni = the shared field's context getter (omnibox.js).
+export function projectTopbar({ sections, team, right, omni }) {
+  const teamBox = el("div", { class: "tb-team" }, modSidebar(), team);
   // shown inside another machine's HobStack (embed.js), row 1 is hidden: the team (the root lead's chip that opens the
-  // chat, Start / Stop team) moves to row 2, before the page's buttons
+  // chat) moves to row 2, before the page's buttons
   if (EMBEDDED) return el("header", { class: "topbar" }, barRow1(null), barRow2(sections, [teamBox, ...right], true, omni));
   return el("header", { class: "topbar" }, barRow1(teamBox), barRow2(sections, right, true, omni));
 }
@@ -264,7 +277,7 @@ export function field(label, input, hint) {
 let toastTimer;
 // kind: "error" (default) or "ok" for short confirmations.
 // action: { label, onClick } puts a button in the toast (e.g. Undo); the toast then stays longer.
-export function toast(message, kind = "error", action = null) {
+export function toast(message, kind = "error", action = null, ms = 0) {
   const box = document.getElementById("toast");
   box.replaceChildren(document.createTextNode(message));
   if (action) {
@@ -278,7 +291,7 @@ export function toast(message, kind = "error", action = null) {
   box.classList.toggle("ok", kind === "ok");
   box.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, action ? 8000 : 5000);
+  toastTimer = setTimeout(() => { box.hidden = true; }, ms || (action ? 8000 : 5000));
 }
 
 // fmtTokens writes a short token number, like prompt.ShortTokens: "214K", "1M", "1.5M".

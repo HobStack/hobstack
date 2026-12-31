@@ -1,5 +1,5 @@
 import { api, upload } from "./api.js";
-import { el, avatar, clock, kindOf, toast, contextChip } from "./ui.js";
+import { el, agentAvatar, avatar, clock, kindOf, toast, contextChip } from "./ui.js";
 import { commandsView } from "./changes.js";
 import { openFileView, shellTag, commitTag } from "./file-view.js";
 import { flowView } from "./flow.js";
@@ -17,6 +17,7 @@ import { hasSummary, modifiedFor } from "./task-summary-logic.js";
 import { hooksView } from "./task-hooks.js";
 import { heldNotice } from "./hooks-logic.js";
 import { confirmDialog } from "./dialog.js";
+import { pathLinker } from "./paths.js";
 
 // Labels for task states (the pill in the modal header).
 const STATUS = {
@@ -33,7 +34,7 @@ const LONG_TEXT = 600;
 // - actions: the functions from workspace, so we do not duplicate requests:
 //   taskAction(t, "accept"|"unblock"|"nudge"), decide(t, action, feedback, answers), assign(t, agentId),
 //   assignable(stageId) -> agents, waitingOn(t) -> the name a task in review is waiting on,
-//   openRecurring() -> closes the modal and opens the Recurring panel.
+//   openRecurring({ id, title }) -> closes the modal and opens the Recurring panel.
 //   The actions return true if they succeeded.
 // - initialTab: the starting tab (e.g. "flow"); missing = automatic choice on the first response.
 // - flowOpen: Set of expanded Flow steps, taken over from the replaced modal (see flowView).
@@ -52,6 +53,8 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   let chgCount = null;    // the changesCount for which the /changes data was loaded (null = not loaded)
   let chgSeq = 0;         // like seq, for the /changes request
   const commands = commandsView();
+  // files named as links in reports and in the conversation: a click shows them in Finder / opens them
+  const paths = pathLinker(projectId, () => data?.assigneeId || 0);
   let cmdCount = 0;       // commands run on the task (the Commands tab appears only with them)
   let modKey = null;      // the key (changes + sub-tasks) for which /modified was loaded (null = not loaded)
   let modSeq = 0;         // like seq, for the /modified request
@@ -304,7 +307,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       const asker = openQ ? project.agents.find((a) => a.id === openQ.agentId) : null;
       questionSlot.replaceChildren(...(openQ ? [questionBox(openQ, {
         agentName: asker ? asker.name : "Agent",
-        avatar: asker ? avatar(asker.name, kindOf(asker), 20) : null,
+        avatar: asker ? agentAvatar(asker, 20) : null,
         onDone: () => load(),
       })] : []));
     }
@@ -399,6 +402,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   // collapsible: long markdown text, cut to a few lines with "Show more" (state via get/set)
   function collapsible(text, withStats, get, set) {
     const box = el("div", { class: "modal-text" }, renderMarkdown(text, withStats));
+    paths.linkNamed(box);
     if (text.length < 520) return box;
     const btn = el("button", { type: "button", class: "more-btn" });
     const paint = () => {
@@ -415,7 +419,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
   function renderSide(t, agent, who, waiting, stuck, queuedInStage) {
     if (picker.isOpen()) { sideLater = () => renderSide(t, agent, who, waiting, stuck, queuedInStage); return; }
     const byId = new Map(project.agents.map((a) => [a.id, a]));
-    const person = (name, a) => el("span", { class: "side-value" }, avatar(name, a ? kindOf(a) : "user", 26), name);
+    const person = (name, a) => el("span", { class: "side-value" }, a ? agentAvatar(a, 26) : avatar(name, "user", 26), name);
     const reviewer = agent?.reviewerId ? byId.get(agent.reviewerId) : null;
     const creator = t.byUser ? null : byId.get(t.creatorId);
     const parent = t.parentTaskId ? (project.tasks || []).find((x) => x.id === t.parentTaskId) : null;
@@ -440,7 +444,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       el("a", { href: `#/p/${projectId}/tasks/${parent.id}` }, el("span", { class: "task-id" }, `T-${parent.number}`), " ", parent.title)) : null);
     row("From", t.fromProject ? el("span", { class: "side-value" }, el("span", { class: "dot", style: "background:var(--teal)" }), t.fromProject) : null);
     row("Recurring", data.recurring ? el("span", { class: "side-value" },
-      el("button", { type: "button", class: "link-btn", onclick: () => actions.openRecurring() }, data.recurring.title)) : null);
+      el("button", { type: "button", class: "link-btn", onclick: () => actions.openRecurring(data.recurring) }, data.recurring.title)) : null);
     row("Files", data.changesCount || modList.length ? el("span", { class: "side-value" },
       el("button", { type: "button", class: "link-btn", onclick: () => filesBox.scrollIntoView({ block: "nearest" }) }, filesLabel())) : null);
     if (t.sendBacks) row("Sent back", el("span", { class: "side-value" }, `${t.sendBacks}\u00d7`));
@@ -765,6 +769,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     // the whole text is always drawn, a long one only hidden past a few lines (CSS): a code block's Copy, or a selection,
     // then takes all of it, also before Show more
     text.replaceChildren(renderMarkdown(it.text, stats));
+    paths.linkNamed(text);
     const paint = () => {
       const open = expanded.has(key);
       text.classList.toggle("collapsed", long && !open);
@@ -783,7 +788,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     const showTo = it.type === "event" && it.to;
     return el("div", { class: `conv-msg${from === "You" ? " me" : ""}` },
       el("div", { class: "conv-head" },
-        avatar(from, a ? kindOf(a) : "user", 20),
+        a ? agentAvatar(a, 20) : avatar(from, "user", 20),
         el("span", { class: "conv-from" }, from),
         showTo ? el("span", { class: "conv-arrow", "aria-hidden": "true" }, "→") : null,
         showTo ? el("span", { class: "conv-from" }, it.to) : null,
@@ -829,7 +834,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     const askName = mine ? ((data.todos || []).length && data.todosBy ? data.todosBy : data.assignee) || "" : "";
     // worker: who is working on the task now (Stop stops them; the task then waits for Resume)
     const worker = (project.agents || []).find((a) => a.workingTaskId === t.id);
-    const key = [t.status, mine, byRoot, stuck, openKey, askName, worker?.id || 0, !!t.stopped].join("|");
+    const key = [t.status, mine, byRoot, stuck, openKey, askName, worker?.id || 0, !!t.stopped, !!t.held, (data.waitsFor || []).join(), data.command?.id || 0, data.command?.ask].join("|");
     if (key === actionsKey) return;
     actionsKey = key;
 
@@ -840,6 +845,12 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
       if (!destroyed) btn.disabled = false;
       return ok;
     };
+    // decided: the user's part on the task is over (accepted, sent back, approved); over a chat the window then closes
+    const decided = async (done) => {
+      const ok = await done;
+      if (ok && !destroyed) actions.onDecided?.();
+      return ok;
+    };
     const parts = [];
     if (mine) {
       // Decide + the action area (decide.js); the written note is kept when the box is rebuilt
@@ -847,7 +858,7 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
         (askName ? ` A question for ${askName}? Write it and press Ask; Send back starts the work again.` : "");
       dbox = decideBox({
         decisions: open, hint, note: dbox ? dbox.note() : "",
-        onSubmit: (action, feedback, answers) => actions.decide(t, action, feedback, answers),
+        onSubmit: (action, feedback, answers) => decided(actions.decide(t, action, feedback, answers)),
         // a question is not Send back: it goes as a comment only to the assignee
         ask: askName ? { name: askName, onAsk: async (text) => {
           try {
@@ -870,14 +881,28 @@ export function taskModal({ projectId, taskId, project, info = {}, onClose, acti
     if (t.status === "blocked") {
       const accept = el("button", { type: "button", class: "btn small primary" }, "Accept");
       const unblock = el("button", { type: "button", class: "btn small" }, "Unblock");
-      accept.addEventListener("click", run(accept, () => actions.taskAction(t, "accept")));
+      accept.addEventListener("click", run(accept, () => decided(actions.taskAction(t, "accept"))));
       unblock.addEventListener("click", run(unblock, () => actions.taskAction(t, "unblock")));
       parts.push(el("div", { class: "actions" }, accept, unblock));
     }
     if (t.status === "queued" && t.stopped) {
-      const resume = el("button", { type: "button", class: "btn small primary" }, "Resume");
-      resume.addEventListener("click", run(resume, () => actions.taskAction(t, "resume")));
-      parts.push(el("div", { class: "actions" }, el("span", { class: "hint" }, "You stopped this task; no one picks it up until you resume it."), el("span", { class: "grow" }), resume));
+      const resume = el("button", { type: "button", class: "btn small primary" }, t.held ? "Approve" : "Resume");
+      resume.addEventListener("click", run(resume, () => { const done = actions.taskAction(t, "resume"); return t.held ? decided(done) : done; }));
+      parts.push(el("div", { class: "actions" }, el("span", { class: "hint" }, t.held ? "No agent starts this task until you approve it." : "You stopped this task; no one picks it up until you resume it."), el("span", { class: "grow" }), resume));
+    } else if (data.waitsFor?.length) {
+      const now = el("button", { type: "button", class: "btn small" }, "Start now");
+      now.addEventListener("click", run(now, () => actions.taskAction(t, "resume")));
+      parts.push(el("div", { class: "actions" }, el("span", { class: "hint" }, `It starts by itself after ${data.waitsFor.join(", ")}.`), el("span", { class: "grow" }), now));
+    } else if (data.command && !worker) {
+      // a long command HobStack runs for the agent (run_long_command): after hours the user says whether it may go on
+      const c = data.command, stop = el("button", { type: "button", class: "btn small" }, "Stop");
+      stop.addEventListener("click", run(stop, () => actions.taskAction(t, "stop")));
+      const leave = c.ask === "asked" ? el("button", { type: "button", class: "btn small primary" }, "Leave it") : null;
+      leave?.addEventListener("click", run(leave, async () => {
+        try { await api(`/api/tasks/${taskId}/command/leave`, { method: "POST" }); load(); return true; } catch (err) { toast(err.message); return false; }
+      }));
+      const hint = c.ask === "asked" ? `${c.label} has been running for hours. Let it go on?` : `${c.label} is running; ${data.assignee || "the agent"} goes on when it ends. Stop ends it, and the task waits until you resume it.`;
+      parts.push(el("div", { class: "actions" }, el("span", { class: "hint", title: c.command }, hint), el("span", { class: "grow" }), leave, stop));
     } else if (worker || t.status === "queued") {
       const stop = el("button", { type: "button", class: "btn small" }, "Stop");
       stop.addEventListener("click", run(stop, () => actions.taskAction(t, "stop")));

@@ -20,7 +20,7 @@ func TestOverlaps(t *testing.T) {
 	if len(got) != 1 || got[0].ID != 1 || got[0].Relation != "same" {
 		t.Fatalf("same wins over inside: %+v", got)
 	}
-	if got := overlaps(ps, 0, "/w/api/src"); len(got) != 1 || got[0].Relation != "inside" || got[0].Path != "/w/api" {
+	if got := overlaps(ps, 0, "/w/api/src"); len(got) != 1 || got[0].Relation != "inside" || filepath.ToSlash(got[0].Path) != "/w/api" {
 		t.Fatalf("inside: %+v", got)
 	}
 	if got := overlaps(ps, 0, "/w"); len(got) != 3 || got[0].Relation != "contains" {

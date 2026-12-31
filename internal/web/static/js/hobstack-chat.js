@@ -1,13 +1,14 @@
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
-import { liveRenderer } from "./live.js";
+import { liveNow } from "./live.js";
+import { personaName, personaMark, onPersona } from "./persona.js";
 
-// hobstackChat: the chat panel with HobStack at step 3 of the wizard.
-// The user asks for changes; HobStack (the analyst, resumed with --resume) updates
+// hobstackChat: the chat with the assistant (Kai, or as the user named it) at step 3 of the wizard. It is a conversation about
+// this proposal only, apart from the one on its own page.
+// The user asks for changes; it (the analyst, resumed with --resume) updates
 // the proposal in the session directly, and setup.js rebuilds the form through onChanged.
 //
 //   session    the setup session (id, chat, busy, chatRunId, version)
-//   appName    the app's name from /api/info ("HobStack")
 //   folderMode true in "Set up agents with AI" (new agents only)
 //   collect()  the current proposal from the form (the same as for Create / Add agents)
 //   onChanged(session)  called when the proposal's version grew or after Undo
@@ -16,8 +17,7 @@ import { liveRenderer } from "./live.js";
 // Returns { el, destroy() }. The element can be moved to another
 // part of the page (setup.js moves it when rebuilding the form): the conversation and
 // the stream in progress stay, because the instance is the same.
-export function hobstackChat({ session, appName, folderMode, collect, onChanged, onBusy = () => {} }) {
-  const name = capitalize(appName || "HobStack");
+export function hobstackChat({ session, folderMode, collect, onChanged, onBusy = () => {} }) {
   const id = session.id;
   let version = session.version || 0; // the last version of the proposal seen by the page
   let chat = session.chat || [];
@@ -33,14 +33,21 @@ export function hobstackChat({ session, appName, folderMode, collect, onChanged,
     : "I proposed this team. Tell me what to change: add or remove agents, rename them, rewrite instructions or context." +
       (folderMode ? " I only add new agents here; your existing team stays as it is." : "");
   const thread = el("div", { class: "fc-thread" });
-  const input = el("textarea", { rows: 2, maxlength: 4000, placeholder: `Ask ${name} for a change...` });
+  const input = el("textarea", { rows: 2, maxlength: 4000, });
   const sendBtn = el("button", { type: "submit", class: "btn primary" }, "Send");
   // Enter sends, Shift+Enter makes a new line (isComposing: IME keyboards)
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
   });
+  const head = el("div", { class: "fc-head" });
+  const drawWho = () => {
+    head.replaceChildren(personaMark("fc-mark", "wizard"), personaName());
+    input.placeholder = `Ask ${personaName()} for a change...`;
+  };
+  const stopPersona = onPersona(drawWho);
+  drawWho();
   const root = el("div", { class: "hobstack-chat" },
-    el("div", { class: "fc-head" }, name),
+    head,
     thread,
     el("form", { onsubmit: (e) => { e.preventDefault(); send(); } }, input, sendBtn));
 
@@ -93,9 +100,10 @@ export function hobstackChat({ session, appName, folderMode, collect, onChanged,
     const stopBtn = el("button", { type: "button", class: "btn small", onclick: () => {
       api(`/api/setup/${id}/stop`, { method: "POST" }).catch((err) => toast(err.message));
     } }, "Stop");
+    const label = el("span", {}, `${personaName()} is working`);
     live = el("div", { class: "live fc-live" },
-      el("div", { class: "live-head" }, `${name} is working...`, " ", stopBtn));
-    const render = liveRenderer(live);
+      el("div", { class: "live-head" }, label, stopBtn));
+    const render = liveNow(live, label, stopBtn);
     draw();
     stream = new EventSource(`/api/runs/${runId}/events`);
     stream.onmessage = (msg) => {
@@ -162,10 +170,6 @@ export function hobstackChat({ session, appName, folderMode, collect, onChanged,
 
   return {
     el: root,
-    destroy() { destroyed = true; closeStream(); root.remove(); },
+    destroy() { destroyed = true; stopPersona(); closeStream(); root.remove(); },
   };
-}
-
-function capitalize(s) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }

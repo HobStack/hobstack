@@ -180,3 +180,29 @@ func TestNeedsYouTypesScheduleProjects(t *testing.T) {
 		cancel()
 	}
 }
+
+// OnProjectChange hears the same coalesced changes as the app stream, outside the hub's lock.
+func TestOnProjectChange(t *testing.T) {
+	h := NewHub()
+	h.projectsDelay = 20 * time.Millisecond
+	got := make(chan int64, 10)
+	h.OnProjectChange(func(id int64) {
+		h.Publish(9, "message", nil) // it may publish itself
+		got <- id
+	})
+	h.Publish(3, "task", nil)
+	h.Publish(3, "agent", nil)
+	h.Publish(4, "message", nil) // not a change
+	select {
+	case id := <-got:
+		if id != 3 {
+			t.Fatal(id)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no change")
+	}
+	time.Sleep(60 * time.Millisecond)
+	if len(got) != 0 {
+		t.Fatalf("%d more", len(got))
+	}
+}

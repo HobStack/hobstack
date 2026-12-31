@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HobStack</title>
+<link rel="stylesheet" href="app.css">
+<style>
+/* the small window beside the assistant's icon on the desktop (cmd/hobstack/floating_darwin.go): only its chat */
+html, body { height: 100%; min-height: 0; background: transparent !important; overflow: hidden; }
+html::before, html::after, body::before, body::after { display: none !important; } /* a theme's decorations */
+.deskchat { position: fixed; inset: 6px 12px 18px; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line-2); border-radius: 16px; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+.deskchat-head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; flex: none; }
+.deskchat-head h1 { margin: 0; flex: 1; min-width: 0; font: 650 14px var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deskchat-notices { display: grid; gap: 6px; padding: 0 12px; max-height: 30%; overflow-y: auto; flex: none; }
+.deskchat-notices:empty { display: none; }
+.deskchat-notice { text-align: left; border: 1px solid var(--amber-line); background: var(--amber-bg); color: var(--text); border-radius: 10px; padding: 7px 10px; font: 13px/1.4 var(--sans); cursor: pointer; }
+.deskchat-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.deskchat .hsa-list { padding: 8px 12px 14px; }
+.deskchat .hsa-answer, .deskchat .hsa-user { max-width: 100%; }
+.deskchat .hsa-compose { background: none; }
+/* its edges and corners, on the border: quick.js tells the native window, which resizes */
+.deskchat-edge { position: fixed; z-index: 90; touch-action: none; }
+.deskchat-edge[data-edge="l"], .deskchat-edge[data-edge="r"] { top: 16px; bottom: 28px; width: 10px; cursor: ew-resize; }
+.deskchat-edge[data-edge="t"], .deskchat-edge[data-edge="b"] { left: 22px; right: 22px; height: 10px; cursor: ns-resize; }
+.deskchat-edge[data-edge="l"] { left: 6px; } .deskchat-edge[data-edge="r"] { right: 6px; }
+.deskchat-edge[data-edge="t"] { top: 2px; } .deskchat-edge[data-edge="b"] { bottom: 13px; }
+.deskchat-edge[data-edge="tl"], .deskchat-edge[data-edge="tr"], .deskchat-edge[data-edge="bl"], .deskchat-edge[data-edge="br"] { width: 18px; height: 18px; }
+.deskchat-edge[data-edge="tl"] { top: 0; left: 5px; cursor: nwse-resize; } .deskchat-edge[data-edge="br"] { bottom: 12px; right: 5px; cursor: nwse-resize; }
+.deskchat-edge[data-edge="tr"] { top: 0; right: 5px; cursor: nesw-resize; } .deskchat-edge[data-edge="bl"] { bottom: 12px; left: 5px; cursor: nesw-resize; }
+.deskchat-off { margin: auto; padding: 20px; display: grid; gap: 10px; justify-items: center; color: var(--soft); text-align: center; }
+body > .hs-assistant-button, body > .hs-assistant-panel { display: none !important; } /* the chat is here */
+</style>
+</head>
+<body>
+<main id="quick" class="deskchat"></main>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="js/quick.js"></script>
+</body>
+</html>

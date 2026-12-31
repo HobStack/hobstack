@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -26,12 +27,32 @@ var ErrPassword = errors.New("the password was not accepted (or that account doe
 
 func (m *Manager) keyPath() string { return filepath.Join(m.root, "ssh", "id_ed25519") }
 
-// keyArgs: the tunnel also offers HobStack's key, when it exists (after the user's own keys and agent).
-func (m *Manager) keyArgs() []string {
-	if _, err := os.Stat(m.keyPath()); err != nil {
+// keyArgs: HobStack's own key, only for a port it was installed for on that computer. sshd takes the first key it knows, and
+// this one opens nothing else: offered for another port, it would shut out the user's own keys, which reach every port.
+func (m *Manager) keyArgs(mc appprefs.Machine) []string {
+	if _, err := os.Stat(m.keyPath()); err != nil || !slices.Contains(m.pairedPorts(mc.Target, ""), remotePort(mc)) {
 		return nil
 	}
 	return []string{"-i", m.keyPath()}
+}
+
+// pairedPorts: the ports HobStack's key was installed for on the computer (it may have several HobStacks, each with its row).
+// but: a row left out, by its id.
+func (m *Manager) pairedPorts(target, but string) []int {
+	var out []int
+	for _, mc := range appprefs.Load(m.root).Machines {
+		if !mc.Paired || mc.Target != target || mc.ID == but {
+			continue
+		}
+		p := mc.PairedPort
+		if p == 0 {
+			p = remotePort(mc)
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // ensureKey makes the key on first use, with ssh-keygen next to ssh, and returns the public key line.
@@ -91,9 +112,13 @@ func safeComment(s string) string {
 	return s
 }
 
-// authorizedLine: the line that goes into the machine's authorized_keys: the key may only open the tunnel to port.
-func authorizedLine(pub string, port int) string {
-	return fmt.Sprintf(`restrict,port-forwarding,permitopen="127.0.0.1:%d",command="exit 1" %s`, port, pub)
+// authorizedLine: the line that goes into the machine's authorized_keys: the key may only open the tunnel to the ports.
+func authorizedLine(pub string, ports ...int) string {
+	open := ""
+	for _, p := range ports {
+		open += fmt.Sprintf(`permitopen="127.0.0.1:%d",`, p)
+	}
+	return `restrict,port-forwarding,` + open + `command="exit 1" ` + pub
 }
 
 // keyBody: the base64 part of a public key line, which identifies it in authorized_keys.
@@ -162,13 +187,20 @@ func (m *Manager) Pair(id, password string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	// which shell is there: `uname -s` answers on macOS / Linux / BSD; cmd and PowerShell fail on it
-	out, err := m.pairSSH(ctx, mc.Target, password, "uname -s", "")
-	if err != nil && !errors.Is(err, errRemoteCommand) {
+	unix, err := m.isUnix(ctx, mc.Target, password)
+	if err != nil {
 		return err // not signed in (wrong password, no route, ...): the same would happen below
 	}
-	line := authorizedLine(pub, remotePort(mc))
-	if err == nil && strings.TrimSpace(out) != "" {
+	// one line per key there: it keeps the ports of the computer's other rows
+	ports := []int{remotePort(mc)}
+	for _, p := range m.pairedPorts(mc.Target, mc.ID) {
+		if p != ports[0] {
+			ports = append(ports, p)
+		}
+	}
+	line := authorizedLine(pub, ports...)
+	var out string
+	if unix {
 		out, err = m.pairSSH(ctx, mc.Target, password, "sh -s", unixInstall(line, keyBody(pub)))
 	} else {
 		out, err = m.pairSSH(ctx, mc.Target, password, encodedPowerShell(windowsInstall(line, keyBody(pub))), "")
@@ -229,7 +261,7 @@ func (m *Manager) pairSSH(ctx context.Context, target, password, command, stdin 
 		msg := lastLine(errs.String())
 		if strings.Contains(strings.ToLower(msg), "permission denied") {
 			if password == "" {
-				return "", errors.New("sign-in with your SSH keys was refused: type the password of your account on that computer")
+				return "", errKeysRefused
 			}
 			return "", ErrPassword
 		}
@@ -249,7 +281,10 @@ func (m *Manager) pairSSH(ctx context.Context, target, password, command, stdin 
 	return stdout.String(), nil
 }
 
-var errRemoteCommand = errors.New("the command failed on that computer")
+var (
+	errRemoteCommand = errors.New("the command failed on that computer")
+	errKeysRefused   = errors.New("sign-in with your SSH keys was refused: type the password of your account on that computer")
+)
 
 func firstNonEmpty(s ...string) string {
 	for _, v := range s {

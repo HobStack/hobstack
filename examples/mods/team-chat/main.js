@@ -173,16 +173,16 @@ export function activate(hs) {
     const kindOf = (a) => (a && (a.isLead || a.isRoot) ? "lead" : "worker");
     function lead() {
       const roots = agents().filter((a) => a.isRoot);
-      return roots.find((a) => a.isLead) || roots[0] || agents()[0] || null;
+      return roots.find((a) => a.isLead) || roots[0] || null;
     }
     function fillTo() {
       const l = lead();
-      const ordered = [...agents()].sort((a, b) => (b.isRoot - a.isRoot) || (b.isLead - a.isLead) || a.name.localeCompare(b.name));
+      const ordered = agents().filter((a) => a.isRoot).sort((a, b) => (b.isLead - a.isLead) || a.name.localeCompare(b.name)); // messages go to the leads only
       const want = toWanted && ordered.some((a) => a.id === toWanted) ? toWanted : 0;
       if (want) toWanted = 0;
       const keep = want || Number(to.value) || 0;
       to.replaceChildren(...ordered.map((a) => el("option", { value: String(a.id) },
-        a.name + (a.isRoot ? " (lead)" : a.isLead ? " (sub-lead)" : ""))));
+        `${a.name} (lead)`)));
       const pick = ordered.some((a) => a.id === keep) ? keep : (l ? l.id : 0);
       if (pick) to.value = String(pick);
       const target = agents().find((a) => a.id === Number(to.value));

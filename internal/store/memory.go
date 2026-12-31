@@ -163,6 +163,32 @@ func NormalizeMemoryKey(s string) (string, error) {
 	return k, nil
 }
 
+// ShortenMemorySummary cuts a summary over the limit at a word and puts it whole at the start of the text, so an agent's
+// write is not refused for its length. false = nothing changed: it fits, or the text has no room for it (refused then).
+func ShortenMemorySummary(w *MemoryWrite) bool {
+	full := strings.Join(strings.Fields(w.Summary), " ")
+	r := []rune(full)
+	if len(r) <= MaxMemorySummary {
+		return false
+	}
+	body := strings.TrimSpace(w.Body)
+	if !strings.Contains(body, full) {
+		body = strings.TrimSpace(full + "\n\n" + body)
+	}
+	if len([]rune(body)) > MaxMemoryBody {
+		return false
+	}
+	short := string(r[:MaxMemorySummary-1])
+	if i := strings.LastIndex(short, " "); i > len(short)/2 {
+		short = short[:i]
+	}
+	w.Summary, w.Body = strings.TrimRight(short, " ,;:.(-")+"…", body
+	return true
+}
+
+// MemoryShortenedNote is what the agent is told after ShortenMemorySummary.
+const MemoryShortenedNote = " The summary was over 140 characters: it is shortened in the list, and the whole of it is at the start of the text."
+
 // checkMemoryText validates the summary (required, one line) and the text.
 func checkMemoryText(w *MemoryWrite) error {
 	w.Summary = strings.Join(strings.Fields(w.Summary), " ")

@@ -3,6 +3,7 @@ package appprefs
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -147,6 +148,29 @@ func TestAssistantContextLimit(t *testing.T) {
 	for _, bad := range []int64{-2, 5, 9_999, 1_000_001} {
 		if err := (&Assistant{ContextLimit: bad}).Clean(); err == nil {
 			t.Fatalf("limit %d should be refused", bad)
+		}
+	}
+}
+
+func TestAssistantPersonaClean(t *testing.T) {
+	a := Assistant{Name: "  Ștefan \t <b>🤖</b> ", Persona: " short\nanswers "}
+	if err := a.Clean(); err != nil || a.Name != "Ștefan <b>🤖</b>" || a.Persona != "short\nanswers" {
+		t.Fatalf("%v %+v", err, a)
+	}
+	a = Assistant{Name: "Raphael", Persona: DefaultPersona + "\n"}
+	if err := a.Clean(); err != nil || a.Name != "" || a.DisplayName() != "Raphael" || a.Persona != "" || a.Personality() != DefaultPersona {
+		t.Fatalf("the default name and personality: %v %+v", err, a)
+	}
+	if own := (Assistant{Persona: "Be brief."}); own.Personality() != "Be brief." || len(DefaultPersona) > maxAssistantPersona {
+		t.Fatal("the user's own personality replaces the default, which itself must fit")
+	}
+	ok := Assistant{Name: strings.Repeat("ș", 40), Persona: strings.Repeat("ș", 4000)}
+	if err := ok.Clean(); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Assistant{{Name: strings.Repeat("a", 41)}, {Persona: strings.Repeat("a", 4001)}, {Name: "a\x00b"}, {Name: "\u200b\u200b"}, {Persona: "a\x00b"}} {
+		if bad.Clean() == nil {
+			t.Errorf("accepted %.20q %.20q", bad.Name, bad.Persona)
 		}
 	}
 }

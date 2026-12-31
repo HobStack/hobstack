@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { el, toast, setTopbarMachines } from "./ui.js";
+import { panelPlace, inSidebar } from "./popover-logic.js";
 import { confirmDialog } from "./dialog.js";
 import { settingRow, toggle, sectionHead } from "./app-settings.js";
 import { stateText, dotClass, actions, checkInput, sshTargets, hereText } from "./machines-logic.js";
@@ -13,7 +14,7 @@ const listeners = new Set();
 
 function changed() {
   for (const fn of listeners) fn();
-  drawButton();
+  drawButtons();
 }
 
 // machinesData: the last list (for remote-view.js); onMachines(fn): called on every change, returns the unsubscribe
@@ -231,19 +232,27 @@ export function machinesSettings() {
 
 // ---- the top bar's Machines button ----
 
-const button = el("button", { type: "button", class: "machines-button", title: "Other machines", "aria-label": "Other machines",
-  "aria-haspopup": "true", "aria-expanded": "false", onclick: () => (menu ? close() : open()) });
-let menu = null;
+// Every top bar has its own: a shared one would leave the page on screen for the next one, still hidden while it loads.
+let menu = null, button = null; // the open menu and the button it hangs from
 
-function drawButton() {
+const newButton = () => drawButton(el("button", { type: "button", class: "machines-button", title: "Other machines", "aria-label": "Other machines",
+  "aria-haspopup": "true", "aria-expanded": "false", onclick: (e) => (menu ? close() : open(e.currentTarget)) }));
+
+function drawButtons() {
+  for (const b of document.querySelectorAll(".machines-button")) drawButton(b);
+  if (menu) drawMenu();
+}
+
+function drawButton(button) {
   button.hidden = data.machines.length === 0;
   const live = data.machines.filter((m) => m.state === "connected").length;
   button.replaceChildren(...[el("span", { class: "machines-icon", "aria-hidden": "true" }, "⇄"),
     live ? el("span", { class: "machines-count" }, String(live)) : null].filter(Boolean)); // a null would draw "null"
-  if (menu) drawMenu();
+  return button;
 }
 
 function drawMenu() {
+  if (!button.isConnected) { close(); return; } // its page was redrawn
   menu.replaceChildren(
     ...data.machines.map((m) => el("div", { class: "machines-item" },
       dot(m.state),
@@ -253,21 +262,24 @@ function drawMenu() {
           : m.state === "noapp" ? el("button", { type: "button", class: "btn small", onclick: () => act(m, "start") }, "Start")
             : null)),
     el("a", { class: "machines-manage", href: "#/settings/machines", onclick: close }, "Manage machines"));
+  const at = panelPlace(button.getBoundingClientRect(), { width: menu.offsetWidth, height: menu.offsetHeight },
+    { width: window.innerWidth, height: window.innerHeight }, inSidebar());
+  menu.style.left = `${at.left}px`;
+  menu.style.top = `${at.top}px`;
 }
 
-function open() {
+function open(from) {
+  button = from;
   menu = el("div", { class: "machines-menu", role: "dialog", "aria-label": "Other machines" });
   document.body.append(menu);
-  const r = button.getBoundingClientRect();
-  menu.style.top = `${r.bottom + 6}px`;
-  menu.style.right = `${Math.max(8, window.innerWidth - r.right)}px`;
   button.setAttribute("aria-expanded", "true");
   drawMenu();
   setTimeout(() => document.addEventListener("click", outside, true));
 }
 
 function close() {
-  menu?.remove();
+  if (!menu) return;
+  menu.remove();
   menu = null;
   button.setAttribute("aria-expanded", "false");
   document.removeEventListener("click", outside, true);
@@ -279,7 +291,7 @@ function outside(e) {
 
 // started once from app.js
 export function initMachines() {
-  setTopbarMachines(() => { drawButton(); return button; });
+  setTopbarMachines(newButton);
   window.addEventListener("hashchange", close);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu) close(); });
   loadMachines();

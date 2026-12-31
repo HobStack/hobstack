@@ -230,6 +230,24 @@ func TestDockerRefusedWhileAgentWorks(t *testing.T) {
 	}
 }
 
+// Starting what is stopped is allowed while an agent works, without touching the containers there are.
+func TestDockerUpWhileAgentWorks(t *testing.T) {
+	e := setup(t)
+	fake := fakeDocker(t, fakeConfig, fakePS)
+	p := e.createProject(t, composeFolder(t))
+	e.working(t, p)
+	code, r := e.action(t, dockerPath(p, "up"), map[string]any{"services": []string{"mail"}})
+	if code != http.StatusOK || !r.OK || !strings.Contains(argvLog(t, fake), " up -d --no-recreate mail\n") {
+		t.Fatalf("%d %+v\n%s", code, r, argvLog(t, fake))
+	}
+	for _, action := range []string{"stop", "stop-unchecked"} {
+		body := map[string]any{"files": []string{"compose.yaml"}, "services": []string{"api"}}
+		if code, _ := e.action(t, dockerPath(p, action), body); code != http.StatusConflict {
+			t.Fatalf("%s while an agent works: %d", action, code)
+		}
+	}
+}
+
 func TestDockerRejectsUnknownFile(t *testing.T) {
 	e := setup(t)
 	fakeDocker(t, fakeConfig, fakePS)

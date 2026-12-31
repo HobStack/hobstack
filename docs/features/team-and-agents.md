@@ -91,3 +91,33 @@ a new agent from the canvas opens it); ?tab=team&agent=<id> opens that agent's w
 The agents are no longer listed side by side: row 1 has only the root lead's chip (no avatars, no team dropdown), and the chat
 panel's head is a dropdown (.agent-pick, .agent-pick-name: every agent, working dot, "?" when it asks, Manage team…) instead of the
 row of .strip-agent tabs; workspace.js closeMenus closes it on a press outside.
+
+Done (names for new agents): static/js/agent-names.js (AGENT_NAMES, 419 plain first names, one word each, no everyday English word since names are drawn bold in texts,
+no "You" / "Kai"; before 2026-12-28 a list of funny names); randomAgentName(taken, avoid) picks a free one, otherwise "New agent N". The wizard (new project and per folder) offers the analyst
+20 random free names from the same list (internal/agentnames, names.txt kept equal to agent-names.js by a test; Session.names, the line
+"Names to use for the new agents" in the turn) and its rule says to use them as written. The AI draft gets 10 free names the same way ("Names to choose from"), and add_agent's
+name is optional: without one, team.freeAgentName picks a free name (not in the team nor in open agent requests) and the result
+says it. The New agent page comes with the
+proposed name and the 🎲 dice in the field (another name; it does not count as touched, so the AI draft can replace it); the new agent on the canvas also takes a name from the list.
+
+Done (quick answers): a root lead's (any run but a brainstorm card / handover) or the assistant's final text may end with <replies>a | b</replies> (internal/replies: Ask in the turn, Take takes it out, max 4; migration 092 `choices` on messages / assistant_messages),
+drawn as buttons under the last message (reply-choices.js; app.css hides them once something newer is under it): a press sends that text as the user's own message. store.ShortReplies = the user's habits in the turn: short messages (5 words, 40 characters) they repeat, 60 days,
+no model; one of another project only when used in 2+ projects, and what it answered ("last after") only from this very project.
+
+Done (no internet is not a failure): a run that ends with a network error (runner.IsNetworkError: can't reach the API server, the computer slept) puts its task back in Queued and, when it used no tool, gives its messages back (store.ReturnMessages);
+the project tries again by itself after 30 s, 1, 2, 5, 15 min (team/offline.go), at once when the user writes; one note in the chat says so.
+
+Done (a lead lets the user know): the MCP tool notify_user {text, max 140} (root leads only, any run; team/notify_user.go; the prompt rule howNotify; Claude Code's own PushNotification is denied, it needs Remote Control)
+saves one unseen notice per agent (agent_notices, migration 079; a new one replaces it), gone once a page reports that agent's chat open and focused (viewing.js setChatOpen -> POST /api/app/viewing agent -> team.SeeNotice). Shown by:
+the lead's tab (memberBrief.notice: "!" and the surprised face on that very lead; waitingTabs opens its tab, also beside another lead's), the desktop icon's bubble before the assistant's own phrases (float.js, GET /api/notices, app event
+"notices"; a click opens that chat), a toast for 30 s (also over its own project), the Needs you rows (key n:<id>; not drawn on the board), and a system notification only with no page in front and no bubble (web.noticeSent). While its chat is read, nothing.
+
+Done (a lead's unread message): the final text of a root lead's run, while its chat is not being read, is kept as a notice with message = 1 (team/unread.go, migration 087; never over a notify_user one; opening the chat clears it). The tab: memberBrief.unread -> state "news"
+(the happy face; .ptab-news = a dot without an avatar), a closed tab comes back; no "!", no Needs you row, no toast. The desktop bubble / system notification only once nobody of the project works (tellMessages, 4 s after a run's end).
+
+Done (what projects ask each other stays between them): a root lead's run only for a linked project (a Q- question, or the task of a W- request and the news of its subtasks; team/between.go betweenOf, not when the user wrote in the same turn) ends with no chat message and nothing unread:
+its final text is saved as a reply with the request's task / request_id, which ChatPage leaves out; the turn says so (ask_user / notify_user when the user is needed); agentView.between = the short line in the chat's "is working" block. The lead that asked still tells its user. After notify_user (activeRun.told) the final text is shown in the chat, else the "!" opens a chat that says nothing; stop_task works there without the user on work that same project asked for (askedToStop).
+
+Done (only leads take messages): the user talks to the root leads only. POST /api/agents/{id}/messages answers 400 for an agent with a lead (Kai's message_agent, mods' sendMessage too). workspace.js canTalk /
+leadOf: the dropdown lists the root leads (none shown when there is one), Ask in the code explorer and in the Docker panel goes to a lead; an agent opened with Watch live, a link or its settings has
+"Activity" instead of Chat: the thread to read, with "Write to <lead>" (.chat-watch) instead of the field, no Reply, no New chat. Answers to its questions and comments on its tasks work as before.

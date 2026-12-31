@@ -1,28 +1,35 @@
 import { workRequestBox } from "./project-requests.js";
+import { choicesNode } from "./reply-choices.js";
 import { api, upload } from "./api.js";
 import { resetText, switchChoices, usageLine } from "./usage-logic.js";
 import { openButtons } from "./open-file.js";
 import { openImage, closeImage } from "./image-viewer.js";
 import { pathLinker } from "./paths.js";
+import { LINK, linkTarget } from "./md-link-logic.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
-import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
+import { el, agentAvatar, svg, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
-import { liveRenderer } from "./live.js";
+import { keepAtEnd } from "./chat-end.js";
+import { PAGE, chatPager, watchTop } from "./chat-pages.js";
+import { pickAgentAvatar } from "./avatar-picker.js";
+import { setChatOpen, viewingChanged } from "./viewing.js";
+import { liveNow } from "./live.js";
 import { stagesEditor } from "./stages.js";
 import { moveStage } from "./stage-order.js";
 import { recurringPanel } from "./recurring.js";
 import { recurringHistory } from "./recurring-history.js";
 import { questionBox } from "./questions.js";
-import { stuckBox, refreshStuckAges } from "./stuck.js";
+import { stuckAge, stuckBox, refreshStuckAges } from "./stuck.js";
 import { accessBox } from "./access.js";
 import { agentRequestBox } from "./agent-requests.js";
 import { taskModal } from "./task-modal.js";
+import { taskActions } from "./task-actions.js";
 import { statsView } from "./stats.js";
 import { memoryView } from "./memory.js";
 import { hooksPane } from "./hooks.js";
-import { refreshNeedsBell } from "./needs-bell.js";
+import { refreshNeeds } from "./needs.js";
 import { mapView } from "./map.js";
 import { brainstormView } from "./brainstorm.js";
 import { renderMarkdown, userText, collapsible, setAgentNames, agentText } from "./md.js";
@@ -33,7 +40,8 @@ import { moveAction, moveTask } from "./board-move.js";
 import { heldKey, hookLabel, liveHookText } from "./hooks-logic.js";
 import { deletedPanel } from "./deleted.js";
 import { taskMatcher } from "./omnibox-logic.js";
-import { onPasteFiles, fileThumb, releaseThumb } from "./paste.js";
+import { onPasteFiles, fileThumb, openPicture, pendingFiles, releaseThumb } from "./paste.js";
+import { growField } from "./grow-field.js";
 import { loadAppearance } from "./theme.js";
 import { openStream } from "./sse.js";
 import { modsEvent, projectTabLinks, projectTabView, needsSlot, onPlacesChange } from "./mods.js";
@@ -41,7 +49,11 @@ import { modRoute, splitTaskParam } from "./mods-logic.js";
 import { mountDevbar } from "./devbar.js";
 import { mountTerminal } from "./terminal.js";
 import { confirmDialog } from "./dialog.js";
-import { waitingLine, waitingTag } from "./waiting-logic.js";
+import { afterLine, waitingLine, waitingTag } from "./waiting-logic.js";
+import { workColumn, openedNeed } from "./kai-work.js";
+import { chatNeeds } from "./needs-logic.js";
+import { assistantLayout, onWorkLayout } from "./work-layout.js";
+import { openTab } from "./project-tabs.js";
 import { yourTurn, yoursFirst, inNeeds } from "./your-turn-logic.js";
 
 // long chat messages are shown collapsed: the visible lines (user message / agent code block)
@@ -74,12 +86,23 @@ function saveDrawer(on) {
   try { localStorage.setItem("hobstack-drawer", on ? "1" : "0"); } catch {}
 }
 
+// openChatNext: the next view of the project opens on this agent's chat (a link from Kai's page)
+let chatNext = null;
+// agentChat: the address of an agent's chat: its own page in the assistant layout, else the project (with openChatNext: the panel)
+export function agentChat(projectId, agentId) { return assistantLayout() ? `#/p/${projectId}/chat/${agentId}` : `#/p/${projectId}`; }
+
+// what was typed and not sent, per agent: it waits while the user talks to another one, in this project or in another
+const drafts = new Map();
+export function openChatNext(projectId, agentId) { chatNext = { projectId, agentId }; }
+
 // BRAINSTORM: the Brainstorm tab; kept equal to the server's config.Brainstorm (off there, its routes answer 404).
 // Off, #/p/<id>/brainstorm falls back to the first tab.
 const BRAINSTORM = true;
 
-// The tabs of the project page; the first is the default. The mods' tabs come after them (tab "mod", see mods.js).
+// The tabs of the project page; HOME_TAB is the default. "chat" is an agent's chat as a page (the assistant layout: a lead's
+// page, beside Kai's); the board layout has the chat in the side panel and does not list it. The mods' tabs come after them (tab "mod", see mods.js).
 const ALL_TABS = [
+  { id: "chat", label: "Chat" },
   { id: "tasks", label: "Tasks" },
   { id: "files", label: "Files" },
   { id: "memory", label: "Memory" },
@@ -90,9 +113,12 @@ const ALL_TABS = [
 ];
 const TABS = ALL_TABS.filter((t) => BRAINSTORM || t.id !== "brainstorm");
 
+const HOME_TAB = "tasks";
+
 // parseWorkspaceRoute: the rest of the hash after #/p/3 -> { tab, agentId, taskId, recurringId, topicId, topicView }.
 // #/p/3/brainstorm/4 opens topic 4 in Brainstorm, #/p/3/brainstorm/4/verdict its verdict.
 // The old links #/p/3/agent/7 lead to the Team tab, with agent 7 selected.
+// #/p/3/chat/7 is the chat with agent 7 as a page.
 // #/p/3/tasks/12 opens the modal of task 12 over the board.
 // "?task=12" at the end opens it over any other tab (a mod's tab: hs.openTask), and closing it stays there.
 export function parseWorkspaceRoute(rest) {
@@ -110,9 +136,9 @@ function parseTabRoute(rest) {
   // a mod's tab: #/p/3/mod/<slug>.<id>[/rest]
   const mod = parts[0] === "mod" ? modRoute("#/mod/" + parts.slice(1).join("/")) : null;
   if (mod) return { tab: "mod", mod, agentId: null, taskId: null, recurringId: null, topicId: null, memoryId: null, mapKey: null };
-  const tab = TABS.some((t) => t.id === parts[0]) ? parts[0] : TABS[0].id;
+  const tab = TABS.some((t) => t.id === parts[0]) ? parts[0] : HOME_TAB;
   const num = /^\d+$/.test(parts[1] || "") ? Number(parts[1]) : null;
-  const agentId = tab === "team" ? num : null;
+  const agentId = tab === "team" || tab === "chat" ? num : null;
   const taskId = tab === "tasks" ? num : null;
   // #/p/3/tasks/recurring/5 opens the Run history of recurring task 5 over the board
   const recurringId = tab === "tasks" && parts[1] === "recurring" && /^\d+$/.test(parts[2] || "") ? Number(parts[2]) : null;
@@ -133,7 +159,6 @@ export async function workspaceView(root, projectId, route) {
     selected: null,   // the selected agent (chat and details)
     seen: new Set(),  // the ids of the messages shown in the thread
     delivered: new Set(), // messages already seen as delivered (an old answer no longer marks them "queued")
-    agentFilter: null,  // only one agent's tasks; null = all
     liveRunId: null,
     liveStream: null,
     pending: [],      // files picked for the next message
@@ -162,13 +187,20 @@ export async function workspaceView(root, projectId, route) {
   // a press outside closes the open menus (Open, the chat panel's agent dropdown)
   const closeMenus = (e) => {
     if (!openMenu.contains(e.target)) openMenu.open = false;
-    for (const d of document.querySelectorAll("details.agent-pick[open]")) if (!d.contains(e.target)) d.open = false;
+    for (const d of document.querySelectorAll("details.agent-pick[open], details.chat-who[open]")) if (!d.contains(e.target)) d.open = false;
   };
   document.addEventListener("pointerdown", closeMenus);
   let disposed = false; // the view was closed: we no longer open streams and no longer draw
   // the view is closed if cleanup was called or if #view was emptied in the meantime
   const gone = () => disposed || !header.isConnected;
   state.selected = state.project.agents.some((a) => a.id === route.agentId) ? route.agentId : firstRootId();
+  if (chatNext?.projectId === Number(projectId) && state.project.agents.some((a) => a.id === chatNext.agentId)) {
+    state.selected = chatNext.agentId;
+    state.drawer = true;
+  }
+  chatNext = null;
+  if (state.tab === "chat" && !state.selected) state.tab = HOME_TAB; // no agents yet: nobody to talk to
+  const inChat = () => state.tab === "chat";
   // the shared field in the top bar (omnibox.js): this project's tasks, and its root lead for "Send to <root>"
   const omniCtx = {
     projectId,
@@ -190,6 +222,9 @@ export async function workspaceView(root, projectId, route) {
   let editor = null;     // the form in Details
   let editorKey = "";    // editableKey for the data in the form
   let modal = null;      // the open task's modal (address #/p/<id>/tasks/<taskId>)
+  const { taskAction, assign, decide, deleteTask, assignable, stageName, waitingOn } = taskActions({
+    project: () => state.project, reload: () => reload(), onDeleted: () => { if (boardPanel === "deleted") openDeleted(); },
+  });
   let runHistory = null; // the open Run history modal (address #/p/<id>/tasks/recurring/<id>); not "history", it would hide window.history
 
   const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes("Files");
@@ -243,7 +278,6 @@ export async function workspaceView(root, projectId, route) {
   const boardTools = el("div", { class: "actions" }); // Recurring, Columns
   const pausedNote = el("span", { class: "paused-note", hidden: true });
   const editorSlot = el("div"); // the columns editor, opened on request
-  const folderChips = el("div", { class: "folder-chips", role: "group", "aria-label": "Filter tasks" });
   // search by title (or number: T-215 / 215); the field stays the same between redraws, so it does not lose focus
   const taskSearch = el("input", { type: "search", class: "task-search", placeholder: "Search tasks", "aria-label": "Search tasks by title" });
   taskSearch.addEventListener("input", () => { state.query = taskSearch.value; renderBoard(); });
@@ -252,7 +286,7 @@ export async function workspaceView(root, projectId, route) {
   });
   // the team on the top bar's first row: the root lead's chip (click = chat)
   const teamBox = el("div", { class: "board-team", role: "group", "aria-label": "Team" });
-  const teamActions = el("span", { class: "team-actions" }); // Start / Stop team, next to the team on row 1
+  const teamActions = el("span", { class: "team-actions" }); // Start / Stop team, on row 2 next to Open
   let teamKey = null; // what was drawn last time (the list stays open between refreshes)
   const subsOpen = new Set(); // the groups expanded on the board (root id); they stay on refresh
   let boardPanel = null; // "stages" | "recurring" | "deleted" | null
@@ -276,12 +310,12 @@ export async function workspaceView(root, projectId, route) {
   setupDrop(filesSection, uploadProjectFiles);
   const consoleHead = el("div", { class: "console-head" });
   const thread = el("div", { class: "thread", "aria-live": "polite" });
-  // stickBottom: the user is at the end of the chat (under 120px); if they scrolled up to read, new messages no longer bring them down
-  let stickBottom = true;
-  thread.addEventListener("scroll", () => {
-    stickBottom = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
-  });
+  // the chat stays at its last message; if the user scrolled up to read, new messages no longer bring them down
+  const chatEnd = keepAtEnd(thread);
+  let pager = null; // the older messages of the open chat (chat-pages.js)
+  const checkTop = watchTop(thread, () => pager?.older());
   const input = el("textarea", { rows: 1, "aria-label": "Message" });
+  input.value = drafts.get(state.selected) || "";
   const note = el("span", { class: "hint" });
   const chips = el("div", { class: "chips" });
   const replyBar = el("div", { class: "reply-bar", hidden: true }); // "Replying to <agent>" + the excerpt + ×
@@ -295,12 +329,8 @@ export async function workspaceView(root, projectId, route) {
   const sendBtn = el("button", { type: "submit", class: "btn primary" }, "Send");
   const composer = el("form", { onsubmit: send }, clip, chatPicker, input, sendBtn);
   onPasteFiles(input, addPending);
-  // the field grows with the text (up to max-height from the CSS, then scroll); after sending it returns to one row
-  const grow = () => {
-    input.style.height = "auto";
-    input.style.height = input.scrollHeight + "px";
-  };
-  input.addEventListener("input", grow);
+  const grow = growField(input); // after sending it returns to one row
+  input.addEventListener("input", () => { drafts.set(state.selected, input.value); });
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && state.replyTo) { // Esc drops the reply first (the text stays)
       e.preventDefault();
@@ -322,8 +352,13 @@ export async function workspaceView(root, projectId, route) {
   const threadHint = el("div", { class: "thread-hint" });
   // paths in the chat become links (code files: the explorer at the line, the rest Show in Finder); the server's answers are remembered per chat
   const paths = pathLinker(projectId, () => state.selected, (ref) => toggleExplorer(ref));
-  const quick = el("div", { class: "quick-actions" }); // Ask for status, Give a task, Open T-<nr>
-  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatShare, el("div", { class: "composer" }, replyBar, chips, composer, quick, note));
+  const quick = el("div", { class: "quick-actions" }); // Open T-<nr>, while the agent has a task
+  const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks, the last thing in the conversation, answered there
+  thread.append(chatAsks);
+  const askNodes = new Map(); // key -> its box, kept while the item is open, so a half-typed answer stays
+  const writeBox = el("div", { class: "composer" }, replyBar, chips, composer, quick, note);
+  const watchOnly = el("div", { class: "chat-watch", hidden: true }); // instead of the field, for an agent that is not a root lead
+  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatShare, watchOnly, writeBox);
   // @ in a message: the project's code files (paths relative to the selected agent's folder)
   attachMentions(input, chatBox.querySelector(".composer"), async (q) => {
     const agent = state.selected ? `&agent=${state.selected}` : "";
@@ -345,7 +380,53 @@ export async function workspaceView(root, projectId, route) {
   const consoleBox = el("aside", { class: "console", "aria-label": "Agent panel" },
     el("div", { class: "drawer-top" }, strip, drawerClose),
     consoleHead, panelTabs, detailsBox, chatBox);
-  setupDrop(chatBox, addPending);
+  setupDrop(chatBox, (files) => { if (canTalk(selectedAgent())) addPending(files); });
+
+  // the chat page (#/p/<id>/chat/<agent>): Kai's page for an agent. The panel's own head, list of agents and chat move here
+  // while it is open (placeChat); on the right, the project's work.
+  // no bar above it: a small button in the middle, the agent's picture and name; the rest of the head is its menu
+  const leadName = el("summary", { class: "chat-who-btn", title: "New chat, context, team" });
+  const leadMenu = el("div", { class: "menu-panel chat-who-panel" });
+  const leadWho = el("details", { class: "chat-who" }, leadName, leadMenu);
+  leadWho.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !leadWho.open) return;
+    e.stopPropagation();
+    leadWho.open = false;
+    leadName.focus();
+  });
+  const leadHead = el("header", { class: "kai-head lead-head" }, leadWho);
+  const leadChat = el("section", { class: "kai-chat lead-chat" }, leadHead);
+  const leadPage = el("div", { class: "kai-page lead-page", "data-tab": "chat" });
+  const leadTabs = el("div", { class: "kai-tabs", role: "group", "aria-label": "Chat or work" }, [["chat", "Chat"], ["work", "Work"]].map(([key, label]) =>
+    el("button", { type: "button", "aria-pressed": String(key === "chat"), onclick: (e) => {
+      leadPage.dataset.tab = key;
+      for (const b of leadTabs.children) b.setAttribute("aria-pressed", String(b === e.currentTarget));
+    } }, label)));
+  leadPage.append(leadTabs, leadChat);
+  let workCol = null; // the project's work (kai-work.js), only while the chat page is open
+  function placeChat() {
+    if (inChat() === (chatBox.parentNode === leadChat)) return;
+    if (inChat()) {
+      workCol = workColumn({ projectId: Number(projectId) });
+      leadMenu.append(consoleHead, strip);
+      leadChat.append(chatBox);
+      leadPage.append(workCol.el);
+      writeBox.before(workCol.bar);
+    } else {
+      workCol?.destroy();
+      workCol?.el.remove();
+      workCol?.bar.remove();
+      workCol = null;
+      consoleBox.querySelector(".drawer-top").prepend(strip);
+      panelTabs.before(consoleHead);
+      consoleBox.append(chatBox);
+    }
+    leadWho.open = false;
+    if (selectedAgent()) { renderStrip(); renderConsoleHead(); } // they look different in the two places
+    applyDrawer();
+    grow();
+    scrollDown(true); // moving the thread lost its scroll
+  }
 
   // the Stats tab: the data loads only on entering the tab (no auto-refresh)
   const stats = statsView(projectId, {
@@ -360,7 +441,7 @@ export async function workspaceView(root, projectId, route) {
     newTask: (draft) => openTaskForm(draft), // "Make a task from the selection"
   }) : { el: el("div", { hidden: true }), open() {}, refresh() {}, destroy() {} }; // off: no requests, no badge
   // the Memory tab: loads on first entry, then on "memory" events
-  const memory = memoryView(projectId, { onCode: (start) => toggleExplorer(start) });
+  const memory = memoryView(projectId, { lead: () => state.project?.agents.find((a) => a.isRoot && !a.detached) || null, onCode: (start) => toggleExplorer(start) });
   // the Map tab: the project map's diagrams; a node with a file opens the code explorer (toggleExplorer is hoisted)
   const map = mapView(projectId, { onCode: (start) => toggleExplorer(start) });
   // the Hooks tab: the project's hook rules; built (and loaded) on first entry, then re-read on "hooks" events
@@ -374,8 +455,9 @@ export async function workspaceView(root, projectId, route) {
   // a mod's project tab (mods.js): drawn while it is the open tab
   const modTab = projectTabView(projectId, () => state.project);
   const bodies = {
+    "chat": leadPage,
     "tasks": el("section", { class: "tab-body tasks-body" },
-      el("div", { class: "board-toolbar" }, taskSearch, folderChips, pausedNote, el("span", { class: "grow" }), boardTools, count),
+      el("div", { class: "board-toolbar" }, taskSearch, pausedNote, el("span", { class: "grow" }), boardTools, count),
       editorSlot,
       el("div", { class: "board-row" }, needsBox, board)),
     "files": el("div", { class: "tab-body files-body" }, filesSection),
@@ -398,20 +480,26 @@ export async function workspaceView(root, projectId, route) {
     el("div", { class: "ws-dock" }, terminal.panel, devbar.el));
   root.append(ws);
 
+  setChatOpen(() => (chatBox.isConnected && !chatBox.hidden && (inChat() || state.drawer) ? state.selected : 0));
+
   // setDrawer: opens / closes the right panel (chat and details)
+  // On the chat page there is no panel: the chat is the page.
   function setDrawer(on) {
+    if (inChat()) return;
     state.drawer = on;
     saveDrawer(on);
     applyDrawer();
-    if (on && !chatBox.hidden) scrollDown(true);
+    if (on && !chatBox.hidden) { grow(); scrollDown(true); }
   }
   function applyDrawer() {
-    ws.classList.toggle("drawer-open", state.drawer);
-    consoleBox.hidden = !state.drawer;
+    const on = state.drawer && !inChat();
+    ws.classList.toggle("drawer-open", on);
+    consoleBox.hidden = !on;
+    viewingChanged();
   }
   // openAgent: the agent in the panel, on Chat or Details (top bar, avatars)
   async function openAgent(id, panel) {
-    if (state.drawer && id === state.selected && state.panel === panel) { setDrawer(false); return; }
+    if (!inChat() && state.drawer && id === state.selected && state.panel === panel) { setDrawer(false); return; }
     state.panel = panel;
     setDrawer(true);
     await select(id, panel);
@@ -436,8 +524,8 @@ export async function workspaceView(root, projectId, route) {
     explorerPid = pid;
     explorer = openCodeExplorer({
       projectId: pid, project,
-      // the agent in the panel, if it can receive messages (an unlinked agent does not work): otherwise the root
-      defaultAgentId: state.drawer && state.project.agents.some((a) => a.id === state.selected && !a.detached) ? state.selected : rootId,
+      // the lead in the panel, otherwise the root
+      defaultAgentId: (state.drawer || inChat()) && canTalk(selectedAgent()) ? state.selected : rootId,
       onAsk: prefillChat,
       onClose: () => { explorer = null; },
       start,
@@ -446,7 +534,8 @@ export async function workspaceView(root, projectId, route) {
 
   // prefillChat: the open agent's chat, with text at the start of the field (the typed text stays after it)
   async function prefillChat(agentId, text) {
-    if (!(state.drawer && state.selected === agentId && state.panel === "chat")) await openAgent(agentId, "chat");
+    agentId = leadOf(agentId);
+    if (!((state.drawer || inChat()) && state.selected === agentId && state.panel === "chat")) await openAgent(agentId, "chat");
     input.value = text + input.value.replace(/^\s+/, "");
     input.setSelectionRange(text.length, text.length);
     input.dispatchEvent(new Event("input", { bubbles: true })); // the field's height, the draft
@@ -473,6 +562,7 @@ export async function workspaceView(root, projectId, route) {
     renderBoard();
     renderConsoleHead();
     renderChatShare();
+    renderChatAsks();
     renderNeeds();
     renderDetails();
   }
@@ -490,7 +580,7 @@ export async function workspaceView(root, projectId, route) {
     const task = q.taskId ? p.tasks.find((t) => t.id === q.taskId) : null;
     return questionBox(q, {
       agentName: agent ? agent.name : "Agent",
-      avatar: agent ? avatar(agent.name, kindOf(agent), 20) : null,
+      avatar: agent ? agentAvatar(agent, 20) : null,
       taskRef: task ? ref(task) : null,
       onDone: reload,
     });
@@ -574,6 +664,59 @@ export async function workspaceView(root, projectId, route) {
     });
   }
 
+  // needBox: the box of a thing that waits on the user, on the board and at the end of the chat (kinds: needs-logic.js chatNeeds)
+  const agentOf = (id) => state.project.agents.find((a) => a.id === id);
+  const needBox = {
+    account: accountNode, limit: limitNode, question: questionNode, access: accessNode, agent: agentReqNode,
+    mcp: (r) => mcpRequestBox(r, { agent: agentOf(r.agentId), onDone: reload }),
+    hook: (r) => hookRequestBox(r, { agent: agentOf(r.agentId), stages: state.project.stages || [], folders: state.project.folders || [], onDone: reload }),
+    mod: (r) => modRequestBox(r, { agent: agentOf(r.agentId), onDone: reload }),
+    work: (r) => workRequestBox(r, { onDone: reload }),
+    library: (p) => libraryProposalBox(p, { onDone: reload }),
+  };
+
+  // renderChatAsks: on the chat page, all that waits on the user and belongs to no task, after the last message (on the
+  // board it is in Needs you). Only the boxes that come or go change, so a typed answer is not lost.
+  function renderChatAsks() {
+    if (!inChat()) return;
+    const open = chatNeeds(state.project, state.selected);
+    workCol?.skipInBar(open.map((x) => `${projectId}/${x.need}`)); // they are right here
+    const keys = new Set(open.map((x) => x.key));
+    for (const key of [...askNodes.keys()]) if (!keys.has(key)) askNodes.delete(key);
+    const nodes = open.map((x) => {
+      if (!askNodes.has(x.key)) {
+        const box = needBox[x.kind](x.item);
+        box.dataset.need = `${projectId}/${x.need}`;
+        askNodes.set(x.key, box);
+      }
+      const node = askNodes.get(x.key); // kept with what is typed in it; only the agent's avatar may have changed
+      const a = agentOf(x.item.agentId);
+      if (a && (x.kind === "question" || x.kind === "access")) node.querySelector(".avatar")?.replaceWith(agentAvatar(a, 20));
+      return node;
+    });
+    if (nodes.length === chatAsks.children.length && nodes.every((n, i) => n === chatAsks.children[i])) return;
+    for (const n of [...chatAsks.children]) if (!nodes.includes(n)) n.remove();
+    nodes.forEach((n, i) => { if (chatAsks.children[i] !== n) chatAsks.insertBefore(n, chatAsks.children[i] || null); });
+    chatAsks.hidden = !nodes.length;
+    scrollDown();
+    showNeed();
+  }
+
+  // showNeed: brings the box of the row of Needs you just pressed (kai-work.js openedNeed) into view; false = it is not here
+  function showNeed() {
+    const box = openedNeed.key && [...chatAsks.children].find((n) => n.dataset.need === openedNeed.key);
+    if (!box) return false;
+    openedNeed.key = "";
+    leadTabs.firstElementChild.click(); // a narrow window shows the chat or the work
+    box.scrollIntoView({ block: "nearest" });
+    box.classList.remove("need-here");
+    void box.offsetWidth; // the mark starts again
+    box.classList.add("need-here");
+    return true;
+  }
+  // pressed in the work column of this very chat: nothing to open
+  leadPage.addEventListener("click", (e) => { if (e.target.closest("a.kai-need") && showNeed()) e.preventDefault(); });
+
   // openDetails: "Open <agent>" from Needs you stays on the current page and opens the agent's panel on Details
   // (Cmd/Ctrl/Shift/middle click go to the link, in a new tab)
   function openDetails(href, e) {
@@ -581,6 +724,7 @@ export async function workspaceView(root, projectId, route) {
     const id = Number(href.split("/").pop());
     if (!state.project.agents.some((a) => a.id === id)) return; // agent gone: the link leads to Team
     e?.preventDefault();
+    if (inChat()) { location.hash = `#/p/${projectId}/edit?tab=team&agent=${id}`; return; } // no panel there
     state.panel = "details";
     setDrawer(true);
     select(id, "details").then(renderHeader);
@@ -648,8 +792,8 @@ export async function workspaceView(root, projectId, route) {
     const hookReqs = state.project.hookRequests || [];
     const total = moved.size + modReqs.length + hookReqs.length + mcpReqs.length + proposals.length + questions.length + fills.length + stuck.length + access.length + agentReqs.length + workReqs.length + (state.project.accountError ? 1 : 0) + (state.project.usage?.waiting ? 1 : 0);
     needsTitle.replaceChildren(el("span", {}, "Needs you"), el("span", { class: "col-count" }, total));
-    // the bell on the top bar counts the same lists: re-read it now, not at its next 15 s tick
-    if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeedsBell();
+    // the tabs and the work columns read the same lists: re-read it now, not at its next 15 s tick
+    if (lastNeedsTotal !== null && total !== lastNeedsTotal) refreshNeeds();
     lastNeedsTotal = total;
     needsBox.hidden = !total && !modNeeds.has();
     const qKey = questions.map((q) => q.id).join(",");
@@ -681,27 +825,27 @@ export async function workspaceView(root, projectId, route) {
     const mKey = mcpReqs.map((r) => r.id).join(",");
     if (mKey !== mcpReqKey) {
       mcpReqKey = mKey;
-      mcpReqList.replaceChildren(...mcpReqs.map((r) => mcpRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), onDone: reload })));
+      mcpReqList.replaceChildren(...mcpReqs.map(needBox.mcp));
     }
     const hKey = hookReqs.map((r) => r.id).join(",");
     if (hKey !== hookReqKey) {
       hookReqKey = hKey;
-      hookReqList.replaceChildren(...hookReqs.map((r) => hookRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), stages: state.project.stages || [], folders: state.project.folders || [], onDone: reload })));
+      hookReqList.replaceChildren(...hookReqs.map(needBox.hook));
     }
     const dKey = modReqs.map((r) => `${r.id}:${r.version}`).join(",");
     if (dKey !== modReqKey) {
       modReqKey = dKey;
-      modReqList.replaceChildren(...modReqs.map((r) => modRequestBox(r, { agent: state.project.agents.find((a) => a.id === r.agentId), onDone: reload })));
+      modReqList.replaceChildren(...modReqs.map(needBox.mod));
     }
     const wKey = workReqs.map((r) => r.id).join(",");
     if (wKey !== workReqKey) {
       workReqKey = wKey;
-      workReqList.replaceChildren(...workReqs.map((r) => workRequestBox(r, { onDone: reload })));
+      workReqList.replaceChildren(...workReqs.map(needBox.work));
     }
     const lKey = proposals.map((p) => p.id).join(",");
     if (lKey !== libraryKey) {
       libraryKey = lKey;
-      libraryList.replaceChildren(...proposals.map((p) => libraryProposalBox(p, { onDone: reload })));
+      libraryList.replaceChildren(...proposals.map(needBox.library));
     }
     const u = state.project.usage;
     const acKey = (state.project.accountError ? `${state.project.accountName}:${state.project.accountError}` : "")
@@ -715,8 +859,9 @@ export async function workspaceView(root, projectId, route) {
   // renderChatShare: the selected agent's open Library proposals (the "Share to ... library?" card);
   // redrawn only when the set changes (the agent or the proposals)
   function renderChatShare() {
-    const mine = state.selected ? (state.project.libraryProposals || []).filter((p) => p.madeByAgentId === state.selected) : [];
-    const key = state.selected + ":" + mine.map((p) => p.id).join(",");
+    // the lead's own page has them above the field already (chatNeeds)
+    const mine = state.selected && !inChat() ? (state.project.libraryProposals || []).filter((p) => p.madeByAgentId === state.selected) : [];
+    const key = state.selected + ":" + mine.map((p) => `${p.id}/${p.update?.id || ""}`).join(",");
     if (key === chatShareKey) return;
     chatShareKey = key;
     chatShare.hidden = !mine.length;
@@ -728,25 +873,27 @@ export async function workspaceView(root, projectId, route) {
   function renderTabs() {
     ws.dataset.tab = state.tab;
     tabsNav.replaceChildren(
-      ...TABS.map((t) => el("a", {
-      class: "tab", href: `#/p/${projectId}/${t.id}`,
+      ...TABS.filter((t) => t.id !== "chat" || (assistantLayout() && state.selected) || inChat()).map((t) => el("a", {
+      class: "tab", href: `#/p/${projectId}/${t.id}` + (t.id === "chat" ? `/${state.selected}` : ""),
       "aria-current": t.id === state.tab ? "page" : null,
     }, t.label, t.id === "brainstorm" && bsBadge
       ? el("span", { class: "tab-badge", title: `${bsBadge} ${bsBadge === 1 ? "topic waits" : "topics wait"} on you` }, bsBadge) : null)),
       ...projectTabLinks(projectId, state.project, state.tab === "mod" ? `${state.mod.slug}.${state.mod.id}` : null));
     for (const [id, body] of Object.entries(bodies)) body.hidden = id !== state.tab;
+    placeChat();
     // Done fits the window only while the board is on screen: refit when you come back to Tasks
     if (state.tab === "tasks" && fitTab !== "tasks" && state.project) refitDone();
     fitTab = state.tab;
     const panel = state.panel;
-    panelTabs.replaceChildren(...[["details", "Details"], ["chat", "Chat"]].map(([id, label]) =>
+    panelTabs.replaceChildren(...[["details", "Details"], ["chat", canTalk(selectedAgent()) ? "Chat" : "Activity"]].map(([id, label]) =>
       el("button", {
         type: "button", role: "tab", class: "panel-tab", "aria-selected": String(panel === id),
         onclick: () => { state.panel = id; renderTabs(); if (id === "chat") scrollDown(true); },
       }, label)));
     consoleBox.classList.toggle("on-details", panel === "details"); // the thread hint is only for chat
     detailsBox.hidden = panel !== "details";
-    chatBox.hidden = panel !== "chat";
+    chatBox.hidden = panel !== "chat" && !inChat();
+    if (!chatBox.hidden) grow();
   }
 
   // renderStrip: the agent the panel shows, as a dropdown (the agents are not listed side by side)
@@ -755,23 +902,31 @@ export async function workspaceView(root, projectId, route) {
     const marks = (x) => [
       openQuestionOf(x.id) ? el("span", { class: "ask-mark", title: "Waiting for your answer" }, "?") : null,
       (x.status || "").toLowerCase() === "working" ? el("span", { class: "dot working", title: "Working" }) : null];
+    const leads = state.project.agents.filter(canTalk); // who the user talks to; an agent opened to be watched is not in the list
+    const rows = [
+      leads.length > 1 || a && !canTalk(a) ? el("span", { class: "menu-label" }, leads.length > 1 ? "Leads" : "Lead") : null,
+      (leads.length > 1 || a && !canTalk(a) ? leads : []).map((x) => el("button", {
+        type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
+        "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
+        onclick: () => { for (const d of [strip.querySelector("details"), leadWho]) if (d) d.open = false; select(x.id); },
+      }, agentAvatar(x, 22),
+        el("span", { class: "grow agent-pick-row" }, el("span", {}, x.name), x.role ? el("span", { class: "agent-pick-role" }, x.role) : null),
+        ...marks(x))),
+      el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")];
+    if (inChat()) { // inside the name's menu: the list itself
+      const at = strip.firstElementChild?.scrollTop || 0;
+      strip.replaceChildren(el("div", { class: "filter-panel agent-pick-panel" }, rows));
+      strip.firstElementChild.scrollTop = at;
+      return;
+    }
     const wasOpen = !!strip.querySelector("details[open]");
     const pick = el("details", { class: "menu agent-pick" },
       el("summary", { class: "agent-pick-btn", title: "Choose who you talk to", "aria-label": "Choose the agent" },
-        a ? avatar(a.name, kindOf(a), 22) : null,
+        a ? agentAvatar(a, 22) : null,
         el("span", { class: "agent-pick-name" }, a ? a.name : "Choose an agent"),
         ...(a ? marks(a) : []),
         el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "▾")),
-      el("div", { class: "menu-panel filter-panel agent-pick-panel" },
-        el("span", { class: "menu-label" }, "Team"),
-        state.project.agents.map((x) => el("button", {
-          type: "button", class: "filter-item" + (x.id === state.selected ? " selected" : ""),
-          "aria-pressed": String(x.id === state.selected), title: x.role || x.name,
-          onclick: () => { pick.open = false; select(x.id); },
-        }, avatar(x.name, kindOf(x), 22),
-          el("span", { class: "grow agent-pick-row" }, el("span", {}, x.name), x.role ? el("span", { class: "agent-pick-role" }, x.role) : null),
-          ...marks(x))),
-        el("a", { class: "filter-item agent-pick-manage", href: `#/p/${projectId}/edit?tab=team` }, "Manage team…")));
+      el("div", { class: "menu-panel filter-panel agent-pick-panel" }, rows));
     strip.replaceChildren(pick);
     if (wasOpen) pick.open = true;
   }
@@ -816,7 +971,17 @@ export async function workspaceView(root, projectId, route) {
 
   // syncHash: on Team, the address contains the selected agent (refresh keeps it).
   // replaceState does not trigger hashchange, so it does not go through the router.
+  // On the chat page it contains the agent talked to, and the project's tab follows it (project-tabs.js).
   function syncHash() {
+    if (inChat() && state.selected) {
+      // the user may have left while this page was loading: the address is another page's now
+      if (gone() || !new RegExp(`^#/p/${projectId}/chat(/|\\?|$)`).test(location.hash)) return;
+      const { rest, taskId } = splitTaskParam(location.hash);
+      const at = `#/p/${projectId}/chat/${state.selected}`;
+      if (rest !== at) history.replaceState(null, "", at + (taskId ? `?task=${taskId}` : ""));
+      openTab(Number(projectId), at);
+      return;
+    }
     if (state.tab !== "team" || !state.selected) return;
     const want = `#/p/${projectId}/team/${state.selected}`;
     if (location.hash !== want) history.replaceState(null, "", want);
@@ -824,6 +989,7 @@ export async function workspaceView(root, projectId, route) {
 
   // update: the route changed within the same project (another tab or another agent)
   async function update(r) {
+    if (r.tab === "chat" && !state.project.agents.length) r = { ...r, tab: HOME_TAB };
     syncModal(r.taskId);
     syncHistory(r.recurringId);
     if (r.tab === "team" && state.tab !== "team") state.panel = "details"; // entering Team shows Details
@@ -831,6 +997,13 @@ export async function workspaceView(root, projectId, route) {
     const enteringStats = r.tab === "stats" && state.tab !== "stats";
     state.tab = r.tab;
     state.mod = r.mod || null;
+    if (r.tab === "chat") {
+      const agent = state.project.agents.some((a) => a.id === r.agentId) ? r.agentId : firstRootId();
+      if (agent !== state.selected) await select(agent, "chat");
+    }
+    renderStrip();
+    renderConsoleHead();
+    renderChatAsks();
     renderNeeds(); // the "N need you" label in the top bar appears only outside the board
     if (r.tab === "team" && r.agentId && r.agentId !== state.selected) {
       if (!state.project.agents.some((a) => a.id === r.agentId)) { renderTabs(); return; }
@@ -862,7 +1035,6 @@ export async function workspaceView(root, projectId, route) {
     if (folders.some((f) => String(f.id) === keep)) openFolder.value = keep;
     openFolder.hidden = folders.length < 2;
     openFolderLabel.hidden = openFolder.hidden;
-    // team-start / team-stop: hooks for the rail navigation (layouts.css), which draws them as icons
     teamActions.replaceChildren(p.paused
       ? el("button", { type: "button", class: "btn team-start", title: "The team is paused: agents answer your messages but don't pick up tasks until you start it.",
         onclick: () => projectAction("resume") }, "Start team")
@@ -872,11 +1044,10 @@ export async function workspaceView(root, projectId, route) {
       header.append(projectTopbar({
         sections: tabsNav,
         team: teamBox,
-        teamActions,
         omni: () => (gone() ? null : omniCtx),
-        right: [openMenu,
-          el("a", { class: "btn ghost btn-with-icon", href: `#/p/${projectId}/edit`, title: "Goal, shared context, folders, linked projects" },
-            menuIcon("settings"), "Settings"),
+        right: [teamActions, openMenu,
+          el("a", { class: "btn ghost btn-with-icon", href: `#/p/${projectId}/edit`, "aria-label": "Settings", title: "Goal, shared context, folders, linked projects" },
+            menuIcon("settings"), el("span", { class: "set-label" }, "Settings")),
           el("button", { type: "button", class: "btn primary", onclick: newTaskFromTop }, "+ Task")],
       }));
     }
@@ -889,7 +1060,7 @@ export async function workspaceView(root, projectId, route) {
     const rootId = firstRootId();
     const agents = [...list].sort((a, b) => (b.id === rootId) - (a.id === rootId));
     const paused = !!state.project.paused;
-    const key = JSON.stringify([paused, agents.map((a) => [a.id, a.name, a.role, kindOf(a), working(a)])]);
+    const key = JSON.stringify([paused, agents.map((a) => [a.id, a.name, a.role, a.avatar, kindOf(a), working(a)])]);
     if (key === teamKey) return;
     teamKey = key;
     const root = agents.find((a) => a.id === rootId);
@@ -897,9 +1068,9 @@ export async function workspaceView(root, projectId, route) {
     if (root) {
       const label = paused ? "paused" : working(root) ? "working" : "idle";
       chip = el("button", {
-        type: "button", class: `team-root s-${label}`, title: `${root.name} (${label}): chat`,
+        type: "button", class: `team-root s-${label}`, "data-tip": root.name, "data-tip-sub": state.project.name, "data-tip-more": label, title: `${root.name} (${label}): chat`,
         "aria-label": `Chat with ${root.name}`, onclick: () => openAgent(root.id, "chat"),
-      }, avatar(root.name, kindOf(root), 26), el("span", { class: "team-state" }, label),
+      }, agentAvatar(root, 26, "team"), el("span", { class: "team-state" }, label),
         // a chat bubble + "Chat": a click on the chip opens the chat with the root lead
         el("span", { class: "team-chat" },
           svg("svg", { viewBox: "0 0 16 16", width: 14, height: 14, "aria-hidden": "true" },
@@ -954,18 +1125,6 @@ export async function workspaceView(root, projectId, route) {
     const p = state.project;
     const byId = new Map(p.agents.map((a) => [a.id, a]));
     const stages = p.stages || [];
-    if (!p.agents.some((a) => a.id === state.agentFilter)) state.agentFilter = null;
-    // Filter: the chosen agent; the menu is a new <details> on every draw, so it closes by itself
-    const who = p.agents.find((a) => a.id === state.agentFilter);
-    const filter = el("details", { class: "menu board-filter" },
-      el("summary", { class: "seg" + (who ? " active" : "") }, who ? `Assignee: ${who.name}` : "Filter"),
-      el("div", { class: "menu-panel filter-panel" },
-        el("span", { class: "menu-label" }, "Assignee"),
-        [null, ...p.agents].map((a) => el("button", {
-          type: "button", class: "filter-item" + ((a?.id ?? null) === state.agentFilter ? " on" : ""),
-          onclick: () => { state.agentFilter = a ? a.id : null; renderBoard(); },
-        }, a ? [avatar(a.name, kindOf(a), 20), a.name] : "Everyone"))));
-    folderChips.replaceChildren(filter); // only Filter (the agent): All tasks / Mine / the folders were removed
     const usage = usageLine(p.usage);
     pausedNote.hidden = !p.paused && usage?.kind !== "moved";
     // paused by HobStack (an agent could not start): the reason, so Start team is not a mystery loop
@@ -986,8 +1145,7 @@ export async function workspaceView(root, projectId, route) {
       pausedNote.replaceChildren(el("span", { class: "dot" }), usage.text,
         ...(usage.back != null ? [". ", el("button", { type: "button", class: "link-btn", onclick: () => switchAccount(home) }, "Switch back now")] : []));
     }
-    const matches = taskMatcher(state.query);
-    const passes = (t) => (!state.agentFilter || t.assigneeId === state.agentFilter) && matches(t);
+    const passes = taskMatcher(state.query);
     // only in Done are tasks grouped (tree or work thread, from the finished tasks); in
     // the other columns each task has its own card, in its status column
     const single = (t) => ({ root: t, subs: [], follows: [] });
@@ -1163,7 +1321,7 @@ export async function workspaceView(root, projectId, route) {
         el("span", { class: "col-title" }, title, stage?.kind === "check" && el("span", { class: "tag col-kind" }, "check")),
         el("span", { class: "col-count" }, items.length)),
       stage && el("div", { class: "col-agents" },
-        agents.length ? agents.map((a) => avatar(a.name, kindOf(a), 18)) : el("span", { class: "badge-blocked" }, "no agents")),
+        agents.length ? agents.map((a) => agentAvatar(a, 18)) : el("span", { class: "badge-blocked" }, "no agents")),
       el("div", { class: "col-cards" },
         visible.map((g) => groupCard(g, byId)),
         hidden > 0 ? el("button", {
@@ -1410,10 +1568,10 @@ export async function workspaceView(root, projectId, route) {
   // stopItem: "Stop" on a task in progress (or queued, not yet started), "Resume" on a stopped one; otherwise nothing.
   function stopItem(t, pick) {
     if (t.status === "queued" && t.stopped) {
-      return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "resume")) }, "Resume");
+      return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "resume")) }, t.held ? "Approve" : "Resume");
     }
     const working = (state.project.agents || []).some((a) => a.workingTaskId === t.id);
-    if (working || t.status === "queued") {
+    if (working || t.command || t.status === "queued") {
       return el("button", { type: "button", role: "menuitem", onclick: pick(() => taskAction(t, "stop")) }, "Stop");
     }
     return null;
@@ -1546,46 +1704,7 @@ export async function workspaceView(root, projectId, route) {
     });
   }
 
-  // deleteTask: deletes (archives) the task with its sub-tasks, after confirmation; toast with Undo.
-  // Used by the card menu and by the modal (actions.deleteTask). Returns true if it was deleted.
-  async function deleteTask(t) {
-    const tasks = state.project.tasks || [];
-    // the sub-tasks in the group, at any depth (the server archives the whole tree)
-    const subs = new Set();
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const x of tasks) {
-        if (x.id !== t.id && !subs.has(x.id) && (x.parentTaskId === t.id || subs.has(x.parentTaskId))) { subs.add(x.id); grew = true; }
-      }
-    }
-    const ids = new Set([t.id, ...subs]);
-    const busy = (state.project.agents || []).find((a) => ids.has(a.workingTaskId));
-    const n = subs.size;
-    let msg = `Delete T-${t.number}` + (n ? ` and its ${n} ${n === 1 ? "subtask" : "subtasks"}` : "") +
-      `? You can restore ${n ? "them" : "it"} from Deleted.`;
-    if (busy) msg += `\n${busy.name} is working on it; the run will be stopped.`;
-    if (!(await confirmDialog(msg, { ok: "Delete", danger: true }))) return false;
-    try {
-      await api(`/api/tasks/${t.id}`, { method: "DELETE" });
-    } catch (err) { toast(err.message); return false; }
-    toast(`Deleted T-${t.number}`, "ok", { label: "Undo", onClick: async () => {
-      try {
-        await api(`/api/tasks/${t.id}/restore`, { method: "POST" });
-        await reload();
-        if (boardPanel === "deleted") openDeleted();
-      } catch (err) { toast(err.message); }
-    } });
-    await reload();
-    if (boardPanel === "deleted") openDeleted();
-    return true;
-  }
 
-  // the agents that can take a task: the linked ones; in a stage, only those in the stage
-  function assignable(stageId) {
-    const p = state.project;
-    const stage = stageId && (p.stages || []).find((s) => s.id === stageId);
-    return p.agents.filter((a) => !a.detached && (!stage || stage.agentIds.includes(a.id)));
-  }
 
   // openTaskForm: the New task window (a modal). Assignee: an agent (standard path) or a stage
   // ("stage:<id>", the first free agent in the stage takes it); stageId / agentId preselect it.
@@ -1607,9 +1726,10 @@ export async function workspaceView(root, projectId, route) {
         stages.map((s) => el("option", { value: "stage:" + s.id }, s.name + (s.agentIds.length ? "" : " \u00b7 no agents")))) : null);
     const pickedStage = () => (who.value.startsWith("stage:") ? Number(who.value.slice(6)) : 0);
     const end = p.autonomy ? "the root lead decides at the end (full autonomy)." : "you decide at the end.";
+    const hold = el("input", { type: "checkbox", onchange: () => { whoHint.textContent = assignHint(); } });
     const assignHint = () => {
       const st = stages.find((s) => s.id === pickedStage());
-      return (st ? `The task enters ${st.name} and moves through the next columns; ` : "The agent picks it up automatically; ") + end;
+      return (st ? `The task enters ${st.name} and moves through the next columns; ` : hold.checked ? "The agent picks it up after your OK; " : "The agent picks it up automatically; ") + end;
     };
     const whoHint = el("span", {}, assignHint());
     // the files for the agent: picked with the button or dragged onto the form, sent multipart on Add
@@ -1626,6 +1746,7 @@ export async function workspaceView(root, projectId, route) {
       field("Title", title), field("Description", description), field("Done when", doneWhen),
       el("div", { class: "field" }, el("label", { for: "tf-attach-btn" }, "Files"), attach, fileList),
       field("Assignee", who, whoHint),
+      el("label", { class: "tf-hold" }, hold, el("span", {}, "Wait for my OK", el("small", {}, "It stays in Queued and no agent starts it until you press Approve."))),
       el("div", { class: "actions" }, el("span", { class: "grow" }),
         el("button", { type: "button", class: "btn", onclick: () => close() }, "Cancel"), addBtn));
     setupDrop(form, addFiles);
@@ -1671,7 +1792,7 @@ export async function workspaceView(root, projectId, route) {
     }
     function drawFiles() {
       fileList.replaceChildren(...files.map((f, i) => el("li", { class: "tf-file" },
-        fileThumb(f),
+        f.type.startsWith("image/") ? el("button", { type: "button", class: "pic-open", title: "See it", "aria-label": `See ${f.name}`, onclick: () => openPicture(files, f) }, fileThumb(f)) : null,
         el("span", { class: "tf-file-name", title: f.name }, f.name),
         el("span", { class: "hint" }, fileSize(f.size)),
         el("button", { type: "button", class: "tf-remove", "aria-label": `Remove ${f.name}`, title: "Remove",
@@ -1699,12 +1820,13 @@ export async function workspaceView(root, projectId, route) {
           fd.append("assigneeId", String(Number(who.value) || 0));
           fd.append("stageId", String(pickedStage()));
           fd.append("doneWhen", doneLines().join("\n"));
+          fd.append("hold", String(hold.checked));
           for (const f of files) fd.append("files", f);
           await upload(path, fd);
         } else {
           await api(path, { method: "POST", body: {
             title: title.value.trim(), description: description.value.trim(), assigneeId: Number(who.value) || 0,
-            stageId: pickedStage(), doneWhen: doneLines(),
+            stageId: pickedStage(), doneWhen: doneLines(), hold: hold.checked,
           } });
         }
         close();
@@ -1722,45 +1844,8 @@ export async function workspaceView(root, projectId, route) {
     return `${(n / (1 << 20)).toFixed(1)} MB`;
   }
 
-  // assign: the user moves a waiting or blocked task to another agent
-  async function assign(t, agentId) {
-    try {
-      await api(`/api/tasks/${t.id}/assign`, { method: "POST", body: { agentId } });
-      await reload();
-      return true;
-    } catch (err) { toast(err.message); await reload(); return false; }
-  }
 
-  // decide: the user decides a task they created, that arrived after the last stage.
-  // feedback is required for send_back (written in the modal). Returns true if it succeeded.
-  // answers: the answers to the task's questions ([{ id, choices, other }], from decide.js); Send back
-  // needs text or at least one answer.
-  async function decide(t, action, feedback = "", answers = []) {
-    if (action === "send_back" && !feedback.trim() && !answers.length) {
-      toast(`Write what needs to change in ${ref(t)}.`);
-      return false;
-    }
-    try {
-      await api(`/api/tasks/${t.id}/decide`, { method: "POST", body: { action, feedback, answers } });
-      await reload();
-      return true;
-    } catch (err) { toast(err.message); return false; }
-  }
 
-  // stageName: who a task in review waits on (the assignee's reviewer, otherwise the creator, otherwise the boss)
-  // In autonomous mode, a task from the board is decided by the assignee's root (if it is not the assignee itself).
-  function stageName(t, who, byId) {
-    if (t.byUser && !state.project.autonomy) return "you";
-    if (t.byUser && t.reviewStage !== "reviewer") {
-      let root = who;
-      for (const seen = new Set(); root?.parentId && !seen.has(root.id);) { seen.add(root.id); root = byId.get(root.parentId) || root; }
-      return root && root.id !== who?.id ? root.name : "you";
-    }
-    const target = t.reviewStage === "reviewer"
-      ? byId.get(who?.reviewerId)
-      : byId.get(t.creatorId) || byId.get(who?.parentId);
-    return target ? target.name : null;
-  }
 
   // taskCard: the compact card on the board; click / Enter / Space opens the modal
   // (through the address, so refresh and Back work). On top the labels (linked project,
@@ -1823,12 +1908,13 @@ export async function workspaceView(root, projectId, route) {
 
   // hookStopControl: the "Stop" on a running hook's card label. The card is a draggable <button>, so this is a
   // span with role=button: its click must not open the modal, and pressing on it must not start a drag.
-  function hookStopControl(h) {
+  function hookStopControl(h) { return stopControl(`Stop hook "${h.name}"?`, "Stop hook", `/api/hook-runs/${h.runId}/stop`); }
+  function stopControl(ask, ok, path) {
     const stop = async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (!(await confirmDialog(`Stop hook "${h.name}"?`, { ok: "Stop hook", danger: true }))) return;
-      try { await api(`/api/hook-runs/${h.runId}/stop`, { method: "POST" }); } catch (err) { toast(err.message); }
+      if (!(await confirmDialog(ask, { ok, danger: true }))) return;
+      try { await api(path, { method: "POST" }); } catch (err) { toast(err.message); }
     };
     // the card would start a drag from this press: turn it off until the press ends
     const noDrag = (e) => {
@@ -1840,7 +1926,7 @@ export async function workspaceView(root, projectId, route) {
       window.addEventListener("pointerup", back, true);
     };
     return el("span", {
-      class: "hook-stop", role: "button", tabindex: "0", title: "Stop this hook",
+      class: "hook-stop", role: "button", tabindex: "0", title: ok,
       onclick: stop, onpointerdown: noDrag,
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") stop(e); },
     }, "Stop");
@@ -1863,7 +1949,10 @@ export async function workspaceView(root, projectId, route) {
     let line = null;
     if (yours) line = null;
     else if (blocked) line = el("span", { class: "task-line bad" }, "Blocked");
+    else if (t.status === "queued" && t.held) line = el("span", { class: "task-line warn", title: "No agent starts it before you approve it: Approve in ⋯ or in the task" }, "Waits for your OK");
     else if (t.status === "queued" && t.stopped) line = el("span", { class: "task-line warn", title: "You stopped it. Resume it from ⋯ or drag it to Queued." }, "Stopped by you");
+    else if (afterLine(t, state.project.tasks))
+      line = el("span", { class: "task-line waiting-projects", title: "It starts by itself once they are Done" }, el("span", { class: "dot waiting-projects" }), afterLine(t, state.project.tasks));
     else if (working) line = el("span", { class: "task-line working" }, el("span", { class: "dot working" }), `${worker.name} \u00b7 working`);
     else if ((state.project.fillIns || []).some((f) => f.taskId === t.id)) line = el("span", { class: "task-line warn" }, "Waiting on you");
     // says what there is to do: Accept / Send back are in the modal (with the questions from Decide, if any)
@@ -1872,6 +1961,10 @@ export async function workspaceView(root, projectId, route) {
     else if (t.status === "in_progress" && waitingLine(t.waitingOn))
       line = el("span", { class: "task-line waiting-projects", title: "It asked linked projects for work and continues when they deliver" },
         el("span", { class: "dot waiting-projects" }), waitingLine(t.waitingOn));
+    else if (t.status === "in_progress" && t.command)
+      line = el("span", { class: "task-line waiting-projects", title: t.command.command },
+        el("span", { class: "dot waiting-projects" }), el("span", {}, `Waiting: ${t.command.label} \u00b7 `, el("span", { class: "stuck-age", "data-since": t.command.startedAt }, stuckAge(t.command.startedAt))),
+        stopControl(`Stop ${t.command.label}? The task waits until you resume it.`, "Stop the command", `/api/tasks/${t.id}/stop`));
     else if (t.status === "in_progress") line = idleReason(t, who, byId, kids, stuck);
     const labels = [
       t.fromProject ? el("span", { class: "label-tag linked", title: `Requested by ${t.fromProject}` }, `\u2194 ${t.fromProject}`) : null,
@@ -1913,7 +2006,7 @@ export async function workspaceView(root, projectId, route) {
         el("span", { class: "grow" }),
         waiting || !who
           ? el("span", { class: "avatar empty", style: "--size:24px", title: "Unassigned" })
-          : el("span", { title: who.name, class: "task-avatar" }, avatar(who.name, kindOf(who), 24))));
+          : el("span", { title: who.name, class: "task-avatar" }, agentAvatar(who, 24))));
   }
 
   // syncModal: opens / closes the modal by the taskId from the address
@@ -1925,14 +2018,17 @@ export async function workspaceView(root, projectId, route) {
     modal?.destroy();
     modal = null;
     if (taskId && !gone()) {
+      const closeTask = () => { location.hash = splitTaskParam(location.hash).taskId ? splitTaskParam(location.hash).rest : `#/p/${projectId}/tasks`; };
       modal = taskModal({
         projectId, taskId, project: state.project, info, ...keepFlow,
         // a modal over another tab ("?task=N") closes back to that tab
-        onClose: () => { location.hash = splitTaskParam(location.hash).taskId ? splitTaskParam(location.hash).rest : `#/p/${projectId}/tasks`; },
+        onClose: closeTask,
         actions: {
-          taskAction, decide, assign, assignable, deleteTask,
+          onDecided: () => { if (inChat()) closeTask(); }, // on the board the window stays
+          taskAction, decide, assign, assignable, deleteTask, waitingOn,
           // "Watch live": closes the modal and opens only the agent's chat, on the current page (not on Team)
           watchAgent: (agentId) => {
+            if (inChat()) { location.hash = `#/p/${projectId}/chat/${agentId}`; return; }
             window.addEventListener("hashchange", () => {
               state.panel = "chat";
               setDrawer(true);
@@ -1948,16 +2044,13 @@ export async function workspaceView(root, projectId, route) {
             window.addEventListener("hashchange", () => recurring?.el.querySelector("button:not([hidden])")?.focus(), { once: true });
             location.hash = `#/p/${projectId}/tasks`;
           },
-          waitingOn: (t) => {
-            const byId = new Map(state.project.agents.map((a) => [a.id, a]));
-            return stageName(t, byId.get(t.assigneeId), byId);
-          },
         },
       });
       return;
     }
     // focus returns to the closed task's card
-    if (closed) board.querySelector(`[data-task-id="${closed}"]`)?.focus();
+    if (closed && inChat()) workCol?.focusRow("t" + closed);
+    else if (closed) board.querySelector(`[data-task-id="${closed}"]`)?.focus();
   }
 
   // syncHistory: opens / closes Run history by the recurringId from the address
@@ -1984,6 +2077,16 @@ export async function workspaceView(root, projectId, route) {
     return state.project.agents.find((a) => a.isRoot)?.id ?? state.project.agents[0]?.id ?? null;
   }
 
+  // canTalk: the user talks to the root leads; the other agents get their work from their lead, and their chat is only watched
+  function canTalk(a) { return !!a?.isRoot; }
+
+  // leadOf: the root lead above an agent (itself when it is one)
+  function leadOf(id) {
+    let a = state.project.agents.find((x) => x.id === id);
+    while (a?.parentId) a = state.project.agents.find((x) => x.id === a.parentId);
+    return canTalk(a) ? a.id : firstRootId();
+  }
+
   function selectedAgent() {
     return state.project.agents.find((a) => a.id === state.selected);
   }
@@ -1996,33 +2099,37 @@ export async function workspaceView(root, projectId, route) {
     const model = (info.models || []).find((m) => m.id === a.model)?.label.replace(/ \(latest\)$/, "") || a.model;
     const status = (a.status || "Idle").toLowerCase();
     const cur = a.currentTask;
-    consoleHead.replaceChildren(
-      avatar(a.name, kindOf(a), 40),
-      el("div", { class: "console-who" },
-        el("div", { class: "member-name" }, a.name),
-        el("div", { class: "member-sub" }, [a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",
-          a.effort ? `${model} (${effortLabel(a.effort).toLowerCase()} effort)` : model]
-          .filter(Boolean).join(" \u00b7 ")),
-        contextCounter(a)),
-      el("span", { class: "agent-status " + status },
-        el("span", { class: "dot " + status }),
-        a.status || "Idle", cur ? ` \u00b7 T-${cur.number}` : null),
-      a.detached ? null : el("button", {
-        type: "button", class: "btn ghost small new-chat", title: "Start a fresh session; earlier messages stay saved",
-        onclick: () => newChat(a),
-      }, "New chat"));
-    threadHint.textContent = a.detached
+    const sub = el("div", { class: "member-sub" }, [inChat() ? state.project.name : "", a.role, a.detached ? "detached" : boss ? `reports to ${boss.name}` : "reports to you",
+      a.effort ? `${model} (${effortLabel(a.effort).toLowerCase()} effort)` : model]
+      .filter(Boolean).join(" \u00b7 "));
+    const doing = el("span", { class: "agent-status " + status },
+      el("span", { class: "dot " + status }),
+      a.status || "Idle", cur ? ` \u00b7 T-${cur.number}` : null);
+    const fresh = !canTalk(a) ? null : el("button", {
+      type: "button", class: "btn ghost small new-chat", title: "Start a fresh session; earlier messages stay saved",
+      onclick: () => { leadWho.open = false; newChat(a); },
+    }, "New chat");
+    const change = () => { leadWho.open = false; pickAgentAvatar(a, () => reload()); };
+    if (inChat()) {
+      leadName.setAttribute("aria-label", `${a.name}: new chat, context, team`);
+      leadName.replaceChildren(agentAvatar(a, 34, "head"), el("span", { class: "member-name" }, a.name), el("span", { class: "agent-pick-caret", "aria-hidden": "true" }, "\u25be"));
+      consoleHead.replaceChildren(sub, el("div", { class: "chat-who-facts" }, doing, contextCounter(a)),
+        el("div", { class: "chat-who-actions" }, fresh, el("button", { type: "button", class: "btn ghost small", onclick: change }, "Change avatar\u2026")));
+    } else consoleHead.replaceChildren(
+      el("button", { type: "button", class: "avatar-edit", title: "Change the avatar", "aria-label": `Change the avatar of ${a.name}`, onclick: change }, agentAvatar(a, 52, "head")),
+      el("div", { class: "console-who" }, el("div", { class: "member-name" }, a.name), sub, contextCounter(a)),
+      doing, fresh ?? "");
+    threadHint.textContent = inChat() && !a.detached ? "" : a.detached
       ? "Detached: not working. Link it to You or to a lead in Settings \u2192 Team."
-      : !boss
-        ? "Direct thread. Give it goals here and it delegates to its team."
-        : `Direct thread. ${boss.name} is copied on what you write.`;
+      : !boss ? "Direct thread. Give it goals here and it delegates to its team." : "";
+    const top = state.project.agents.find((x) => x.id === leadOf(a.id));
+    writeBox.hidden = !canTalk(a) && !a.detached;
+    watchOnly.hidden = !writeBox.hidden;
+    if (!watchOnly.hidden) watchOnly.replaceChildren(el("span", { class: "grow" }, `${a.name} gets its work from ${boss?.name || "its lead"}.`),
+      top && top.id !== a.id ? el("button", { type: "button", class: "btn small", onclick: () => select(top.id, "chat") }, `Write to ${top.name}`) : null);
     input.placeholder = a.detached ? "Link the agent to message it" : isLead ? `Write to ${a.name}...` : `Message ${a.name}...`;
-    const qa = (label, onclick, title) => el("button", { type: "button", class: "quick", onclick, title }, label);
-    quick.replaceChildren(...(a.detached ? [] : [
-      qa("Ask for status", () => sendText(`What's your status? Briefly: what you're working on, what's blocked, what's next.`), "Sends a short status question"),
-      qa("Give a task", () => giveTask(a.id), `New task assigned to ${a.name}`),
-      cur ? qa(`Open T-${cur.number}`, () => { location.hash = `#/p/${projectId}/tasks/${cur.id}`; }, cur.title) : null,
-    ].filter(Boolean)));
+    quick.replaceChildren(...(cur && !a.detached ? [el("button", { type: "button", class: "quick", title: cur.title,
+      onclick: () => { location.hash = `#/p/${projectId}/tasks/${cur.id}`; } }, `Open T-${cur.number}`)] : []));
     input.disabled = sendBtn.disabled = clip.disabled = !!a.detached;
     note.textContent = state.project.paused ? "The team is paused: agents answer your messages but don't pick up tasks until you start it." : "";
   }
@@ -2044,13 +2151,16 @@ export async function workspaceView(root, projectId, route) {
     }
     const changed = id !== state.selected;
     state.selected = id;
+    if (changed) { input.value = drafts.get(id) || ""; grow(); }
     if (panel) state.panel = panel;
     renderTabs();
     renderStrip();
     renderConsoleHead();
     renderChatShare();
+    renderChatAsks();
     renderDetails();
     syncHash();
+    viewingChanged(); // its chat is before the user's eyes now
     if (!changed) return;
     await loadThread();
     syncLive();
@@ -2059,24 +2169,42 @@ export async function workspaceView(root, projectId, route) {
   async function loadThread() {
     const id = state.selected;
     if (!id) return;
-    // by default only the current chat (since the last "New chat"); "Earlier messages" brings everything
-    const all = state.showAllFor === id;
-    const data = all ? { messages: await api(`/api/agents/${id}/messages`), earlier: 0 }
-      : await api(`/api/agents/${id}/messages?chat=1`);
+    // the last messages of the current chat (since the last "New chat"); the older ones come as the user reads up
+    // (chat-pages.js), and at its start "Earlier messages" goes on into the chats before it
+    let all = false;
+    const part = (before) => api(`/api/agents/${id}/messages?limit=${PAGE}${all ? "" : "&chat=1"}${before ? `&before=${before}` : ""}`);
+    const data = await part(0);
     if (gone() || id !== state.selected) return; // the selection changed in the meantime
     stopLive();
     state.seen = new Set();
     paths.reset(); // another agent or reloaded chat: the files may have changed
-    thread.replaceChildren();
-    if (data.earlier > 0) {
-      thread.append(el("button", {
-        type: "button", class: "btn small earlier",
-        onclick: async () => { state.showAllFor = id; await loadThread(); syncLive(); },
-      }, `Earlier messages (${data.earlier})`));
-    }
-    if (!data.messages.length) thread.append(el("div", { class: "empty" }, "No messages yet."));
+    pager?.close();
+    for (const n of [...thread.children]) if (n !== chatAsks) n.remove(); // the questions stay, with what is typed in them
+    const earlier = data.earlier > 0 && el("button", { type: "button", class: "btn small earlier",
+      onclick: () => {
+        all = true;
+        earlier.remove();
+        // a message of an earlier chat still waiting for the agent is shown in this one: it goes back to its place
+        for (const n of thread.querySelectorAll(":scope > [data-id]")) if (Number(n.dataset.id) < data.from) { state.seen.delete(Number(n.dataset.id)); n.remove(); }
+        mine.widen(data.from);
+        mine.older();
+      } }, `Earlier messages (${data.earlier})`);
+    const atStart = () => { if (earlier && !all && mine.done()) thread.prepend(earlier); };
+    const mine = pager = chatPager({ fetch: part, show: (list) => {
+      if (gone()) return;
+      chatEnd.prepend(() => {
+        const nodes = list.filter((m) => !state.seen.has(m.id)).map(newNode);
+        thread.prepend(...nodes);
+        atStart();
+      });
+      checkTop(); // still near the top (short messages): the next part too
+    } });
+    if (!data.messages.length) chatAsks.before(el("div", { class: "empty" }, "No messages yet."));
     data.messages.forEach(addMessage);
+    mine.start(data);
+    atStart();
     scrollDown(true);
+    checkTop();
   }
 
   // newChat: a new Claude session with the agent; the history stays saved (Earlier messages)
@@ -2085,7 +2213,6 @@ export async function workspaceView(root, projectId, route) {
     try {
       await api(`/api/agents/${a.id}/new-chat`, { method: "POST" });
       if (state.selected !== a.id) return;
-      state.showAllFor = null;
       state.panel = "chat"; // the new chat is seen immediately, even if Details was open
       renderTabs();
       syncHash();
@@ -2096,10 +2223,12 @@ export async function workspaceView(root, projectId, route) {
 
   function addMessage(m) {
     // the answers and approvals that belong to a task (reply with a task) stay on the task: its Conversation has them
-    if (m.reply && m.taskId) return;
+    // what a lead wrote for a linked project (a reply with a request) stays between the two projects
+    if (m.reply && (m.taskId || m.requestId)) return;
     // the "delivered" event may arrive over SSE before the POST's answer (free agent): the delivery is not lost
     if (m.delivered) state.delivered.add(m.id);
     else if (state.delivered.has(m.id)) m = { ...m, delivered: true };
+    if (pager?.isOlder(m)) return; // not drawn yet: it comes with its part
     if (state.seen.has(m.id)) {
       // the same message, new state (e.g. delivered): we redraw it in place
       const fresh = messageNode(m);
@@ -2107,14 +2236,20 @@ export async function workspaceView(root, projectId, route) {
       thread.querySelector(`[data-id="${m.id}"]`)?.replaceWith(fresh);
       return;
     }
-    state.seen.add(m.id);
     thread.querySelector(".empty")?.remove();
+    const node = newNode(m);
+    (thread.querySelector(":scope > .live") || chatAsks).before(node); // the live block and the questions stay last
+    scrollDown();
+  }
+
+  // newNode: a message drawn for the first time
+  function newNode(m) {
+    if (m.delivered) state.delivered.add(m.id);
+    else if (state.delivered.has(m.id)) m = { ...m, delivered: true };
+    state.seen.add(m.id);
     const node = messageNode(m);
     if (m.kind !== "event") paths.link(node); // the paths in the message: click = Show in Finder
-    const live = thread.querySelector(".live");
-    if (live) thread.insertBefore(node, live); // the live block stays last
-    else thread.append(node);
-    scrollDown();
+    return node;
   }
 
   // eventNode: the team's notifications (approvals, reports, send-backs) enter the chat only as a short row;
@@ -2153,19 +2288,21 @@ export async function workspaceView(root, projectId, route) {
     if (m.kind === "event") return eventNode(m);
     const mine = m.author === "user";
     // an agent's message has Reply (shown on hover / focus); a reply shows the quoted excerpt above its text
-    const reply = !mine && m.text && el("button", { type: "button", class: "msg-reply", title: "Reply to this message",
+    const reply = !mine && m.text && canTalk(selectedAgent()) && el("button", { type: "button", class: "msg-reply", title: "Reply to this message",
       "aria-label": `Reply to ${m.author}'s message`, onclick: () => startReply(m) }, "\u21A9 Reply");
     return el("div", { class: "msg" + (mine ? " me" : ""), "data-id": m.id },
-      el("span", { class: "msg-meta" }, `${mine ? "You" : m.author} · ${clock(m.createdAt)}`, reply),
+      el("span", { class: "msg-meta" }, `${mine ? "You" : m.author}${m.via ? ` (via ${m.via})` : ""} · ${clock(m.createdAt)}`, reply),
       m.replyQuote ? quoteNode(m) : null,
       m.text ? messageBody(m.text, mine) : null,
       m.attachments && m.attachments.length > 0 && el("div", { class: "attachments" }, m.attachments.map(attachmentNode)),
+      !mine && canTalk(selectedAgent()) && choicesNode(m.choices, sendChoice),
       mine && !m.delivered && el("span", { class: "pending" }, "queued"));
   }
 
-  // quoteNode: the excerpt a reply quotes; a click scrolls to the quoted message when it is loaded in the chat
+  // quoteNode: the excerpt a reply quotes; a click scrolls to the quoted message, loading the chat up to it if needed
   function quoteNode(m) {
-    const go = () => {
+    const go = async () => {
+      await pager?.reach(m.replyToId);
       const target = thread.querySelector(`.msg[data-id="${m.replyToId}"]`);
       if (!target) { toast("That message is no longer shown in this chat."); return; }
       target.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -2179,7 +2316,7 @@ export async function workspaceView(root, projectId, route) {
 
   // plainQuote: the excerpt without the common markdown marks (headings, bold, code fences, list bullets), on few lines
   function plainQuote(text) {
-    return String(text || "").replace(/```[\s\S]*?(```|$)/g, " [code] ").replace(/^#{1,6}\s+/gm, "").replace(/[*_`]+/g, "")
+    return String(text || "").replace(new RegExp(LINK.source, "g"), (all, name, to) => (linkTarget(name, to) ? name : all)).replace(/```[\s\S]*?(```|$)/g, " [code] ").replace(/^#{1,6}\s+/gm, "").replace(/[*_`]+/g, "")
       .replace(/^\s*[-+]\s+/gm, "• ").replace(/\n{2,}/g, "\n").trim();
   }
 
@@ -2227,33 +2364,25 @@ export async function workspaceView(root, projectId, route) {
     return bubble;
   }
 
-  // scrollDown: scrolls to the end if the user was at the bottom before the new message (stickBottom, from the last scroll).
+  // scrollDown: scrolls to the end if the user was at the bottom before the new message (chat-end.js).
   // Measured after appending, a long answer would look "far from the bottom" and the chat would no longer scroll down.
   function scrollDown(force) {
-    if (force || stickBottom) {
-      thread.scrollTop = thread.scrollHeight;
-      stickBottom = true;
-    }
+    if (force || chatEnd.atEnd()) chatEnd.end();
   }
 
-  // sendText: a ready-written message (the quick actions); the input field stays as it was
-  async function sendText(text) {
-    if (!state.selected || sending) return;
+  // sendChoice: a quick answer pressed under the agent's last message; the draft in the field stays
+  async function sendChoice(text) {
+    if (!state.selected || sending) return false;
     const agentId = state.selected;
     sending = true;
     try {
       const m = await api(`/api/agents/${agentId}/messages`, { method: "POST", body: { text } });
       if (state.selected === agentId) { addMessage(m); scrollDown(true); }
+      return true;
     } catch (err) {
       toast(err.message);
-    } finally {
-      sending = false;
-    }
-  }
-
-  // giveTask: the New task window with the agent already chosen
-  function giveTask(agentId) {
-    openTaskForm({ agentId });
+      return false;
+    } finally { sending = false; }
   }
 
   async function send(e) {
@@ -2276,6 +2405,7 @@ export async function workspaceView(root, projectId, route) {
       } else {
         m = await api(path, { method: "POST", body: replyTo ? { text, replyTo } : { text } });
       }
+      drafts.delete(agentId);
       // if the user switched the agent in the meantime, we do not touch the other agent's chat and list
       if (state.selected === agentId) {
         input.value = "";
@@ -2306,12 +2436,7 @@ export async function workspaceView(root, projectId, route) {
   }
 
   function renderChips() {
-    chips.replaceChildren(...state.pending.map((f, i) =>
-      el("span", { class: "chip" }, fileThumb(f), f.name,
-        el("button", {
-          type: "button", "aria-label": `Remove ${f.name}`,
-          onclick: () => { releaseThumb(f); state.pending.splice(i, 1); renderChips(); },
-        }, "\u00d7"))));
+    chips.replaceChildren(...pendingFiles(state.pending, (f) => { state.pending.splice(state.pending.indexOf(f), 1); renderChips(); }));
   }
 
   // attachmentNode: an image (thumbnail) or a link, plus Open / Show in Finder (the file is on this machine)
@@ -2437,9 +2562,9 @@ export async function workspaceView(root, projectId, route) {
         }
       },
     }, "Stop");
-    const head = el("div", { class: "live-head" }, label, el("span", { class: "live-hook", hidden: true }), stopBtn);
+    const head = el("div", { class: "live-head" }, el("span", { class: "typing-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")), label, el("span", { class: "live-hook", hidden: true }), stopBtn);
     const box = el("div", { class: "live" }, head);
-    thread.append(box);
+    chatAsks.before(box);
     renderLiveHook();
     scrollDown();
     // a run that answers the user's comment on a task: its answer goes on the task, so the chat shows only this line
@@ -2450,7 +2575,12 @@ export async function workspaceView(root, projectId, route) {
         " (the answer goes on the task)");
       return;
     }
-    const render = liveRenderer(box);
+    // a question or work of a linked project: it is answered there, so the chat shows only this line
+    if (a.between) {
+      label.replaceChildren(`${a.name} is busy with a request from ${a.between} (it stays between the two projects)`);
+      return;
+    }
+    const render = liveNow(box, label, stopBtn);
     const es = new EventSource(`/api/runs/${runId}/events`);
     state.liveStream = es;
     es.onmessage = (msg) => {
@@ -2462,9 +2592,6 @@ export async function workspaceView(root, projectId, route) {
         return;
       }
       render(ev);
-      // the block's head shows the last tool used ("Forge is working · Edit CLAUDE.md")
-      const tool = ev.type === "assistant" ? (ev.message?.content || []).filter((b) => b.type === "tool_use").pop() : null;
-      if (tool) label.textContent = `${a.name} is working \u00b7 ${toolLabel(tool)}`;
       scrollDown();
     };
     es.onerror = () => {
@@ -2499,17 +2626,6 @@ export async function workspaceView(root, projectId, route) {
     }
   }
 
-  // taskAction: accept / unblock / nudge on a task. Returns true if it succeeded.
-  async function taskAction(t, what) {
-    try {
-      await api(`/api/tasks/${t.id}/${what}`, { method: "POST" });
-      await reload();
-      return true;
-    } catch (err) {
-      toast(err.message);
-      return false;
-    }
-  }
 
   // ---------- live sync with the server ----------
   let reloadTimer;
@@ -2521,8 +2637,19 @@ export async function workspaceView(root, projectId, route) {
       return;
     }
     if (gone()) return;
-    if (!selectedAgent()) { state.selected = firstRootId(); syncHash(); } // agent deleted
+    const lost = !selectedAgent(); // agent deleted: the lead takes over, with its own messages and field
+    if (lost) {
+      clearPending();
+      clearReply();
+      state.selected = firstRootId();
+      input.value = drafts.get(state.selected) || "";
+      grow();
+      if (inChat() && !state.selected) location.hash = `#/p/${projectId}/tasks`; // nobody left to talk to
+      else syncHash();
+    }
     renderAll();
+    if (lost && state.selected) await loadThread();
+    if (gone()) return;
     if (boardPanel === "recurring") recurring?.update(state.project); // the open form is not redrawn
     modal?.refresh(state.project); // the open modal reloads its task
     syncLive();
@@ -2557,6 +2684,7 @@ export async function workspaceView(root, projectId, route) {
     document.removeEventListener("pointerdown", closeMenus);
     document.removeEventListener("keydown", onShortcut);
     explorer?.close();
+    workCol?.destroy();
     return () => {};
   }
   // The project's stream (sse.js: a ping every 15 s; silent for 45 s = reopened and everything reloaded, otherwise
@@ -2615,6 +2743,7 @@ export async function workspaceView(root, projectId, route) {
 
   // a mod loaded / reloaded / unloaded: its tabs come and go
   const offMods = onPlacesChange(() => { if (!gone()) renderTabs(); });
+  const offLayout = onWorkLayout(() => { if (!gone()) renderTabs(); }); // the Chat section comes or goes
 
   const cleanup = () => {
     disposed = true;
@@ -2625,6 +2754,8 @@ export async function workspaceView(root, projectId, route) {
     clearTimeout(fitTimer);
     taskForm?.close();
     offMods();
+    offLayout();
+    workCol?.destroy();
     modTab.destroy();
     modNeeds.destroy();
     editor?.destroy();
@@ -2652,20 +2783,6 @@ export async function workspaceView(root, projectId, route) {
   if (state.tab === "hooks") enterHooks(); // or directly on #/p/3/hooks
   if (state.tab === "mod") modTab.show(route.mod); // or directly on a mod's tab
   return { cleanup, update };
-}
-
-// toolLabel: "editing CLAUDE.md", "running npm test", "reading app.js" (the live block's head)
-function toolLabel(block) {
-  const i = block.input || {};
-  const file = (i.file_path || "").split("/").pop();
-  switch (block.name) {
-    case "Edit": case "MultiEdit": case "Write": return `editing ${file}`;
-    case "Read": return `reading ${file}`;
-    case "Bash": return `running ${String(i.command || "").split("\n")[0].slice(0, 60)}`;
-    case "Grep": case "Glob": return `searching ${i.pattern || ""}`.trim();
-    case "WebSearch": case "WebFetch": return "on the web";
-    default: return block.name.replace(/^mcp__team__/, "").replaceAll("_", " ");
-  }
 }
 
 // homePath: the user's home folder as "~" (/Users/ana/x, /home/ana/x, C:\Users\ana\x -> ~/x), to keep the paths short

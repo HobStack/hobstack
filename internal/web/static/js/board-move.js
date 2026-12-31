@@ -23,7 +23,7 @@ export function moveAction(t, target) {
     if (t.status === "done") return { ok: true, label: "Reopen", needsReason: true };
     // from a stage back onto the standard path, to the current assignee
     if (t.status === "queued" && t.stageId) return { ok: true, label: "Move" };
-    if (t.status === "queued" && t.stopped) return { ok: true, label: "Resume" }; // stopped by the user
+    if (t.status === "queued" && t.stopped) return { ok: true, label: t.held ? "Approve" : "Resume" }; // stopped by the user, or waiting for their OK
     return { ok: false, why: `${ref} is already queued.` };
   }
   if (target.startsWith("stage:")) {

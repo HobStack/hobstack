@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"hobstack/internal/longrun"
 	"hobstack/internal/mcp"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -507,6 +508,18 @@ func (t *Team) BeforeDeleteProject(id int64) error {
 	}
 	for _, r := range reqs {
 		t.closeOpenRequest(r, "the project was deleted")
+	}
+	running, err := t.st.RunningLongCommands(id)
+	if err != nil {
+		return err
+	}
+	for _, c := range running { // here, not in the background: its files are deleted right after
+		if _, err := t.st.EndLongCommand(c.ID, store.LongStopped, -1); err != nil {
+			return err
+		}
+		if err := longrun.Stop(t.longDir(c)); err != nil {
+			return err
+		}
 	}
 	return nil
 }

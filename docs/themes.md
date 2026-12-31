@@ -5,10 +5,11 @@ A theme changes how HobStack looks: the colors, the fonts, a background picture,
 Themes are picked in **Settings > Appearance**. The same section imports, exports and removes them, and lets you
 override any layout zone of the active theme.
 
-HobStack ships three built-in themes that cannot be removed or replaced: **Default**, **Neon night** and **Sakura**.
+HobStack ships six built-in themes that cannot be removed or replaced: **Default**, **Neon night**, **Lilac TTY**,
+**Daylight** (light), **Obsidian** and **Rebel**.
 Their files are in `internal/web/static/themes/<slug>/` and are a good starting point for your own. Neon night is a
 sidebar (`nav` `side`) with the name beside the logo and the main menu at its bottom (`brand` `name`, `menu` `side`);
-Sakura is a rail with the main menu as icons at its bottom (`nav` `rail`, `menu` `side`).
+Obsidian is a rail with the main menu as icons at its bottom (`nav` `rail`, `menu` `side`); Daylight keeps the top bar.
 
 ## Making a theme
 
@@ -106,6 +107,8 @@ for a theme shared on GitHub, in the website's Gallery: on the card and large in
   (text on it), `--amber-bg`, `--amber-line`, `--teal` (working now), `--teal-bg`, `--teal-line`, `--red`, `--red-bg`,
   `--green`, `--blue`, `--purple`, `--me` (your chat bubbles), `--them` (the agents' bubbles), `--glow` (a color the theme's own
   css may use for a halo; HobStack itself does not read it).
+  The grays between them (hover fills, the team canvas, code backgrounds) are mixed from these colors by HobStack. For text
+  that reads well on every page keep `--muted` at 4.5:1 or more on `--card`, and `--dim` (placeholders, hints) at about 3.6:1.
 - Sizes (px, like `12px`):
   - `--radius` (default `12px`): sections, cards on the list pages, panels. The board columns and Needs you use
     `--radius` + 2px, the modals `--radius` + 4px.
@@ -136,13 +139,13 @@ The active variants are attributes on `<html>`, for example
 | `density` | `normal` · `compact` · `airy` | The spacing of the board, chat, Projects / Memory tables, Settings rows and modals. |
 | `projects` | `table` · `cards` · `list` | The Projects page. `table`: the table with columns. `cards`: a grid of tiles (initial, name, status, team, progress, activity, cost). `list`: one compact line per project. |
 | `brand` | `icon` · `name` | The logo in the navigation. `icon`: the logo alone. `name`: the logo and "HobStack" in `--display` (always in the sidebar; on the top bar only in a window at least 1280 px wide, so the project tabs keep their room; the rail always shows the logo alone). |
-| `menu` | `top` · `side` | Where Projects, Library, Gallery and Settings sit when the navigation is a sidebar or a rail. `top`: on the top bar's second row. `side`: a block pinned at the bottom of the sidebar on every page (icon + label; icons with a tooltip in the rail), the update badge above it, and the second row no longer shows them. With `nav` `top` the menu stays on the second row. |
+| `menu` | `top` · `side` | Where Raphael, Projects, Library, Gallery and Settings sit when the navigation is a sidebar or a rail. `top`: on the top bar's second row. `side`: a block pinned at the bottom of the sidebar on every page (icon + label; icons with a tooltip in the rail), the update badge above it, and the second row no longer shows them. With `nav` `top` the menu stays on the second row. |
 
 In a window narrower than 1100 px, `nav` goes back to `top` and `chat` to `drawer`; the other zones still apply.
 
 There are no built-in effects. The old `fx` field of theme.json (`glow`, `stars`, `petals`, `scanlines`, `grain`) was
 removed: an old theme that still has it imports fine, the field is ignored. A theme that wants decoration draws it
-itself in its `theme.css`, for example a faint starfield (Neon night and Sakura do exactly this):
+itself in its `theme.css`, for example a faint starfield (Neon night does exactly this):
 
 ```css
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
@@ -190,11 +193,19 @@ What a theme may rely on; anything else in the markup or in HobStack's CSS may c
 | `.topbar`, `.tb-row1`, `.tb-row2` | The top bar and its two rows (row 1 is the sidebar with `nav` `side` / `rail`). |
 | `.logo`, `.logo-name` | The logo and the app's name beside it (`.logo-name` is always in row 1, hidden unless `brand` is `name`). |
 | `.side-menu` | The main menu in the sidebar (always in row 1, hidden unless `menu` is `side` with `nav` `side` / `rail`): one `a` per section with an `svg` icon and a `span` label; the current section's link has `aria-current="page"`. |
-| `.needs-bell`, `.needs-bell-count`, `.needs-bell-panel` | The Needs you bell in row 1 (`.has-needs` while something waits; `aria-expanded` while its panel is open), its amber count, and the panel it opens (appended to `body`, `position: fixed`; rows are `.nb-row`). |
 | `.hs-dialog-overlay`, `.hs-dialog`, `.hs-dialog-icon`, `.hs-dialog-actions` | HobStack's confirmation dialog (dialog.js, in place of the browser's `confirm()`): the dimmed overlay (appended to `body`, `position: fixed`, z-index 120; `.leaving` while it fades out), the box (`.danger` for destructive actions), its `?` / `!` badge and the button row (Cancel is `.btn.ghost`, the confirm button `.btn.primary` or `.btn.hs-dialog-danger`). |
 | `.devbar`, `.devbar-panel` | The git and Docker status bar at the bottom of a project's pages (inside `.ws-dock`; `hidden` when no folder has git or a compose file and there is no terminal; one `.devbar-seg` per folder) and the panel a part of it opens (appended to `body`, `position: fixed`, above the bar). Styles in `devbar.css`. |
 | `.ws-dock`, `.term-panel`, `.term-tab`, `.term-toggle` | The dock at the bottom of a project's page (`position: sticky`; it holds the terminal panel and `.devbar`), the terminal panel (`hidden` while closed), one tab (`.on` = the shown one) and the button in the bar. The terminal's own colors come from the variables: `--deep` (background), `--text`, `--teal` (cursor), `--red`, `--green`, `--amber`, `--blue`, `--purple`. Styles in `terminal.css`. |
-| `.hs-assistant-button`, `.hs-assistant-panel` | HobStack's assistant, Kai: the amber "✦ Ask Kai" button at the bottom right of every page (round, icon only, under 760 px) (`hidden` while the panel is open or the user turned it off) and its chat panel (both appended to `body`, `position: fixed`; `.expanded` when made bigger; `--hsa-right` is the room the open agent panel takes on the right, so keep `right: calc(var(--hsa-right, 0px) + …)` if you move them). |
+| `.hs-assistant-button`, `.hs-assistant-panel` | HobStack's assistant, Raphael: the amber "✦ Ask Raphael" button at the bottom right of every page (round, icon only, under 760 px) (`hidden` while the panel is open or the user turned it off) and its chat panel (both appended to `body`, `position: fixed`; `.expanded` when made bigger; `--hsa-right` is the room the open agent panel takes on the right, so keep `right: calc(var(--hsa-right, 0px) + …)` if you move them). |
+| `.persona-image` | The user's picture for the assistant, wherever the ✦ star would be (the button, the panel's head, its page, the menus, ⌘K). The user can also give it another name, so never match its text. |
+| `.ptab.pinned`, `.ptab-pin` | A tab the user pinned (they come first) and the pin in the place of its close button. |
+| `.rail-tip` | With nav `rail`: the box at the right of a hovered conversation icon (name, project in `.rail-tip-sub`, state and shortcut in `.rail-tip-more`). |
+| `.chat-who`, `.chat-who-btn`, `.chat-who-panel` | On the chat pages, the button centered over the messages (picture + name) and its menu |
+| `.bot-live` | A drawn avatar that moves (also a `.bot-mark`): on the tabs, in a chat's head, on the assistant. It has no tile; the page writes the `transform` of what is inside, so style only the outside |
+| `.bot-mark`, `.bot-picker` | A drawn avatar (an agent's, on `.avatar` or `.ptab-ini`, or the assistant's): the tile, with `--bot-body` / `--bot-eyes` inline and the shape as an `svg` in it; and the window where it is chosen (also an `.hs-dialog`). |
+| `.lead-page` | An agent's chat as a page (`#/p/<id>/chat/<agent>`), also a `.kai-page`: `.lead-chat` is the conversation, `.kai-work` the project's work. |
+| `html[data-work="assistant"]` | The user works in the Assistant layout: `.ptab` are Raphael (`.ptab-kai`) and the projects' leads (`.ptab-who`: `.ptab-name` + `.ptab-sub`, the project). Themes cannot choose it. |
+| `.kai-page`, `.kai-chat`, `.kai-work` | Raphael's own page (`#/kai`): the page (exactly the window under the top bar), the conversation, and the column with the work of every project (`.kai-work.min` = minimized to `.kai-strip`, a strip of icons). Under 1000 px one of the two shows (`data-tab` `chat` / `work` on `.kai-page`). `.kai-follow` is a row of its Following section. |
 | `.task-summary`, `.ts-status`, `.ts-row`, `.ts-label`, `.ts-check` | The summary at the top of the task modal: the status line (`.ts-status.ts-<tone>`, tone neutral / working / waiting / you / warn / done), the rows Goal / Done when / Outcome / Verified / Not done (`.ts-row.ts-<key>`, label `.ts-label`), and each Done when item (`.ts-check`, `.met` once the agent reports it met). The folded "Full description" / "Full report" are `details.ts-fold`. |
 | `.ws`, `.ws-main` | A project's page and its main column (the board, Team, Files…). |
 | `.console` | The agent panel (chat and details) in every `chat` variant. |

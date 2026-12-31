@@ -15,6 +15,12 @@ Install shows the source, "Name in Library", the Description ("Agents load the s
 description.") and the files (click one to preview); warnings appear for scripts and sensitive content. From a project
 you also get "Enable in <project>". "Update available" on a skill from a source shows the diff before updating.
 
+## The skills that come with HobStack
+On in every project from the start, loaded only when they fit: **planning** (split work into tasks, or make a plan), **debugging**
+(find the cause before the fix), **test-first** (the test before the code), **verify** (check before saying it is done).
+Turn one off in a project's Settings → Skills, or for all on the skill's page. Ask for one in chat with `/planning`.
+Adapted from Superpowers by Jesse Vincent (MIT license).
+
 ## In a project
 Project Settings → Skills: tick a skill on or off, **Always load** (agents load it at the start of every run, not only
 when its description fits; Reset follows the skill's global setting), **Add skill**.
@@ -27,4 +33,9 @@ In an agent's chat, type `/` as the first character to pick a skill turned on in
 - An agent "wanted the skill x" (Needs you): the skill is not in this project. "Add "x" to this project" installs it from
   the Library, or opens Add skill when it is not in the Library.
 - Skills bundled with Claude Code (not from the Library) are refused for agents: add a Library copy instead.
+- A skill whose author wants it started only by you (`disable-model-invocation`) loads when you ask for it with `/`, or always with Always load; never by itself.
 - A skill never seems to load: turn on Always load, or ask for it with `/` in chat.
+
+## For the assistant
+The assistant has its own list, apart from projects: its settings → **Skills & MCP** (`#/kai/settings/tools`). It can borrow what is in the
+Library, or have one that is only its own, which does not show in the Library.

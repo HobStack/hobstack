@@ -61,23 +61,40 @@ func (s *Server) saveUploads(projectID int64, kind string, files []*multipart.Fi
 func (s *Server) saveOne(dir string, projectID int64, kind string, fh *multipart.FileHeader) (store.Attachment, error) {
 	a := store.Attachment{ProjectID: projectID, Kind: kind, Name: store.CleanFileName(fh.Filename)}
 	a.Stored = store.StoredName(a.Name)
-	a.Mime = fh.Header.Get("Content-Type")
-	if a.Mime == "" || a.Mime == "application/octet-stream" {
-		a.Mime = mime.TypeByExtension(filepath.Ext(a.Name))
-		if a.Mime == "" {
-			a.Mime = "application/octet-stream"
+	a.Mime = uploadMime(fh, a.Name)
+	path := filepath.Join(dir, a.Stored)
+	var err error
+	if a.Size, err = copyUpload(fh, path); err != nil {
+		return a, err
+	}
+	if err := s.st.AddAttachment(&a); err != nil {
+		os.Remove(path)
+		return a, err
+	}
+	return a, nil
+}
+
+// uploadMime: the type the browser gave, else by the name's extension
+func uploadMime(fh *multipart.FileHeader, name string) string {
+	m := fh.Header.Get("Content-Type")
+	if m == "" || m == "application/octet-stream" {
+		if m = mime.TypeByExtension(filepath.Ext(name)); m == "" {
+			m = "application/octet-stream"
 		}
 	}
-	a.Mime = normalizeMime(a.Mime)
+	return normalizeMime(m)
+}
+
+// copyUpload writes an uploaded file to path; nothing stays there when it fails
+func copyUpload(fh *multipart.FileHeader, path string) (int64, error) {
 	src, err := fh.Open()
 	if err != nil {
-		return a, err
+		return 0, err
 	}
 	defer src.Close()
-	path := filepath.Join(dir, a.Stored)
 	dst, err := os.Create(path)
 	if err != nil {
-		return a, err
+		return 0, err
 	}
 	n, err := io.Copy(dst, src)
 	if cerr := dst.Close(); err == nil {
@@ -85,14 +102,8 @@ func (s *Server) saveOne(dir string, projectID int64, kind string, fh *multipart
 	}
 	if err != nil {
 		os.Remove(path)
-		return a, err
 	}
-	a.Size = n
-	if err := s.st.AddAttachment(&a); err != nil {
-		os.Remove(path)
-		return a, err
-	}
-	return a, nil
+	return n, err
 }
 
 // normalizeMime adds a charset to text/plain without parameters, so the browser

@@ -4,7 +4,7 @@ import { stateText, localRoute, parseRemoteRoute, remoteTabId, embedURL, embedMe
 import { openTab } from "./project-tabs.js";
 
 // remote-view.js: a page of another machine's HobStack inside this UI (#/m/<machine>/<its own route>). This window keeps its
-// top bar (project tabs, bell, ⌘K); under it, the machine's UI in a frame through its SSH tunnel, in embed mode (embed.js:
+// top bar (project tabs, ⌘K); under it, the machine's UI in a frame through its SSH tunnel, in embed mode (embed.js:
 // no first row, its route and title posted here). Its route becomes this address (replaceState) and, on a project, a tab.
 
 export function remoteView(root, mid, remoteHash) {

@@ -1,10 +1,14 @@
-//go:build !(darwin && cgo)
+//go:build !(darwin && cgo) && !windows
 
 package main
 
-// No floating button outside macOS (cgo build): the setting is not shown.
+// No floating button outside macOS (cgo build) and Windows: the setting is not shown.
 func floatingSupported() bool { return false }
 
-func setFloatingHooks(root string, open func()) {}
+func setFloatingHooks(root, page, quick string, openRoute func(route string)) {}
 
 func showFloating(on bool) {}
+
+func floatClosed() bool { return false }
+
+func endFloating() {}

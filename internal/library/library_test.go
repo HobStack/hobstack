@@ -63,7 +63,7 @@ func TestCopyProposalRejectsEscapes(t *testing.T) {
 	if err != nil || n != 1 || lines != 2 {
 		t.Fatalf("%s %d %d %v", dir, n, lines, err)
 	}
-	if fi, err := os.Stat(filepath.Join(dir, "run.sh")); err != nil || fi.Mode()&0o100 == 0 {
+	if fi, err := os.Stat(filepath.Join(dir, "run.sh")); err != nil || runtime.GOOS != "windows" && fi.Mode()&0o100 == 0 {
 		t.Fatalf("the script is not executable: %v %v", fi, err)
 	}
 }
@@ -224,7 +224,7 @@ func TestPublishVersionsReadOnly(t *testing.T) {
 	if fi, _ := os.Stat(filepath.Join(v1.Dir, "README")); fi.Mode().Perm() != 0o444 {
 		t.Fatalf("README %v", fi.Mode())
 	}
-	if fi, _ := os.Stat(filepath.Join(v1.Dir, "run.sh")); fi.Mode().Perm() != 0o555 {
+	if fi, _ := os.Stat(filepath.Join(v1.Dir, "run.sh")); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o555 {
 		t.Fatalf("run.sh %v", fi.Mode())
 	}
 	if _, err := os.Stat(filepath.Join(lib.Root, "proposals", "1")); err == nil {
@@ -517,22 +517,22 @@ func TestBuildDirNameHidesSecretValues(t *testing.T) {
 	}
 	st.Install(p.ID, tool.ID, v.ID)
 	st.SetSecret(p.ID, tool.ID, "META_TOKEN", "one")
-	h1, _ := lib.inputsHash(p.ID, mustInstalls(t, st, p.ID))
-	if fi, err := os.Stat(filepath.Join(lib.Root, ".hashkey")); err != nil || fi.Mode().Perm() != 0o600 || fi.Size() != 32 {
+	h1, _ := projectHash(t, lib, p.ID)
+	if fi, err := os.Stat(filepath.Join(lib.Root, ".hashkey")); err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 || fi.Size() != 32 {
 		t.Fatalf("hashkey: %v %v", fi, err)
 	}
 	// same key after restart -> same hash; another secret -> another hash
 	lib2 := New(lib.Root, st)
-	if h2, _ := lib2.inputsHash(p.ID, mustInstalls(t, st, p.ID)); h2 != h1 {
+	if h2, _ := projectHash(t, lib2, p.ID); h2 != h1 {
 		t.Fatal("unstable hash")
 	}
 	st.SetSecret(p.ID, tool.ID, "META_TOKEN", "two")
-	if h3, _ := lib.inputsHash(p.ID, mustInstalls(t, st, p.ID)); h3 == h1 {
+	if h3, _ := projectHash(t, lib, p.ID); h3 == h1 {
 		t.Fatal("the secret does not change the hash")
 	}
 	// without a key, the hash would be reproducible from the value: with another key a different one comes out
 	other := New(filepath.Join(t.TempDir(), "library"), st)
-	if h4, _ := other.inputsHash(p.ID, mustInstalls(t, st, p.ID)); h4 == h1 {
+	if h4, _ := projectHash(t, other, p.ID); h4 == h1 {
 		t.Fatal("the hash does not depend on the key")
 	}
 }

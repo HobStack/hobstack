@@ -67,6 +67,10 @@ type Task struct {
 	// Stopped: the user stopped the task (Stop on the card / in the modal); it stays in Queued and
 	// the scheduler no longer starts it until Resume. SaveTask clears it when the task leaves Queued.
 	Stopped bool `json:"stopped"`
+	// Held: it was never started and waits for the user's OK (Approve = Resume). Always with Stopped.
+	Held bool `json:"held"`
+	// After: ids of the tasks that must be Done before this one starts (it waits in Queued); a deleted one no longer counts.
+	After []int64 `json:"after"`
 
 	// The summary the user reads at the top of the task modal (task_summary.go). Goal and DoneWhen come
 	// with the task (create_task / start_task, the board's Done when); the rest is the latest report_done.
@@ -86,7 +90,7 @@ type Task struct {
 // Ref is the displayed form of the task: T-3.
 func (t Task) Ref() string { return fmt.Sprintf("T-%d", t.Number) }
 
-const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, goal, done_when, outcome, verified, not_done, done_met, hook_failed, how_flow, how_parts`
+const taskCols = `id, project_id, number, title, description, assignee_id, status, result, feedback, send_backs, created_at, updated_at, creator_id, parent_task_id, review_stage, stage_id, by_user, nudged_at, escalated, recurring_id, auto_accept, request_id, thread_id, archived_from, archived_at, archived_root, via_stages, stopped, held, goal, done_when, outcome, verified, not_done, done_met, hook_failed, how_flow, how_parts, after_ids`
 
 func scanTask(sc scanner) (Task, error) { return scanTaskWith(sc) }
 
@@ -95,13 +99,13 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 	var t Task
 	var created, updated string
 	var nudged, archivedAt sql.NullString
-	var doneWhen, verified, notDone, doneMet, howFlow, howParts string
+	var doneWhen, verified, notDone, doneMet, howFlow, howParts, after string
 	dest := []any{&t.ID, &t.ProjectID, &t.Number, &t.Title, &t.Description, &t.AssigneeID,
 		&t.Status, &t.Result, &t.Feedback, &t.SendBacks, &created, &updated,
 		&t.CreatorID, &t.ParentTaskID, &t.ReviewStage, &t.StageID, &t.ByUser, &nudged, &t.Escalated,
 		&t.RecurringID, &t.AutoAccept, &t.RequestID, &t.ThreadID,
-		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped,
-		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet, &t.HookFailed, &howFlow, &howParts}
+		&t.ArchivedFrom, &archivedAt, &t.ArchivedRoot, &t.ViaStages, &t.Stopped, &t.Held,
+		&t.Goal, &doneWhen, &t.Outcome, &verified, &notDone, &doneMet, &t.HookFailed, &howFlow, &howParts, &after}
 	err := sc.Scan(append(dest, extra...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, ErrNotFound
@@ -112,6 +116,7 @@ func scanTaskWith(sc scanner, extra ...any) (Task, error) {
 	t.CreatedAt, t.UpdatedAt = parseTime(created), parseTime(updated)
 	t.DoneWhen, t.Verified, t.NotDone = decodeList[string](doneWhen), decodeList[string](verified), decodeList[string](notDone)
 	t.DoneMet = decodeList[int](doneMet)
+	t.After = decodeList[int64](after)
 	t.HowItWorks = decodeHow(howFlow, howParts)
 	if nudged.Valid {
 		at := parseTime(nudged.String)
@@ -139,10 +144,11 @@ func (s *Store) CreateTask(t *Task) error {
 	t.Status = StatusQueued
 	t.ReviewStage = StageNone
 	t.ViaStages = t.ViaStages || t.StageID != nil
-	res, err := tx.Exec(`INSERT INTO tasks (project_id, number, title, description, assignee_id, status, creator_id, parent_task_id, stage_id, by_user, recurring_id, auto_accept, request_id, thread_id, via_stages, goal, done_when, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ProjectID, t.Number, t.Title, t.Description, t.AssigneeID, t.Status,
-		nullPtr(t.CreatorID), nullPtr(t.ParentTaskID), nullPtr(t.StageID), t.ByUser, nullPtr(t.RecurringID), t.AutoAccept, nullPtr(t.RequestID), nullPtr(t.ThreadID), t.ViaStages,
-		t.Goal, summaryJSON(t.DoneWhen), ts, ts)
+	t.Stopped = t.Stopped || t.Held
+	res, err := tx.Exec(`INSERT INTO tasks (project_id, number, title, description, assignee_id, status, creator_id, parent_task_id, stage_id, by_user, recurring_id, auto_accept, request_id, thread_id, via_stages, stopped, held, goal, done_when, after_ids, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ProjectID, t.Number, t.Title, t.Description, t.AssigneeID, t.Status,
+		nullPtr(t.CreatorID), nullPtr(t.ParentTaskID), nullPtr(t.StageID), t.ByUser, nullPtr(t.RecurringID), t.AutoAccept, nullPtr(t.RequestID), nullPtr(t.ThreadID), t.ViaStages, t.Stopped, t.Held,
+		t.Goal, summaryJSON(t.DoneWhen), summaryJSON(t.After), ts, ts)
 	if err != nil {
 		return err
 	}
@@ -152,6 +158,7 @@ func (s *Store) CreateTask(t *Task) error {
 	t.CreatedAt, t.UpdatedAt = parseTime(ts), parseTime(ts)
 	t.DoneWhen, t.Verified, t.NotDone = decodeList[string](summaryJSON(t.DoneWhen)), decodeList[string](summaryJSON(t.Verified)), decodeList[string](summaryJSON(t.NotDone))
 	t.DoneMet = decodeList[int](summaryJSON(t.DoneMet))
+	t.After = decodeList[int64](summaryJSON(t.After))
 	return tx.Commit()
 }
 
@@ -189,12 +196,13 @@ func (s *Store) SaveTask(t *Task) error {
 	ts := now()
 	t.ViaStages = t.ViaStages || t.StageID != nil
 	t.Stopped = t.Stopped && t.Status == StatusQueued // stopped only makes sense in the queue
+	t.Held = t.Held && t.Stopped
 	howFlow, howParts := howColumns(t.HowItWorks)
 	err := mustAffect(s.db.Exec(`UPDATE tasks SET status = ?, result = ?, feedback = ?, send_backs = ?, review_stage = ?,
-		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?,
-		how_flow = ?, how_parts = ?, by_user = ?, updated_at = ?, nudged_at = NULL
-		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped,
-		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), howFlow, howParts, t.ByUser, ts, t.ID))
+		assignee_id = ?, stage_id = ?, escalated = ?, via_stages = ?, stopped = ?, held = ?, outcome = ?, verified = ?, not_done = ?, done_met = ?,
+		how_flow = ?, how_parts = ?, by_user = ?, after_ids = ?, updated_at = ?, nudged_at = NULL
+		WHERE id = ?`, t.Status, t.Result, t.Feedback, t.SendBacks, t.ReviewStage, t.AssigneeID, nullPtr(t.StageID), t.Escalated, t.ViaStages, t.Stopped, t.Held,
+		t.Outcome, summaryJSON(t.Verified), summaryJSON(t.NotDone), summaryJSON(t.DoneMet), howFlow, howParts, t.ByUser, summaryJSON(t.After), ts, t.ID))
 	if err != nil {
 		return err
 	}
@@ -240,6 +248,9 @@ const notWaitingAnswer = ` AND id NOT IN (SELECT task_id FROM questions WHERE st
 // until every such request is delivered, dismissed or closed; the delivery puts it back in the queue.
 const notWaitingProject = ` AND id NOT IN (SELECT from_task FROM project_requests WHERE kind = 'work' AND status IN ('pending', 'approved') AND from_task IS NOT NULL)`
 
+// notWaitingCommand: a task whose long command still runs (run_long_command) waits In progress for its end.
+const notWaitingCommand = ` AND id NOT IN (SELECT task_id FROM long_commands WHERE status = 'running')`
+
 // RequeueInProgress moves the project's In progress tasks back to Queued
 // (on Stop team: the processes were stopped, the work resumes later) and clears
 // nudged_at, like any state change. Those that
@@ -247,13 +258,13 @@ const notWaitingProject = ` AND id NOT IN (SELECT from_task FROM project_request
 // Returns the ids of the tasks actually moved (for the history).
 func (s *Store) RequeueInProgress(projectID int64) ([]int64, error) {
 	return s.queryIDs(`UPDATE tasks SET status = 'queued', updated_at = ?, nudged_at = NULL
-		WHERE project_id = ? AND status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+` RETURNING id`, now(), projectID)
+		WHERE project_id = ? AND status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+notWaitingCommand+` RETURNING id`, now(), projectID)
 }
 
 // RequeueAllInProgress does the same for all projects (at server start).
 func (s *Store) RequeueAllInProgress() ([]int64, error) {
 	return s.queryIDs(`UPDATE tasks SET status = 'queued', updated_at = ?, nudged_at = NULL
-		WHERE status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+` RETURNING id`, now())
+		WHERE status = 'in_progress'`+notWaitingParent+notWaitingAnswer+notWaitingProject+notWaitingCommand+` RETURNING id`, now())
 }
 
 // queryIDs runs an UPDATE ... RETURNING id and collects the ids.

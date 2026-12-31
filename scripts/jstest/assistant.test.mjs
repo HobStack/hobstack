@@ -12,6 +12,7 @@ test("looksLikeSentence", () => {
 test("pageContext", () => {
   assert.deepEqual(pageContext("#/p/3/tasks?task=9", { project: { id: 3, name: "Atlas" }, task: { id: 90, number: 9 } }),
     { route: "#/p/3/tasks?task=9", projectId: 3, projectName: "Atlas", taskRef: "T-9", agentName: "", itemName: "", section: "tasks" });
+  assert.equal(pageContext("#/quick").section, "small window on the desktop");
   assert.equal(pageContext("#/p/3/tasks/9", { task: { ref: "T-9" } }).taskRef, "T-9");
   assert.equal(pageContext("#/p/3/team/7", { agent: { name: "Rex" } }).agentName, "Rex");
   assert.equal(pageContext("#/p/3/edit?tab=mcp", {}).section, "settings/mcp");
@@ -49,9 +50,42 @@ test("change cards: status, actions, clipped values", async () => {
   assert.deepEqual(batchActions("proposed"), ["apply", "drop"]);
   assert.deepEqual(batchActions("applied"), ["undo"]);
   assert.deepEqual(batchActions("undone"), []);
+  assert.deepEqual(batchActions("applied", true), []); // can't be undone
+  assert.deepEqual(batchActions("proposed", true), ["apply", "drop"]);
+  // a suggestion can be refused for good; a question is answered on the card
+  assert.deepEqual(batchActions("proposed", true, "suggest_idea"), ["apply", "drop", "never"]);
+  assert.deepEqual(batchActions("proposed", true, "ask_question"), ["drop", "never"]);
+  assert.deepEqual(batchActions("applied", true, "suggest_idea"), []);
+  assert.equal(batchStatus("proposed", "suggest_idea").text, "Suggestion");
+  assert.equal(batchStatus("failed", "suggest_idea").text, "Failed");
   assert.deepEqual(clipValue("Go"), { short: "Go", cut: false, full: "Go" });
   const long = "word ".repeat(60);
   const c = clipValue(long, 20);
   assert.ok(c.cut && c.short.endsWith("…") && c.short.length <= 21 && c.full === long);
   assert.equal(clipValue("a\n\nb").short, "a b");
+});
+
+test("pageContext: Kai's own page", () => {
+  const c = pageContext("#/kai");
+  assert.equal(c.section, "kai");
+  assert.equal(c.projectId, 0);
+});
+test("pageContext: a task open over Kai's page", () => {
+  const c = pageContext("#/kai/p/3/tasks/12", { project: { name: "Fernly" }, task: { ref: "T-7" } });
+  assert.deepEqual([c.section, c.projectId, c.projectName, c.taskRef], ["kai", 3, "Fernly", "T-7"]);
+});
+
+test("suggestions stay out of the chat; an accepted one leaves its summary and what still waits", async () => {
+  const { openSuggestions, chatShows, madeFor } = await import("../../internal/web/static/js/assistant-logic.js");
+  const b = (id, tool, status) => ({ id, tool, status });
+  const batches = new Map([b(1, "suggest_idea", "proposed"), b(2, "ask_question", "proposed"), b(3, "suggest_idea", "applied"), b(4, "update_project", "applied"),
+    b(5, "install_mcp", "proposed"), b(6, "create_task", "undone"), b(7, "update_project", "failed"), b(8, "update_project", "applied")].map((x) => [x.id, x]));
+  assert.deepEqual(openSuggestions(batches.values()).map((x) => x.id), [2, 1]);
+  const row = (batchId, about = 3) => ({ role: "batch", batchId, about, runId: "r" });
+  const rows = [row(1, 0), row(3, 0), row(4), row(5), row(6), row(7), { ...row(8), runId: "other" }, row(8, 0)];
+  assert.deepEqual(rows.filter((m) => chatShows(m, batches.get(m.batchId))).map((m) => m.batchId), [5, 7, 8]);
+  const summary = { role: "assistant", about: 3, runId: "r" };
+  assert.equal(chatShows(summary), true);
+  assert.deepEqual(madeFor(summary, rows, batches).map((x) => x.id), [4, 6]);
+  assert.deepEqual(madeFor({ role: "assistant", runId: "r" }, rows, batches), []);
 });

@@ -34,6 +34,9 @@ func Limits(kind string) (files int, bytes int64) {
 	if kind == store.KindSkill {
 		return 200, 10 << 20
 	}
+	if kind == ToolProject {
+		return 200, 20 << 20
+	}
 	return 20, 1 << 20
 }
 
@@ -49,6 +52,8 @@ type Lib struct {
 	mu       sync.Mutex            // protects the map below
 	buildMus map[int64]*sync.Mutex // one build per project
 	itemMus  map[int64]*sync.Mutex // one publish per item
+
+	refreshing sync.Mutex // RefreshAssistantTools, one at a time
 
 	keyMu sync.Mutex
 	key   []byte // HMAC key for the build hashes (Root/.hashkey), read on first use
@@ -646,21 +651,83 @@ func (l *Lib) lockFor(set map[int64]*sync.Mutex, id int64) *sync.Mutex {
 // Build rebuilds the project's plugin in Root/build/<id>: writes to a temporary folder and then moves it
 // into place, with a per-project mutex so two builds do not trample each other.
 func (l *Lib) Build(projectID int64) (Build, error) {
-	mu := l.projectMu(projectID)
+	installs, err := l.St.EffectiveInstalls(projectID) // with the default items
+	if err != nil {
+		return Build{}, err
+	}
+	always, err := l.St.AlwaysLoadOverrides(projectID)
+	if err != nil {
+		return Build{}, err
+	}
+	return l.build(owner{id: projectID, installs: installs, always: always,
+		secrets: func(itemID int64) (map[string]string, error) { return l.St.EffectiveSecrets(projectID, itemID) },
+		connected: func(itemID int64) (bool, error) {
+			// the project's own sign-in, or else its Claude account's (the proxy resolves it the same way)
+			_, ok, err := l.St.EffectiveMCPOAuth(itemID, projectID)
+			return ok, err
+		},
+		missing: func(server, secret string) string {
+			return fmt.Sprintf("Library server %s is off: missing secret %s. Ask the user to add it in the project's Library settings.", server, secret)
+		},
+		signIn: SignInLine,
+	})
+}
+
+// owner is whose plugin it is: a project, or the assistant (id 0).
+type owner struct {
+	id        int64
+	installs  []store.LibraryInstall
+	always    map[int64]bool                                // its choices of "Always load"
+	secrets   func(itemID int64) (map[string]string, error) // the values that hold for it
+	connected func(itemID int64) (bool, error)              // signed in to an OAuth server
+	missing   func(server, secret string) string            // the turn's line for a server without a key
+	signIn    func(server string) string                    // ... and without a sign-in
+}
+
+// why a server is off
+const (
+	offSecret = "secret"
+	offSignIn = "sign-in"
+)
+
+// server is an MCP server's entry in --mcp-config for the owner; off != "" = it cannot be used yet.
+func (l *Lib) server(o owner, it store.LibraryItem, verDir string) (srv map[string]any, off string, err error) {
+	secrets, err := o.secrets(it.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	if missingSecret(it.Secrets, secrets) != "" {
+		return nil, offSecret, nil
+	}
+	// An OAuth server goes through the local proxy (which adds the token), unless it has
+	// its own headers (AUTH_TOKEN included), which win. No network here: only a database read.
+	if it.Auth == store.AuthOAuth && it.Transport == "remote" && len(it.Secrets) == 0 && secrets[AuthTokenSecret] == "" {
+		connected, err := o.connected(it.ID)
+		if err != nil {
+			return nil, "", err
+		}
+		if !connected || l.ProxyURL == nil {
+			return nil, offSignIn, nil
+		}
+		// The proxy URL carries no token, so nothing secret enters the hash or the plugin folder.
+		return map[string]any{"type": "http", "url": l.ProxyURL(o.id, it.Name)}, "", nil
+	}
+	return mcpServer(it, verDir, secrets), "", nil
+}
+
+func (l *Lib) build(o owner) (Build, error) {
+	mu := l.projectMu(o.id)
 	mu.Lock()
 	defer mu.Unlock()
 
+	installs := o.installs
 	out := Build{MCPServers: map[string]any{}, ToolPaths: map[string]int64{}}
-	installs, err := l.St.EffectiveInstalls(projectID) // with the default items
-	if err != nil {
-		return out, err
-	}
 	buildRoot := filepath.Join(l.Root, "build")
 	if err := os.MkdirAll(buildRoot, 0o755); err != nil {
 		return out, err
 	}
-	pid := strconv.FormatInt(projectID, 10)
-	hash, err := l.inputsHash(projectID, installs)
+	pid := strconv.FormatInt(o.id, 10)
+	hash, err := l.inputsHash(o)
 	if err != nil {
 		return out, err
 	}
@@ -683,11 +750,8 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 		defer os.RemoveAll(tmp) // after the rename it no longer exists
 	}
 
-	overrides, err := l.St.AlwaysLoadOverrides(projectID)
-	if err != nil {
-		return out, err
-	}
-	var toolLines, always []string
+	var toolLines, always, onlyAsked []string
+	workSkills := map[string]bool{}
 	pluginItems := 0
 	for _, in := range installs {
 		if !in.Enabled {
@@ -710,7 +774,7 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 			log.Printf("library: skipping item with unsafe name %q", it.Name)
 			continue
 		}
-		secrets, err := l.St.EffectiveSecrets(projectID, it.ID)
+		secrets, err := o.secrets(it.ID)
 		if err != nil {
 			return out, err
 		}
@@ -724,11 +788,18 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 				if err := copyTree(ver.Dir, filepath.Join(tmp, "skills", it.Name)); err != nil {
 					return out, err
 				}
+				if err := openToModel(filepath.Join(tmp, "skills", it.Name)); err != nil {
+					return out, err
+				}
 			}
 			pluginItems++
 			out.Skills = append(out.Skills, SkillInfo{Name: it.Name, Description: it.Description})
-			if store.AlwaysLoadIn(it, overrides) {
+			if store.AlwaysLoadIn(it, o.always) {
 				always = append(always, PluginName+":"+it.Name)
+			} else if isUserOnly(ver.Dir) {
+				onlyAsked = append(onlyAsked, PluginName+":"+it.Name)
+			} else if it.MadeBy == WorkSkillsBy {
+				workSkills[it.Name] = true
 			}
 		case store.KindTool:
 			if !dirExists(ver.Dir) {
@@ -747,34 +818,31 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 			toolLines = append(toolLines, line)
 			pluginItems++
 		case store.KindMCP:
-			if miss := missingSecret(it.Secrets, secrets); miss != "" {
-				out.TurnLines = append(out.TurnLines, fmt.Sprintf("Library server %s is off: missing secret %s. Ask the user to add it in the project's Library settings.", it.Name, miss))
+			srv, off, err := l.server(o, it, ver.Dir)
+			if err != nil {
+				return out, err
+			}
+			switch off {
+			case offSecret:
+				out.TurnLines = append(out.TurnLines, o.missing(it.Name, missingSecret(it.Secrets, secrets)))
+				continue
+			case offSignIn:
+				out.NeedsSignIn = append(out.NeedsSignIn, it.Name)
+				out.TurnLines = append(out.TurnLines, o.signIn(it.Name))
 				continue
 			}
-			// An OAuth server goes through the local proxy (which adds the token), unless it has
-			// its own headers (AUTH_TOKEN included), which win. No network here: only a database read.
-			if it.Auth == store.AuthOAuth && it.Transport == "remote" && len(it.Secrets) == 0 && secrets[AuthTokenSecret] == "" {
-				// the project's own sign-in, or else its Claude account's (the proxy resolves it the same way)
-				_, connected, err := l.St.EffectiveMCPOAuth(it.ID, projectID)
-				if err != nil {
-					return out, err
-				}
-				if !connected || l.ProxyURL == nil {
-					out.NeedsSignIn = append(out.NeedsSignIn, it.Name)
-					out.TurnLines = append(out.TurnLines, SignInLine(it.Name))
-					continue
-				}
-				// The proxy URL carries no token, so nothing secret enters the hash or the plugin folder.
-				out.MCPServers[it.Name] = map[string]any{"type": "http", "url": l.ProxyURL(projectID, it.Name)}
-				out.Allow = append(out.Allow, "mcp__"+it.Name)
-				continue
-			}
-			out.MCPServers[it.Name] = mcpServer(it, ver.Dir, secrets)
+			out.MCPServers[it.Name] = srv
 			out.Allow = append(out.Allow, "mcp__"+it.Name)
 		}
 	}
 	if len(toolLines) > 0 {
-		out.TurnLines = append(append([]string{"Library tools (run them with Bash):"}, toolLines...), out.TurnLines...)
+		out.TurnLines = append(append([]string{"Library tools (run them with Bash; prefer them to doing the same by hand):"}, append(toolLines, brokenTool)...), out.TurnLines...)
+	}
+	if line := workSkillsLine(workSkills); line != "" {
+		out.TurnLines = append([]string{line}, out.TurnLines...)
+	}
+	if len(onlyAsked) > 0 {
+		out.TurnLines = append([]string{OnlyAskedLine(onlyAsked)}, out.TurnLines...)
 	}
 	if len(always) > 0 {
 		out.TurnLines = append([]string{AlwaysLoadLine(always)}, out.TurnLines...)
@@ -805,6 +873,9 @@ func (l *Lib) Build(projectID int64) (Build, error) {
 	return out, nil
 }
 
+// brokenTool: what an agent does about a tool that is not good enough, instead of working around it.
+const brokenTool = "When one of these fails, is wrong or lacks something you need, call report_tool_problem: it says who repairs it and how."
+
 // PluginName: the project plugin's name; its skills are called "<PluginName>:<skill>".
 const PluginName = "hobstack-library"
 
@@ -823,14 +894,14 @@ func RequestedLine(skills []string) string {
 }
 
 // inputsHash: hash over everything that influences the plugin's content (installs, versions, secrets, system).
-func (l *Lib) inputsHash(projectID int64, installs []store.LibraryInstall) (string, error) {
+func (l *Lib) inputsHash(o owner) (string, error) {
 	key, err := l.hashKey()
 	if err != nil {
 		return "", err
 	}
 	h := sha256.New()
-	fmt.Fprintf(h, "format=3 os=%s\n", runtime.GOOS)
-	for _, in := range installs { // EffectiveInstalls comes sorted by item
+	fmt.Fprintf(h, "format=4 os=%s\n", runtime.GOOS)
+	for _, in := range o.installs { // EffectiveInstalls comes sorted by item
 		fmt.Fprintf(h, "install %d %d %v\n", in.ItemID, in.VersionID, in.Enabled)
 		if !in.Enabled {
 			continue
@@ -843,7 +914,7 @@ func (l *Lib) inputsHash(projectID int64, installs []store.LibraryInstall) (stri
 		if err != nil {
 			return "", err
 		}
-		secrets, err := l.St.EffectiveSecrets(projectID, it.ID)
+		secrets, err := o.secrets(it.ID)
 		if err != nil {
 			return "", err
 		}
@@ -911,6 +982,9 @@ func (l *Lib) NameTakenMsg(kind, name string) string {
 	it, err := l.St.FindLibraryItem(kind, name)
 	if err != nil {
 		return fmt.Sprintf("the library already has a %s named %q", kind, name)
+	}
+	if it.AssistantOnly {
+		return fmt.Sprintf("the assistant already has a %s of its own named %q", kind, name)
 	}
 	where := "the library"
 	if it.SourceProjectID != 0 && it.Status != store.ItemPublished {

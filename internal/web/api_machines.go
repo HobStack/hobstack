@@ -20,7 +20,7 @@ func (s *Server) machineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/machines", s.listMachines)
 	mux.HandleFunc("GET /api/machines/projects", s.machineProjects)
 	mux.HandleFunc("GET /api/machines/needs", s.machineNeeds)
-	// the other machine's own API, through its tunnel (the bell's one-click actions on remote projects, ...)
+	// the other machine's own API, through its tunnel (nothing in the UI uses it now)
 	for _, m := range []string{"GET", "POST", "PUT", "DELETE"} {
 		mux.HandleFunc(m+" /api/machines/{id}/api/{path...}", s.machineProxy)
 	}
@@ -192,7 +192,7 @@ func (s *Server) machineProjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.machines.FetchAll(r.Context(), "/api/projects"))
 }
 
-// machineNeeds: every machine with what waits for the user there (GET /api/needs on it), for the Needs you bell.
+// machineNeeds: every machine with what waits for the user there (GET /api/needs on it).
 func (s *Server) machineNeeds(w http.ResponseWriter, r *http.Request) {
 	if !s.machinesOK(w) {
 		return

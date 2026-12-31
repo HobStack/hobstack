@@ -69,6 +69,46 @@ func (s *Store) ListChat(agentID int64) (msgs []Message, earlier int, err error)
 	return msgs, earlier, err
 }
 
+// ChatPage: one part of an agent's chat, for the page that shows it: the newest `limit` messages older than `before`
+// (0 = the newest), oldest first. all = also the chats before the last "New chat".
+type ChatPage struct {
+	Messages []Message `json:"messages"`
+	More     bool      `json:"more"`    // there are older ones
+	Earlier  int       `json:"earlier"` // how many messages the earlier chats have (0 with all)
+	From     int64     `json:"from"`    // where the current chat starts
+}
+
+// ChatPage leaves out the notes that belong to a task (a reply with a task): its Conversation has them, the chat never shows them;
+// and what an agent wrote at the end of a run for a linked project (a reply with a request).
+func (s *Store) ChatPage(agentID int64, all bool, before int64, limit int) (ChatPage, error) {
+	p := ChatPage{}
+	if err := s.db.QueryRow(`SELECT chat_from FROM agents WHERE id = ?`, agentID).Scan(&p.From); err != nil {
+		return p, notFound(err)
+	}
+	const shown = `agent_id = ? AND NOT (reply = 1 AND (task_id IS NOT NULL OR request_id IS NOT NULL))`
+	where, args := shown, []any{agentID}
+	if !all {
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM messages WHERE `+shown+` AND id < ? AND delivered = 1`, agentID, p.From).Scan(&p.Earlier); err != nil {
+			return p, err
+		}
+		where += ` AND (id >= ? OR delivered = 0)`
+		args = append(args, p.From)
+	}
+	if before > 0 {
+		where += ` AND id < ?`
+		args = append(args, before)
+	}
+	msgs, err := s.queryMessages(`id IN (SELECT id FROM messages WHERE `+where+` ORDER BY id DESC LIMIT ?)`, append(args, limit+1)...)
+	if err != nil {
+		return p, err
+	}
+	if p.More = len(msgs) > limit; p.More {
+		msgs = msgs[1:]
+	}
+	p.Messages = msgs
+	return p, nil
+}
+
 // notFound turns "no rows" into ErrNotFound (the API answers 404).
 func notFound(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {

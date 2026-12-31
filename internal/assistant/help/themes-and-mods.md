@@ -5,14 +5,16 @@ Themes: Settings → Appearance (`#/settings/appearance`). Mods: **Mods** in the
 mods and the global switch: Settings → Mods (`#/settings/mods`).
 
 ## Themes (Settings → Appearance, tab Theme)
-- Built-in themes: Default, Neon night, Sakura. Click a card to use it (marked Current).
+- Built-in themes: Default, Neon night, Lilac TTY, Daylight, Obsidian, Rebel. Click a card to use it (marked Current).
 - **Import theme…**: a .zip, a theme.json, or drop a theme folder on the section. **From GitHub**: paste the GitHub
   address of a theme folder.
+- Made for you: ask the lead of the **HobStack - Creator** project (any agent can also install a theme it made: install_theme).
 - Export (a .zip), Remove (not for built-ins). A card may say "Uses custom CSS".
 - If a theme breaks the page, open HobStack with `?theme=default` at the end of the address for that load and use
   "Reset appearance to Default".
 
 ## Layout (Settings → Appearance, tab Layout)
+**How you work** (Assistant / Board + assistant: what the tabs are and where a project opens; themes do not change it), then
 Navigation (Top bar / Sidebar / Rail), Board (Columns / List / Grid), Chat (Drawer / Docked / Floating),
 Task cards (Normal / Compact / Large), Density (Normal / Compact / Airy), Projects page (Table / Cards / List),
 Logo (Logo / Logo and name), Main menu (Top bar / Bottom of the sidebar). "From theme" = the theme decides;

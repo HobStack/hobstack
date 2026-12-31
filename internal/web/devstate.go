@@ -258,7 +258,7 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	st := devstate.ReadGit(ctx, f.Path)
-	out := map[string]any{"state": st, "branches": []branchView{}, "remotes": []devstate.Branch{}, "changes": map[string]any{"files": []devstate.FileChange{}, "total": 0},
+	out := map[string]any{"state": st, "branches": []branchView{}, "remotes": []devstate.Branch{}, "worktrees": []devstate.Worktree{}, "changes": map[string]any{"files": []devstate.FileChange{}, "total": 0},
 		"busy": s.busyText(f)}
 	if !st.Repo {
 		writeJSON(w, http.StatusOK, out)
@@ -272,8 +272,11 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 		total   int
 		remotes []devstate.Branch
 		remErr  error
+		trees   []devstate.Worktree
+		treeErr error
 		chErr   error
 	)
+	wg.Go(func() { trees, treeErr = devstate.Worktrees(ctx, f.Path) })
 	wg.Add(2)
 	go func() { defer wg.Done(); files, total, chErr = devstate.Changes(ctx, f.Path) }()
 	go func() { defer wg.Done(); remotes, remErr = devstate.RemoteBranches(ctx, f.Path) }()
@@ -309,6 +312,9 @@ func (s *Server) getGitDetail(w http.ResponseWriter, r *http.Request) {
 	// the remote branches, as of the last fetch (the Remote tab)
 	if remErr == nil {
 		out["remotes"] = remotes
+	}
+	if treeErr == nil {
+		out["worktrees"] = trees
 	}
 	key := devstate.Toplevel(f.Path)
 	c := s.devc()

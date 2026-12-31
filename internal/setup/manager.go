@@ -33,7 +33,7 @@ const (
 var ErrNotFound = errors.New("the setup session does not exist (maybe the server was restarted)")
 
 var (
-	ErrBusy     = errors.New("HobStack is still working; wait for the answer")
+	ErrBusy     = errors.New("still working on your last message; wait for the answer")
 	ErrNotReady = errors.New("the proposal is not ready yet")
 	// ErrNothingToUndo: the session's change history is empty
 	ErrNothingToUndo = errors.New("there is nothing to undo")
@@ -94,12 +94,15 @@ type Session struct {
 	hidden  bool     // hidden from the list (Dismiss or project created from it)
 
 	existing    []string // folder mode: the names of the agents that already exist
-	names       []string // funny names offered to the analyst (agentnames.Pick), fixed for the session
+	names       []string // names offered to the analyst (agentnames.Pick), fixed for the session
 	brief       string   // folder mode: the project and the team, for the analyst's message
 	projectName string   // folder mode: fills in the missing name from the proposal
 }
 
 type Manager struct {
+	// Persona: the assistant's name and personality, as the user set them; the chat about the proposal speaks as it. nil = the default name, no personality.
+	Persona func() (name, persona string)
+
 	starter  Starter
 	baseURL  string
 	tempRoot string
@@ -151,11 +154,9 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 	if len(dirs) == 0 && description == "" {
 		return Session{}, ValidationError("choose a folder or describe what you want to do")
 	}
-	// a single empty folder says nothing about the project: without a description we have nothing to analyze
-	if len(dirs) == 1 && description == "" {
-		if entries, _ := os.ReadDir(dirs[0]); len(entries) == 0 {
-			return Session{}, ValidationError("the folder is empty: describe what you want to do")
-		}
+	// empty folders say nothing about the project: without a description we have nothing to analyze
+	if len(dirs) > 0 && description == "" && !slices.ContainsFunc(dirs, func(d string) bool { return !EmptyDir(d) }) {
+		return Session{}, ValidationError("the folder is empty: describe what you want to build")
 	}
 
 	m.cleanupOld()
@@ -183,6 +184,14 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 		return Session{}, err
 	}
 	return m.snapshot(s), nil
+}
+
+// EmptyDir: the folder has nothing to read: no files, or only a new repository's .git and .gitignore.
+func EmptyDir(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && !slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+		return e.Name() != ".git" && e.Name() != ".gitignore" && e.Name() != ".DS_Store"
+	})
 }
 
 // cleanWorkdirs checks the folders chosen at step 1 (absolute, existing; ~ expanded) and drops the
@@ -357,7 +366,7 @@ func (m *Manager) finishChat(s *Session, o runner.Outcome) {
 	case o.Status == "stopped":
 		s.Chat = append(s.Chat, ChatMessage{Role: "event", Text: "Stopped.", At: now})
 	case o.Status == "failed":
-		s.Chat = append(s.Chat, ChatMessage{Role: "event", Text: "HobStack failed: " + firstNonEmpty(o.Error, o.Result, "unknown error"), At: now})
+		s.Chat = append(s.Chat, ChatMessage{Role: "event", Text: "No answer: " + firstNonEmpty(o.Error, o.Result, "unknown error"), At: now})
 	default:
 		s.Chat = append(s.Chat, ChatMessage{Role: "hobstack", Text: firstNonEmpty(o.Result, "Done."), At: now})
 	}
@@ -403,7 +412,11 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 	for _, a := range current.Agents {
 		tools[strings.ToLower(a.Name)] = a.Tools
 	}
-	turn, err := chatTurn(current, message)
+	name, persona := "", ""
+	if m.Persona != nil {
+		name, persona = m.Persona()
+	}
+	turn, err := chatTurn(current, message, name, persona)
 	if err != nil {
 		return Session{}, err
 	}

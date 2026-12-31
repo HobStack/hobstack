@@ -47,6 +47,24 @@ type Manager struct {
 	connLocks      map[store.MCPOAuthKey]*sync.Mutex // one per connection: a single refresh at a time
 	onConnected    func(k store.MCPOAuthKey)         // after a sign-in
 	onDisconnected func(k store.MCPOAuthKey)         // after a connection was lost
+	account        func() int64                      // the assistant's Claude account (AssistantAccount)
+}
+
+// AssistantAccount tells the proxy which Claude account the assistant uses, for a server it is not signed in to by itself.
+func (m *Manager) AssistantAccount(f func() int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.account = f
+}
+
+func (m *Manager) assistantAccount() int64 {
+	m.mu.Lock()
+	f := m.account
+	m.mu.Unlock()
+	if f == nil {
+		return 0
+	}
+	return f()
 }
 
 // pendingFlow is a started sign-in, waiting for the browser to come back to the callback.
@@ -123,7 +141,7 @@ func (m *Manager) connLock(k store.MCPOAuthKey) *sync.Mutex {
 // Start begins a sign-in for a connection (a remote MCP library item for a project or for a Claude account)
 // and returns the URL to open in the browser.
 func (m *Manager) Start(ctx context.Context, k store.MCPOAuthKey) (string, error) {
-	if k.Scope != store.ScopeProject && k.Scope != store.ScopeAccount {
+	if k.Scope != store.ScopeProject && k.Scope != store.ScopeAccount && k.Scope != store.ScopeAssistant {
 		return "", errors.New("Unknown sign-in scope.")
 	}
 	it, err := m.st.GetLibraryItem(k.ItemID)

@@ -7,8 +7,8 @@ One server's page: `#/library/item/{item}`.
 
 ## Adding a server
 On "Add MCP server":
-- Search the MCP registry (postgres, github, notion…). The local copy of the registry shows its state with
-  **Update now**; the first search without it can take up to a minute.
+- **Recommended**: Playwright, Chrome DevTools, Firefox, Docker (its MCP Toolkit, needs Docker Desktop), Context7, Sentry, Atlassian (Jira), Trello, ClickUp, Notion, Vercel, Cloudflare, Stripe and PostHog, each with
+  **Install**. Most need a sign-in after: **Connect** on the server's page.
 - **From your Claude**: servers already in your Claude Code or Claude Desktop config.
 - **Add manually**: Remote (URL) with its Headers (+ Add header: name and value, e.g. `Authorization` and
   `Bearer <token>`, or `X-Api-Key`; the value is sent exactly as written and kept as a global key, or left empty to be
@@ -41,4 +41,8 @@ You always approve it, even with Full autonomy (a lead may install a keyless ser
 - The test fails: the command is missing on this machine (npx, uvx, docker), a key is wrong or the server is slow.
   Read the error, fix the key, Try again; Install without test only if you trust it.
 - Agents don't see the server: it is not on in that project, it still needs sign-in, or a required key is empty.
-- A registry search finds nothing: try another word, or Update now.
+- The server you want is not in the list: Add manually, with its address or command.
+
+## For the assistant
+The assistant has its own list, apart from projects: its settings → **Skills & MCP** (`#/kai/settings/tools`). It can borrow what is in the
+Library, or have one that is only its own, which does not show in the Library.

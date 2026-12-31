@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"slices"
@@ -49,6 +50,7 @@ type libraryDetail struct {
 	Files       []library.FileInfo     `json:"files"`
 	FilesFrom   string                 `json:"filesFrom"` // "proposal" | "version" | "" (has no files)
 	InstalledIn []installedIn          `json:"installedIn"`
+	Diff        []fileChange           `json:"diff,omitempty"` // with update: what it changes
 }
 
 // libraryOK answers 503 if Library is not wired (old tests, builds without it).
@@ -139,6 +141,9 @@ func (s *Server) filesDir(it store.LibraryItem, version string) (dir, from strin
 		}
 		return "", "", store.ErrNotFound
 	}
+	if u, err := s.st.ToolUpdateOf(it.ID); err == nil && dirExists(u.Dir) { // a new version that waits for the user
+		return u.Dir, "proposal", nil
+	}
 	if p := s.lib.ProposalDir(it.ID); dirExists(p) {
 		return p, "proposal", nil
 	}
@@ -187,6 +192,9 @@ func (s *Server) getLibraryItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if u, err := s.st.ToolUpdateOf(id); err == nil {
+		view.Update = &u
+	}
 	d := libraryDetail{itemView: view, Versions: versions, RecentUses: uses, Files: []library.FileInfo{}, InstalledIn: []installedIn{}}
 	dir, from, err := s.filesDir(it, "")
 	if err != nil {
@@ -195,6 +203,12 @@ func (s *Server) getLibraryItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if dir != "" {
 		d.Files, d.FilesFrom = library.ListFiles(dir), from
+	}
+	if view.Update != nil && from == "proposal" && len(versions) > 0 {
+		if d.Diff, err = skillDiff(versions[0].Dir, dir); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	names := map[int64]string{}
 	for _, v := range versions {
@@ -327,6 +341,10 @@ func (s *Server) publishLibraryItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "only a proposal or a published item can be published")
 		return
 	}
+	if _, err := s.st.ToolUpdateOf(id); err == nil {
+		s.decideToolUpdate(w, id, true)
+		return
+	}
 	// no locks held here: Publish can take a while (the probe of a local MCP server)
 	publish := s.lib.Publish
 	if in.SkipTest {
@@ -369,6 +387,10 @@ func (s *Server) declineLibraryItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if _, err := s.st.ToolUpdateOf(id); err == nil {
+		s.decideToolUpdate(w, id, false)
+		return
+	}
 	if it.Status != store.ItemProposed {
 		writeErr(w, http.StatusConflict, "only a proposal can be declined")
 		return
@@ -395,6 +417,52 @@ func (s *Server) declineLibraryItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// decideToolUpdate: the user's word on a published tool's new version (store.ToolUpdate).
+func (s *Server) decideToolUpdate(w http.ResponseWriter, id int64, publish bool) {
+	v, err := s.team.DecideToolUpdate(id, publish)
+	switch {
+	case errors.Is(err, library.ErrMoved):
+		writeErr(w, http.StatusConflict, "The tool got another version meanwhile, so this one is out of date. Decline it; the agent makes it again from the one in use.")
+	case err != nil:
+		libraryErr(w, err)
+	case publish:
+		writeJSON(w, http.StatusOK, v)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// goBackLibraryItem: POST /api/library/{id}/go-back {versionId}: a tool's older version becomes the one in use again.
+func (s *Server) goBackLibraryItem(w http.ResponseWriter, r *http.Request) {
+	if !s.libraryOK(w) {
+		return
+	}
+	id, err := pathID(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	var in struct {
+		VersionID int64 `json:"versionId"`
+	}
+	if err := decode(r, &in); err != nil {
+		fail(w, err)
+		return
+	}
+	v, err := s.lib.GoBack(id, in.VersionID)
+	if errors.Is(err, library.ErrMoved) {
+		err = library.ErrStatus
+	}
+	if err != nil {
+		libraryErr(w, err)
+		return
+	}
+	if it, err := s.st.GetLibraryItem(id); err == nil {
+		s.announceLibrary(it)
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
 func (s *Server) unpublishLibraryItem(w http.ResponseWriter, r *http.Request) {
 	if !s.libraryOK(w) {
 		return
@@ -417,6 +485,9 @@ func (s *Server) unpublishLibraryItem(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if _, err := s.team.DecideToolUpdate(id, false); err != nil && !errors.Is(err, store.ErrNotFound) { // its new version has nothing to update
+		log.Printf("library: %s: %v", it.Name, err)
+	}
 	it.Status = store.ItemUnpublished
 	s.announceLibrary(it)
 	w.WriteHeader(http.StatusNoContent)
@@ -438,6 +509,7 @@ type libraryCreate struct {
 	Files       []library.TextFile `json:"files"`
 	// SecretValues: the values given in the form, kept as the item's global keys (never sent back)
 	SecretValues map[string]string `json:"secretValues"`
+	Assistant    bool              `json:"assistant"` // only for the assistant: the keys are its own
 }
 
 // maxCreateBody: the maximum JSON body at POST /api/library (a 10 MB skill with escapes).
@@ -542,7 +614,7 @@ func (s *Server) createLibraryItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for name, val := range in.SecretValues {
-		if val == "" {
+		if val == "" || in.Assistant {
 			continue
 		}
 		if err := s.st.SetDefaultSecret(it.ID, name, val); err != nil {
@@ -559,7 +631,18 @@ func (s *Server) createLibraryItem(w http.ResponseWriter, r *http.Request) {
 		libraryErr(w, err)
 		return
 	}
+	if in.Assistant {
+		if err := s.giveToAssistant(it, in.SecretValues); err != nil {
+			_ = s.st.DeleteLibraryItem(it.ID)
+			fail(w, err)
+			return
+		}
+	}
 	s.markOAuth(&it) // a remote server that asks for a sign-in becomes "oauth"
+	if in.Assistant {
+		s.readOwnTools(it)
+		s.assistantLibraryChanged()
+	}
 	cur, err := s.st.GetLibraryItem(it.ID)
 	if err != nil {
 		fail(w, err)
@@ -856,7 +939,7 @@ func (s *Server) putProjectLibrary(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case wantInstalled:
 		// only published items are installed; "Keep in <project>" stays only in the source project
-		allowed := it.Status == store.ItemPublished || (it.Status == store.ItemDeclined && it.SourceProjectID == pid) || cur != nil
+		allowed := it.Status == store.ItemPublished && !it.AssistantOnly || (it.Status == store.ItemDeclined && it.SourceProjectID == pid) || cur != nil
 		if !allowed {
 			writeErr(w, http.StatusConflict, "only published items can be installed")
 			return

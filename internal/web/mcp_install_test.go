@@ -6,15 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
-	"hobstack/internal/mcpregistry"
+	"hobstack/internal/mcpconfig"
 	"hobstack/internal/store"
 )
 
@@ -61,82 +59,27 @@ func helperArgs(extra ...string) []string {
 	return append(append([]string{"HOBSTACK_HELPER_MCP=1"}, extra...), os.Args[0], "-test.run=^TestHelperMCPWeb$")
 }
 
-// fakeRegistry serves testdata from mcpregistry; counts the requests.
-func fakeRegistry(t *testing.T, status int) (*httptest.Server, *atomic.Int32) {
-	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "mcpregistry", "testdata", "servers.json"))
-	if err != nil {
-		t.Fatal(err)
+func TestRecommendedMCP(t *testing.T) {
+	e := setupLib(t)
+	it := addMCPItem(t, e.st, "my-notion", "https://mcp.notion.com/mcp")
+	_, _, raw := e.get(t, "/api/library/recommended-mcp")
+	var out struct{ Servers []recommendedMCP }
+	if err := json.Unmarshal(raw, &out); err != nil || len(out.Servers) != len(recommendedServers) {
+		t.Fatalf("%v %s", err, raw)
 	}
-	var n atomic.Int32
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n.Add(1)
-		if status != http.StatusOK {
-			w.WriteHeader(status)
-			return
+	for _, sv := range out.Servers {
+		if sv.InLibrary != (sv.URL == it.URL) {
+			t.Errorf("%s: in library = %v", sv.Name, sv.InLibrary)
 		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(raw)
-	}))
-	t.Cleanup(ts.Close)
-	t.Setenv("HOBSTACK_MCP_REGISTRY_URL", ts.URL)
-	return ts, &n
-}
-
-type registryOut struct {
-	Servers []struct {
-		mcpregistry.Server
-		InLibrary bool `json:"inLibrary"`
-	} `json:"servers"`
-	NextCursor string `json:"nextCursor"`
-}
-
-func TestRegistryProxy(t *testing.T) {
-	_, n := fakeRegistry(t, http.StatusOK)
-	e := setupLib(t)
-	// an item with the same URL as a remote server from the registry
-	it := store.LibraryItem{Kind: store.KindMCP, Name: "waystation", Description: "d", Status: store.ItemPublished,
-		MadeBy: "You", Transport: "remote", URL: "https://waystation.ai/postgres/mcp"}
-	if err := e.st.AddLibraryItem(&it); err != nil {
-		t.Fatal(err)
-	}
-	code, _, raw := e.get(t, "/api/library/registry?search=postgres")
-	if code != http.StatusOK {
-		t.Fatalf("%d %s", code, raw)
-	}
-	var out registryOut
-	if err := json.Unmarshal(raw, &out); err != nil {
-		t.Fatal(err)
-	}
-	if out.NextCursor == "" || len(out.Servers) == 0 {
-		t.Fatalf("empty response: %s", raw)
-	}
-	found := map[string]bool{}
-	for _, s := range out.Servers {
-		found[s.Name] = s.InLibrary
-	}
-	if in, ok := found["ai.waystation/postgres"]; !ok || !in {
-		t.Fatalf("waystation should be inLibrary: %v", found)
-	}
-	if found["io.github.bluwork/postgres-scout-mcp"] {
-		t.Fatalf("postgres-scout is not in the library: %v", found)
-	}
-	if n.Load() != 1 {
-		t.Fatalf("requests to the registry: %d", n.Load())
-	}
-}
-
-func TestRegistryProxyUnavailable(t *testing.T) {
-	fakeRegistry(t, http.StatusTooManyRequests)
-	e := setupLib(t)
-	code, _, raw := e.get(t, "/api/library/registry")
-	if code != http.StatusBadGateway {
-		t.Fatalf("%d %s", code, raw)
-	}
-	var out map[string]string
-	json.Unmarshal(raw, &out)
-	if out["error"] != "The MCP registry is slow or not reachable right now. Try again in a minute." {
-		t.Fatalf("%s", raw)
+		if _, err := staticFS.ReadFile("static/mcp-icons/" + sv.Name + ".svg"); err != nil {
+			t.Error(err)
+		}
+		// each one passes the checks of Install
+		code, raw := e.do(t, "POST", "/api/library/install-mcp", map[string]any{"name": sv.Name + "-x", "description": sv.Description,
+			"kind": sv.Kind, "command": sv.Command, "args": sv.Args, "url": strings.Replace(sv.URL, "https://", "https://127.0.0.1:1/", 1), "skipTest": true})
+		if code != http.StatusCreated {
+			t.Errorf("%s: %d %s", sv.Name, code, raw)
+		}
 	}
 }
 
@@ -172,7 +115,7 @@ func TestLocalMCPNoValues(t *testing.T) {
 	}
 	var out struct {
 		Servers []struct {
-			mcpregistry.LocalServer
+			mcpconfig.LocalServer
 			InLibrary bool `json:"inLibrary"`
 		} `json:"servers"`
 	}
@@ -300,9 +243,9 @@ func TestInstallMCPRejects(t *testing.T) {
 	e := setupLib(t)
 	cases := []map[string]any{
 		// the redaction placeholder is not a real argument
-		{"name": "hid-a", "description": "d", "kind": "local", "command": "npx", "args": []string{"--token", mcpregistry.Hidden}, "skipTest": true},
-		{"name": "hid-b", "description": "d", "kind": "remote", "url": "https://x.com/mcp?key=" + mcpregistry.Hidden, "skipTest": true},
-		{"name": "hid-c", "description": "d", "kind": "local", "command": mcpregistry.Hidden, "skipTest": true},
+		{"name": "hid-a", "description": "d", "kind": "local", "command": "npx", "args": []string{"--token", mcpconfig.Hidden}, "skipTest": true},
+		{"name": "hid-b", "description": "d", "kind": "remote", "url": "https://x.com/mcp?key=" + mcpconfig.Hidden, "skipTest": true},
+		{"name": "hid-c", "description": "d", "kind": "local", "command": mcpconfig.Hidden, "skipTest": true},
 		// validation from library
 		{"name": "Bad Name", "description": "d", "kind": "local", "command": "npx", "skipTest": true},
 		{"name": "no-cmd", "description": "d", "kind": "local", "skipTest": true},
@@ -402,56 +345,5 @@ func TestInstallMCPProjectInstallFailsUndoes(t *testing.T) {
 	installWithSecrets = orig
 	if code, raw := e.do(t, "POST", "/api/library/install-mcp", body); code != http.StatusCreated {
 		t.Fatalf("retry: %d %s", code, raw)
-	}
-}
-
-// TestInstallMCPRegistryOptionalEnv: from the registry only the required variables become secrets (stored); a server
-// installed with the secrets marked stored and only the value of the required one reaches --mcp-config for the project.
-// If the optional one were also a secret, the lack of its value would stop the server for the agents.
-func TestInstallMCPRegistryOptionalEnv(t *testing.T) {
-	body := `{"servers":[{"server":{"name":"io.github.x/vehicles","title":"Vehicles","description":"V","version":"1.0.0",
-		"packages":[{"registryType":"npm","identifier":"vehicles-mcp","version":"1.0.0","transport":{"type":"stdio"},
-		"environmentVariables":[{"name":"VEH_TOKEN","isRequired":true,"isSecret":true},{"name":"VEH_DEBUG"}]}]},
-		"_meta":{"io.modelcontextprotocol.registry/official":{"status":"active","isLatest":true}}}],"metadata":{"count":1}}`
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(body))
-	}))
-	t.Cleanup(ts.Close)
-	t.Setenv("HOBSTACK_MCP_REGISTRY_URL", ts.URL)
-	e := setupLib(t)
-	p := e.project(t)
-
-	code, _, raw := e.get(t, "/api/library/registry?search=vehicles")
-	if code != http.StatusOK {
-		t.Fatalf("%d %s", code, raw)
-	}
-	var out registryOut
-	if err := json.Unmarshal(raw, &out); err != nil || len(out.Servers) != 1 {
-		t.Fatalf("%v %s", err, raw)
-	}
-	s := out.Servers[0]
-	if len(s.Env) != 2 || !s.Env[0].Stored || s.Env[1].Stored || s.Env[1].Required {
-		t.Fatalf("env: %+v", s.Env)
-	}
-	// like mcp-add.js: the secrets are only the stored variables
-	var secrets []string
-	for _, v := range s.Env {
-		if v.Stored {
-			secrets = append(secrets, v.Name)
-		}
-	}
-	code, raw = e.do(t, "POST", "/api/library/install-mcp", map[string]any{"name": "vehicles", "description": "V",
-		"kind": "local", "command": "env", "args": helperArgs(), "secrets": secrets, "skipTest": true,
-		"projectId": p.ID, "secretValues": map[string]string{"VEH_TOKEN": "tok-123"}})
-	if code != http.StatusCreated {
-		t.Fatalf("%d %s", code, raw)
-	}
-	b, err := e.lib.Build(p.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := b.MCPServers["vehicles"]; !ok {
-		t.Fatalf("the server is missing from --mcp-config: %+v", b.TurnLines)
 	}
 }

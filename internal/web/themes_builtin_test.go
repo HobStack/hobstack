@@ -42,7 +42,7 @@ func TestBuiltinThemesValid(t *testing.T) {
 		seen[slug] = true
 		t.Run(slug, func(t *testing.T) { checkBuiltin(t, sub, slug) })
 	}
-	for _, want := range []string{"default", "neon-night", "sakura"} {
+	for _, want := range []string{"default", "neon-night", "lilac-tty", "daylight", "obsidian", "rebel"} {
 		if !seen[want] {
 			t.Errorf("built-in %q is missing", want)
 		}

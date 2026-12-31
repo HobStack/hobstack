@@ -44,10 +44,12 @@ an area, read its file; a feature that crosses areas: read each one. To find som
 | [chat-and-code](docs/features/chat-and-code.md) | agent chat, @ and / pickers, pasted and visual files, paths, code explorer, file window | web/static/js, codefiles, clipfiles |
 | [hooks](docs/features/hooks.md) | rules on Claude Code events and on task moves | hooks, team |
 | [brainstorm](docs/features/brainstorm.md) | the debate, moderator, verdicts | team, moderator |
-| [assistant](docs/features/assistant.md) | Ask Kai panel, its tools, changes with Apply / Undo | assistant |
-| [library-and-mcp](docs/features/library-and-mcp.md) | Library items, installs, defaults, the MCP registry, skills.sh, MCP sign-in (OAuth) | library, mcpregistry, mcpauth, skillsrc |
+| [assistant](docs/features/assistant.md) | Raphael (named Kai in the code): its page and panel, tools, changes with Apply / Undo, following work, suggestions, reminders | assistant |
+| [library-and-mcp](docs/features/library-and-mcp.md) | Library items, installs, defaults, recommended MCP servers, own tools, skills.sh, MCP sign-in (OAuth) | library, mcpconfig, mcpauth, skillsrc |
 | [memory-and-map](docs/features/memory-and-map.md) | remember / recall, code notes, Mermaid map | store, codenotes, cartograph |
 | [accounts-and-stats](docs/features/accounts-and-stats.md) | account per project, limits and switching, the Stats tab | runner, team, store |
+| [avatars](docs/features/avatars.md) | shapes, colors, faces and motion of the agents' and the assistant's avatars | web/static/js, avatars, avatardraw |
+| [desktop-icon](docs/features/desktop-icon.md) | the assistant on the desktop (macOS, Windows), its bubble, Quick Chat | cmd/hobstack |
 | [navigation-and-ui](docs/features/navigation-and-ui.md) | top bar, Cmd+K, project tabs, avatars, dialogs, onboarding | web/static/js |
 | [themes-and-mods](docs/features/themes-and-mods.md) | themes and layouts, mods, examples (contracts: docs/themes.md, docs/mods.md) | themes, mods, gallery |
 | [git-and-docker](docs/features/git-and-docker.md) | the status bar at the bottom of a project | devstate |
@@ -64,8 +66,7 @@ Next (separate sub-projects, each with spec + plan):
 3. Live approvals (--permission-prompt-tool), global "Live activity" feed
 4. Runs & logs, Settings
 After: service install, goreleaser, git worktrees.
-Saved ideas (no spec): the general chat on any page became HobStack's assistant (docs/features/assistant.md); its phase 2, changes with Apply / Undo, is
-still pending (spec docs/superpowers/specs/2026-12-16-hobstack-assistant-design.md); self-hosted company admin, only limits and settings, no commands on machines (docs/ideas/2026-10-07-company-admin.md);
+Saved ideas (no spec): self-hosted company admin, only limits and settings, no commands on machines (docs/ideas/2026-10-07-company-admin.md);
 thin JetBrains plugin (the web UI in JCEF + opening files/diffs in the IDE) (docs/ideas/2026-10-07-jetbrains-plugin.md).
 Turbo mode: clones of an agent on tasks in parallel, each in its own git worktree, merge at Done
 (docs/ideas/2026-11-18-turbo-mode.md).
@@ -74,6 +75,7 @@ Turbo mode: clones of an agent on tasks in parallel, each in its own git worktre
 - `go vet ./...` and `go build -race` must pass.
 - The JS in static/ is checked as a module: copy the file as .mjs and run `node --check` (on .js it does not catch syntax errors).
 - Check the cross-compile: `GOOS=darwin GOARCH=arm64 go build ./cmd/hobstack` and `GOOS=windows go build ./cmd/hobstack`.
+- The tests also run on Windows (all green on 2026-12-28, Windows 11, go 1.27.5): no Unix modes, `/`-only paths or HOME alone in a test (set USERPROFILE too); internal/testenv gives them an `env` command; a path taken from a command or a tool goes through winpath.Native (Git Bash's /c/x). longrun has its own Windows tests.
 - An MCP tool keeps one schema whatever the caller or the project state: Claude Code stores a tool's schema the first time a session loads it and reuses it on --resume (verified with claude 2.1.345: a create_task loaded before a stage column existed stayed without `stage`). Vary the tool set, never a tool's schema; the backend refuses arguments that do not apply.
 - A feature that adds or renames a page, tab or label updates internal/assistant/help (TestRoutesMatchTheRouter guards the routes).
 - Everything in the project is written in English: UI text, messages, errors, agent prompts, code comments, docs and commit messages. (Older code may still have Romanian comments; translate the ones you touch.)

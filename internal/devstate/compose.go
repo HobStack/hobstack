@@ -322,6 +322,12 @@ func UpArgs(sel Selection) []string {
 	return append(append(BaseArgs(sel), "up", "-d"), sel.Services...)
 }
 
+// NoRecreate: an UpArgs command that leaves the containers there are as they are and only starts the stopped ones.
+func NoRecreate(up []string) []string {
+	i := slices.Index(up, "-d")
+	return slices.Insert(slices.Clone(up), i+1, "--no-recreate")
+}
+
 // StopArgs: `compose ... stop [services]` (none = all).
 func StopArgs(sel Selection, services []string) []string {
 	return append(append(BaseArgs(sel), "stop"), services...)

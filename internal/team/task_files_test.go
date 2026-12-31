@@ -58,11 +58,15 @@ func TestAttachFiles(t *testing.T) {
 	if _, err := f.tm.ReportDone(c, "", mcp.Report{Summary: "report written"}); err != nil {
 		t.Fatal(err)
 	}
-	text, err := f.tm.AttachFiles(c, "", []string{"report.md", "report.md", "/etc/hosts", "nope.md"})
+	outside := filepath.Join(t.TempDir(), "hosts")
+	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text, err := f.tm.AttachFiles(c, "", []string{"report.md", "report.md", outside, "nope.md"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "Attached 1 file.") || !strings.Contains(text, "/etc/hosts (outside the project folders") ||
+	if !strings.Contains(text, "Attached 1 file.") || !strings.Contains(text, outside+" (outside the project folders") ||
 		!strings.Contains(text, "nope.md (not found)") {
 		t.Fatalf("%q", text)
 	}

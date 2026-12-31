@@ -41,6 +41,8 @@ Done (@ in chat): in the chat with an agent, @ opens the list of the project's c
 git ls-files with .gitignore, otherwise a walk without node_modules/vendor/dist/build/hidden folders; max 20000 per folder,
 cache 30 s; GET /api/projects/{id}/code-files?q=&agent=); choosing writes @path (relative to the agent's folder, absolute
 in the others), the agent reads the file by itself. UI: static/js/mentions.js.
+In the assistant's chat / lists skills: its own, then the Library's others marked "off", which picking turns on for it (the message waits for that); library.RequestedSkills is shared with the agents' chat.
+In the assistant's chat (its page, the panel, the small window) @ lists the projects (attachProjectMentions); the turn then says which ones were named, with their ids (assistant/named.go).
 @ also works in the comment on a task: ?task= puts first the files modified by the task and by sub-tasks (label
 "changed", the most recent first, no duplicates), with paths relative to the folder of the agent that receives the comment.
 
@@ -91,3 +93,28 @@ looks for "/<name>" (and /hobstack-library:<name>) at the start of the messages 
 run's notes; the agents' notes do not ask for skills; with a new session on the task also the chat request that started the task) and
 adds library.RequestedLine (loads the skill with Skill and follows it for that message); an unknown /x stays text. mentions.js
 has a shared picker (attachPicker) for @ and / (attachSkills, slashAt, filterSkills: starts with, then contains).
+
+Done (live work in words): a run's live block (chat, the wizard's analysis and its chat) is one sentence that changes with what the agent does (live-logic.js actionText, tested: a Bash call's own description, else its kind; ToolSearch says nothing;
+a new MCP tool gets its sentence in TEAM), at least 1.2 s each, with the agent's last words under it; the raw steps are behind Details (live.js liveNow).
+The assistant's bubble says it too, beside the dots: Status.doing (assistant/aside.go: the tool's name, its url / file, about = the project's, agent's or task's name; each sentence is shown in turn, 0.8 s) -> live-logic.js doingText; "Thinking" until its first tool. A new assistant tool gets its sentence in TEAM (tested against TestAssistantToolsOnly).
+
+Done (no bar above a chat): the chat pages (Kai's and a lead's) have no head bar: .chat-who, a small button centered over the messages (picture + name), whose menu holds the rest
+(Kai: state, mode, context, New chat, persona; a lead: role, status, context, New chat, Change avatar, the team's list, Manage team). The board's side panel keeps its head (renderConsoleHead /
+renderStrip draw both, by inChat()).
+
+Done (named links): [name](address) in agents' texts shows only the name (md-link-logic.js LINK / linkTarget, tested; md.js linkNode): http(s) / mailto = <a target=_blank>, file:// and paths = a .path-cand that
+paths.js makes clickable (chat: link; the task window: linkNamed, only these); app routes and anything else stay as written. A bare http(s) address is a link too, also in the user's messages (splitWeb / webAddress; not in `code`).
+A block or `code` with nothing but open / xdg-open / start commands is drawn as links to what they open (openTargets, tested), and every turn asks for links instead of commands (prompt.LinkLine). In the assistant's chat whole paths in any project's folders are links too (POST /api/assistant/paths|reveal; pathLinker(0)). A right click on a file's link: Open / Open its folder (tab-menu.js).
+
+Done (tables in messages): md.js draws markdown tables (md-block-logic.js tableAt, tested; .md-table) in chats, reports and descriptions: a column of numbers goes to the right, a wide table scrolls in its frame; the user's own messages stay text.
+
+Done (pictures before sending): paste.js pendingFiles draws the files of the next message in all three chats: a picture is a tile with no name, a click opens it in the viewer (openPicture); other files keep their name chip.
+
+Done (chats load in parts): chat-pages.js chatPager (tested): the last 20 messages (PAGE) are drawn, the 20 before them wait loaded in memory; near the top (watchTop, 400 px) those are drawn at once and the
+next 20 are asked for. GET /api/agents/{id}/messages?limit=20[&before=<id>][&chat=1] -> store.ChatPage {messages, more, earlier, from} (without the notes that belong to a task; the forms without limit stay);
+GET /api/assistant has the last 20 + more, GET /api/assistant/messages?before=<id>. At the start of the current chat "Earlier messages (N)" goes on into the chats before it (pager.widen); a quote loads the
+chat up to the message it answers (pager.reach). keepAtEnd.prepend keeps what is on screen in place (overflow-anchor is off: Safari has none).
+
+Done (chat at its end, rail names): chat-end.js keepAtEnd (a ResizeObserver on the list and its messages; afterScroll tested) keeps the agents' chat and
+Kai's at the last message while pictures load, an answer grows or the window shrinks, unless the user moved up or opened something in a message. Moved up by more than 240 px, a round ↓ over the end of the list (.chat-down, showsDown tested) goes back down. rail-tip.js:
+with nav rail, hovering (or keyboard focus on) an icon with data-tip / data-tip-sub / data-tip-more shows name, project, state in a box on body.

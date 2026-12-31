@@ -37,6 +37,7 @@ func (s *Server) setAppNotify(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Done  *bool `json:"done"`
 		Needs *bool `json:"needs"`
+		Kai   *bool `json:"kai"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -48,6 +49,9 @@ func (s *Server) setAppNotify(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.Needs != nil {
 			p.NotifyNeeds = in.Needs
+		}
+		if in.Kai != nil {
+			p.NotifyKai = in.Kai
 		}
 	})
 	if err != nil {
@@ -64,4 +68,12 @@ func (s *Server) NotifySettings() notify.Settings {
 	}
 	d, n := appprefs.Load(s.app.root).Notify()
 	return notify.Settings{Done: d, Needs: n}
+}
+
+// KaiReport: the assistant reported by itself. send, unless the user looks at its chat or turned it off.
+func (s *Server) KaiReport(title, body string, send func(title, body string)) {
+	if s.ViewingKai() || s.app != nil && !appprefs.Load(s.app.root).KaiReports() {
+		return
+	}
+	send(title, body)
 }

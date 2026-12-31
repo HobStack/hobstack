@@ -17,8 +17,9 @@ type AssistantBatch struct {
 	Title     string     `json:"title"`
 	Ops       string     `json:"-"`
 	Changes   string     `json:"-"`
-	Note      string     `json:"note"`  // e.g. "Always asks you: it turns on Full autonomy"
-	Error     string     `json:"error"` // why Apply / Undo failed
+	Then      string     `json:"then,omitempty"` // what the assistant goes on with after the user's Apply
+	Note      string     `json:"note"`           // e.g. "Always asks you: it turns on Full autonomy"
+	Error     string     `json:"error"`          // why Apply / Undo failed
 	DecidedAt *time.Time `json:"decidedAt"`
 }
 
@@ -31,14 +32,14 @@ const (
 	BatchFailed   = "failed"
 )
 
-const batchCols = `id, created_at, status, tool, project_id, title, ops, changes, note, error, decided_at`
+const batchCols = `id, created_at, status, tool, project_id, title, ops, changes, note, error, decided_at, then_text`
 
 func scanBatch(sc scanner) (AssistantBatch, error) {
 	var b AssistantBatch
 	var created string
 	var project sql.NullInt64
 	var decided sql.NullString
-	if err := sc.Scan(&b.ID, &created, &b.Status, &b.Tool, &project, &b.Title, &b.Ops, &b.Changes, &b.Note, &b.Error, &decided); err != nil {
+	if err := sc.Scan(&b.ID, &created, &b.Status, &b.Tool, &project, &b.Title, &b.Ops, &b.Changes, &b.Note, &b.Error, &decided, &b.Then); err != nil {
 		return b, err
 	}
 	b.CreatedAt = parseTime(created)
@@ -57,8 +58,8 @@ func (s *Store) AddAssistantBatch(b *AssistantBatch) error {
 	if b.ProjectID != 0 {
 		project = b.ProjectID
 	}
-	res, err := s.db.Exec(`INSERT INTO assistant_batches (created_at, status, tool, project_id, title, ops, changes, note, error)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ts, b.Status, b.Tool, project, b.Title, b.Ops, b.Changes, b.Note, b.Error)
+	res, err := s.db.Exec(`INSERT INTO assistant_batches (created_at, status, tool, project_id, title, ops, changes, note, error, then_text)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ts, b.Status, b.Tool, project, b.Title, b.Ops, b.Changes, b.Note, b.Error, b.Then)
 	if err != nil {
 		return err
 	}
@@ -107,4 +108,29 @@ func (s *Store) SaveAssistantBatch(b AssistantBatch, from string, decided bool) 
 	}
 	n, err := res.RowsAffected()
 	return n == 1, err
+}
+
+// OpenSuggestions: the assistant's suggestions and questions that wait for the user, newest first, whatever chat they came in.
+func (s *Store) OpenSuggestions() ([]AssistantBatch, error) {
+	rows, err := s.db.Query(`SELECT `+batchCols+` FROM assistant_batches WHERE status = ? AND tool IN ('suggest_idea', 'ask_question') ORDER BY id DESC`, BatchProposed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AssistantBatch
+	for rows.Next() {
+		b, err := scanBatch(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// BatchAbout: the accepted suggestion a change card was made for; 0 = none.
+func (s *Store) BatchAbout(batchID int64) (int64, error) {
+	var about int64
+	err := s.db.QueryRow(`SELECT COALESCE(MAX(about), 0) FROM assistant_messages WHERE role = 'batch' AND batch_id = ?`, batchID).Scan(&about)
+	return about, err
 }

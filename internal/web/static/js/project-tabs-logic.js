@@ -1,17 +1,46 @@
 // project-tabs-logic.js: the pure part of closing the project tabs not opened for a while (project-tabs.js).
-// No DOM and no imports, so it runs under `node --test scripts/jstest/*.test.mjs`.
+// and the tabs of the projects that wait on the user. No DOM; tested in scripts/jstest.
+import { parseLeadTab } from "./lead-logic.js";
+
+// waitingTabs: the tabs to add for the projects that wait on the user and have no tab. ids = the open tabs, waiting = [{id, keys}]
+// (needs-logic.js waitingProjects), tabOf = the tab a project gets (its lead's), away = {project: the keys there when the user
+// closed its tab}: it stays away until something else waits there. agentId = the lead that has something to tell: its own tab, also
+// beside another lead's of that project.
+export function waitingTabs(ids, waiting, { away = {}, tabOf = (id) => id } = {}) {
+  const open = new Set(ids.map((id) => parseLeadTab(id)?.pid ?? id));
+  return waiting.filter((w) => w.keys.some((k) => !away[w.id]?.includes(k))).map((w) => ({ w, tab: tabOf(w.id, w.agentId) }))
+    .filter(({ w, tab }) => !open.has(w.id) || (w.agentId && parseLeadTab(tab) && !ids.includes(tab))).map(({ tab }) => tab);
+}
+
+// pinnedFirst: the tabs with the pinned ones at the start, in the order they were pinned.
+export function pinnedFirst(ids, pinned) {
+  const first = pinned.filter((id) => ids.includes(id));
+  return [...first, ...ids.filter((id) => !first.includes(id))];
+}
+
+// workTabs: the tabs after works (just opened, or given work by the assistant) joined them at the end; over max the oldest
+// leave, but never the current one nor one just added. The pinned ones stay and do not count.
+export function workTabs(ids, works, { max, current = null, pinned = [] }) {
+  let out = [...new Set([...ids, ...works])];
+  while (out.filter((id) => !pinned.includes(id)).length > max) {
+    const drop = out.find((id) => id !== current && !works.includes(id) && !pinned.includes(id));
+    if (drop === undefined) break;
+    out = out.filter((id) => id !== drop);
+  }
+  return out;
+}
 
 // pruneTabs: ids = the tabs in order, seen = id -> when the project was last on screen (ms), maxAgeMs = 0 for never.
 // The current project's time becomes now; a tab with no time yet (opened before the setting) starts counting now;
-// the tabs not seen for longer than maxAgeMs close, except the current one. Only weekday time counts (weekdayMs):
+// the tabs not seen for longer than maxAgeMs close, except the current one and the pinned ones. Only weekday time counts (weekdayMs):
 // a tab left on Friday evening does not close over the weekend. Returns the tabs kept and their times.
-export function pruneTabs(ids, seen, { now, maxAgeMs = 0, current = null }) {
+export function pruneTabs(ids, seen, { now, maxAgeMs = 0, current = null, pinned = [] }) {
   const times = {};
   for (const id of ids) {
     const t = Number(seen?.[id]);
     times[id] = id === current || !Number.isFinite(t) ? now : t;
   }
-  const kept = maxAgeMs > 0 ? ids.filter((id) => id === current || weekdayMs(times[id], now) <= maxAgeMs) : ids.slice();
+  const kept = maxAgeMs > 0 ? ids.filter((id) => id === current || pinned.includes(id) || weekdayMs(times[id], now) <= maxAgeMs) : ids.slice();
   const out = {};
   for (const id of kept) out[id] = times[id];
   return { ids: kept, seen: out };

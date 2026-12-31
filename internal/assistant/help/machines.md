@@ -10,7 +10,7 @@ machines with their state; the number on it counts the connected ones.
   whoever can ssh into that machine can use its HobStack, nobody else. A machine seen for the first time is
   trusted and remembered (known_hosts); a changed host key is refused.
 - **Open** shows that machine's whole HobStack here, under this top bar.
-- A project of another machine opens as a project tab here, with "⇄" before its name: the first row (tabs, bell) stays
+- A project of another machine opens as a project tab here, with "⇄" before its name: the first row (tabs) stays
   this computer's, the second row (Tasks, Team, ..., its search) and the page are the other machine's. Moving around in
   it updates the address and the tabs; ⌘1..9 and closing work as for any tab. With the machine off, its tab shows why,
   with Connect / Start HobStack there.
@@ -23,12 +23,21 @@ The Projects page (`#/`) also lists the projects of every connected machine, aft
 connected are named in a line under it, with why (click = Settings → Machines). Their star stays on the other machine.
 
 ## Needs you and ⌘K across machines
-- The Needs you bell on the top bar counts what waits on every connected machine too. Their projects carry the
-  "⇄ <machine>" label in the panel, and the one-click buttons (answers, Approve, Allow, Nudge...) act on that machine
-  directly; Open and the project's name open it as a tab here. A new item there brings a toast
+- What waits on you on a connected machine shows here too: its project gets a tab by itself with how many things wait, and the
+  assistant's page lists it under Needs you. Opening it shows that machine's page. A new item there brings a toast
   "<Project> (<machine>): ...".
 - ⌘K finds the other machines' projects when you type (after this computer's, with the "⇄ <machine>" label); Enter opens
   them as a tab here. The empty field keeps this computer's recent projects.
+
+## Giving work to a lead there through the assistant
+Ask the assistant (`#/kai`), for example "ask the lead of HobStack on Home Desktop to test this branch and tell me when it is ready". It
+writes to that project's root lead and follows the work: the answer, the tasks it leads to, a question or a decision that waits for you, the
+end. The work shows under **Following** on its page, with "⇄ <machine>"; a click opens it there. If that computer goes away, the row says
+"not connected" and the news come once it is connected again.
+- The machine must be connected, and the HobStack there needs this version or a newer one; with an older one the message still goes, but
+  the assistant says that it will not hear back.
+- The code does not travel with the message: push the branch first, so the agents there can get it.
+- Decisions on tasks there, approvals and Start team are made on that machine's page.
 
 ## Setting up both computers (no terminal needed)
 1. On the other computer, in its own Settings → Machines, the box **Let other computers connect to this one** shows
@@ -51,16 +60,17 @@ networks use a VPN such as Tailscale (its addresses are listed), or forward port
 HobStack makes its own key once (in its data folder, ssh/id_ed25519) and installs it on each machine you set up, in
 `~/.ssh/authorized_keys` (Windows administrators: `C:\ProgramData\ssh\administrators_authorized_keys`), restricted:
 it can only open the tunnel to that machine's HobStack port. A shell, a command, file transfer or any other port is
-refused, so a copy of the key gives nobody a shell there. The row then says "HobStack key", and **Start HobStack there** is
-not offered (it needs a shell): HobStack starts at login on that machine anyway. Changing **HobStack port there** later
-needs **Set up access** again (the key only reaches the old port). Your own keys keep working beside it.
+refused, so a copy of the key gives nobody a shell there. The row then says "HobStack key", and **Start HobStack there** does
+not work with it (it needs your own SSH key there): HobStack starts at login on that machine anyway. Changing **HobStack port there** later
+needs **Set up access** again (the key only reaches the old port). Two HobStacks on one computer are two rows, one per port. Your own keys keep working beside it.
 
 ## States and fixes
 - **Connected · vX**: **Open** works.
 - **Connecting…**: ssh is starting.
-- **HobStack is not running there**: the tunnel is up but nothing answers. **Start HobStack there** (only with your own
-  keys, not with HobStack's) starts it over ssh
-  (macOS: the HobStack app; Linux: `hobstack` from PATH or ~/.local/bin). On Linux with systemd, a HobStack started
+- **HobStack is not running there**: the tunnel is up but nothing answers. **Start HobStack there** (with your own SSH
+  keys, not with HobStack's) starts the installed one over ssh, on port 7777
+  (macOS: the HobStack app; Linux: `hobstack` from PATH or ~/.local/bin; Windows: the installed HobStack, in the session of the
+  signed-in user, so somebody must be signed in to Windows there). On Linux with systemd, a HobStack started
   this way may stop when you log out of that machine; turn on start at login there instead.
 - **Failed** with ssh's message:
   - "Permission denied": **Set up access** asks for your password on that computer once (or none, to use your own

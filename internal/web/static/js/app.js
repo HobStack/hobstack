@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, toast } from "./ui.js";
+import { el, toast, refreshMainNav } from "./ui.js";
 import { setAgentNames } from "./md.js";
 import { projectsView, projectFormView } from "./projects.js";
 import { workspaceView, parseWorkspaceRoute } from "./workspace.js";
@@ -14,23 +14,34 @@ import { galleryView } from "./gallery.js";
 import { touchRecent } from "./project-switcher.js";
 import { focusOmnibox } from "./omnibox.js";
 import { updateRail } from "./recent-rail.js";
-import { openTab, refreshTabs } from "./project-tabs.js";
+import { loadShapes } from "./bot.js";
+import { drawingEnded } from "./shape-draw.js";
+import { openTab, refreshTabs, agentDoing, lastLeads, setWaiting, keepStrip } from "./project-tabs.js";
+import { assistantLayout, layoutKnown } from "./work-layout.js";
+import { leadAddress, homeHash } from "./lead-logic.js";
+import { cachedProjects, loadProjects } from "./project-cache.js";
 import { remoteView } from "./remote-view.js";
 import { parseRemoteRoute, remoteTabId } from "./machines-logic.js";
 import { startEmbed } from "./embed.js";
 import { modKey } from "./code-explorer.js";
 import { initUpdates } from "./update.js";
-import { initNeedsBell, refreshNeedsBell } from "./needs-bell.js";
+import { initNeeds, refreshNeeds, watchNeeds } from "./needs.js";
+import { waitingProjects } from "./needs-logic.js";
+import { startRailTips } from "./rail-tip.js";
 import { initMachines, machinesEvent, loadMachines } from "./machines.js";
 import { initClaudeSetup, claudeChecked } from "./claude-setup.js";
 import { initViewing } from "./viewing.js";
-import { placeTip, maybeShowIntro } from "./onboarding.js";
+import { placeTip } from "./onboarding.js";
+import { maybeShowSetup } from "./setup-first.js";
 import { maybeAskFeedback } from "./feedback.js";
 import { applyCached, loadAppearance, migrateLocalThemes, defaultForced, setAppearance, clearCache } from "./theme.js";
 import { withoutThemeParam } from "./theme-logic.js";
 import { startMods, modsEvent, modsResync, modPageView, modTitle, onPlacesChange } from "./mods.js";
 import { openStream } from "./sse.js";
 import { mountAssistant, assistantEvent, assistantResync } from "./assistant.js";
+import { onPersona, personaName } from "./persona.js";
+import { kaiView, retryKaiChat } from "./kai.js";
+import { refreshWork } from "./kai-work.js";
 
 // The appearance (theme + layout): the cached copy at once (index.html already put its attributes on <html>), then
 // the server's. ?theme=default shows the Default look for this load; in the hash it would break the routes, so
@@ -39,7 +50,8 @@ applyCached();
 if (location.hash.includes("theme=default")) {
   history.replaceState(null, "", location.pathname + location.search + withoutThemeParam(location.hash));
 }
-loadAppearance().then(() => migrateLocalThemes());
+const appearanceRead = loadAppearance();
+appearanceRead.then(() => migrateLocalThemes());
 // pages without a project stream get changes made in another window when they come back to the front
 window.addEventListener("focus", () => loadAppearance());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadAppearance(); });
@@ -99,7 +111,7 @@ if (window.hobstackApp) {
 
 // Routes in the hash: #/, #/new, #/setup, #/setup/<id>, #/setup/folder/<project>/<folder>, #/p/3/edit and the project page with tabs:
 // #/p/3/tasks, #/p/3/team, #/p/3/team/7, #/p/3/files, #/library/tools|skills|mcp, #/library/mcp/add[?project=<id>],
-// #/library/skill/add[?project=<id>[&q=<search>]], #/library/item/<id>, #/mods (the mods; the old #/gallery opens it too).
+// #/library/skill/add[?project=<id>[&q=<search>]] (?for=assistant on both: only for the assistant), #/library/item/<id>, #/mods (the mods; the old #/gallery opens it too).
 // Each view receives the element it draws into and may return a
 // cleanup function (closes streams, stops timers) or an object
 // { cleanup, update }. When the new route has the same key (same project),
@@ -109,9 +121,12 @@ function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s;
 
 const routes = [
   { pattern: /^#\/?$/, view: (root) => projectsView(root) },
+  // Kai's page; #/kai/p/3/tasks/12 opens task 12's window over it, #/kai/settings[/<tab>] the assistant's settings, #/kai/ideas/5 a suggestion's window
+  { pattern: /^#\/kai(?:\/settings(?:\/[a-z]+)?|\/ideas\/\d+|\/p\/\d+\/tasks\/\d+)?\/?$/, key: () => "kai", view: (root, m) => kaiView(root, m[0]), update: (current, m) => current.update(m[0]) },
   { pattern: /^#\/setup\/folder\/(\d+)\/(\d+)$/, view: (root, m) => setupView(root, null, { projectId: Number(m[1]), folderId: Number(m[2]) }) },
   { pattern: /^#\/setup(?:\/([0-9a-f]+))?$/, view: (root, m) => setupView(root, m[1] || null) },
-  { pattern: /^#\/library\/mcp\/add(?:\?project=(\d+))?$/, view: (root, m) => mcpAddView(root, m[1] ? Number(m[1]) : null) },
+  { pattern: /^#\/library\/mcp\/add(?:\?(?:project=(\d+)|(for=assistant)))?$/, view: (root, m) => mcpAddView(root, m[1] ? Number(m[1]) : null, !!m[2]) },
+  { pattern: /^#\/library\/skill\/add\?for=assistant$/, view: (root) => skillAddView(root, null, "", true) },
   { pattern: /^#\/library\/skill\/add(?:\?project=(\d+)(?:&q=([^&]*))?)?$/, view: (root, m) => skillAddView(root, m[1] ? Number(m[1]) : null, m[2] ? safeDecode(m[2]) : "") },
   { pattern: /^#\/library\/(tools|skills|mcp)$/, view: (root, m) => libraryView(root, m[1]) },
   { pattern: /^#\/library\/item\/(\d+)(?:\?tab=(\w+))?$/, view: (root, m) => libraryItemView(root, Number(m[1]), m[2]) },
@@ -120,6 +135,8 @@ const routes = [
   { pattern: /^#\/(?:mods|gallery)\/?(?:\?tab=\w+)?$/, view: (root) => galleryView(root) },
   // a mod's own page: #/mod/<slug>.<id>[/rest] (mods.js)
   { pattern: /^#\/mod\/([a-z0-9-]+)\.([^/.]+)(?:\/(.*))?$/, view: (root, m) => modPageView(root, { slug: m[1], id: m[2], rest: m[3] || "" }) },
+  // the assistant's settings were a section here before
+  { pattern: /^#\/settings\/assistant\/?$/, view: () => { location.replace("#/kai/settings"); } },
   { pattern: /^#\/settings(?:\/(\w+))?\/?$/, view: (root, m) => settingsView(root, m[1]) },
   { pattern: /^#\/new$/, view: (root) => newProjectView(root) },
   // the team canvas moved from the project page to Settings → Team: the old addresses (team, team/<agent>, agent/<agent>) go there
@@ -144,8 +161,16 @@ const routes = [
 let current = null; // { key, cleanup, update, route }
 let seq = 0; // the current route's number: a slow view must not break the new route
 
-async function route() {
+// route: prev = the address before this one (a page may have replaced its own meanwhile: it comes from the browser), fresh = the projects' list was just read for this address
+async function route(prev = "", fresh = false) {
   const hash = location.hash || "#/";
+  // where the address really opens (lead-logic.js): the assistant layout opens a project on its lead's chat
+  const to = leadAddress(hash, prev, { assistant: assistantLayout(), projects: cachedProjects(), last: lastLeads() });
+  if (to === null && !fresh) {
+    loadProjects().catch(() => {}).then(() => { if ((location.hash || "#/") === hash) route(prev, true); });
+    return;
+  }
+  if (to) { location.replace(to); return; }
   const found = routes.map((r) => ({ r, m: hash.match(r.pattern) })).find((x) => x.m);
   if (!found) {
     location.hash = "#/";
@@ -191,6 +216,7 @@ async function route() {
   const reveal = () => {
     if (shown || my !== seq) return;
     shown = true;
+    if (old) keepStrip(old, box); // the sidebar does not blink
     for (const c of [...root.children]) if (c !== box) c.remove();
     box.classList.remove("view-pending");
     window.scrollTo(0, 0); // as before, when the empty page brought the scroll to the top
@@ -201,7 +227,7 @@ async function route() {
   try {
     const res = await r.view(box, m);
     reveal();
-    if (my === seq) { placeTip(box, hash); claudeChecked.then(() => { maybeShowIntro(); maybeAskFeedback(); }); } // the page's first-visit tip; the intro on the first start; the weekly feedback popup
+    if (my === seq) { placeTip(box, hash); claudeChecked.then(() => { maybeShowSetup(); maybeAskFeedback(); }); } // the page's first-visit tip; the setup on the first start; the weekly feedback popup
     if (my === seq) modsEvent("route", { route: hash });
     firstRouteDone();
     const cleanup = typeof res === "function" ? res : res?.cleanup;
@@ -221,6 +247,13 @@ async function route() {
   }
 }
 
+// the assistant got another name or picture (here or in another tab)
+onPersona(() => {
+  refreshTabs(); // its own tab in the assistant layout
+  refreshMainNav();
+  if (sectionOf(location.hash) === personaName()) updateTitle(location.hash);
+});
+
 // firstRouteDone: after the first page is drawn, the app-level stream opens and the mods load (they never hold up
 // the first page). The app stream carries the changes of the mods, the appearance and the project list.
 let booted = false;
@@ -230,12 +263,15 @@ function firstRouteDone() {
   openStream("/api/events", {
     onEvent: (ev) => {
       if (ev.type === "appearance") loadAppearance();
-      if (ev.type === "projects") refreshNeedsBell(); // something in a project changed: the bell's count may too
+      if (ev.type === "projects") { refreshNeeds(); refreshWork(); retryKaiChat(); } // something in a project changed: what waits on the user may too
+      if (ev.type === "avatar_shapes") loadShapes(true); // an own avatar shape was added or deleted
+      if (ev.type === "avatar_drawing") drawingEnded(ev.data?.id);
+      if (ev.type === "doing") { agentDoing(ev.data); refreshWork(); } // an agent started or stopped working: its avatar, its row in the work column
       if (ev.type === "assistant") assistantEvent(ev.data); // HobStack's assistant: its messages, status, pages to open
-      if (ev.type === "machines") { machinesEvent(ev.data); refreshNeedsBell(); } // a machine (dis)connected: its needs come or go
+      if (ev.type === "machines") { machinesEvent(ev.data); refreshNeeds(); } // a machine (dis)connected: its needs come or go
       modsEvent(ev.type, ev.data);
     },
-    onResync: () => { loadAppearance(); modsResync(); refreshNeedsBell(); assistantResync(); loadMachines(); },
+    onResync: () => { loadAppearance(); loadShapes(true); drawingEnded(); modsResync(); refreshNeeds(); refreshWork(); retryKaiChat(); assistantResync(); loadMachines(); },
   });
   startMods();
   mountAssistant(); // the ✦ button and its panel (nothing when the assistant is not available)
@@ -254,7 +290,7 @@ function routeLoading(on) {
   else loadingBar.classList.remove("on");
 }
 
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", (e) => route(new URL(e.oldURL || location.href).hash));
 initViewing();
 
 // Cmd/Ctrl+K on any page: the shared search / ask field in the top bar (omnibox.js). On window, in capture, registered
@@ -276,6 +312,7 @@ let titleSeq = 0;
 
 function sectionOf(hash) {
   if (/^#\/?$/.test(hash)) return "Projects";
+  if (/^#\/kai\b/.test(hash)) return personaName();
   if (hash.startsWith("#/setup")) return "Set up with AI";
   if (hash.startsWith("#/library")) return "Library";
   if (/^#\/(gallery|mods)\b/.test(hash)) return "Mods";
@@ -320,11 +357,21 @@ api("/api/info").then(({ name }) => {
 
 // the update badge in the top bar (before the first draw, so topbar picks it up)
 initUpdates();
-initNeedsBell();
+initNeeds();
+// something new waits on the user, or no longer does: the tabs follow at once, not at their next read
+watchNeeds((d) => { if (d) setWaiting(waitingProjects(d)); });
+startRailTips();
 initMachines();
 startEmbed(); // shown inside another HobStack: hide the first row, report the route to it
 // Claude Code missing or not logged in: the start page over the app
 initClaudeSetup();
 
-// the first draw at the end: route() uses the title state above (the lets must already be initialized)
-route();
+// the first draw at the end: route() uses the title state above (the lets must already be initialized). A browser that has
+// not kept the appearance yet waits for it (briefly): the way of working decides what HobStack opens on.
+function start() {
+  if (!location.hash) history.replaceState(null, "", location.pathname + location.search + homeHash(assistantLayout()));
+  // a reload stays where it was: a task open over the board is not moved over the chat
+  route(performance.getEntriesByType("navigation")[0]?.type === "reload" ? location.hash : "");
+}
+if (layoutKnown()) start();
+else Promise.race([appearanceRead, new Promise((r) => setTimeout(r, 1500))]).then(start);

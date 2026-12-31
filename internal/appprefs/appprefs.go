@@ -7,8 +7,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -27,13 +30,16 @@ type Frame struct {
 type Prefs struct {
 	OpenIn string  `json:"openIn"`
 	Frame  *Frame  `json:"window,omitempty"`
-	Zoom   float64 `json:"zoom,omitempty"` // 0 = 1.0
+	Full   bool    `json:"fullScreen,omitempty"` // macOS: it was in full screen; Frame is then the one it comes back to
+	Zoom   float64 `json:"zoom,omitempty"`       // 0 = 1.0
 	// system notifications (Settings > App); nil = on
 	NotifyDone  *bool `json:"notifyDone,omitempty"`
 	NotifyNeeds *bool `json:"notifyNeeds,omitempty"`
+	NotifyKai   *bool `json:"notifyKai,omitempty"` // the assistant reported by itself
 	// the floating button on the desktop (Settings > App, macOS); nil = off
-	Floating *bool  `json:"floating,omitempty"`
-	FloatPos *Point `json:"floatPos,omitempty"` // the button's origin, set by dragging it
+	Floating  *bool  `json:"floating,omitempty"`
+	FloatPos  *Point `json:"floatPos,omitempty"`  // the button's origin, set by dragging it
+	FloatChat *Size  `json:"floatChat,omitempty"` // its small window's size, set by dragging an edge
 
 	// updates (Settings > Updates): install new versions by themselves when no agent works; nil = off
 	AutoUpdate *bool `json:"autoUpdate,omitempty"`
@@ -49,6 +55,10 @@ type Prefs struct {
 	// appearance (Settings > Appearance): the active theme's slug ("" = Default) and the user's overrides on top of it
 	Theme      string      `json:"theme,omitempty"`
 	Appearance *Appearance `json:"appearance,omitempty"`
+
+	// WorkLayout: how the user works, chosen on the first start: WorkAssistant (tabs with the assistant and the projects' leads)
+	// or WorkBoard; "" = not chosen yet, shown as the board
+	WorkLayout string `json:"workLayout,omitempty"`
 
 	// mods (Settings > Mods): the global "Load mods" switch; nil = on
 	ModsOff *bool `json:"modsOff,omitempty"`
@@ -88,13 +98,50 @@ type Assistant struct {
 	Model     string `json:"model,omitempty"` // "" = sonnet
 	Effort    string `json:"effort,omitempty"`
 	AccountID int64  `json:"accountId,omitempty"` // 0 = Default
+	FollowOff bool   `json:"followOff,omitempty"` // true = it does not follow work (what it follows is kept, paused)
+	IdeasOff  bool   `json:"ideasOff,omitempty"`  // true = it does not look for something to suggest, nor do the leads
+	IdeasMax  int    `json:"ideasMax,omitempty"`  // suggestions a day; 0 = DefaultIdeas
 	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
 	// past this many context tokens the next message starts a fresh Claude session; 0 = the default, -1 = never
 	ContextLimit int64 `json:"contextLimit,omitempty"`
+	// the persona: how the user shaped it. Text for the UI and the prompt only, it never changes what it may do
+	Name    string `json:"name,omitempty"`    // "" = DefaultAssistantName
+	Persona string `json:"persona,omitempty"` // personality and instructions, in the user's words; "" = DefaultPersona
+	Bubble  string `json:"bubble,omitempty"`  // the bubble beside its desktop icon: "" = ready-made phrases, "ai" = it writes them, "off"
+	Avatar  string `json:"avatar,omitempty"`  // "" = the default (persona-logic.js), "image:<16 hex>.png" or "bot:<shape>:<body>:<eyes>" (web/api_assistant_avatar.go)
 }
 
-// DefaultAssistantContext: the context limit when Settings → Assistant has none.
+// Bubble: what the bubble beside the desktop icon says ("" = ready-made phrases).
+const (
+	BubbleAI  = "ai" // the assistant writes them with its answer
+	BubbleOff = "off"
+)
+
+const (
+	maxAssistantName    = 40   // characters
+	maxAssistantPersona = 4000 // characters
+)
+
+// DisplayName: how the UI and the assistant itself say its name.
+func (a Assistant) DisplayName() string {
+	if a.Name == "" {
+		return DefaultAssistantName
+	}
+	return a.Name
+}
+
+// DefaultAssistantContext: the context limit when Assistant settings has none.
 const DefaultAssistantContext = 150_000
+
+// DefaultIdeas: how many suggestions a day when Assistant settings has no number.
+const DefaultIdeas = 5
+
+func (a Assistant) IdeasADay() int {
+	if a.IdeasMax == 0 {
+		return DefaultIdeas
+	}
+	return a.IdeasMax
+}
 
 // ContextCap: the context limit in effect (0 = never start a fresh session by itself).
 func (a Assistant) ContextCap() int64 {
@@ -114,11 +161,42 @@ func (a *Assistant) Clean() error {
 	default:
 		return errors.New("mode must be ask, mixed or direct")
 	}
+	switch a.Bubble {
+	case "", BubbleAI, BubbleOff:
+	default:
+		return errors.New("bubble must be empty (ready-made phrases), ai or off")
+	}
+	if a.IdeasMax < 0 || a.IdeasMax > 20 {
+		return errors.New("ideasMax must be 1 to 20 suggestions a day, or 0 (the default)")
+	}
 	if a.ContextLimit != 0 && a.ContextLimit != -1 && (a.ContextLimit < 10_000 || a.ContextLimit > 1_000_000) {
 		return errors.New("contextLimit must be -1 (never), 0 (the default) or 10000 to 1000000 tokens")
 	}
+	a.Name = strings.Join(strings.Fields(a.Name), " ") // one line
+	if a.Name == DefaultAssistantName {
+		a.Name = ""
+	}
+	a.Persona = strings.TrimSpace(strings.ReplaceAll(a.Persona, "\r\n", "\n"))
+	if a.Persona == DefaultPersona {
+		a.Persona = ""
+	}
+	switch {
+	case utf8.RuneCountInString(a.Name) > maxAssistantName:
+		return errors.New("the name is too long (40 characters at most)")
+	case strings.ContainsFunc(a.Name, unicode.IsControl), a.Name != "" && !strings.ContainsFunc(a.Name, unicode.IsGraphic):
+		return errors.New("the name has characters that cannot be shown")
+	case utf8.RuneCountInString(a.Persona) > maxAssistantPersona:
+		return errors.New("the personality is too long (4000 characters at most)")
+	case strings.ContainsRune(a.Persona, 0): // it travels as a program argument
+		return errors.New("the personality has characters that cannot be used")
+	}
 	return nil
 }
+
+const (
+	WorkAssistant = "assistant"
+	WorkBoard     = "board"
+)
 
 // Appearance: the user's layout choices; an empty value = what the theme says.
 type Appearance struct {
@@ -153,6 +231,12 @@ type Point struct {
 	Y float64 `json:"y"`
 }
 
+// Size: a width and height in screen points.
+type Size struct {
+	W float64 `json:"w"`
+	H float64 `json:"h"`
+}
+
 // FloatingOn: the floating button is shown; missing = off.
 func (p Prefs) FloatingOn() bool { return p.Floating != nil && *p.Floating }
 
@@ -160,6 +244,9 @@ func (p Prefs) FloatingOn() bool { return p.Floating != nil && *p.Floating }
 func (p Prefs) Notify() (done, needs bool) {
 	return p.NotifyDone == nil || *p.NotifyDone, p.NotifyNeeds == nil || *p.NotifyNeeds
 }
+
+// KaiReports: a notification when the assistant reports by itself; missing = on.
+func (p Prefs) KaiReports() bool { return p.NotifyKai == nil || *p.NotifyKai }
 
 var mu sync.Mutex // Update: read + write without two changes overwriting each other
 

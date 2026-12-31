@@ -54,7 +54,7 @@ func TestNudgeRoute(t *testing.T) {
 	for i, m := range msgs {
 		ids[i] = m.ID
 	}
-	e.st.MarkDelivered(ids)
+	e.st.MarkDelivered(ids, "")
 
 	if code, raw := e.do(t, "POST", "/api/tasks/"+itoa(task.ID)+"/nudge", nil); code != http.StatusNoContent {
 		t.Fatalf("nudge: %d %s", code, raw)

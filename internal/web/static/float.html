@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HobStack</title>
+<link rel="stylesheet" href="app.css">
+<style>
+/* the floating button on the desktop (cmd/hobstack/floating_darwin.go): only the assistant's icon, on nothing */
+html, body { margin: 0; height: 100%; min-height: 0; background: transparent !important; overflow: hidden; }
+body { display: grid; place-items: center; }
+#who { display: grid; place-items: center; width: 90px; height: 90px; padding: 0; border: 0; background: none; /* the whole panel: the shadow is cut at its edge */
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .45)); }
+.float-mark { width: 68px; height: 68px; }
+.float-mark:not(.bot-mark) { width: 62px; height: 62px; border-radius: 50%; }
+.float-mark:not(.bot-mark):not(.persona-image) { display: grid; place-items: center; background: var(--amber); color: var(--amber-ink); font-size: 30px; }
+/* no face to show it with (a picture): a dot while it has something unread */
+#who { position: relative; }
+#who.news:has(.float-mark:not(.bot-mark))::after { content: ""; position: absolute; top: 12px; right: 12px; width: 14px; height: 14px; border-radius: 50%; background: var(--amber); }
+</style>
+</head>
+<body>
+<button id="who" type="button" tabindex="-1" aria-label="Open HobStack"></button>
+<script type="module" src="js/float.js"></script>
+</body>
+</html>

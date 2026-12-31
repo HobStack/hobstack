@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, avatar, kindOf, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { el, agentAvatar, avatar, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
 import { randomAgentName } from "./agent-names.js";
 
 // The "New agent" page (#/p/<id>/agents/new): the name, the role, what it takes on and the model on the
@@ -16,10 +16,10 @@ export async function newAgentView(root, projectId, parentHint) {
 
   const name = el("input", { type: "text", maxlength: 40, required: true, placeholder: "e.g. Herald", "aria-label": "Name" });
   const nameAvatar = el("span", { class: "na-avatar" });
-  // the name comes randomly proposed from the funny list; the dice gives another (without counting as touched by the user,
+  // the name comes randomly proposed from the list; the dice gives another (without counting as touched by the user,
   // so the AI draft can replace it)
   name.value = randomAgentName(agents.map((a) => a.name));
-  const dice = el("button", { type: "button", class: "na-dice", title: "Another funny name", "aria-label": "Another funny name",
+  const dice = el("button", { type: "button", class: "na-dice", title: "Another name", "aria-label": "Another name",
     onclick: () => { name.value = randomAgentName(agents.map((a) => a.name), name.value); touched.delete("name"); draw(); name.focus(); } }, "\u{1F3B2}");
   const role = el("input", { type: "text", maxlength: 80, placeholder: "e.g. E-mail & Notifications Developer", "aria-label": "Role" });
   const takes = el("textarea", { rows: 4, maxlength: 2000, "aria-label": "Responsibilities",
@@ -181,7 +181,7 @@ export async function newAgentView(root, projectId, parentHint) {
     const rev = agents.find((a) => String(a.id) === reviewer.value);
     const detached = parent.value === "none";
     const siblings = agents.filter((a) => boss ? a.parentId === boss.id : !a.parentId && !a.detached);
-    const line = (a, cls, ...extra) => el("div", { class: "na-line " + cls }, avatar(a.name, kindOf(a), 18), el("strong", {}, a.name), extra);
+    const line = (a, cls, ...extra) => el("div", { class: "na-line " + cls }, agentAvatar(a, 18), el("strong", {}, a.name), extra);
     const me = el("div", { class: "na-line na-me" + (boss || !detached ? " child" : "") }, avatar(n, "worker", 18), el("strong", {}, n),
       el("span", { class: "na-new" }, "new"),
       rev ? el("span", { class: "na-rev" }, `← ${rev.name} reviews`) : null);

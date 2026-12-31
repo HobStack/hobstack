@@ -306,6 +306,10 @@ func (b *backend) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 	}
 	permanent := 0 // code notes are permanent
 	w := store.MemoryWrite{Key: key, Summary: in.Summary, Body: in.Text, AuthorName: Author, Kind: store.MemoryKindCode, TTLDays: &permanent}
+	note := ""
+	if store.ShortenMemorySummary(&w) {
+		note = store.MemoryShortenedNote
+	}
 	if in.Paths != nil {
 		if w.Paths, err = b.m.db.ResolveNotePaths(c.ProjectID, folders[0], in.Paths, keep); err != nil {
 			return "", memoryErr(key, err)
@@ -320,7 +324,7 @@ func (b *backend) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 		b.m.mu.Lock()
 		r.confirmed++
 		b.m.mu.Unlock()
-		return "Confirmed " + m.Key + "; it matches the code.", nil
+		return "Confirmed " + m.Key + "; it matches the code." + note, nil
 	}
 	b.m.mu.Lock()
 	if prev == nil || prev.DeletedAt != nil {
@@ -333,7 +337,7 @@ func (b *backend) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 	if prev != nil && prev.DeletedAt == nil {
 		saved = fmt.Sprintf("Updated %s (was: %s).", m.Key, prev.Summary)
 	}
-	return saved, nil
+	return saved + note, nil
 }
 
 func (b *backend) Forget(c mcp.Caller, key, reason string) (string, error) {

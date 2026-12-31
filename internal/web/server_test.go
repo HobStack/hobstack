@@ -280,23 +280,23 @@ func TestPromptPreview(t *testing.T) {
 	}
 }
 
-func TestPostMessageToWorker(t *testing.T) {
+// The user talks to the root leads; an agent with a lead takes no messages.
+func TestPostMessageOnlyToLeads(t *testing.T) {
 	e := setup(t)
 	p := e.createProject(t, t.TempDir())
 	w := e.addWorker(t, p.ID, "Rook")
-	if code, _ := e.do(t, "POST", "/api/agents/"+itoa(w.ID)+"/messages", map[string]any{"text": "  "}); code != http.StatusBadRequest {
+	if code, raw := e.do(t, "POST", "/api/agents/"+itoa(w.ID)+"/messages", map[string]any{"text": "hello"}); code != http.StatusBadRequest || !strings.Contains(string(raw), "write to the project's lead") {
+		t.Fatalf("to a worker: %d %s", code, raw)
+	}
+	if msgs, _ := e.st.ListMessages(w.ID); len(msgs) != 0 {
+		t.Fatalf("the worker got %+v", msgs)
+	}
+	path := "/api/agents/" + itoa(e.root(t, p.ID).ID) + "/messages"
+	if code, _ := e.do(t, "POST", path, map[string]any{"text": "  "}); code != http.StatusBadRequest {
 		t.Errorf("empty message: %d", code)
 	}
-	code, raw := e.do(t, "POST", "/api/agents/"+itoa(w.ID)+"/messages", map[string]any{"text": "hello"})
-	if code != 201 || !strings.Contains(string(raw), `"delivered":false`) {
+	if code, raw := e.do(t, "POST", path, map[string]any{"text": "hello"}); code != 201 || !strings.Contains(string(raw), `"delivered":false`) {
 		t.Fatalf("%d %s", code, raw)
-	}
-	lead := e.root(t, p.ID)
-	_, raw = e.do(t, "GET", "/api/agents/"+itoa(lead.ID)+"/messages", nil)
-	var msgs []store.Message
-	json.Unmarshal(raw, &msgs)
-	if len(msgs) != 1 || msgs[0].Text != "User -> Rook: hello" || msgs[0].Delivered {
-		t.Fatalf("the copy for the lead is missing: %s", raw)
 	}
 }
 

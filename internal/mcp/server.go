@@ -26,6 +26,7 @@ type Caller struct {
 	HasParent        bool   // has a boss, so it reports with report_done
 	IsReviewer       bool   // checks someone's work
 	SetupID          string // != "" = the wizard's analyst; sees only propose_setup
+	AvatarDrawID     string // != "" = Claude draws an avatar (internal/avatardraw); sees only draw_avatars
 	DraftID          string // != "" = the AI draft of a new agent; sees only propose_agent
 	MapRunID         string // != "" = the cartographer drawing the project map; sees only save_diagram / delete_diagram
 	NotesRunID       string // != "" = the code-notes init run; sees only remember / recall / search_memory / forget
@@ -102,6 +103,7 @@ func (f HookFields) Empty() bool {
 type TaskBrief struct {
 	Goal     string
 	DoneWhen []string
+	After    []string // create_task only: the tasks (T-5) that must be Done before this one starts
 }
 
 // Report: report_done's text and summary fields. Outcome / Verified / NotDone are already checked;
@@ -267,6 +269,10 @@ type Backend interface {
 	CreateTask(c Caller, title, description, assignee, continues, stage string, b TaskBrief) (string, error)
 	StartTask(c Caller, title, description, continues string, b TaskBrief) (string, error)
 	TakeTask(c Caller, task string) (string, error)
+	// a root lead, for the user who asked in chat
+	LeadStopTask(c Caller, task string) (string, error)
+	LeadResumeTask(c Caller, task string) (string, error)
+	LeadDeleteTask(c Caller, task string) (string, error)
 	ListTasks(c Caller, status string) (string, error)
 	AcceptTask(c Caller, task, note string) (string, error)
 	SendBack(c Caller, task, feedback string) (string, error)
@@ -278,15 +284,23 @@ type Backend interface {
 	TickLeftForUser(c Caller, task string, items []int) (string, error)
 	DeleteFiles(c Caller, paths []string) (string, error)
 	NeedCommand(c Caller, command, why string) (string, error)
+	AskPermission(c Caller, command, danger, effect, why string) (string, error)
+	NotifyUser(c Caller, text string) (string, error)
+	SuggestIdea(c Caller, args map[string]any) (string, error)
+	NotifyLater(c Caller, text string, in any, at string, cancel bool) (string, error)
+	RunLongCommand(c Caller, command, label, then string) (string, error)
+	StopLongCommand(c Caller) (string, error)
 	AttachToChat(c Caller, paths []string, note string) (string, error)
 	RequestMCP(c Caller, in MCPRequestInput) (string, error)
 	ProposeMod(c Caller, path, note string) (string, error)
+	InstallTheme(c Caller, path string, use bool) (string, error)
 	CommentTask(c Caller, task, text string) (string, error)
 	ReviewApprove(c Caller, task, note string) (string, error)
 	ReviewReject(c Caller, task, feedback string) (string, error)
 	ProposeSetup(c Caller, args json.RawMessage) (string, error)
 	ProposeAgent(c Caller, args json.RawMessage) (string, error)
 	SaveDiagram(c Caller, args json.RawMessage) (string, error)
+	DrawAvatars(c Caller, args json.RawMessage) (string, error)
 	DeleteDiagram(c Caller, key string) (string, error)
 	BrainstormAnswer(c Caller, in BrainstormAnswerInput) (string, error)
 	BrainstormReact(c Caller, in BrainstormReactInput) (string, error)
@@ -294,6 +308,7 @@ type Backend interface {
 	BrainstormVerdict(c Caller, in BrainstormVerdictInput) (string, error)
 	BrainstormModerate(c Caller, in ModerateInput) (string, error)
 	ProposeLibraryItem(c Caller, in LibraryInput) (string, error)
+	ReportToolProblem(c Caller, tool, problem string) (string, error)
 	AskUser(c Caller, question string, options []string) (string, error)
 	Remember(c Caller, in RememberInput) (string, error)
 	Recall(c Caller, key string) (string, error)
@@ -430,6 +445,9 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		if berr != nil {
 			return toolResult(berr.Error(), true)
 		}
+		if b.After, berr = strictList(p.Arguments, "after"); berr != nil {
+			return toolResult(berr.Error(), true)
+		}
 		text, err = s.backend.CreateTask(c, arg("title"), arg("description"), arg("assignee"), arg("continues"), arg("stage"), b)
 	case "start_task":
 		b, berr := argBrief(p.Arguments)
@@ -439,6 +457,12 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		text, err = s.backend.StartTask(c, arg("title"), arg("description"), arg("continues"), b)
 	case "take_task":
 		text, err = s.backend.TakeTask(c, arg("task"))
+	case "stop_task":
+		text, err = s.backend.LeadStopTask(c, arg("task"))
+	case "resume_task":
+		text, err = s.backend.LeadResumeTask(c, arg("task"))
+	case "delete_task":
+		text, err = s.backend.LeadDeleteTask(c, arg("task"))
 	case "list_tasks":
 		text, err = s.backend.ListTasks(c, arg("status"))
 	case "accept_task":
@@ -525,6 +549,9 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			Args: argList(p.Arguments, "args"), Secrets: argList(p.Arguments, "secrets")})
 	case "propose_mod":
 		text, err = s.backend.ProposeMod(c, arg("path"), arg("note"))
+	case "install_theme":
+		use, _ := p.Arguments["use"].(bool)
+		text, err = s.backend.InstallTheme(c, arg("path"), use)
 	case "attach_files":
 		paths := argList(p.Arguments, "paths")
 		switch {
@@ -537,8 +564,23 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 		default:
 			text, err = s.backend.AttachToChat(c, paths, arg("note"))
 		}
+	case "ask_permission":
+		text, err = s.backend.AskPermission(c, arg("command"), arg("danger"), arg("effect"), arg("why"))
 	case "need_command":
 		text, err = s.backend.NeedCommand(c, arg("command"), arg("why"))
+	case "run_long_command":
+		text, err = s.backend.RunLongCommand(c, arg("command"), arg("label"), arg("then"))
+	case "stop_long_command":
+		text, err = s.backend.StopLongCommand(c)
+	case "suggest_idea":
+		text, err = s.backend.SuggestIdea(c, p.Arguments)
+	case "notify_user":
+		cancel := p.Arguments["cancel_waiting"] == true
+		if in := p.Arguments["in_seconds"]; cancel || (in != nil && in != "") || arg("at") != "" {
+			text, err = s.backend.NotifyLater(c, arg("text"), in, arg("at"), cancel)
+		} else {
+			text, err = s.backend.NotifyUser(c, arg("text"))
+		}
 	case "delete_files":
 		text, err = s.backend.DeleteFiles(c, argList(p.Arguments, "paths"))
 	case "tick_left_for_user":
@@ -621,6 +663,8 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 			Command: arg("command"), URL: arg("url"), Files: argList(p.Arguments, "files"), Args: argList(p.Arguments, "args"),
 			Needs: argList(p.Arguments, "needs"), Secrets: argList(p.Arguments, "secrets"),
 		})
+	case "report_tool_problem":
+		text, err = s.backend.ReportToolProblem(c, arg("tool"), arg("problem"))
 	case "propose_setup":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.ProposeSetup(c, raw)
@@ -657,6 +701,9 @@ func (s *Server) call(c Caller, params json.RawMessage) any {
 	case "propose_agent":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.ProposeAgent(c, raw)
+	case "draw_avatars":
+		raw, _ := json.Marshal(p.Arguments)
+		text, err = s.backend.DrawAvatars(c, raw)
 	case "save_diagram":
 		raw, _ := json.Marshal(p.Arguments)
 		text, err = s.backend.SaveDiagram(c, raw)

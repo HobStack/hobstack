@@ -10,6 +10,8 @@ import (
 	"os"
 	"os/exec"
 	"time"
+
+	"hobstack/internal/store"
 )
 
 // ProbeMCP starts a local MCP server, asks it for tools/list and returns the tool names.
@@ -24,6 +26,21 @@ var probeEnvKeys = []string{"PATH", "HOME", "LANG", "TMPDIR", "SystemRoot", "TEM
 // ProbeMCPIn is like ProbeMCP, but starts the process in dir ("" = the current folder) and with a cleaned environment.
 func ProbeMCPIn(dir, command string, args []string, env map[string]string, timeout time.Duration) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	tools, err := listLocalTools(ctx, dir, command, args, env)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, t := range tools {
+		names = append(names, t.Name)
+	}
+	return names, nil
+}
+
+// listLocalTools starts the server, asks it for its tools and stops it.
+func listLocalTools(ctx context.Context, dir, command string, args []string, env map[string]string) ([]store.AssistantTool, error) {
+	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, command, args...) // at ctx.Done() it kills the process
 	cmd.Dir = dir
@@ -75,11 +92,7 @@ func ProbeMCPIn(dir, command string, args []string, env map[string]string, timeo
 			Error *struct {
 				Message string `json:"message"`
 			} `json:"error"`
-			Result struct {
-				Tools []struct {
-					Name string `json:"name"`
-				} `json:"tools"`
-			} `json:"result"`
+			Result toolList `json:"result"`
 		}
 		if json.Unmarshal(sc.Bytes(), &m) != nil || m.ID.String() != "2" {
 			continue // log or another response
@@ -87,11 +100,7 @@ func ProbeMCPIn(dir, command string, args []string, env map[string]string, timeo
 		if m.Error != nil {
 			return nil, errors.New("tools/list failed: " + m.Error.Message)
 		}
-		names := []string{}
-		for _, t := range m.Result.Tools {
-			names = append(names, t.Name)
-		}
-		return names, nil
+		return m.Result.items(), nil
 	}
 	if ctx.Err() != nil {
 		return nil, errors.New("the server did not answer in time")

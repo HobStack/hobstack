@@ -89,7 +89,7 @@ function attachPicker(input, anchor, { find, search, insert, row, empty, label, 
   // capture: runs before the Enter that sends the message
   input.addEventListener("keydown", (e) => {
     if (list.hidden || !items.length) {
-      if (e.key === "Escape" && !list.hidden) { e.preventDefault(); close(); }
+      if (e.key === "Escape" && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
       return;
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -102,6 +102,7 @@ function attachPicker(input, anchor, { find, search, insert, row, empty, label, 
       pick(active);
     } else if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation(); // only the list closes, not the panel around it
       close();
     }
   }, true);
@@ -148,16 +149,18 @@ export function filterSkills(skills, query) {
 }
 
 // attachSkills: "/" at the start of the message opens the project's skills.
-// load() -> Promise<[{ name, description }]>; picking writes "/name ". Returns { close() }.
-export function attachSkills(input, anchor, load) {
+// load() -> Promise<[{ name, description, note? }]> (note = a label after the name); picking writes "/name " and calls onPick(skill).
+// Returns { close() }.
+export function attachSkills(input, anchor, load, { none = "No skills in this project", onPick = () => {} } = {}) {
   return attachPicker(input, anchor, {
     find: slashAt,
     search: async (q) => filterSkills(await load(), q),
-    insert: (s) => "/" + s.name + " ",
-    row: (s) => [el("span", { class: "mention-name" }, s.name),
+    insert: (s) => { onPick(s); return "/" + s.name + " "; },
+    row: (s) => [el("span", { class: "mention-name whole" }, s.name),
+      s.note ? el("span", { class: "mention-note" }, s.note) : null,
       el("span", { class: "mention-dir" }, s.description || "")],
-    empty: (q) => (q ? "No matching skill" : "No skills in this project"),
-    label: "Project skills",
+    empty: (q) => (q ? "No matching skill" : none),
+    label: "Skills",
     idPrefix: "skill",
   });
 }
@@ -173,5 +176,19 @@ export function attachAgentMentions(input, anchor, load) {
     empty: (q) => (q ? "No participant with that name" : "This topic has no participants"),
     label: "Participants",
     idPrefix: "agent-mention",
+  });
+}
+
+// attachProjectMentions: @ opens a list of projects (the assistant's chat).
+// load() -> Promise<[{ name, category }]>; picking writes "@Name ". Returns { close() }.
+export function attachProjectMentions(input, anchor, load) {
+  return attachPicker(input, anchor, {
+    find: mentionAt,
+    search: async (q) => filterSkills(await load(), q),
+    insert: (p) => "@" + p.name + " ",
+    row: (p) => [el("span", { class: "mention-name" }, p.name), el("span", { class: "mention-dir" }, p.category || "")],
+    empty: (q) => (q ? "No project with that name" : "No projects yet"),
+    label: "Projects",
+    idPrefix: "project-mention",
   });
 }

@@ -180,6 +180,42 @@ func attachedFile(extra []string, rel string) (string, bool) {
 	return best, best != ""
 }
 
+// anyPath: a whole path (absolute or ~/) in the folders or files of any project; from the assistant's chat, which has no project.
+func (s *Server) anyPath(raw string) (abs string, dir bool, ok bool) {
+	raw = lineSuffix.ReplaceAllString(strings.TrimSpace(raw), "")
+	if rest, found := strings.CutPrefix(raw, "~/"); found {
+		if h, err := os.UserHomeDir(); err == nil {
+			raw = filepath.Join(h, rest)
+		}
+	}
+	if len(raw) > maxPathLen || strings.ContainsRune(raw, 0) || !filepath.IsAbs(raw) {
+		return "", false, false
+	}
+	list, err := s.st.ListProjects()
+	if err != nil {
+		return "", false, false
+	}
+	for _, p := range list {
+		folders, extra := s.pathRoots(p, store.Folder{})
+		if abs, dir, ok := s.resolveIn(folders, extra, raw); ok {
+			return abs, dir, true
+		}
+	}
+	return "", false, false
+}
+
+// pathFinder: how the paths of a chat are looked up: in its project (/api/projects/{id}/...), or in all of them (/api/assistant/...).
+func (s *Server) pathFinder(r *http.Request, agentID int64) (store.Project, func(raw string) (string, bool, bool), error) {
+	if r.PathValue("id") == "" {
+		return store.Project{}, s.anyPath, nil
+	}
+	p, home, err := s.pathContext(r, agentID)
+	return p, func(raw string) (string, bool, bool) { return s.resolvePath(p, home, raw) }, err
+}
+
+// playable: what the code explorer cannot show, though it is in the code list: it opens with its app
+var playable = regexp.MustCompile(`(?i)\.(mp4|webm|mov|mp3|wav|pdf|docx|xlsx|pptx|odt|ods)$`)
+
 // pathContext: the project and the agent's folder from chat (?agent / "agent" in body)
 func (s *Server) pathContext(r *http.Request, agentID int64) (store.Project, store.Folder, error) {
 	id, err := pathID(r)
@@ -215,20 +251,20 @@ func (s *Server) checkPaths(w http.ResponseWriter, r *http.Request) {
 	if len(in.Paths) > maxPathChecks {
 		in.Paths = in.Paths[:maxPathChecks]
 	}
-	p, home, err := s.pathContext(r, in.Agent)
+	p, find, err := s.pathFinder(r, in.Agent)
 	if err != nil {
 		fail(w, err)
 		return
 	}
 	found := map[string]any{}
 	for _, raw := range in.Paths {
-		abs, dir, ok := s.resolvePath(p, home, raw)
+		abs, dir, ok := find(raw)
 		if !ok {
 			continue
 		}
 		res := map[string]any{"dir": dir}
 		if !dir {
-			if pid, fid, rel, ok := s.codeRef(p, abs); ok {
+			if pid, fid, rel, ok := s.codeRef(p, abs); ok && !playable.MatchString(abs) {
 				res["folder"], res["file"] = fid, rel
 				if pid != p.ID {
 					res["project"] = pid // a file from a linked project: that project's explorer
@@ -294,12 +330,12 @@ func (s *Server) revealPath(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p, home, err := s.pathContext(r, in.Agent)
+	_, find, err := s.pathFinder(r, in.Agent)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	abs, dir, ok := s.resolvePath(p, home, in.Path)
+	abs, dir, ok := find(in.Path)
 	if !ok {
 		writeErr(w, http.StatusNotFound, "not found in the project folders")
 		return

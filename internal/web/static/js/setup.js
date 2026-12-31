@@ -1,13 +1,13 @@
 import { api } from "./api.js";
-import { overlapNote } from "./folder-overlap.js";
 import { el, field, toast, TOOLS, topbar, effortSelect } from "./ui.js";
-import { liveRenderer } from "./live.js";
+import { liveNow } from "./live.js";
 import { hobstackChat } from "./hobstack-chat.js";
 import { loadCategories, categoryInput } from "./category.js";
 import { linkChoices } from "./setup-links-logic.js";
+import { startStep } from "./setup-start.js";
 
-// The "New project" wizard (with AI): 1) folder + description, 2) live analysis,
-// 3) the editable proposal, then "Create project".
+// The "New project" wizard (with AI): 1) where the project starts (setup-start.js), 2) live analysis,
+// 3) the editable proposal, then "Create project", which opens the lead's chat.
 // The analysis runs on the server: the page can be closed, and #/setup/<id>
 // reopens it at the step it reached (the card in Projects leads here).
 //
@@ -19,17 +19,19 @@ export async function setupView(root, id, target = null) {
   let accounts = [];
   try { accounts = await api("/api/accounts"); } catch { /* Default only */ }
   const categories = await loadCategories();
-  const form = { workdirs: [""], description: "", model: "sonnet", accountId: 0, category: "", links: [] };
+  // start: folder | git | scratch, "" = not chosen yet; repo, repoDir, cloned: the git start (setup-start.js)
+  const form = { start: "", repo: "", repoDir: "", cloned: null, workdirs: [], description: "", model: "sonnet", accountId: 0, category: "", links: [] };
   let session = null;   // {id, runId}
   let stream = null;    // the analysis EventSource
   let closed = false;
-  // step 3: the HobStack panel lives across rebuilds of the form
+  // step 3: the chat with Kai lives across rebuilds of the form
   let chat = null;           // hobstackChat instance (null outside step 3)
   let collectCurrent = null; // collectProposal() of the form shown now
   let reviewMain = null;     // main column of step 3 (locked while HobStack works)
   let reviewFm = null;       // the folder section (folder mode) of the form shown
   let formBusy = false;
-  const cleanup = () => { closed = true; closeStream(); dropChat(); };
+  let leaveStart = () => {}; // stops a clone in progress
+  const cleanup = () => { closed = true; leaveStart(); closeStream(); dropChat(); };
 
   // the session is loaded before the header: from it we learn whether this is folder mode
   let loadErr = null;
@@ -60,7 +62,7 @@ export async function setupView(root, id, target = null) {
           el("h1", {}, title),
           el("p", { class: "muted" }, target
             ? "An AI reads this folder and proposes agents for it. Your existing team is not changed."
-            : "Pick a folder (or describe the project); an AI reads it and proposes the project and the team. You decide what to keep."))),
+            : "An AI proposes the project and its team. You decide what to keep."))),
       body));
 
   // modelSelect: the recommended models for the analysis
@@ -70,62 +72,7 @@ export async function setupView(root, id, target = null) {
   // ---------- step 1 ----------
   function stepChoose() {
     if (target) { stepChooseFolder(); return; }
-    // folder list: a row with input, "Browse..." and a delete button
-    const folderBox = el("div", { class: "folder-rows" });
-    const inputs = [];
-    const addFolder = (value = "") => {
-      const input = el("input", { type: "text", value, placeholder: inputs.length ? "e.g. ~/code/probe-landing" : "e.g. ~/code/shop (optional)" });
-      const pick = info.canPickFolder && el("button", { type: "button", class: "btn", onclick: async () => {
-        try {
-          const r = await api("/api/pick-folder", { method: "POST" });
-          if (r?.path) { input.value = r.path; input.dispatchEvent(new Event("change")); }
-        } catch (err) { toast(err.message); }
-      } }, "Browse...");
-      const row = el("div", { class: "input-row" }, input, pick);
-      const del = el("button", { type: "button", class: "btn", "aria-label": "Remove folder", onclick: () => {
-        inputs.splice(inputs.indexOf(input), 1); row.remove(); input.note?.remove(); syncDel();
-      } }, "\u00d7");
-      row.append(del);
-      input.del = del;
-      inputs.push(input);
-      const note = overlapNote(input); // another project already on this folder: a warning, with its link
-      input.note = note;
-      folderBox.append(row, note);
-      syncDel();
-    };
-    const syncDel = () => inputs.forEach((i) => { i.del.hidden = inputs.length === 1; });
-    (form.workdirs.length ? form.workdirs : [""]).forEach((v) => addFolder(v));
-    const description = el("textarea", { value: form.description, rows: 5, maxlength: 4000,
-      placeholder: "What do you want to do? e.g. refactor checkout and add payment tests. Required if you do not pick a folder." });
-    const model = modelSelect();
-    // the account the analysis runs on; it becomes the created project's account
-    const account = accounts.length ? el("select", { value: String(form.accountId) },
-      el("option", { value: "0" }, "Default · the logged-in CLI"),
-      accounts.map((a) => el("option", { value: String(a.id) }, a.name))) : null;
-    const go = el("button", { type: "submit", class: "btn primary" }, "Analyze");
-    body.replaceChildren(el("form", { class: "section wizard-step", onsubmit: start },
-      el("h2", {}, "1. What to analyze"),
-      el("div", { class: "field" },
-        el("span", { class: "label" }, "Project folders"),
-        folderBox,
-        el("div", { class: "actions" }, el("button", { type: "button", class: "btn small", onclick: () => addFolder() }, "+ Add folder")),
-        el("span", { class: "hint" }, "The folders are not modified: the AI only reads. Several folders = one project with several parts (e.g. client + landing page). Empty = new project; the folder is created at the end.")),
-      field("What do you want to do?", description),
-      field("Model for the analysis", model, "Sonnet is a good balance; Haiku is faster."),
-      account && field("Claude account", account, "The analysis and the new project's agents run on this account."),
-      el("div", { class: "actions" }, go)));
-
-    async function start(e) {
-      e.preventDefault();
-      Object.assign(form, { workdirs: inputs.map((i) => i.value.trim()).filter(Boolean), description: description.value.trim(), model: model.value, accountId: Number(account?.value || 0) });
-      go.disabled = true;
-      try {
-        await begin();
-      } catch (err) {
-        toast(err.message);
-        go.disabled = false;
-      }
-    }
+    leaveStart = startStep(body, { info, accounts, form, modelSelect, begin });
   }
 
   // step 1 in folder mode: the folder is already chosen, the description and the model remain
@@ -166,20 +113,21 @@ export async function setupView(root, id, target = null) {
     dropChat(); // new session: new conversation
     session = target
       ? await api(`/api/projects/${target.projectId}/folders/${target.folderId}/setup`, { method: "POST", body: { description: form.description, model: form.model } })
-      : await api("/api/setup", { method: "POST", body: form });
+      : await api("/api/setup", { method: "POST", body: { workdirs: form.workdirs, description: form.description, model: form.model, accountId: form.accountId } });
     history.replaceState(null, "", `#/setup/${session.id}`);
     stepAnalyze();
   }
 
   // ---------- step 2 ----------
   function stepAnalyze() {
-    const box = el("div", { class: "live wizard-live" }, el("div", { class: "live-head" }, "The AI is reading the project..."));
+    const label = el("span", {}, target || form.workdirs.length ? "The AI is reading the project" : "The AI is planning the team");
+    const box = el("div", { class: "live wizard-live" }, el("div", { class: "live-head" }, label));
     const stopBtn = el("button", { type: "button", class: "btn", onclick: () => api(`/api/setup/${session.id}/stop`, { method: "POST" }).catch((e) => toast(e.message)) }, "Stop");
     body.replaceChildren(el("section", { class: "section wizard-step" },
       el("h2", {}, "2. Analysis"),
       el("p", { class: "hint" }, "You can leave this page: the analysis keeps running and shows up in Projects when it is done."),
       box, el("div", { class: "actions" }, stopBtn)));
-    const render = liveRenderer(box);
+    const render = liveNow(box, label);
     stream = new EventSource(`/api/runs/${session.runId}/events`);
     stream.onmessage = (msg) => {
       let ev;
@@ -367,7 +315,7 @@ export async function setupView(root, id, target = null) {
     const folderEls = folders.map((f) => el("div", { class: "folder-row" },
       el("div", { class: "row" }, field("Name", f.name), el("div", { class: "field" }, el("span", { class: "label" }, "Path"), el("code", {}, f.path || "new folder"))),
       field("Context for this folder", f.context)));
-    // two columns: the proposal (with the final buttons) and the HobStack panel
+    // two columns: the proposal (with the final buttons) and the chat with Kai
     const main = el("div", { class: "wizard-review wizard-main" },
       fm ? fm.sections : null,
       fm ? null : el("section", { class: "section" },
@@ -397,7 +345,7 @@ export async function setupView(root, id, target = null) {
     main.inert = formBusy;
     // the panel is created only once; on rebuild it is only moved into the new column
     if (!chat) {
-      chat = hobstackChat({ session, appName: info.name, folderMode: Boolean(target),
+      chat = hobstackChat({ session, folderMode: Boolean(target),
         collect: () => collectCurrent(), onChanged: rebuild, onBusy: setFormBusy });
     }
     side.append(chat.el);
@@ -440,7 +388,7 @@ export async function setupView(root, id, target = null) {
           setupId: session?.id, workdir: form.workdirs[0] || "", proposal, accountId: form.accountId || 0,
           category: category.input.value.trim(), links: form.links,
         } });
-        location.hash = `#/p/${proj.id}`;
+        location.hash = `#/p/${proj.id}/chat`; // the lead asks there what to start with
       } catch (err) {
         toast(err.message);
         createErr.textContent = err.message;
@@ -519,7 +467,7 @@ export async function setupView(root, id, target = null) {
     if (reviewMain) reviewMain.inert = on;
   }
 
-  // dropChat closes the HobStack panel (leaving step 3 or a new session)
+  // dropChat closes the chat with Kai (leaving step 3 or a new session)
   function dropChat() {
     chat?.destroy();
     chat = null;
@@ -576,7 +524,7 @@ export async function setupView(root, id, target = null) {
       stepChoose();
       return cleanup;
     }
-    Object.assign(form, { workdirs: session.workdirs || [], description: session.description, model: session.model || form.model, accountId: session.accountId || 0 });
+    Object.assign(form, { start: session.workdirs?.length ? "folder" : "scratch", workdirs: session.workdirs || [], description: session.description, model: session.model || form.model, accountId: session.accountId || 0 });
     if (session.status === "running") stepAnalyze();
     else if (session.status === "ready") stepReview(session.proposal);
     else stepFailed(session);

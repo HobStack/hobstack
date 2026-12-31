@@ -26,12 +26,12 @@
 
 /* ---------- nav: side and rail ----------
    The top bar's first row (ui.js barRow1: logo, project tabs, +, the team, the update badge) leaves the bar and becomes a
-   fixed column on the left: 232 px with the project names (side) or 64 px with initials only (rail). The second row stays
+   fixed column on the left: 232 px with the project names (side) or 80 px with initials only (rail). The second row stays
    as the top bar, right of the column (.view is padded by --nav-w). Under 1100 px both render exactly like top. */
 @media (min-width: 1101px) {
   html[data-nav="side"], html[data-nav="rail"] { --topbar-h: 61px; } /* row 2 (60) + the border */
   html[data-nav="side"] { --nav-w: 232px; }
-  html[data-nav="rail"] { --nav-w: 64px; }
+  html[data-nav="rail"] { --nav-w: 80px; }
 
   /* the column: a grid so the logo and + share the first row (side) and the team sits at the bottom */
   html[data-nav="side"] .tb-row1, html[data-nav="rail"] .tb-row1 {
@@ -45,8 +45,14 @@
   html[data-nav="side"] .tb-row1 > .logo { grid-area: 1 / 1; margin-left: 6px; }
   html[data-nav="side"] .tb-plus, html[data-nav="rail"] .tb-plus { align-self: center; margin: 0; }
   html[data-nav="side"] .tb-plus { grid-area: 1 / 2; }
-  /* the Needs you bell: on the "Projects" label's line, at the right (side); under + (rail) */
-  html[data-nav="side"] .tb-row1 > .needs-bell { position: absolute; top: 67px; right: 10px; z-index: 1; }
+  html[data-nav="side"] .lead-plus { grid-area: 1 / 2; align-self: center; }
+  html[data-nav="rail"] .lead-plus { grid-row: 2; align-self: center; margin-top: 12px; }
+  html[data-nav="rail"] .lead-plus .tb-plus { margin-top: 0; }
+  html[data-work="assistant"][data-nav="side"] .ptabs::before { content: "Conversations"; }
+  html[data-nav="side"] .ptab-who { flex: 1; }
+  html[data-work="assistant"][data-nav="side"] .ptab { height: 54px; }
+  html[data-work="assistant"][data-nav="side"] .ptab-ini { width: 36px; height: 36px; border-radius: 11px; font-size: 16px; }
+  html[data-work="assistant"][data-nav="side"] .ptab-ini.bot-live { width: 42px; height: 42px; }
 
   /* the project tabs: a vertical list that scrolls on its own; the active tab is marked on the column's edge */
   html[data-nav="side"] .ptabs, html[data-nav="rail"] .ptabs {
@@ -57,12 +63,16 @@
   html[data-nav="side"] .ptab, html[data-nav="rail"] .ptab {
     max-width: none; height: 36px; border: 1px solid transparent; border-radius: 9px; }
   html[data-nav="side"] .ptab { padding: 0 4px 0 8px; gap: 10px; }
+  /* a quiet line between the assistant and the leads under it, and between the pinned ones and the rest */
+  html:is([data-nav="side"], [data-nav="rail"]) :is(.ptab-kai + .ptab, .ptab.pinned + .ptab:not(.pinned)) { margin-top: 15px; }
+  html:is([data-nav="side"], [data-nav="rail"]) :is(.ptab-kai + .ptab, .ptab.pinned + .ptab:not(.pinned))::before { content: ""; position: absolute; top: -10px; left: 10px; right: 10px;
+    height: 1px; background: var(--line); pointer-events: none; }
   html[data-nav="side"] .ptab-name { flex: 1; }
   html[data-nav="side"] .ptab.active, html[data-nav="rail"] .ptab.active { background: var(--bg); border-color: var(--line); }
   html[data-nav="side"] .ptab.active::after, html[data-nav="rail"] .ptab.active::after {
     left: -13px; right: auto; top: 8px; bottom: 8px; width: 3px; height: auto; border-radius: 0 3px 3px 0; background: var(--amber); }
 
-  /* the team at the bottom: the root lead's chip on its own line, the avatars under it, then Start / Stop */
+  /* the team at the bottom: the root lead's chip on its own line, the avatars under it */
   html[data-nav="side"] .tb-row1 > .tb-team, html[data-nav="rail"] .tb-row1 > .tb-team {
     grid-column: 1 / -1; grid-row: 3; flex-direction: column; align-items: stretch; gap: 12px;
     margin: 0 -12px; padding: 14px 12px 0; border-top: 1px solid var(--line); }
@@ -73,8 +83,6 @@
   /* there is room: the avatars side by side, not overlapping */
   html[data-nav="side"] .tb-row1 .board-team > * + * { margin-left: 6px; }
   html[data-nav="side"] .tb-row1 .board-team > .team-root + * { margin-left: 0; }
-  html[data-nav="side"] .team-actions, html[data-nav="rail"] .team-actions { display: flex; }
-  html[data-nav="side"] .team-actions .btn { flex: 1; height: 34px; }
   /* the "+N" list opens to the right of the column, upwards */
   html[data-nav="side"] .tb-row1 .team-more .menu-panel, html[data-nav="rail"] .tb-row1 .team-more .menu-panel {
     top: auto; bottom: 0; right: auto; left: calc(100% + 12px); }
@@ -90,16 +98,24 @@
 
   /* rail: one column, initials only (the name is the tab's tooltip), the team as stacked avatars */
   html[data-nav="rail"] .tb-row1 { grid-template-columns: minmax(0, 1fr); grid-template-rows: 61px auto auto minmax(96px, 1fr) auto auto; justify-items: center; }
-  html[data-nav="rail"] .tb-row1 > .needs-bell { grid-row: 3; margin-top: 6px; width: 40px; height: 34px; }
-  html[data-nav="rail"] .tb-row1 > .logo { grid-row: 1; }
-  html[data-nav="rail"] .tb-plus { grid-row: 2; margin-top: 12px; width: 40px; height: 34px; }
+  html[data-nav="rail"] .tb-row1 > .machines-button { width: 50px; height: 42px; font-size: 19px; margin-top: 6px; }
+  html[data-nav="rail"] .tb-row1 > .logo { grid-row: 1; width: 40px; height: 40px; font-size: 20px; }
+  html[data-nav="rail"] .tb-plus { grid-row: 2; margin-top: 12px; width: 50px; height: 42px; font-size: 25px; }
   html[data-nav="rail"] .ptabs { grid-row: 4; justify-self: stretch; align-items: center; padding-top: 10px; }
-  html[data-nav="rail"] .ptab { width: 40px; height: 40px; flex: none; padding: 0; gap: 0; justify-content: center; }
-  html[data-nav="rail"] .ptab-name, html[data-nav="rail"] .ptab-x { display: none; }
-  html[data-nav="rail"] .ptab-ini { width: 26px; height: 26px; border-radius: 8px; font-size: 13px; }
+  html[data-nav="rail"] .ptab { width: 62px; height: 60px; flex: none; padding: 0; gap: 0; justify-content: center; }
+  html[data-nav="rail"] .ptab-name, html[data-nav="rail"] .ptab-who { display: none; }
+  /* the tab's close button: in its corner, only under the cursor (or with the keyboard on it) */
+  html[data-nav="rail"] .ptab-x { position: absolute; top: 1px; right: 1px; z-index: 1; background: var(--deep); box-shadow: 0 0 0 1px var(--line); }
+  html[data-nav="rail"] .ptab.active:not(:hover) .ptab-x:not(:focus-visible) { visibility: hidden; }
+  html[data-nav="rail"] .ptab:not(:hover) .ptab-pin:not(:focus-visible) { visibility: hidden; }
+  html[data-nav="rail"] .ptab-x:hover { background: var(--line); }
+  html[data-nav="rail"] .ptab-kai { padding: 0; }
+  html[data-nav="rail"] .ptab-ini { width: 42px; height: 42px; border-radius: 13px; font-size: 20px; }
+  html[data-nav="rail"] .ptab-ini.bot-live { width: 50px; height: 50px; }
   html[data-nav="rail"] .ptab .dot.working { position: absolute; right: 3px; bottom: 3px; box-shadow: 0 0 0 2px var(--deep); }
-  html[data-nav="rail"] .ptab-needs { position: absolute; top: -3px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px;
-    font-size: 10px; line-height: 16px; box-shadow: 0 0 0 2px var(--deep); }
+  html[data-nav="rail"] .ptab-needs { position: absolute; top: -1px; right: -2px; min-width: 18px; height: 18px; padding: 0 4px;
+    font-size: 11px; line-height: 18px; box-shadow: 0 0 0 2px var(--deep); }
+  html[data-nav="rail"] .ptab-news { position: absolute; top: 3px; right: 3px; width: 11px; height: 11px; box-shadow: 0 0 0 2px var(--deep); }
   html[data-nav="rail"] .tb-row1 > .tb-team { grid-row: 5; justify-self: stretch; align-items: center; }
   html[data-nav="rail"] .tb-row1 .board-team { flex-direction: column; }
   html[data-nav="rail"] .tb-row1 .board-team > * + * { margin-left: 0; margin-top: -4px; }
@@ -107,18 +123,11 @@
   html[data-nav="rail"] .tb-row1 .board-team > .team-root + * { margin-left: 0; margin-top: 8px; }
   /* the root lead: its avatar in a ring with the team's state (amber paused, teal working) */
   html[data-nav="rail"] .tb-row1 .team-root { height: auto; padding: 3px; gap: 0; }
+  html[data-nav="rail"] .tb-row1 .team-root .avatar { --size: 36px !important; }
   html[data-nav="rail"] .tb-row1 .team-root .team-state, html[data-nav="rail"] .tb-row1 .team-root .team-chat { display: none; }
   html[data-nav="rail"] .tb-row1 .team-root.s-paused { border-color: var(--amber-line); }
   html[data-nav="rail"] .tb-row1 .team-root.s-working { border-color: var(--teal-line); }
-  /* Start / Stop team as icons: a triangle and a square (the label stays for screen readers, the title for the mouse) */
-  html[data-nav="rail"] .team-actions .btn { width: 40px; height: 34px; padding: 0; font-size: 0; gap: 0; }
-  html[data-nav="rail"] .team-actions .team-start { color: var(--teal); }
-  html[data-nav="rail"] .team-actions .team-start::before { content: ""; margin-left: 3px;
-    border-left: 11px solid currentColor; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
-  html[data-nav="rail"] .team-actions .team-stop { color: var(--muted); }
-  html[data-nav="rail"] .team-actions .team-stop:hover { color: var(--text); }
-  html[data-nav="rail"] .team-actions .team-stop::before { content: ""; width: 11px; height: 11px; border-radius: 2px; background: currentColor; }
-  html[data-nav="rail"] .tb-row1 > .upd-badge { grid-row: 6; width: 48px; height: auto; padding: 5px 4px; border-radius: 9px;
+  html[data-nav="rail"] .tb-row1 > .upd-badge { grid-row: 6; width: 60px; height: auto; padding: 5px 4px; border-radius: 9px;
     white-space: normal; text-align: center; font-size: 10.5px; line-height: 1.25; }
 
   /* a short window: the column keeps room for the project tabs (96 px at least) and scrolls instead of overlapping the team */
@@ -130,6 +139,8 @@
   html[data-nav="side"] .recent-rail, html[data-nav="rail"] .recent-rail { display: none; }
   html[data-nav="side"] body.has-rail .page, html[data-nav="rail"] body.has-rail .page { padding-left: 32px; }
   html[data-nav="side"] body.has-rail .ws-main, html[data-nav="rail"] body.has-rail .ws-main { padding-left: 24px; }
+  html[data-nav="side"] body.has-rail .kai-page, html[data-nav="rail"] body.has-rail .kai-page { padding-left: 0; }
+  html[data-nav] body.has-rail .ws[data-tab="chat"] .ws-main { padding-left: 0; }
 }
 
 /* ---------- brand and menu: the app's name and the main menu in the sidebar ----------
@@ -162,25 +173,26 @@
   /* Feedback / Report a bug: buttons styled as links, under a thin line, a little quieter */
   html[data-menu="side"] .side-extra { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
   html[data-menu="side"] .side-action { width: 100%; background: none; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
-  /* side: the two on one row, half each (the labels are short); rail keeps them stacked as icons */
+  /* side: the two on one row, sharing it by their length; rail keeps them stacked as icons */
   html[data-menu="side"][data-nav="side"] .side-extra { flex-direction: row; }
-  html[data-menu="side"][data-nav="side"] .side-action { flex: 1 1 0; min-width: 0; width: auto; gap: 8px; padding: 0 8px; }
+  html[data-menu="side"][data-nav="side"] .side-action { flex: 1 1 auto; min-width: 0; width: auto; gap: 6px; padding: 0 5px; }
   html[data-menu="side"][data-nav="rail"] .side-extra { align-items: center; }
-  html[data-menu="side"][data-nav="rail"] .side-action { width: 40px; }
-  html[data-menu="side"] .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-menu="side"][data-nav="rail"] .side-action { width: 50px; }
+  html[data-menu="side"] .side-menu .side-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* hover and the active link: like the project tabs in the column */
-  html[data-menu="side"] .side-link:hover { color: var(--text); background: rgba(255, 255, 255, .035); }
+  html[data-menu="side"] .side-link:hover { color: var(--text); background: color-mix(in srgb, var(--text) 3.5%, transparent); }
   html[data-menu="side"] .side-link.active { color: var(--text); background: var(--bg); border-color: var(--line); font-weight: 600; }
   html[data-menu="side"] .side-link.active::after { content: ""; position: absolute; left: -13px; top: 8px; bottom: 8px; width: 3px;
     border-radius: 0 3px 3px 0; background: var(--amber); }
-  /* rail: the 40 px link is centered in the 63 px column (11.5 px in), so the marker is pulled back by that much to sit
+  /* rail: the 50 px link is centered in the 79 px column (14.5 px in), so the marker is pulled back by that much to sit
      flush on the column's edge (the same for the project tabs) */
-  html[data-menu="side"][data-nav="rail"] .side-link.active::after, html[data-nav="rail"] .ptab.active::after { left: -11.5px; }
+  html[data-menu="side"][data-nav="rail"] .side-link.active::after { left: -14.5px; }
+  html[data-nav="rail"] .ptab.active::after { left: -8.5px; }
   /* rail: centered icons, the label kept for screen readers (the title is the tooltip) */
   html[data-menu="side"][data-nav="rail"] .side-menu { align-items: center; }
-  html[data-menu="side"][data-nav="rail"] .side-link { width: 40px; height: 40px; padding: 0; gap: 0; justify-content: center; }
-  html[data-menu="side"][data-nav="rail"] .side-icon { width: 18px; height: 18px; }
-  html[data-menu="side"][data-nav="rail"] .side-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-menu="side"][data-nav="rail"] .side-link { width: 50px; height: 50px; padding: 0; gap: 0; justify-content: center; }
+  html[data-menu="side"][data-nav="rail"] .side-icon { width: 22px; height: 22px; }
+  html[data-menu="side"][data-nav="rail"] .side-menu .side-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 /* ---------- chat: docked and floating ----------

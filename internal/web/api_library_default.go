@@ -47,6 +47,10 @@ func (s *Server) putLibraryDefault(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "only skills can be always loaded")
 		return
 	}
+	if it.AssistantOnly {
+		writeErr(w, http.StatusConflict, "it is only the assistant's")
+		return
+	}
 	turnOn := in.Default != nil && *in.Default && !it.IsDefault
 	if turnOn && it.Status != store.ItemPublished {
 		writeErr(w, http.StatusConflict, "only published items can be default")

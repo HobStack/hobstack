@@ -32,6 +32,10 @@ type Message struct {
 
 	ReplyToID  *int64 `json:"replyToId"`  // the chat message this one replies to; nil = not a reply
 	ReplyQuote string `json:"replyQuote"` // an excerpt of that message (QuoteOf), saved with the reply
+
+	Via string `json:"via,omitempty"` // "Kai" = the user had the assistant write it; "" = they wrote it
+
+	Choices []string `json:"choices,omitempty"` // the short answers the agent proposes, drawn as buttons (internal/replies)
 }
 
 // MaxReplyQuote: the longest excerpt of a quoted message kept on a reply, in characters.
@@ -52,16 +56,17 @@ func QuoteOf(text string) string {
 	return strings.TrimRight(cut, " \n.,;:") + "…"
 }
 
-const messageCols = `id, project_id, agent_id, kind, author, text, run_id, delivered, reply, created_at, request_id, task_id, reply_to, reply_quote`
+const messageCols = `id, project_id, agent_id, kind, author, text, run_id, delivered, reply, created_at, request_id, task_id, reply_to, reply_quote, via, choices`
 
 func scanMessage(sc scanner) (Message, error) {
 	var m Message
 	var run sql.NullString
-	var created string
-	if err := sc.Scan(&m.ID, &m.ProjectID, &m.AgentID, &m.Kind, &m.Author, &m.Text, &run, &m.Delivered, &m.Reply, &created, &m.RequestID, &m.TaskID, &m.ReplyToID, &m.ReplyQuote); err != nil {
+	var created, choices string
+	if err := sc.Scan(&m.ID, &m.ProjectID, &m.AgentID, &m.Kind, &m.Author, &m.Text, &run, &m.Delivered, &m.Reply, &created, &m.RequestID, &m.TaskID, &m.ReplyToID, &m.ReplyQuote, &m.Via, &choices); err != nil {
 		return Message{}, err
 	}
 	m.RunID = run.String
+	m.Choices = textList(choices)
 	m.CreatedAt = parseTime(created)
 	m.Attachments = []Attachment{}
 	return m, nil
@@ -73,9 +78,9 @@ func (s *Store) AddMessage(m *Message) error {
 	if m.RunID != "" {
 		run = m.RunID
 	}
-	res, err := s.db.Exec(`INSERT INTO messages (project_id, agent_id, kind, author, text, run_id, delivered, reply, request_id, task_id, created_at, reply_to, reply_quote)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ProjectID, m.AgentID, m.Kind, m.Author, m.Text, run, m.Delivered, m.Reply, nullPtr(m.RequestID), nullPtr(m.TaskID), ts,
-		nullPtr(m.ReplyToID), m.ReplyQuote)
+	res, err := s.db.Exec(`INSERT INTO messages (project_id, agent_id, kind, author, text, run_id, delivered, reply, request_id, task_id, created_at, reply_to, reply_quote, via, choices)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.ProjectID, m.AgentID, m.Kind, m.Author, m.Text, run, m.Delivered, m.Reply, nullPtr(m.RequestID), nullPtr(m.TaskID), ts,
+		nullPtr(m.ReplyToID), m.ReplyQuote, m.Via, listText(m.Choices))
 	if err != nil {
 		return err
 	}
@@ -151,7 +156,8 @@ func (s *Store) HasUndelivered(agentID int64) (bool, error) {
 	return n > 0, err
 }
 
-func (s *Store) MarkDelivered(ids []int64) error {
+// MarkDelivered: the messages reached the agent in the run runID ("" = unknown).
+func (s *Store) MarkDelivered(ids []int64, runID string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -161,11 +167,20 @@ func (s *Store) MarkDelivered(ids []int64) error {
 	}
 	defer tx.Rollback()
 	for _, id := range ids {
-		if _, err := tx.Exec(`UPDATE messages SET delivered = 1 WHERE id = ?`, id); err != nil {
+		if _, err := tx.Exec(`UPDATE messages SET delivered = 1, taken_run = ? WHERE id = ?`, runID, id); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// ReturnMessages: the run could not start on the messages it took, so the next one gets them.
+func (s *Store) ReturnMessages(runID string) error {
+	if runID == "" {
+		return nil
+	}
+	_, err := s.db.Exec(`UPDATE messages SET delivered = 0, taken_run = '' WHERE taken_run = ?`, runID)
+	return err
 }
 
 // LastChatRequest returns the user's last chat message to the agent sent before the given time
@@ -183,4 +198,14 @@ func (s *Store) LastChatRequest(agentID int64, before time.Time) (Message, bool,
 		}
 	}
 	return Message{}, false, nil
+}
+
+// UserLastWrote: when the user last wrote in a chat of the project themselves, not through the assistant; zero = never.
+func (s *Store) UserLastWrote(projectID int64) (time.Time, error) {
+	list, err := s.queryMessages(`id IN (SELECT id FROM messages WHERE project_id = ? AND kind = ? AND author = ? AND via = ''
+		ORDER BY id DESC LIMIT 1)`, projectID, KindMsg, AuthorUser)
+	if err != nil || len(list) == 0 {
+		return time.Time{}, err
+	}
+	return list[0].CreatedAt, nil
 }

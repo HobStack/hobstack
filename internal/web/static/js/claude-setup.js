@@ -1,4 +1,4 @@
-import { maybeShowIntro } from "./onboarding.js";
+import { maybeShowSetup } from "./setup-first.js";
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 
@@ -131,7 +131,7 @@ function close() {
   clearTimeout(timer);
   overlay?.remove();
   overlay = null;
-  maybeShowIntro(); // the first-start intro waited for this page
+  maybeShowSetup(); // the first start's setup waited for this page
 }
 
 // claudeChecked: resolves after the first check (the overlay is open by then if it is needed), so the intro

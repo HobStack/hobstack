@@ -107,6 +107,11 @@ func FindHTML(dir string) (string, error) {
 // HobStack window. nil = the system commands (open / explorer / xdg-open).
 var Native func(path string, reveal bool) error
 
+// Browser: the user's default browser (the app's path) when the system would open the file in another browser, else "".
+// Browsers take file types over when they are installed (Edge: .webm, .svg), whatever the default browser is.
+// macOS only (cmd/hobstack/finder_darwin.go); nil = the system chooses.
+var Browser func(path string) string
+
 // Opener opens things on the current system.
 type Opener struct {
 	editors []Editor
@@ -134,6 +139,11 @@ func (o *Opener) OpenFolder(dir string) error {
 // OpenFile opens the file with the default application (html -> browser).
 func (o *Opener) OpenFile(path string) error {
 	name, args := fileCommand(path)
+	if Browser != nil {
+		if app := Browser(path); app != "" {
+			name, args = "open", []string{"-a", app, path}
+		}
+	}
 	return start(name, args...)
 }
 

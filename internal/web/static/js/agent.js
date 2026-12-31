@@ -1,11 +1,12 @@
 import { api } from "./api.js";
-import { el, field, toast, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { el, field, toast, agentBody, effortSelect, EFFORT_HINT, TOOLS, agentAvatar } from "./ui.js";
+import { pickAgentAvatar } from "./avatar-picker.js";
 import { confirmDialog } from "./dialog.js";
 
 // agentEditor: the agent's form, shown in the right panel of the
 // "Team" page. It does not change the page: after save or delete it calls onSaved/onDeleted.
 // Returns { el, isDirty(), destroy() }.
-export function agentEditor({ projectId, project, info, agent: a, onSaved, onDeleted }) {
+export function agentEditor({ projectId, project, info, agent: a, onSaved, onDeleted, onAvatar }) {
   const others = project.agents.filter((x) => x.id !== a.id);
   const agentOptions = (first) => [
     el("option", { value: "" }, first),
@@ -33,6 +34,8 @@ export function agentEditor({ projectId, project, info, agent: a, onSaved, onDel
   const idOf = (sel) => (sel.value && sel.value !== "none" ? Number(sel.value) : null);
 
   const name = el("input", { type: "text", value: a.name, placeholder: "e.g. Rook", required: true, maxlength: 40 });
+  // the avatar is saved at once, apart from the form
+  const face = el("span", { class: "avatar-mark" }, agentAvatar(a, 48));
   const role = el("input", { type: "text", value: a.role, placeholder: "e.g. Backend Developer", maxlength: 80 });
   const model = el("select", { value: a.model }, modelOptions(info.models || [], a.model));
   const effort = effortSelect(info.efforts, a.effort);
@@ -65,6 +68,10 @@ export function agentEditor({ projectId, project, info, agent: a, onSaved, onDel
   const saveBtn = el("button", { type: "submit", class: "btn primary" }, "Save");
   const form = el("form", { class: "agent-editor", onsubmit: save },
     addedBy ? el("p", { class: "hint" }, `Added by ${addedBy.name}`) : null,
+    el("div", { class: "field" }, el("span", { class: "label" }, "Avatar"),
+      el("div", { class: "avatar-row" }, face, el("button", { type: "button", class: "btn small",
+        onclick: () => pickAgentAvatar(a, () => { face.replaceChildren(agentAvatar(a, 48)); onAvatar?.(); }) }, "Choose an avatar\u2026"),
+        el("span", { class: "hint" }, "Saved right away."))),
     field("Name", name, "The lead assigns tasks by this name."),
     field("Role", role),
     field("Model", model, "\"Latest\" moves to new versions automatically. Fable: most capable; Opus: very capable; Sonnet: balanced; Haiku: fast and cheap."),

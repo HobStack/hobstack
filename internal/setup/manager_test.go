@@ -218,6 +218,7 @@ func TestManagerListAndDismiss(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main"), 0o644)
 	a, _ := m.Start([]string{dir}, "", "sonnet")
+	time.Sleep(20 * time.Millisecond) // Windows' clock moves in steps
 	b, _ := m.Start(nil, "a blog about engines", "haiku")
 	if a.Title != filepath.Base(dir) || b.Title != "a blog about engines" || b.Model != "haiku" {
 		t.Fatalf("titles: %q %q, model %q", a.Title, b.Title, b.Model)
@@ -293,7 +294,7 @@ func TestManagerSeveralFolders(t *testing.T) {
 	if _, err := bk.ProposeSetup(c, json.RawMessage(good)); err == nil || !strings.Contains(err.Error(), "folders") {
 		t.Fatalf("without folders it should have been refused: %v", err)
 	}
-	withFolders := strings.Replace(good, `"agents"`, `"folders":[{"path":"`+a+`","name":"Client"},{"path":"`+b+`","name":"Landing"}],"agents"`, 1)
+	withFolders := strings.Replace(good, `"agents"`, `"folders":[{"path":"`+filepath.ToSlash(a)+`","name":"Client"},{"path":"`+filepath.ToSlash(b)+`","name":"Landing"}],"agents"`, 1)
 	if _, err := bk.ProposeSetup(c, json.RawMessage(withFolders)); err != nil {
 		t.Fatal(err)
 	}
@@ -348,11 +349,11 @@ func TestStartFolder(t *testing.T) {
 	if _, err := bk.ProposeSetup(c, json.RawMessage(taken)); err == nil || !strings.Contains(err.Error(), "already an agent") {
 		t.Fatalf("name taken: %v", err)
 	}
-	wrongFolder := `{"name":"Probe","folders":[{"path":"` + client + `"}],"agents":[{"name":"Lia","role":"x","reportsTo":"Lead"}]}`
+	wrongFolder := `{"name":"Probe","folders":[{"path":"` + filepath.ToSlash(client) + `"}],"agents":[{"name":"Lia","role":"x","reportsTo":"Lead"}]}`
 	if _, err := bk.ProposeSetup(c, json.RawMessage(wrongFolder)); err == nil {
 		t.Fatal("another folder should have been refused")
 	}
-	okProp := `{"name":"Probe","folders":[{"path":"` + landing + `","context":"Hugo"}],"agents":[{"name":"Lia","role":"Landing lead","reportsTo":"Lead"}]}`
+	okProp := `{"name":"Probe","folders":[{"path":"` + filepath.ToSlash(landing) + `","context":"Hugo"}],"agents":[{"name":"Lia","role":"Landing lead","reportsTo":"Lead"}]}`
 	if _, err := bk.ProposeSetup(c, json.RawMessage(okProp)); err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +424,7 @@ func TestStartAsCarriesAccount(t *testing.T) {
 	}
 }
 
-// the analyst gets funny names to pick from; in folder mode none of the existing names
+// the analyst gets names to pick from; in folder mode none of the existing names
 func TestTurnOffersNames(t *testing.T) {
 	m, f := newTest(t)
 	m.Start(nil, "a notes app", "sonnet")

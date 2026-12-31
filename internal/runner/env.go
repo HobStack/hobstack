@@ -12,8 +12,8 @@ import (
 var authVars = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 	"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"}
 
-// cleanEnv removes authVars from the environment (on Windows the names are case-insensitive).
-func cleanEnv(env []string) []string {
+// CleanEnv removes authVars from the environment (on Windows the names are case-insensitive).
+func CleanEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
@@ -32,7 +32,7 @@ func cleanEnv(env []string) []string {
 func procEnv(extra, hook []string) []string {
 	var env []string
 	if len(extra) > 0 {
-		env = append(cleanEnv(os.Environ()), extra...)
+		env = append(CleanEnv(os.Environ()), extra...)
 	} else if len(hook) > 0 {
 		env = os.Environ()
 	} else {
@@ -69,6 +69,20 @@ func IsAccountError(msg string) bool {
 func IsAuthError(msg string) bool {
 	m := strings.ToLower(msg)
 	for _, s := range authMarkers {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// networkMarkers: claude's errors when the computer has no network, or lost it (taken from real failed runs).
+var networkMarkers = []string{"can't reach the api server", "your computer went to sleep", "your computer was asleep"}
+
+// IsNetworkError says whether a run failed because Claude could not be reached: it works again once the network is back.
+func IsNetworkError(msg string) bool {
+	m := strings.ToLower(msg)
+	for _, s := range networkMarkers {
 		if strings.Contains(m, s) {
 			return true
 		}

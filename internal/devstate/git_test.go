@@ -302,3 +302,16 @@ func TestRemoteBranches(t *testing.T) {
 		t.Fatalf("main = %+v", b)
 	}
 }
+
+// The local copy of the main branch may be old: the distance is to the one on origin.
+func TestStateBaseIsTheOneOnOrigin(t *testing.T) {
+	dir, _ := newRepo(t)
+	commit(t, dir, "a.go", "1\n", "a1")
+	run(t, dir, "push", "-q", "-u", "origin", "main")
+	run(t, dir, "switch", "-q", "-c", "feat/a")
+	commit(t, dir, "a.go", "2\n", "a2")
+	run(t, dir, "branch", "-f", "main", "HEAD~2")
+	if s := ReadGit(ctx, dir); s.Base != "main" || s.BaseAhead != 1 || s.BaseBehind != 0 {
+		t.Fatalf("state = %+v", s)
+	}
+}

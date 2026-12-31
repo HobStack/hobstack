@@ -182,6 +182,11 @@ func (s *Server) startOAuth(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.writeOAuthStart(w, r, k)
+}
+
+// writeOAuthStart begins the sign-in of a connection and answers {url}.
+func (s *Server) writeOAuthStart(w http.ResponseWriter, r *http.Request, k store.MCPOAuthKey) {
 	ctx, cancel := context.WithTimeout(r.Context(), oauthStartTimeout)
 	defer cancel()
 	u, err := s.oauth.Start(ctx, k)
@@ -263,6 +268,9 @@ func (s *Server) oauthCallback(w http.ResponseWriter, r *http.Request) {
 			}
 		case store.ScopeAccount:
 			name += " for all projects on " + s.accountName(k.ScopeID)
+		case store.ScopeAssistant:
+			prefs := s.assistantPrefs()
+			name += " for " + prefs.DisplayName()
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -304,6 +312,7 @@ func (s *Server) mcpConnected(k store.MCPOAuthKey) {
 		}
 	}
 	s.publishMCPAuth(k)
+	s.ownSignInChanged(k, true)
 }
 
 // mcpDisconnected is the manager's OnDisconnected (Disconnect, a refused refresh, a final 401 in the proxy),
@@ -313,6 +322,7 @@ func (s *Server) mcpDisconnected(k store.MCPOAuthKey) {
 		s.team.MCPDisconnected(k, it.Name)
 	}
 	s.publishMCPAuth(k)
+	s.ownSignInChanged(k, false)
 }
 
 // publishMCPAuth sends "mcp_auth" {itemId} to the pages of the projects that use the connection (their

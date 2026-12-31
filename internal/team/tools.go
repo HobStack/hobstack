@@ -21,6 +21,9 @@ var _ mcp.Backend = (*Team)(nil) // the compiler checks that Team implements the
 // recordRequest: a task created from a chat run gets the "requested" step
 // with the message of the user who started the run. Called with t.work held.
 func (t *Team) recordRequest(c mcp.Caller, task store.Task, leadName string) {
+	if err := t.st.SetTaskOriginRun(task.ID, c.RunID); err != nil { // the assistant finds the work a message led to
+		log.Printf("%s: its run: %v", task.Ref(), err)
+	}
 	if c.TaskID != 0 {
 		return // task run: the task comes from delegation, not from chat
 	}
@@ -85,8 +88,12 @@ func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues,
 	if err != nil {
 		return "", err
 	}
+	after, err := t.afterFor(c.ProjectID, b.After, parentID)
+	if err != nil {
+		return "", err
+	}
 	task := store.Task{ProjectID: c.ProjectID, Title: title, Description: strings.TrimSpace(description),
-		AssigneeID: w.ID, CreatorID: &lead.ID, ParentTaskID: parentID, ThreadID: threadID, Goal: b.Goal, DoneWhen: b.DoneWhen}
+		AssigneeID: w.ID, CreatorID: &lead.ID, ParentTaskID: parentID, ThreadID: threadID, Goal: b.Goal, DoneWhen: b.DoneWhen, After: after}
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
@@ -99,6 +106,11 @@ func (t *Team) CreateTask(c mcp.Caller, title, description, assignee, continues,
 	t.emit(c.ProjectID, "task", task)
 	t.Kick(c.ProjectID)
 	reply := fmt.Sprintf("Created %s for %s. They will receive it automatically.", task.Ref(), w.Name)
+	if waits, err := t.StartsAfter(task); err != nil {
+		return "", err
+	} else if len(waits) > 0 {
+		reply = fmt.Sprintf("Created %s for %s. It starts by itself after %s: do not create it again.", task.Ref(), w.Name, strings.Join(waits, ", "))
+	}
 	if ambiguous {
 		reply += " Created without a parent task: you have several tasks in progress."
 	}
@@ -146,9 +158,13 @@ func (t *Team) createStageTask(c mcp.Caller, agents []store.Agent, first store.S
 			return "", err
 		}
 	}
+	after, err := t.afterFor(c.ProjectID, b.After, parentID)
+	if err != nil {
+		return "", err
+	}
 	task := store.Task{ProjectID: c.ProjectID, Title: title, Description: strings.TrimSpace(description),
 		AssigneeID: who, CreatorID: &lead.ID, ParentTaskID: parentID, StageID: &first.ID, ThreadID: threadID,
-		Goal: b.Goal, DoneWhen: b.DoneWhen}
+		Goal: b.Goal, DoneWhen: b.DoneWhen, After: after}
 	if err := t.st.CreateTask(&task); err != nil {
 		return "", err
 	}
@@ -162,6 +178,11 @@ func (t *Team) createStageTask(c mcp.Caller, agents []store.Agent, first store.S
 	if empty {
 		return fmt.Sprintf("Created %s in stage %s. The stage has no agents, so the task waits there until the user assigns it; "+
 			"it is not your subtask and your task does not wait for it.", task.Ref(), first.Name), nil
+	}
+	if waits, err := t.StartsAfter(task); err != nil {
+		return "", err
+	} else if len(waits) > 0 {
+		return fmt.Sprintf("Created %s in stage %s. It starts by itself after %s: do not create it again.", task.Ref(), first.Name, strings.Join(waits, ", ")), nil
 	}
 	return fmt.Sprintf("Created %s in stage %s. The first free agent in the stage will take it.", task.Ref(), first.Name), nil
 }
@@ -275,7 +296,11 @@ func (t *Team) ListTasks(c mcp.Caller, status string) (string, error) {
 		if status != "" && task.Status != status {
 			continue
 		}
-		fmt.Fprintf(&b, "%s [%s] %s -> %s\n", task.Ref(), task.Status, task.Title, names[task.AssigneeID])
+		fmt.Fprintf(&b, "%s [%s] %s -> %s", task.Ref(), task.Status, task.Title, names[task.AssigneeID])
+		if waits := openAfter(task, tasks); task.Status == store.StatusQueued && len(waits) > 0 {
+			fmt.Fprintf(&b, " (starts after %s)", strings.Join(taskRefs(waits), ", "))
+		}
+		b.WriteByte('\n')
 		if (task.Status == store.StatusReview || task.Status == store.StatusBlocked) && task.Result != "" {
 			fmt.Fprintf(&b, "  Result: %s\n", clip(task.Result))
 		}
@@ -966,6 +991,11 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 	if task.Status != store.StatusInProgress {
 		return "", fmt.Errorf("%s is no longer in progress (status %s)", task.Ref(), task.Status)
 	}
+	if c, err := t.st.TaskLongCommand(task.ID); err != nil {
+		return "", err
+	} else if c != nil {
+		return "", fmt.Errorf("%q still runs for %s: end your run without report_done, you are woken when it ends; if you do not need it, call stop_long_command first", c.Label, task.Ref())
+	}
 	// the summary for the user: replaces the previous report's (met is checked against this task's Done when)
 	outcome, verified, notDone, met, err := store.CleanReport(r.Outcome, r.Verified, r.NotDone, r.Met, len(task.DoneWhen), false)
 	if err != nil {
@@ -986,6 +1016,11 @@ func (t *Team) ReportDone(c mcp.Caller, ref string, r mcp.Report) (msg string, r
 	} else if worker.ParentID != nil || task.RequestID != nil || task.StageID != nil {
 		if code := t.codeChanged(c.RunID); len(code) > 0 {
 			return "", missingHowError(code)
+		}
+	}
+	if worker.ParentID == nil {
+		if err := t.toolNotPublished(c, task); err != nil {
+			return "", err
 		}
 	}
 	// the report is recorded on every successful path below: tell the hooks with the saved task (still under t.work)

@@ -22,6 +22,7 @@ import (
 // while it runs no agent starts there (team.HoldFolder).
 const (
 	gitActionTimeout = time.Minute
+	connectTimeout   = 10 * time.Minute // the first push carries the whole history
 	outputTail       = 4 << 10
 )
 
@@ -49,6 +50,28 @@ func (s *Server) holdFolder(w http.ResponseWriter, f store.Folder) (func(), bool
 	return release, true
 }
 
+// holdForUp: starting services is the one action allowed while something works in the folder: it only starts what is
+// stopped. The commands then get --no-recreate, so a changed compose file does not replace the containers the agent uses.
+// ok = false: not that case, the usual hold applies.
+func (s *Server) holdForUp(f store.Folder, action string, runs [][]string) (release func(), ok bool) {
+	if action != "up" {
+		return nil, false
+	}
+	key := devstate.Toplevel(f.Path)
+	release, err := s.team.HoldFolder(key, func() bool { return s.hookBusy(key) })
+	if err == nil {
+		return release, true
+	}
+	var busy team.FolderBusyError
+	if !errors.As(err, &busy) {
+		return nil, false
+	}
+	for i := range runs {
+		runs[i] = devstate.NoRecreate(runs[i])
+	}
+	return func() {}, true
+}
+
 // actionDone logs the command, refreshes the bar and answers {ok, output, command}.
 func (s *Server) actionDone(w http.ResponseWriter, p store.Project, f store.Folder, prog string, args []string, out string, err error) {
 	cmd := prog + " " + devstate.CommandLine(args)[len("docker "):]
@@ -66,7 +89,7 @@ func (s *Server) actionDone(w http.ResponseWriter, p store.Project, f store.Fold
 	writeJSON(w, http.StatusOK, map[string]any{"ok": err == nil, "output": tail4K(out), "command": cmd})
 }
 
-// POST /api/projects/{id}/git/{folder}/{action}: fetch | pull | push | switch {branch}.
+// POST /api/projects/{id}/git/{folder}/{action}: fetch | pull | push | switch {branch} | delete-branch | connect {url, commit}.
 func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 	p, f, err := s.devFolder(r)
 	if err != nil {
@@ -97,6 +120,9 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "delete-branch":
 		s.deleteBranch(w, r, ctx, p, f, st)
+		return
+	case "connect":
+		s.connectRemote(w, r, ctx, p, f, st)
 		return
 	case "pull":
 		args = []string{"pull", "--ff-only"}
@@ -159,7 +185,7 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	if action == "push" {
-		s.pushWithHooks(w, ctx, p, f, st, args)
+		s.pushWithHooks(w, ctx, p, f, st, args, gitActionTimeout, nil)
 		return
 	}
 	out, err := devstate.GitOutput(ctx, f.Path, gitActionTimeout, args...)
@@ -168,8 +194,10 @@ func (s *Server) gitAction(w http.ResponseWriter, r *http.Request) {
 
 // pushWithHooks is the git bar's push with the project's git hooks: the Before push rules of the destination
 // branch run first and a failing one stops the push ({ok: false, blockedBy, output}); after a push that worked
-// the After push rules run and the remote's tags are checked (New version).
-func (s *Server) pushWithHooks(w http.ResponseWriter, ctx context.Context, p store.Project, f store.Folder, st devstate.GitState, args []string) {
+// the After push rules run and the remote's tags are checked (New version). failed, when given, hears of a push that was
+// not made before the page does, and says what the page shows.
+func (s *Server) pushWithHooks(w http.ResponseWriter, ctx context.Context, p store.Project, f store.Folder, st devstate.GitState, args []string,
+	timeout time.Duration, failed func(out string, err error) string) {
 	remote, branch := "origin", st.Branch
 	if r, b, ok := strings.Cut(st.Upstream, "/"); st.HasUpstream && ok {
 		remote, branch = r, b
@@ -188,6 +216,9 @@ func (s *Server) pushWithHooks(w http.ResponseWriter, ctx context.Context, p sto
 		c.mu.Unlock()
 		cancel()
 		if blockedBy != "" {
+			if failed != nil {
+				failed(output, errors.New("stopped by a hook"))
+			}
 			log.Printf("devstate: project %d folder %s: push stopped by hook %s", p.ID, f.Name, blockedBy)
 			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "blockedBy": blockedBy, "output": tail4K(output), "command": ""})
 			return
@@ -195,7 +226,10 @@ func (s *Server) pushWithHooks(w http.ResponseWriter, ctx context.Context, p sto
 	}
 	tracking := "refs/remotes/" + remote + "/" + branch
 	from, _ := devstate.Git(ctx, f.Path, 10*time.Second, "rev-parse", "-q", "--verify", tracking)
-	out, err := devstate.GitOutput(ctx, f.Path, gitActionTimeout, args...)
+	out, err := devstate.GitOutput(ctx, f.Path, timeout, args...)
+	if err != nil && failed != nil {
+		out = failed(out, err)
+	}
 	s.actionDone(w, p, f, "git", args, out, err)
 	if err != nil || s.team == nil {
 		return
@@ -211,6 +245,53 @@ func (s *Server) pushWithHooks(w http.ResponseWriter, ctx context.Context, p sto
 		s.team.GitAfter(ev)
 	}
 	s.team.GitPushed(p.ID, f.Path)
+}
+
+// connectRemote: POST .../git/{folder}/connect {url, commit}: a repository with no remote gets one (origin) and its branch is
+// pushed there, after a commit of the changed files when asked. When the push is not made the remote is taken out again,
+// so the panel asks for the address again; the commit stays.
+func (s *Server) connectRemote(w http.ResponseWriter, r *http.Request, ctx context.Context, p store.Project, f store.Folder, st devstate.GitState) {
+	var body struct {
+		URL    string `json:"url"`
+		Commit bool   `json:"commit"`
+	}
+	if err := decode(r, &body); err != nil {
+		fail(w, err)
+		return
+	}
+	repo, _, err := devstate.RepoURL(body.URL)
+	switch {
+	case err != nil:
+	case st.HasRemote:
+		err = errors.New("this repository already has a remote")
+	case st.Detached || !devstate.ValidName(st.Branch):
+		err = errors.New("push needs a branch")
+	}
+	if err != nil {
+		fail(w, badRequest(err.Error()))
+		return
+	}
+	release, ok := s.holdFolder(w, f)
+	if !ok {
+		return
+	}
+	defer release()
+	steps := [][]string{{"remote", "add", "origin", repo}}
+	if body.Commit && st.Changed > 0 {
+		steps = [][]string{{"add", "-A"}, {"commit", "-m", "Add the project's files"}, steps[0]}
+	}
+	for _, args := range steps {
+		if out, err := devstate.GitOutput(ctx, f.Path, gitActionTimeout, args...); err != nil {
+			s.actionDone(w, p, f, "git", args[:1], devstate.ConnectError(repo, out, err), err)
+			return
+		}
+	}
+	s.pushWithHooks(w, ctx, p, f, st, []string{"push", "-u", "origin", st.Branch}, connectTimeout, func(out string, err error) string {
+		if _, rerr := devstate.GitOutput(ctx, f.Path, gitActionTimeout, "remote", "remove", "origin"); rerr != nil {
+			log.Printf("devstate: project %d folder %s: git remote remove origin: %v", p.ID, f.Name, rerr)
+		}
+		return devstate.ConnectError(repo, out, err)
+	})
 }
 
 // POST /api/projects/{id}/git/{folder}/push/stop: stops the Before push hooks of a push in flight (the push is not made).
@@ -392,9 +473,11 @@ func (s *Server) dockerAction(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	release, ok := s.holdFolder(w, f)
+	release, ok := s.holdForUp(f, action, runs)
 	if !ok {
-		return
+		if release, ok = s.holdFolder(w, f); !ok {
+			return
+		}
 	}
 	defer release()
 	timeout := devstate.ReadTimeout

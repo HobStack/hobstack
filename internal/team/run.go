@@ -15,9 +15,12 @@ import (
 	"hobstack/internal/gitsnap"
 	"hobstack/internal/library"
 	"hobstack/internal/mcp"
+	"hobstack/internal/orders"
 	"hobstack/internal/prompt"
+	"hobstack/internal/replies"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
+	"hobstack/internal/winpath"
 )
 
 // runOpts: what kind of run startRunOpts starts.
@@ -31,6 +34,8 @@ type runOpts struct {
 	Asks []string
 	// ReplyTask != 0: a run with no task that only answers replies on this task (replyTaskOf)
 	ReplyTask int64
+	// Between: the linked project the run works for (between.go); zero = none
+	Between betweenProjects
 }
 
 // startRunOpts starts a run for the agent (TaskID 0 = run without a task: chat, notifications). Called with t.work locked.
@@ -116,14 +121,31 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	if len(libBuild.TurnLines) > 0 {
 		turn += "\n\nLibrary (shared tools, skills and servers installed in this project):\n" + strings.Join(libBuild.TurnLines, "\n")
 	}
+	if card == nil {
+		if line := t.toolProjectTurn(p, a.ParentID == nil); line != "" {
+			turn += "\n\n" + line
+		}
+	}
 	// the folder's local services (the git and Docker bar's active profile, when agents start it too)
 	if card == nil {
 		if line := t.servicesTurn(home); line != "" {
 			turn += "\n\n" + line
 		}
 	}
+	// what happens by itself here (a handover only saves the lessons)
+	if card == nil && !o.Handover {
+		if block := t.hooksTurn(p); block != "" {
+			turn += "\n\n" + block
+		}
+	}
+	// what is risky here, in words, and how to ask for it (brainstorming runs no commands)
+	if card == nil && slices.Contains(a.Tools, "shell") {
+		if block := t.dangerTurn(p.ID, a.ID, taskID); block != "" {
+			turn += "\n\n" + block
+		}
+	}
 	// the project's memory: also in the turn; brainstorming sees it, but has no memory tools
-	if idx := t.memoryTurn(p.ID, card == nil, a.Name); idx != "" {
+	if idx := t.memoryTurn(p.ID, card == nil, a.Name, t.memoryAbout(taskID, o.Asks)); idx != "" {
 		turn += "\n\n" + idx
 	}
 	if card == nil { // brainstorming has no memory tools
@@ -141,6 +163,17 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		if card == nil {
 			turn += "\n\n" + prompt.ReadOnlyTurn
 		}
+	}
+	if card == nil && !o.Handover {
+		turn += "\n\n" + prompt.LinkLine
+	}
+	var order orders.Order
+	if card == nil && !o.Handover {
+		order = t.orderOf(taskID, o.Asks)
+		turn += "\n\n" + orderTurn(order)
+	}
+	if card == nil && !o.Handover && a.ParentID == nil { // only the root leads' messages are answered by the user
+		turn += "\n\n" + t.repliesTurn(p.ID)
 	}
 
 	linkedProjects, err := t.st.LinkedProjects(p.ID)
@@ -205,7 +238,7 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 			asks = append(asks, req)
 		}
 	}
-	if names := requestedSkills(asks, libBuild.Skills); len(names) > 0 {
+	if names := library.RequestedSkills(asks, libBuild.Skills); len(names) > 0 {
 		turn += "\n\n" + library.RequestedLine(names)
 	}
 	// brainstorming does not write to chat; an old task session is replaced without a note
@@ -269,9 +302,10 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	t.mu.Lock()
 	t.tokens[token] = caller
 	t.active[a.ID] = activeRun{runID: runID, projectID: p.ID, taskID: taskID, token: token, accountID: accountID, snap: snap,
-		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask,
-		gitStop: gitStop}
+		cardID: cardID, topicID: topicID, taskSession: onTask, handover: o.Handover, dir: home.Path, agentName: a.Name, started: t.now(), replyTask: o.ReplyTask, between: o.Between,
+		gitStop: gitStop, order: order}
 	t.mu.Unlock()
+	t.emitDoing(p.ID, a.ID)
 
 	// MCP URL inline; with servers from Library (secrets in env/headers) the config goes into a
 	// 0600 file, so the secrets do not show up in the process list
@@ -299,6 +333,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		log.Printf("agent %d: unblock grants: %v", a.ID, err)
 		unblocked = nil
 	}
+	approved, err := t.st.ApprovedCommands(a.ID, taskID)
+	if err != nil {
+		log.Printf("agent %d: approved commands: %v", a.ID, err)
+		approved = nil
+	}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved, Roots: commandRoots(p, t.filesDir(p.ID)), Order: order}
 	cmdDeny := prompt.DenyPrefixes(rules, granted, unblocked...)
 
 	// the project's Claude Code hooks (not for brainstorming): rule files + the wrapper's environment
@@ -306,6 +346,11 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 	var hookEnv []string
 	if card == nil {
 		hookCmds, hookEnv = t.claudeHooks(p, a, taskID)
+	}
+	// HobStack checks every command against the rules by what it does; claude's own deny list stays under it
+	if check, env, ok := t.commandCheck(decision); ok {
+		hookCmds, hookEnv = append(hookCmds, check), append(hookEnv, env)
+		cmdDeny = decision.BackstopPrefixes()
 	}
 
 	runAgent := a // the run's permissions; the system prompt above comes from the full tools
@@ -335,7 +380,9 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 		t.mu.Lock()
 		delete(t.tokens, token)
 		delete(t.active, a.ID)
+		t.lastRun[a.ID] = "failed"
 		t.mu.Unlock()
+		t.emitDoing(p.ID, a.ID)
 		if mcpFile {
 			t.lib.RemoveMCPConfig(runID)
 		}
@@ -410,16 +457,19 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	if ok && ar.runID == o.RunID {
 		delete(t.active, agentID)
 		delete(t.tokens, ar.token)
+		t.lastRun[agentID] = o.Status
 	}
 	t.mu.Unlock()
 	if !ok || ar.runID != o.RunID {
 		log.Printf("run %s finished, but it was not active", o.RunID)
 		return
 	}
+	t.emitDoing(ar.projectID, agentID)
 	if ar.gitStop != nil {
 		ar.gitStop()
 	}
 
+	o.Result, ar.choices = replies.Take(o.Result)
 	if o.Status == "failed" {
 		log.Printf("project %d: run %s of agent %d failed: %s", ar.projectID, o.RunID, agentID, firstLine(o.Error, 300))
 	}
@@ -433,15 +483,28 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 	t.settleQuestions(ar, o)
 	t.emit(ar.projectID, "agent", map[string]int64{"id": agentID})
 	t.Kick(ar.projectID)
+	t.tellMessages(ar.projectID)
+}
+
+// repliesTurn: how to propose short answers, with the words the user usually writes
+func (t *Team) repliesTurn(projectID int64) string {
+	habits, err := t.st.ShortReplies(projectID, time.Now().AddDate(0, 0, -60))
+	if err != nil {
+		log.Printf("the user's short messages: %v", err) // the run goes on without them
+	}
+	return replies.Ask(habits)
 }
 
 // agentReply puts the run's final answer in chat (if it has one).
 func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 	text := strings.TrimSpace(o.Result)
 	if text == "" {
+		text = ar.told // the notice sends the user to this chat: it must be there
+	}
+	if text == "" {
 		return nil
 	}
-	m := store.Message{ProjectID: ar.projectID, AgentID: a.ID, Kind: store.KindMsg, Author: a.Name, Text: text, RunID: o.RunID, Delivered: true}
+	m := store.Message{ProjectID: ar.projectID, AgentID: a.ID, Kind: store.KindMsg, Author: a.Name, Text: text, RunID: o.RunID, Delivered: true, Choices: ar.choices}
 	if ar.taskID == 0 && ar.replyTask != 0 {
 		// the run only answered on a task (the user's comment): the answer stays on the task. Kept as a reply tied to
 		// the task (hidden from chat, like the user's answers), and posted as the agent's comment unless it commented itself
@@ -450,6 +513,14 @@ func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 		if task, err := t.st.GetTask(id); err == nil && !ar.commented && task.Status != store.StatusArchived {
 			t.taskMsg(task, "comment", a.Name, actorUser, a.Name+" commented", text)
 			t.emit(ar.projectID, "task", task)
+		}
+	} else if b := ar.between; ar.stays() {
+		// asked by a linked project: kept with its request, hidden from the chat (store.ChatPage)
+		m.Reply = true
+		if b.taskID != 0 {
+			m.TaskID = &b.taskID
+		} else {
+			m.RequestID = &b.requestID
 		}
 	}
 	if err := t.st.AddMessage(&m); err != nil {
@@ -564,6 +635,9 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	if err := t.agentReply(ar, a, o); err != nil {
 		return err
 	}
+	if o.Status == store.RunDone && ar.replyTask == 0 && !ar.stays() {
+		t.unreadMessage(a, o.Result)
+	}
 	unverified := t.recordDenials(ar, a, o.Denials)
 	t.recordChanges(ar, a, o)
 	t.recordLibraryUses(ar, a, o)
@@ -573,7 +647,15 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	if o.Status == store.RunFailed && runner.IsLimitError(o.Error) {
 		return t.limitHit(ar, a, o.Error)
 	}
-	if o.Status == store.RunFailed {
+	if o.Status == store.RunDone {
+		t.backOnline(ar.projectID)
+	}
+	noNetwork := o.Status == store.RunFailed && runner.IsNetworkError(o.Error)
+	if noNetwork {
+		if err := t.offlineFailed(ar, a, o); err != nil {
+			return err
+		}
+	} else if o.Status == store.RunFailed {
 		t.note(ar.projectID, a.ID, "Run failed: "+o.Error, true)
 	}
 	if ar.taskID == 0 {
@@ -627,6 +709,16 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 			return t.waitingProjectsNote(task, a, open)
 		}
 	}
+	// a long command HobStack runs for the agent (run_long_command) holds it too: its end wakes the agent
+	if c, err := t.st.TaskLongCommand(task.ID); err != nil {
+		return err
+	} else if c != nil {
+		if o.Status != store.RunStopped {
+			t.taskEvent(task, "waiting_command", a.Name, "Waiting for "+c.Label)
+		}
+		t.emit(ar.projectID, "task", task)
+		return nil
+	}
 	// rule: the task waits as long as it has any open question on it,
 	// or an access request from the agent (approval from "Needs you" puts it back in the queue)
 	waiting, err := t.st.HasOpenQuestionForTask(task.ID)
@@ -638,6 +730,18 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 		return err
 	}
 	waiting = waiting || approval
+	if noNetwork {
+		if waiting {
+			return nil // stays In progress; the answer puts it in the queue
+		}
+		task.Status = store.StatusQueued
+		if err := t.saveTask(&task); err != nil {
+			return err
+		}
+		t.taskEvent(task, "requeued", actorHobStack, "Claude could not be reached; back in the queue, it goes on by itself")
+		t.emit(ar.projectID, "task", task)
+		return nil
+	}
 	switch o.Status {
 	case store.RunStopped:
 		if waiting {
@@ -703,6 +807,13 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 			task.Status = store.StatusQueued
 			break
 		}
+		// its long command ended before the run did: the note with the result waits for the next run
+		if ended, err := t.st.LongCommandEndedInRun(o.RunID); err != nil {
+			return err
+		} else if ended {
+			task.Status = store.StatusQueued
+			break
+		}
 		task.Result = strings.TrimSpace(o.Result)
 		// body is the report (the run's final answer); toReview picks the recipient.
 		// A root (outside stages) may not call report_done: its answer is
@@ -719,7 +830,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	}
 	switch {
 	case o.Status == store.RunStopped && ar.userStop:
-		t.taskEvent(task, "stopped", actorUser, fmt.Sprintf("You stopped %s; it waits in Queued until you resume it", a.Name))
+		t.taskEvent(task, "stopped", actorUser, stoppedByUser(a.Name, ar.stopVia))
 		t.note(ar.projectID, a.ID, stoppedText(&task), true)
 	case o.Status == store.RunStopped:
 		t.taskEvent(task, "requeued", actorHobStack, "Stopped; back in the queue")
@@ -750,10 +861,20 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 	if err != nil {
 		log.Printf("agent %d: command grants: %v", a.ID, err)
 	}
+	unblocked, err := t.st.UnblockGrants(a.ID, ar.taskID)
+	if err != nil {
+		log.Printf("agent %d: unblock grants: %v", a.ID, err)
+	}
+	approved, err := t.st.ApprovedCommands(a.ID, ar.taskID)
+	if err != nil {
+		log.Printf("agent %d: approved commands: %v", a.ID, err)
+	}
+	decision := prompt.Decision{Rules: rules, Granted: granted, Unblocked: unblocked, Approved: approved, Order: ar.order}
 	home := ""
 	if folders, err := t.st.ListFolders(ar.projectID); err != nil {
 		log.Printf("agent %d: folders: %v", a.ID, err)
 	} else {
+		decision.Roots = commandRoots(store.Project{Folders: folders}, t.filesDir(ar.projectID))
 		home = store.HomeFolder(a, folders).Path
 	}
 	seen := map[string]bool{}
@@ -781,6 +902,10 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 			if cmd == "" {
 				cmd = d.Detail
 			}
+			if decision.Unasked(cmd) != "" { // refused as more than the user's order: nothing to approve, the agent offers it
+				t.denialEvent(task, a, d)
+				continue
+			}
 			// `rm` on files created by the agent itself: HobStack deletes them, without a card (a Block rule stays Block)
 			if task != nil {
 				if targets, ok := rmTargets(cmd); ok && !blockedCommand(cmd, rules) {
@@ -792,18 +917,27 @@ func (t *Team) recordDenials(ar activeRun, a store.Agent, denials []runner.Denia
 			}
 			if hasShell {
 				// agent with shell: the rules decide (block = no request, ask = request on prefix)
-				mode, pfx := prompt.MatchCommand(cmd, rules)
+				mode, pfx := decision.Decide(cmd)
 				if mode != store.CmdBlock && mode != store.CmdAsk {
-					// claude refused although the deciding rule is Allow (or missing): we look for the deny that applied
-					mode, pfx = prompt.DenyingRule(cmd, rules)
+					// refused, then allowed while the run went on: the rule that stopped it
+					bare := decision
+					bare.Granted, bare.Unblocked = nil, nil
+					mode, pfx = bare.Decide(cmd)
 				}
 				if mode == store.CmdBlock {
 					t.denialEvent(task, a, d)
 					continue
 				}
+				if danger, ok := t.dangerOf(ar.projectID, pfx); ok && mode == store.CmdAsk && len([]rune(cmd)) <= maxDangerCommand {
+					t.denialEvent(task, a, d)
+					if err := t.recordDanger(ar.projectID, a, task, strings.TrimSpace(cmd), danger, "", ""); err != nil {
+						log.Printf("agent %d: access denial: %v", a.ID, err)
+					}
+					continue
+				}
 				if mode == store.CmdAsk {
 					reqs = []prompt.Request{{Prefix: pfx, Kind: store.AccessAsk}}
-				} else if !prompt.AlwaysDeniedBash(cmd, a.Tools, rules) {
+				} else if !prompt.AlwaysDeniedBash(cmd, a.Tools, nil) {
 					// no rule refused it: Claude Code itself could not verify the command (e.g. `rm` together with
 					// `bash -c` / `$(...)`) and in dontAsk mode that is a denial. The user has nothing to approve.
 					t.denialEvent(task, a, d)
@@ -908,9 +1042,6 @@ func (t *Team) unverifiedRequeues(taskID int64) (int, error) {
 // blockedCommand: the deciding rule for the command is Block (then not even its own files are deleted automatically).
 func blockedCommand(cmd string, rules []store.CommandRule) bool {
 	mode, _ := prompt.MatchCommand(cmd, rules)
-	if mode != store.CmdBlock && mode != store.CmdAsk {
-		mode, _ = prompt.DenyingRule(cmd, rules)
-	}
 	return mode == store.CmdBlock
 }
 
@@ -920,13 +1051,13 @@ func writeOutside(d runner.Denial, home string) bool {
 	if home == "" || !slices.Contains([]string{"Edit", "Write", "MultiEdit", "NotebookEdit"}, d.Tool) {
 		return false
 	}
-	path := strings.TrimSuffix(d.Detail, "...")
+	path := winpath.Native(strings.TrimSuffix(d.Detail, "..."))
 	if !filepath.IsAbs(path) {
-		return false
+		return strings.HasPrefix(path, "/") // on Windows: /tmp and the like
 	}
 	rel, err := filepath.Rel(filepath.Clean(home), filepath.Clean(path))
 	if err != nil {
-		return false
+		return true // another drive
 	}
 	return rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

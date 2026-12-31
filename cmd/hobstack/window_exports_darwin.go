@@ -18,15 +18,17 @@ import (
 // the window state to write to app.json; a single timer: a mouse move sends many events
 var windowSave struct {
 	sync.Mutex
-	frame appprefs.Frame
+	frame *appprefs.Frame // nil = only seen in full screen: the saved one stays
+	full  bool
 	zoom  float64
 	timer *time.Timer
 }
 
-// goWindowState: the window was moved / resized / hidden or the zoom changed. Writes after 500 ms of quiet.
+// goWindowState: the window was moved / resized / hidden, went in or out of full screen or the zoom changed. In full screen
+// its frame is the screen's, not one to come back to: it is not kept. Writes after 500 ms of quiet.
 //
 //export goWindowState
-func goWindowState(x, y, w, h, zoom C.double) {
+func goWindowState(x, y, w, h, zoom C.double, full C.int) {
 	windowHooks.Lock()
 	root := windowHooks.root
 	windowHooks.Unlock()
@@ -35,17 +37,23 @@ func goWindowState(x, y, w, h, zoom C.double) {
 	}
 	windowSave.Lock()
 	defer windowSave.Unlock()
-	windowSave.frame = appprefs.Frame{X: float64(x), Y: float64(y), W: float64(w), H: float64(h)}
+	windowSave.full = full != 0
+	if !windowSave.full {
+		windowSave.frame = &appprefs.Frame{X: float64(x), Y: float64(y), W: float64(w), H: float64(h)}
+	}
 	windowSave.zoom = float64(zoom)
 	if windowSave.timer != nil {
 		windowSave.timer.Stop()
 	}
 	windowSave.timer = time.AfterFunc(500*time.Millisecond, func() {
 		windowSave.Lock()
-		frame, z := windowSave.frame, windowSave.zoom
+		frame, full, z := windowSave.frame, windowSave.full, windowSave.zoom
 		windowSave.Unlock()
 		err := appprefs.Update(root, func(p *appprefs.Prefs) {
-			p.Frame = &frame
+			if frame != nil {
+				p.Frame = frame
+			}
+			p.Full = full
 			p.Zoom = z
 		})
 		if err != nil {

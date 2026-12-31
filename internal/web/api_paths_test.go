@@ -184,3 +184,28 @@ func TestChatPathsAttachedFiles(t *testing.T) {
 		t.Fatalf("calls:\n%s\nwant\n%s", got, want)
 	}
 }
+
+// the assistant's chat: whole paths in any project's folders, nothing else on the disk
+func TestAssistantPaths(t *testing.T) {
+	e := setup(t)
+	fo := &fakeOpener{}
+	e.srv.SetOpener(fo)
+	_, api, web := twoFolders(t, e)
+	writeFiles(t, api, "out/clip one.mp4", "README.md")
+	writeFiles(t, web, "a.png")
+	clip, png := filepath.Join(api, "out", "clip one.mp4"), filepath.Join(web, "a.png")
+	code, raw := e.do(t, "POST", "/api/assistant/paths", map[string]any{"paths": []string{clip, png, "README.md", "/etc/hosts", filepath.Join(api, "..", "x")}})
+	var res struct {
+		Found map[string]struct{ Open bool } `json:"found"`
+	}
+	json.Unmarshal(raw, &res)
+	if code != http.StatusOK || len(res.Found) != 2 || !res.Found[clip].Open || !res.Found[png].Open {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if code, raw := e.do(t, "POST", "/api/assistant/reveal", map[string]any{"path": "/etc/hosts", "open": true}); code != http.StatusNotFound {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if code, raw := e.do(t, "POST", "/api/assistant/reveal", map[string]any{"path": clip, "open": true}); code != http.StatusOK {
+		t.Fatalf("%d %s", code, raw)
+	}
+}

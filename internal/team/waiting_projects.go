@@ -39,7 +39,7 @@ func (t *Team) tellRequester(r store.ProjectRequest, text string) {
 			if err := t.noteOnTask(task, *r.FromAgent, clip(text)); err != nil {
 				log.Printf("%s: note to requester: %v", r.Ref(), err)
 			}
-			if err := t.resumeAfterProjects(task); err != nil {
+			if err := t.resumeWaiting(task, "The linked projects answered; back in the queue"); err != nil {
 				log.Printf("%s: resume %s: %v", r.Ref(), task.Ref(), err)
 			}
 			return
@@ -50,13 +50,16 @@ func (t *Team) tellRequester(r store.ProjectRequest, text string) {
 	}
 }
 
-// resumeAfterProjects puts a task that waited on linked projects back in the queue once it waits for nothing else
-// (no open work request, no unfinished subtask) and its agent is not working on it right now. With t.work held.
-func (t *Team) resumeAfterProjects(task store.Task) error {
+// resumeWaiting puts a task that waited on linked projects or on a long command back in the queue once it waits for
+// nothing else (no open work request, no running command, no unfinished subtask) and its agent is not working on it right now. With t.work held.
+func (t *Team) resumeWaiting(task store.Task, why string) error {
 	if task.Status != store.StatusInProgress {
 		return nil
 	}
 	if open, err := t.openProjectWork(task.ID); err != nil || len(open) > 0 {
+		return err
+	}
+	if c, err := t.st.TaskLongCommand(task.ID); err != nil || c != nil {
 		return err
 	}
 	subs, err := t.st.Subtasks(task.ID)
@@ -78,7 +81,7 @@ func (t *Team) resumeAfterProjects(task store.Task) error {
 	if err := t.saveTask(&task); err != nil {
 		return err
 	}
-	t.taskEvent(task, "requeued", actorHobStack, "The linked projects answered; back in the queue")
+	t.taskEvent(task, "requeued", actorHobStack, why)
 	t.emit(task.ProjectID, "task", task)
 	return nil
 }

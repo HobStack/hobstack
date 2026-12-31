@@ -29,3 +29,13 @@ export function staleText(stale) {
 export function mapSummary(last) {
   return `$${Number(last.costUsd || 0).toFixed(2)} · ${last.added} added, ${last.updated} updated, ${last.forgotten} removed`;
 }
+
+// tidyText: what "Tidy up" asks the root lead, in its chat: total rules, of which fits are in the agents' list.
+export function tidyText(total, fits) {
+  return `Tidy up the project memory. It has ${total} rules and only about ${fits} fit in the list every agent gets.\n` +
+    `Get them all with mcp__team__search_memory and the query "*". Then merge the ones that say the same thing, make long ` +
+    `summaries one short line (details go in the text), and forget what is outdated or was true only for a task that is done. ` +
+    `Read an entry in full before you change it. Keep every rule that still holds, and any you are not sure about. ` +
+    `Leave locked entries and code notes alone.\n` +
+    `At the end tell me in a few lines what you merged, shortened and removed.`;
+}

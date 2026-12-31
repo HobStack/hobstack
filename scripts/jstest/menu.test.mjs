@@ -31,3 +31,8 @@ test("mod pages are the Mods section", () => {
   assert.equal(menuSection("#/mod/hello.page/x/y"), "mods");
   assert.equal(menuSection("#/p/3/mod/hello.log"), "");
 });
+
+test("Kai's page is its own section", () => {
+  assert.equal(menuSection("#/kai"), "kai");
+  assert.equal(menuSection("#/kaix"), "");
+});

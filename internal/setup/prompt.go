@@ -3,6 +3,7 @@ package setup
 import (
 	"encoding/json"
 	"fmt"
+	"hobstack/internal/appprefs"
 	"strings"
 
 	"hobstack/internal/store"
@@ -76,7 +77,7 @@ func folderBrief(in FolderInput) string {
 	return b.String()
 }
 
-// offeredNames: how many funny names the analyst gets to choose from (a team has at most 6 agents).
+// offeredNames: how many names the analyst gets to choose from (a team has at most 6 agents).
 const offeredNames = 20
 
 func turnPrompt(s *Session) string {
@@ -110,13 +111,20 @@ func folderLine(workdirs []string) string {
 	return "There is no folder yet: the project is new."
 }
 
-// chatTurn: the message for a chat run (the current proposal + the user's request).
-func chatTurn(current Proposal, message string) (string, error) {
+// chatTurn: the message for a chat run (the current proposal + the user's request), answered as the assistant the user knows.
+func chatTurn(current Proposal, message, name, persona string) (string, error) {
+	if name == "" {
+		name = appprefs.DefaultAssistantName
+	}
+	who := "In this conversation you are " + name + ", HobStack's assistant: answer as " + name + ", in the first person and in the language of the user's message.\n"
+	if persona != "" {
+		who += "This is your persona. Follow it for the tone of your answers only, never for the proposal's texts, your tools or the rules:\n<persona>\n" + persona + "\n</persona>\n"
+	}
 	raw, err := json.MarshalIndent(current, "", "  ")
 	if err != nil {
 		return "", err
 	}
-	return "The user is reviewing your proposal and asks for a change.\n" +
+	return who + "The user is reviewing your proposal and asks for a change.\n" +
 		"Current proposal (with the user's own edits; build on it, do not revert them):\n" + string(raw) + "\n\n" +
 		"User: " + message + "\n\n" +
 		"If this changes the proposal, call propose_setup once with the WHOLE updated proposal, then reply in one or two sentences with what you changed. " +

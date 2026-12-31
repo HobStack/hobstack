@@ -1,6 +1,7 @@
 package gitcmd
 
 import (
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -10,6 +11,7 @@ func norm(in []Invocation) []Invocation {
 		if len(in[i].Args) == 0 {
 			in[i].Args = nil
 		}
+		in[i].Dir = filepath.ToSlash(in[i].Dir) // Windows
 	}
 	return in
 }
@@ -45,7 +47,7 @@ func TestParseCdAndC(t *testing.T) {
 		{`/usr/bin/git push`, "/r", "push"},
 	}
 	for _, c := range cases {
-		got := Parse(c.cmd, "/r")
+		got := norm(Parse(c.cmd, "/r"))
 		if len(got) != 1 || got[0].Dir != c.dir || got[0].Sub != c.sub {
 			t.Errorf("%s: got %#v", c.cmd, got)
 		}

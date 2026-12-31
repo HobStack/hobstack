@@ -3,6 +3,7 @@ import { toast } from "./ui.js";
 import { revealLabel } from "./open-file.js";
 import { isMac, modKey } from "./code-explorer.js";
 import { markModLinks } from "./mods.js";
+import { tabMenu } from "./tab-menu.js";
 
 // Paths in chat messages become clickable: a code file opens in the code explorer at the line in the
 // path (Checkout.tsx:42), Cmd/Ctrl+click shows it in Finder / Explorer; the rest (folders, ignored files) = Finder.
@@ -75,29 +76,44 @@ function linesOf(path) {
 
 // pathLinker: remembers what the server answered (per chat) and gathers the requests from the messages added at once
 // onCode({ folder, path, line }): opens the code explorer (missing = Finder only)
+// projectId 0 = the assistant's chat: whole paths, in the folders of any project.
 export function pathLinker(projectId, agentId, onCode) {
+  const base = projectId ? `/api/projects/${projectId}` : "/api/assistant";
   const known = new Map(); // path -> { dir } | null (does not exist)
   let pending = [];
   let timer = null;
 
   function activate(span, info) {
     span.classList.add("path-link");
+    if (span.dataset.name) span.textContent = span.dataset.name;
     span.tabIndex = 0;
     span.setAttribute("role", "button");
     const code = onCode && info.file ? { project: info.project, folder: info.folder, path: info.file, ...linesOf(span.dataset.path) } : null;
     const finder = info.dir ? "Open this folder" : revealLabel();
     const mod = isMac ? "\u2318-click" : "Ctrl+click";
     // a file outside the code viewer (the project's or a task's files): a click opens it with its app, the modifier shows it
-    span.title = code ? `Open in the code viewer (${mod}: ${finder})` : info.open ? `Open (${mod}: ${finder})` : finder;
-    const go = async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (code && !modKey(e)) { onCode(code); return; }
-      const open = !code && !!info.open && !modKey(e);
+    const where = span.textContent === span.dataset.path ? "" : `${span.dataset.path}\n`; // a named link: its path first
+    span.title = where + (code ? `Open in the code viewer (${mod}: ${finder})` : info.open ? `Open (${mod}: ${finder})` : finder);
+    const reveal = async (open) => { // open = with its app; else its folder, with the file selected
       try {
-        await api(`/api/projects/${projectId}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId(), open } });
+        await api(`${base}/reveal`, { method: "POST", body: { path: span.dataset.path, agent: agentId(), open } });
       } catch (err) { toast(err.message); }
     };
+    const go = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (code && !modKey(e)) onCode(code);
+      else reveal(!code && !!info.open && !modKey(e));
+    };
+    span.addEventListener("contextmenu", (e) => {
+      if (String(getSelection())) return; // selected text: the usual menu, with Copy
+      e.preventDefault();
+      e.stopPropagation();
+      tabMenu(e, span, [
+        code ? ["Open", () => onCode(code)] : info.open ? ["Open", () => reveal(true)] : null,
+        [info.dir ? "Open this folder" : "Open its folder", () => reveal(false)],
+      ].filter(Boolean));
+    });
     span.addEventListener("click", go);
     span.addEventListener("keydown", (e) => { if (e.key === "Enter") go(e); });
   }
@@ -106,16 +122,16 @@ export function pathLinker(projectId, agentId, onCode) {
     timer = null;
     const spans = pending;
     pending = [];
-    const ask = [...new Set(spans.map((s) => s.dataset.path).filter((p) => !known.has(p)))];
-    if (ask.length) {
+    const unknown = [...new Set(spans.map((s) => s.dataset.path).filter((p) => !known.has(p)))];
+    if (unknown.length) {
       try {
-        const res = await api(`/api/projects/${projectId}/paths`, { method: "POST", body: { paths: ask, agent: agentId() } });
-        for (const p of ask) known.set(p, res.found?.[p] || null);
+        const res = await api(`${base}/paths`, { method: "POST", body: { paths: unknown, agent: agentId() } });
+        for (const p of unknown) known.set(p, res.found?.[p] || null);
       } catch { return; } // no links; the text stays
     }
     for (const s of spans) {
       const info = known.get(s.dataset.path);
-      if (info && s.isConnected) activate(s, info);
+      if (info && s.isConnected && !s.classList.contains("path-link")) activate(s, info);
     }
   }
 
@@ -123,7 +139,13 @@ export function pathLinker(projectId, agentId, onCode) {
   // answers "pass" gives its text back, and it is looked at again without them.
   function link(node, skipMods = false) {
     if (!skipMods) markModLinks(node, { projectId, agentId: agentId() }, (text) => { if (text.parentElement) link(text.parentElement, true); });
-    const spans = markPaths(node);
+    ask([...named(node), ...markPaths(node)]);
+  }
+
+  // named: the links written as [name](path) (md.js linkNode), not asked about yet
+  const named = (node) => [...node.querySelectorAll("[data-path]:not(.path-link)")];
+
+  function ask(spans) {
     if (!spans.length) return;
     pending.push(...spans);
     if (!timer) timer = setTimeout(flush, 30);
@@ -131,6 +153,8 @@ export function pathLinker(projectId, agentId, onCode) {
 
   return {
     link: (node) => link(node),
+    linkPlain: (node) => link(node, true), // without the mods' handlers (no project)
+    linkNamed: (node) => ask(named(node)), // only the [name](path) ones
     reset() { known.clear(); },
   };
 }

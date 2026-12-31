@@ -32,7 +32,7 @@ function absPath(folder, rel) {
 }
 
 // openCodeExplorer: the project's code explorer, read-only (Cmd/Ctrl+P).
-// - defaultAgentId: the agent for "Ask" (the one in the panel or the root)
+// - defaultAgentId: the lead for "Ask" (the one in the panel or the first)
 // - onAsk(agentId, text): opens the agent's chat with the text at the start of the field
 // - onClose(): after closing
 // Returns { close() }.
@@ -67,7 +67,7 @@ export function openCodeExplorer({ projectId, project, defaultAgentId, onAsk, on
   let active = 0;          // the chosen result
   let closed = false;
 
-  const agents = (project.agents || []).filter((a) => !a.detached);
+  const agents = (project.agents || []).filter((a) => a.isRoot); // the user talks to the leads
   const agentName = (id) => agents.find((a) => a.id === id)?.name || "agent";
 
   function persist() {
@@ -362,7 +362,7 @@ export function openCodeExplorer({ projectId, project, defaultAgentId, onAsk, on
     rows.forEach((row, i) => row.classList.toggle("cx-sel", !!sel && i + 1 >= sel.from && i + 1 <= sel.to));
     if (!sel) { bar.hidden = true; return; }
     const askBtn = el("button", { type: "button", class: "btn small primary", onclick: () => ask(agentId) }, `Ask ${agentName(agentId)}`);
-    const pick = agents.length > 1 ? el("button", { type: "button", class: "btn small primary cx-pick", "aria-label": "Ask another agent",
+    const pick = agents.length > 1 ? el("button", { type: "button", class: "btn small primary cx-pick", "aria-label": "Ask another lead",
       onclick: (e) => { e.stopPropagation(); toggleMenu(agents.filter((a) => a.id !== agentId).map((a) => [`Ask ${a.name}`, () => { agentId = a.id; ask(a.id); }]), true); } }, "▾") : null;
     bar.replaceChildren(el("button", { type: "button", class: "btn small", onclick: () => copyText(copyPath(current) + lines()) }, "Copy reference"),
       el("span", { class: "cx-ask" }, askBtn, pick));

@@ -19,7 +19,7 @@ import (
 // maxOpenMCPRequests: how many install_mcp requests can wait at once in a project.
 const maxOpenMCPRequests = 5
 
-// hiddenMarker: the value of a hidden key (mcpregistry.Hidden); it is not a real value.
+// hiddenMarker: the value of a hidden key (mcpconfig.Hidden); it is not a real value.
 const hiddenMarker = "<hidden>"
 
 // MCPInstall: the server a lead installs directly in the project. ItemID = an item already in Library
@@ -128,7 +128,9 @@ func (t *Team) prepareMCPRequest(c mcp.Caller, v mcp.LibraryInput, reason string
 		r.Transport = "remote"
 	}
 	// a server with the same name already exists in Library: the request enables that one, with its command
-	if it, err := t.st.FindLibraryItem(store.KindMCP, v.Name); err == nil {
+	if it, err := t.st.FindLibraryItem(store.KindMCP, v.Name); err == nil && it.AssistantOnly {
+		return r, "", false, fmt.Errorf("the name %q is taken; use another one", v.Name)
+	} else if err == nil {
 		installs, err := t.st.EffectiveInstalls(c.ProjectID) // and the default items
 		if err != nil {
 			return r, "", false, err

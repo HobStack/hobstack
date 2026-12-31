@@ -20,7 +20,7 @@ export function looksLikeSentence(text) {
   return words.length >= 4 && ASK_WORDS.has(fold(words[0]));
 }
 
-const TABS = new Set(["tasks", "team", "files", "memory", "map", "brainstorm", "stats", "hooks"]);
+const TABS = new Set(["chat", "tasks", "team", "files", "memory", "map", "brainstorm", "stats", "hooks"]);
 
 // pageContext: what the assistant is told about the page (assistant.Page without clientId).
 // hash = location.hash; known = the objects the page already has ({project:{id,name}, task:{ref|number}, agent:{name}, item:{name}}).
@@ -52,7 +52,7 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     }
     const overlay = /(?:^|&)task=(\d+)/.test(query) || (ctx.section === "tasks" && /^\d+$/.test(parts[3] || ""));
     if (overlay && task) ctx.taskRef = task.ref || (task.number ? "T-" + task.number : "");
-    if (ctx.section === "team" && agent) ctx.agentName = agent.name || "";
+    if ((ctx.section === "team" || ctx.section === "chat") && agent) ctx.agentName = agent.name || "";
   } else if (parts[0] === "library") {
     ctx.section = parts[1] === "item" ? "library/item" : "library" + (parts[1] ? "/" + parts[1] : "");
     if (parts[1] === "item" && item) ctx.itemName = item.name || "";
@@ -60,8 +60,17 @@ export function pageContext(hash, { project, task, agent, item } = {}) {
     ctx.section = "settings" + (parts[1] ? "/" + parts[1] : "");
   } else if (parts[0] === "mods" || parts[0] === "gallery") {
     ctx.section = "mods";
+  } else if (parts[0] === "kai") {
+    ctx.section = "kai";
+    if (parts[1] === "p" && parts[3] === "tasks") { // a task's window over Kai's page
+      ctx.projectId = Number(parts[2]) || 0;
+      ctx.projectName = project?.name || "";
+      if (task) ctx.taskRef = task.ref || (task.number ? "T-" + task.number : "");
+    }
   } else if (parts[0] === "setup" || parts[0] === "new") {
     ctx.section = "new-project";
+  } else if (parts[0] === "quick") {
+    ctx.section = "small window on the desktop"; // quick.js
   } else if (!parts.length) {
     ctx.section = "projects";
   }
@@ -87,7 +96,7 @@ export function splitRoutes(text) {
   return out;
 }
 
-// isRoute: the whole text is one app route ("`#/settings/assistant`" in an answer becomes a link).
+// isRoute: the whole text is one app route ("`#/kai/settings`" in an answer becomes a link).
 export function isRoute(text) {
   const parts = splitRoutes(String(text || "").trim());
   return parts.length === 1 && typeof parts[0] === "object" && !parts[0].label;
@@ -103,15 +112,41 @@ const BATCH_STATUS = {
   undone: ["Undone", "off"],
   failed: ["Failed", "bad"],
 };
-export function batchStatus(status) {
-  const [text, tone] = BATCH_STATUS[status] || [status || "", "off"];
+const IDEA_STATUS = {
+  suggest_idea: { proposed: ["Suggestion", "wait"], applied: ["You said yes", "done"], dropped: ["Put aside", "off"] },
+  ask_question: { proposed: ["Question", "wait"], applied: ["Answered", "done"], dropped: ["Put aside", "off"] },
+};
+export function batchStatus(status, tool = "") {
+  const [text, tone] = IDEA_STATUS[tool]?.[status] || BATCH_STATUS[status] || [status || "", "off"];
   return { text, tone };
 }
 
-// batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied)
-export function batchActions(status) {
-  if (status === "proposed") return ["apply", "drop"];
-  if (status === "applied") return ["undo"];
+export const isSuggestion = (b) => b?.tool === "suggest_idea" || b?.tool === "ask_question";
+
+// openSuggestions: the suggestions and questions that wait for the user, newest first (the work column shows them)
+export const openSuggestions = (batches) => [...batches].filter((b) => isSuggestion(b) && b.status === "proposed").sort((a, b) => b.id - a.id);
+
+// chatShows: whether a row is drawn in the chat. Suggestions are in the work column; of what an accepted one changed the
+// chat shows only what still needs the user or failed: the rest is under its summary (madeFor).
+export function chatShows(m, batch) {
+  if (m.role !== "batch") return true;
+  if (isSuggestion(batch)) return false;
+  return !m.about || batch?.status === "proposed" || batch?.status === "failed";
+}
+
+// madeFor: the changes behind a summary: the ones its run made for the suggestion, in order
+export function madeFor(m, messages, batches) {
+  if (!m.about || m.role !== "assistant") return [];
+  return messages.filter((x) => x.role === "batch" && x.about === m.about && x.runId === m.runId).map((x) => batches.get(x.batchId))
+    .filter((b) => b && !isSuggestion(b) && (b.status === "applied" || b.status === "undone"));
+}
+
+// batchActions: the buttons a card has in its status (Apply / Drop while proposed, Undo once applied);
+// noUndo = a change that can't be taken back (a message sent, a decision made)
+// tool: a suggestion can also be refused for good; a question is answered instead of applied
+export function batchActions(status, noUndo = false, tool = "") {
+  if (status === "proposed") return tool === "suggest_idea" ? ["apply", "drop", "never"] : tool === "ask_question" ? ["drop", "never"] : ["apply", "drop"];
+  if (status === "applied" && !noUndo) return ["undo"];
   return [];
 }
 

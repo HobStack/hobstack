@@ -92,6 +92,10 @@ func (t *Team) stuckKind(task store.Task, agents []store.Agent, tasks []store.Ta
 		if open, err := t.st.WaitingOnByTaskID(task.ID); err != nil || len(open) > 0 {
 			return "", store.Agent{}, false
 		}
+		// a long command runs for it: its end wakes the agent
+		if c, err := t.st.TaskLongCommand(task.ID); err != nil || c != nil {
+			return "", store.Agent{}, false
+		}
 		return stuckOrphan, a, true
 	}
 	return "", store.Agent{}, false
@@ -112,6 +116,23 @@ func (t *Team) stuckInputs(projectID int64) ([]store.Agent, []store.Task, []stor
 		return nil, nil, nil, err
 	}
 	return agents, tasks, open, nil
+}
+
+// stuckClock: when the task was last nudged (nil = not yet) and since when it has not moved. An agent that decides may have
+// waited for the user's answer to a question: its time starts at that answer, and a nudge from before it does not count.
+func stuckClock(task store.Task, agents []store.Agent, autonomous bool, answered map[int64]time.Time) (*time.Time, time.Time) {
+	nudged, since := task.NudgedAt, task.UpdatedAt
+	if task.Status == store.StatusInProgress {
+		return nudged, since
+	}
+	at, ok := answered[decisionOwnerIn(task, agents, autonomous)]
+	if ok && at.After(since) {
+		since = at
+	}
+	if ok && nudged != nil && at.After(*nudged) {
+		nudged = nil
+	}
+	return nudged, since
 }
 
 // CheckStuck checks all projects that are not paused and nudges once
@@ -158,16 +179,21 @@ func (t *Team) checkProjectStuck(projectID int64, autonomous bool, now time.Time
 	if err != nil {
 		return false, err
 	}
+	answered, err := t.st.LastQuestionsClosed(projectID)
+	if err != nil {
+		return false, err
+	}
 	// decisions are grouped by agent: a single note for all its tasks
 	var order []store.Agent
 	decisions := map[int64][]store.Task{}
 	nudged := false
 	for _, task := range tasks {
-		if task.NudgedAt != nil {
+		last, unmoved := stuckClock(task, agents, autonomous, answered)
+		if last != nil {
 			// already nudged: in the minute (one tick) in which it crosses the
 			// visibility threshold we send an event, so the open page
 			// reloads and shows it in "Needs you"
-			since := now.Sub(*task.NudgedAt)
+			since := now.Sub(*last)
 			if since >= stuckAfter && since < stuckAfter+time.Minute {
 				if _, _, ok := t.stuckKind(task, agents, tasks, open, autonomous); ok {
 					t.emit(projectID, "task", task)
@@ -175,7 +201,7 @@ func (t *Team) checkProjectStuck(projectID int64, autonomous bool, now time.Time
 			}
 			continue
 		}
-		if now.Sub(task.UpdatedAt) < stuckAfter {
+		if now.Sub(unmoved) < stuckAfter {
 			continue
 		}
 		kind, a, ok := t.stuckKind(task, agents, tasks, open, autonomous)
@@ -281,6 +307,9 @@ func nudgeText(a store.Agent, tasks []store.Task, agents []store.Agent, autonomo
 	if len(decide) > 0 {
 		refs, verb := refsOf(decide)
 		parts = append(parts, fmt.Sprintf("%s %s waiting for your decision: call accept_task or send_back.", refs, verb))
+		if a.ParentID == nil {
+			parts = append(parts, "A task you made and no longer need (the plan changed, another one replaced it): delete_task.")
+		}
 	}
 	if !autonomous {
 		parts = append(parts, "If you cannot decide without the user, call ask_user.")
@@ -305,8 +334,12 @@ func (t *Team) StuckTasks(projectID int64, now time.Time) ([]StuckTask, error) {
 	if err != nil {
 		return out, err
 	}
+	answered, err := t.st.LastQuestionsClosed(projectID)
+	if err != nil {
+		return out, err
+	}
 	for _, task := range tasks {
-		if task.NudgedAt == nil || now.Sub(*task.NudgedAt) < stuckAfter {
+		if last, _ := stuckClock(task, agents, p.Autonomy, answered); last == nil || now.Sub(*last) < stuckAfter {
 			continue
 		}
 		kind, a, ok := t.stuckKind(task, agents, tasks, open, p.Autonomy)

@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestStartNewChat(t *testing.T) {
 	s := newStore(t)
@@ -53,5 +56,51 @@ func TestStartNewChat(t *testing.T) {
 	}
 	if _, err := s.StartNewChat(999999, "x"); err == nil {
 		t.Fatal("nonexistent agent: want an error")
+	}
+}
+
+// A chat read in parts: the newest first, then the ones before; the chats before "New chat" only with all; a task's notes never.
+func TestChatPage(t *testing.T) {
+	s := newStore(t)
+	proj, _ := newProject(t, s)
+	w := newWorker(t, s, proj.ID, "Rook")
+	add := func(n int) {
+		for range n {
+			if err := s.AddMessage(&Message{ProjectID: w.ProjectID, AgentID: w.ID, Kind: KindMsg, Author: AuthorUser, Text: "x", Delivered: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add(30)
+	note, err := s.StartNewChat(w.ID, "New chat started.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	add(44)
+	task := &Task{ProjectID: w.ProjectID, Title: "T", AssigneeID: w.ID, Status: StatusQueued}
+	if err := s.CreateTask(task); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddMessage(&Message{ProjectID: w.ProjectID, AgentID: w.ID, Kind: KindMsg, Author: AuthorUser, Text: "answer", Reply: true, TaskID: &task.ID, Delivered: true}); err != nil {
+		t.Fatal(err)
+	}
+	var got []int64
+	before := int64(0)
+	for _, want := range []int{20, 20, 5} {
+		p, err := s.ChatPage(w.ID, false, before, 20)
+		if err != nil || len(p.Messages) != want || p.More != (want == 20) || p.Earlier != 30 || p.From != note.ID {
+			t.Fatalf("before %d: %d messages, more %v, earlier %d, from %d, %v", before, len(p.Messages), p.More, p.Earlier, p.From, err)
+		}
+		before = p.Messages[0].ID
+		got = append(got, before)
+	}
+	if got[2] != note.ID {
+		t.Fatalf("the chat starts at %d, want %d", got[2], note.ID)
+	}
+	if p, _ := s.ChatPage(w.ID, true, note.ID, 20); len(p.Messages) != 20 || !p.More || p.Messages[19].ID != note.ID-1 {
+		t.Fatalf("the chat before: %+v", p)
+	}
+	if _, err := s.ChatPage(999999, false, 0, 20); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a missing agent: %v", err)
 	}
 }

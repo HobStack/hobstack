@@ -63,8 +63,8 @@ func TestOpenAppliesMigrationsOnce(t *testing.T) {
 		if err := s.db.QueryRow("PRAGMA user_version").Scan(&v); err != nil {
 			t.Fatal(err)
 		}
-		if v != 70 {
-			t.Fatalf("user_version = %d, want 70", v)
+		if v != 92 {
+			t.Fatalf("user_version = %d, want 92", v)
 		}
 		s.Close()
 	}
@@ -458,7 +458,7 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		t.Fatal(err)
 	}
 	// back to the state before 052: the later migrations run again, so undo the ones that are not repeatable (054, 055, 056, 059 and 060 add columns / tables)
-	for _, q := range []string{`DROP TABLE hook_requests`, `DROP TABLE hook_runs`, `DROP TABLE project_hooks`, `ALTER TABLE tasks DROP COLUMN hook_failed`,
+	for _, q := range []string{`DROP TABLE hook_requests`, `DROP TABLE hook_runs`, `DROP TABLE project_hooks`, `ALTER TABLE tasks DROP COLUMN hook_failed`, `ALTER TABLE tasks DROP COLUMN held`,
 		`ALTER TABLE tasks DROP COLUMN how_flow`, `ALTER TABLE tasks DROP COLUMN how_parts`, `ALTER TABLE projects DROP COLUMN pause_reason`,
 		`DROP TABLE assistant_messages`, `DROP TABLE assistant_state`} {
 		if _, err := s.db.Exec(q); err != nil {
@@ -506,6 +506,27 @@ func TestMigrationClearsEmojiAvatars(t *testing.T) {
 		// 070 (git events in hooks)
 		// (project_hooks and hook_runs were dropped above with 056)
 		`DROP TABLE git_seen`, `DROP TABLE git_seen_checkouts`,
+		// 071 (the assistant works in projects)
+		`ALTER TABLE messages DROP COLUMN via`,
+		// 072 (the assistant follows the work)
+		`DROP TABLE assistant_events`, `DROP TABLE assistant_follow_items`, `DROP TABLE assistant_follows`,
+		`DROP INDEX tasks_origin_run`, `ALTER TABLE tasks DROP COLUMN origin_run`, `ALTER TABLE messages DROP COLUMN taken_run`,
+		// 073 (agents' avatars)
+		`ALTER TABLE agents DROP COLUMN avatar`,
+		// 074 (own avatar shapes); 075 (the assistant's files) is a column of a table dropped above
+		`DROP TABLE avatar_shapes`,
+		// 085 (what is risky, in words)
+		`DROP TABLE danger_rules`, `ALTER TABLE access_requests DROP COLUMN effect`,
+		// 087 (a lead's unread message)
+		`ALTER TABLE agent_notices DROP COLUMN message`,
+		// 088 (tasks that wait for others)
+		`ALTER TABLE tasks DROP COLUMN after_ids`,
+		// 089 (the assistant's own skills and MCP servers)
+		`DROP TABLE assistant_library`, `DROP TABLE assistant_library_secrets`, `ALTER TABLE library_items DROP COLUMN assistant_only`,
+		// 090 (the agents' own tools)
+		`DROP TABLE library_updates`, `ALTER TABLE library_items DROP COLUMN review`, `ALTER TABLE projects DROP COLUMN is_tool`,
+		// 092 (quick answers); the assistant's column is in a table dropped above
+		`ALTER TABLE messages DROP COLUMN choices`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)

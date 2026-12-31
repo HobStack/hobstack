@@ -227,7 +227,7 @@ func TestAssistantMoreChanges(t *testing.T) {
 	}
 	tasks, _ := e.st.ListTasks(p.ID)
 	evs, _ := e.st.ListTaskEvents(tasks[0].ID)
-	if len(evs) == 0 || evs[0].Text != "Created by you (via Kai)" {
+	if len(evs) == 0 || evs[0].Text != "Created by you (via Raphael)" {
 		t.Fatalf("events: %+v", evs)
 	}
 	e.batch(t, batchID(t, answer), "undo")
@@ -392,5 +392,34 @@ func TestAssistantInstallMCPKeys(t *testing.T) {
 	b, _ = e.st.GetAssistantBatch(id)
 	if b.Status != store.BatchApplied || strings.Contains(b.Ops, "tok-123") || strings.Contains(b.Changes, "tok-123") {
 		t.Fatalf("the batch: %s %s %s", b.Status, b.Ops, b.Changes)
+	}
+}
+
+// create_task with hold: nobody starts it until the user approves it. Mixed mode: the assistant approves it at once
+// only when the user asked for that.
+func TestAssistantHeldTask(t *testing.T) {
+	mode := appprefs.AssistantMixed
+	e, am := changesEnv(t, &mode)
+	p := e.createProject(t, t.TempDir())
+	if _, err := am.Change("r", "create_task", map[string]any{"project": p.Name, "title": "Later", "assignee": e.root(t, p.ID).Name, "hold": true}); err != nil {
+		t.Fatal(err)
+	}
+	tasks, _ := e.st.ListTasks(p.ID)
+	if len(tasks) != 1 || !tasks[0].Held {
+		t.Fatalf("%+v", tasks)
+	}
+	args := map[string]any{"project": p.Name, "task": tasks[0].Ref()}
+	if answer, err := am.Change("r", "resume_task", args); err != nil || !strings.Contains(answer, "Proposed") {
+		t.Fatalf("its own idea: %q %v", answer, err)
+	}
+	if _, err := am.Change("r", "move_task", map[string]any{"project": p.Name, "task": tasks[0].Ref(), "to": "Queued"}); err == nil || !strings.Contains(err.Error(), "resume_task") {
+		t.Fatalf("moved past the OK: %v", err)
+	}
+	args["user_asked"] = true
+	if answer, err := am.Change("r", "resume_task", args); err != nil || !strings.HasPrefix(answer, "Done") {
+		t.Fatalf("asked: %q %v", answer, err)
+	}
+	if got, _ := e.st.GetTask(tasks[0].ID); got.Held || got.Stopped {
+		t.Fatal("still held")
 	}
 }

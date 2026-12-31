@@ -11,8 +11,7 @@ the home folder -> ~, /mcp/<token>, /mcp-proxy/<secret>, sk-ant-..., Bearer, tok
 feedback-logic.js fitLog keeps the newest lines that fit in GitHub's address (MAX_URL 7500, oldest dropped first) and feedbackURL adds them as a
 folded <details> block; the popup shows exactly what is sent, and Show log file (POST /api/feedback/log/reveal) reveals the whole file to drag in.
 
-Done (rename to HobStack): the Go module, cmd/hobstack, the binary, the texts and the prompts (HOBSTACK_MCP_REGISTRY_URL,
-X-HobStack). On first start config.MoveLegacyData moves ~/.foreman to ~/.hobstack (foreman.db -> hobstack.db, with -wal/-shm)
+Done (rename to HobStack): the Go module, cmd/hobstack, the binary, the texts and the prompts (X-HobStack). On first start config.MoveLegacyData moves ~/.foreman to ~/.hobstack (foreman.db -> hobstack.db, with -wal/-shm)
 and leaves a symlink on the old path; store.RewriteDataRoot replaces the path in the agents' instructions, briefs, recurring
 tasks and task_changes.path. The history stays as it was written (the old events have the actor "Foreman"; two real agents
 are named that). The localStorage keys "foreman-*" move to "hobstack-*" in app.js. The default folder for new projects: ~/HobStack.
@@ -84,6 +83,8 @@ executable file (Mission Control, Cmd+Tab; setProcessName and an embedded __info
 scripts/build.sh on macOS writes the local build as ./HobStack (removing the old file first: a rename over "hobstack" keeps
 the lowercase name; ./hobstack still runs it, the file system ignores case). The UI knows about the window through window.hobstackApp: a[download]
 goes through POST /api/app/download (the server calls its handler, ~/Downloads, "name (2).ext") + /api/app/reveal.
+In full screen the window keeps app.json fullScreen, never its frame there (window = the one it comes back to); a start opens it in full screen again. It is shown only a cycle after the switch to a regular app, FullScreenPrimary: earlier it lay over another
+app's full screen as a guest. Closed in full screen, it leaves that first (windowDidExitFullScreen -> hide).
 
 Done (own window on Windows, plan in docs/superpowers/plans/2026-11-19-hobstack-app-window-windows.md): a Win32
 window + WebView2 through github.com/wailsapp/go-webview2 (pure Go, the release stays CGO_ENABLED=0; cmd/hobstack/window_windows.go),
@@ -122,6 +123,7 @@ Done (Finder in front): on macOS the folders / files opened from HobStack (the l
 through opener.Native = cmd/hobstack/finder_darwin.go: NSWorkspace (openURLs with activates / activateFileViewerSelectingURLs)
 after yieldActivationToApplication to Finder (macOS 14+). With `open` from the background Finder became active, but its window
 stayed under the HobStack window. Without cgo / on other systems: the system commands, as before.
+A file whose app is a browser opens in the user's default browser (opener.Browser, macOS): Edge takes .webm / .svg over when it is installed.
 
 Done (Windows window at DPI scale): everything looked small at 125% / 150% because go-webview2 v1.0.23
 (ICoreWebView2Controller3.PutRasterizationScale) sends a pointer instead of a double, and Embed turns off scale detection

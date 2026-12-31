@@ -3,9 +3,11 @@ Each project has a team of Claude agents arranged as a tree: leads split the wor
 
 Open it: the project's **Settings → Team** (`#/p/{project}/edit?tab=team`): the team canvas, full width. The **⚙** at the
 bottom right of an agent (or a double click on it) opens its settings in a window (Name, Role, Model, Effort, Takes, Reports
-to, Reviewed by, Tools, Background...; Save / Delete). One agent: `#/p/{project}/team/{agent}` (opens its settings there). New agent: `#/p/{project}/agents/new`.
-On the project page the top bar shows the root lead's chip (click = chat); the chat panel's head is a dropdown to pick
-who you talk to, with **Manage team…** at the bottom.
+to, Reviewed by, Tools, Background...; Save / Delete). One agent: `#/p/{project}/team/{agent}` (opens its settings there).
+**Avatar**: a click on the picture in the head of an agent's chat panel (on the chat page: its name → **Change avatar…**), or **Choose an avatar…** in its settings, opens the 36 shapes with
+a **Body** color (**Recommended**: soft ones that go together; **Vivid**; or any other) and an **Eyes** color (Save, saved at once; **Use the letter** takes it off). A new project's lead starts with one of its own. Under **Your shapes**: **Upload SVG…** (or drop the file on the window) opens the drawing in parts: choose **Body**, **Eyes**, **Detail** or **Leave out** and click the parts (body and eyes take your colors and the eyes move, a detail keeps its color), or tick **Draw the eyes for me**, then **Use this shape**; **Describe it…** has Claude draw 3 variants from your words, **Change it…** changes one of yours; **Delete** works once nobody wears the shape. A lead's avatar is also on its tab, where it stands still until something happens: eyes left and right = it or its team works on a task, looking up = answering in chat, a hop, then a surprised face with an amber **!** = something waits on you, shut eyes = the team is paused, happy eyes = just finished, a shake = the run failed. With the mouse on its tab it looks at the cursor. New agent: `#/p/{project}/agents/new`.
+On the project page the top bar shows the root lead's chip (click = chat); you talk only to root leads.
+**Manage team…** is in the dropdown of the chat panel's head.
 
 ## How the team works
 - A **root lead** has no lead above it and talks to you; it breaks your goals into tasks for its team.
@@ -18,7 +20,7 @@ who you talk to, with **Manage team…** at the bottom.
 - **+ Agent** opens the New agent page. Double-click empty space = a new detached agent.
 - Drag the ● of an agent onto another agent to link it (Delegate to / Review work of), or onto empty space for a new
   agent under it. Select a link and press Delete (or "Delete link") to remove it.
-- Zoom in / Zoom out / Fit / Full screen. Click an agent to open its panel (Chat and Details).
+- Zoom in / Zoom out / Fit / Full screen. Click an agent to open its panel (Details and Activity).
 
 ## New agent page
 Name (🎲 picks another name), Role, Model ("Sonnet: balanced. Opus for leads and reviewers. Haiku: fast and cheap."),

@@ -39,6 +39,7 @@ type projectInput struct {
 	// TaskSessions / ContextLimit: pointers, so a PUT without the field keeps them
 	TaskSessions *bool  `json:"taskSessions"`
 	ContextLimit *int64 `json:"contextLimit"`
+	IsTool       *bool  `json:"isTool"` // absent = unchanged
 }
 
 // contextLimits: the thresholds from the UI ("Clear an agent's session after"); 0 = off.
@@ -135,6 +136,9 @@ func (in projectInput) toProject(workspaces string) (store.Project, error) {
 	if in.TaskSessions != nil {
 		p.TaskSessions = *in.TaskSessions
 	}
+	if in.IsTool != nil {
+		p.IsTool = *in.IsTool
+	}
 	if in.ContextLimit != nil {
 		p.ContextLimit = *in.ContextLimit
 	}
@@ -187,6 +191,12 @@ type memberBrief struct {
 	Name   string `json:"name"`
 	IsLead bool   `json:"isLead"`
 	IsRoot bool   `json:"isRoot"`
+	Avatar string `json:"avatar,omitempty"`
+	// Doing: "task" / "chat" while it works; LastRun: how its last run ended (team.Doing). For the live avatar.
+	Doing   string `json:"doing,omitempty"`
+	LastRun string `json:"lastRun,omitempty"`
+	Notice  string `json:"notice,omitempty"` // what it told the user and the user has not seen (notify_user)
+	Unread  string `json:"unread,omitempty"` // the start of its last message, while the user has not read it
 }
 
 type projectCard struct {
@@ -222,11 +232,11 @@ type projectCard struct {
 	// FillIns: points left for the user, still open (count in "N need you")
 	FillIns int `json:"fillIns"`
 	// AccountName / AccountError: the project's Claude account (empty = Default) and its last error ("Needs you")
-	AccountName  string         `json:"accountName"`
-	AccountError string         `json:"accountError"`
+	AccountName  string `json:"accountName"`
+	AccountError string `json:"accountError"`
 	// Usage: a usage limit on the project's account, or the way back to its own account (account_limit.go)
-	Usage *usageView `json:"usage,omitempty"`
-	fills        []store.FillIn // the full list, we read it once (getProject reuses it)
+	Usage *usageView     `json:"usage,omitempty"`
+	fills []store.FillIn // the full list, we read it once (getProject reuses it)
 }
 
 type agentView struct {
@@ -239,6 +249,8 @@ type agentView struct {
 	WorkingTaskID int64 `json:"workingTaskId"`
 	// ReplyTaskID: the task whose comment the active run (with no task) is answering; 0 = none
 	ReplyTaskID int64 `json:"replyTaskId"`
+	// Between: the linked project the active run (with no task) works for; "" = none
+	Between string `json:"between"`
 }
 
 // taskView: the task plus the number of files modified by agents on it.
@@ -250,16 +262,18 @@ type taskView struct {
 	Hook         *hookView `json:"hook"`        // held column / running / waiting hook commands; nil = none
 	// WaitingOn: the work this task asked linked projects for and still waits for (request_project_work); empty = none
 	WaitingOn []store.WaitingOn `json:"waitingOn"`
+	// Command: the long command HobStack runs for it (run_long_command); nil = none
+	Command *store.LongCommand `json:"command"`
 }
 
 type projectDetail struct {
 	projectCard
-	Agents []agentView   `json:"agents"`
-	Tasks  []taskView    `json:"tasks"`
+	Agents []agentView `json:"agents"`
+	Tasks  []taskView  `json:"tasks"`
 	// ClaudeHooks: the project's Claude Code hook commands running now (longer than half a second); the SSE event
 	// hook_live carries the same list as it changes
 	ClaudeHooks []team.LiveHook `json:"claudeHooks"`
-	Stages []store.Stage `json:"stages"` // the custom columns (stages); empty = the default board
+	Stages      []store.Stage   `json:"stages"` // the custom columns (stages); empty = the default board
 	// UserDecides: the tasks in "To lead" that the user decides (buttons in the board)
 	UserDecides []int64 `json:"userDecides"`
 	// UserCanDecide: the tasks the user can decide from the board
@@ -357,9 +371,22 @@ func (s *Server) card(p store.Project) (projectCard, []store.Agent, []store.Task
 	if c.Usage, err = s.usageFor(p); err != nil {
 		return projectCard{}, nil, nil, nil, err
 	}
+	notices, err := s.st.ListNotices(p.ID)
+	if err != nil {
+		return projectCard{}, nil, nil, nil, err
+	}
 	for _, a := range agents {
 		r := store.RolesOf(a, agents)
-		c.Team = append(c.Team, memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot})
+		m := memberBrief{ID: a.ID, Name: a.Name, IsLead: r.IsLead, IsRoot: r.IsRoot, Avatar: a.Avatar}
+		m.Doing, m.LastRun = s.team.Doing(a.ID)
+		for _, n := range notices {
+			if n.AgentID == a.ID && n.Message {
+				m.Unread = n.Text
+			} else if n.AgentID == a.ID {
+				m.Notice = n.Text
+			}
+		}
+		c.Team = append(c.Team, m)
 	}
 	stuck, err := s.team.StuckTasks(p.ID, s.team.Now())
 	if err != nil {
@@ -475,6 +502,15 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	running, err := s.st.RunningLongCommands(p.ID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	commands := map[int64]*store.LongCommand{}
+	for i := range running {
+		commands[running[i].TaskID] = &running[i]
+	}
 	views := make([]taskView, len(tasks))
 	fromProject := map[int64]string{} // cache: source project id -> name
 	for i, t := range tasks {
@@ -484,7 +520,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 		t.Goal, t.Outcome = "", "" // the summary too: only the modal shows it
 		t.DoneWhen, t.Verified, t.NotDone, t.DoneMet = []string{}, []string{}, []string{}, []int{}
 		t.HowItWorks = nil
-		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID), WaitingOn: waitingOn[t.ID]}
+		views[i] = taskView{Task: t, FilesChanged: changed[t.ID], Attachments: attached[t.ID], Hook: s.hookOf(t.ID), WaitingOn: waitingOn[t.ID], Command: commands[t.ID]}
 		if views[i].WaitingOn == nil {
 			views[i].WaitingOn = []store.WaitingOn{}
 		}
@@ -523,7 +559,7 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 			current = &light
 		}
 		d.Agents = append(d.Agents, agentView{Agent: a, Roles: store.RolesOf(a, agents), Status: status, ActiveRunID: s.team.ActiveRunID(a.ID), CurrentTask: current,
-			WorkingTaskID: s.team.ActiveTaskID(a.ID), ReplyTaskID: s.team.ActiveReplyTask(a.ID)})
+			WorkingTaskID: s.team.ActiveTaskID(a.ID), ReplyTaskID: s.team.ActiveReplyTask(a.ID), Between: s.team.ActiveBetween(a.ID)})
 	}
 	writeJSON(w, http.StatusOK, d)
 }
@@ -556,6 +592,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	if err := os.RemoveAll(filepath.Join(s.dirs.Projects, strconv.FormatInt(p.ID, 10))); err != nil {
 		log.Printf("cleaning up old project folder %d: %v", p.ID, err)
 	}
+	s.startGit(p)
 	s.autoMapCode(p)
 	writeJSON(w, http.StatusCreated, p)
 }
@@ -619,6 +656,9 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.TaskSessions == nil {
 		p.TaskSessions = existing.TaskSessions
+	}
+	if in.IsTool == nil {
+		p.IsTool = existing.IsTool
 	}
 	if in.ContextLimit == nil {
 		p.ContextLimit = existing.ContextLimit

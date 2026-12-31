@@ -57,7 +57,7 @@ func forgotText(v store.MemoryVersion) string {
 }
 
 // Remember creates or replaces an entry. task = optional "T-N"; defaults to the run's task.
-func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
+func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (reply string, err error) {
 	key, task := in.Key, in.Task
 	t.work.Lock()
 	defer t.work.Unlock()
@@ -66,6 +66,13 @@ func (t *Team) Remember(c mcp.Caller, in mcp.RememberInput) (string, error) {
 		return "", err
 	}
 	w := store.MemoryWrite{Key: key, Summary: in.Summary, Body: in.Text, AuthorAgentID: a.ID, AuthorName: a.Name, TaskID: c.TaskID, TTLDays: in.ExpiresInDays, Kind: in.Kind}
+	if store.ShortenMemorySummary(&w) {
+		defer func() {
+			if err == nil {
+				reply += store.MemoryShortenedNote
+			}
+		}()
+	}
 	var onTask *store.Task
 	if strings.TrimSpace(task) != "" {
 		tk, err := t.findTask(c.ProjectID, task)
@@ -259,11 +266,43 @@ func (t *Team) closestKeys(projectID int64, k string) (string, error) {
 	return "No memory " + k + ". Closest keys: " + strings.Join(keys, ", "), nil
 }
 
-// SearchMemory searches the active entries (max 10).
+// allRules: every active rule with what tells whether it is still needed; for "Tidy up" on the Memory tab (search "*").
+func (t *Team) allRules(projectID int64) (string, error) {
+	list, err := t.st.ListMemory(projectID, false)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, m := range list {
+		if m.Kind == store.MemoryKindCode {
+			continue
+		}
+		fmt.Fprintf(&b, "- %s: %s (%s, %s", m.Key, m.Summary, m.AuthorName, m.UpdatedAt.Local().Format(memoryDate))
+		if m.TaskRef != "" {
+			b.WriteString(", " + m.TaskRef)
+		}
+		if m.Body != "" {
+			b.WriteString(", has more text")
+		}
+		if m.Locked {
+			b.WriteString(", locked by the user")
+		}
+		b.WriteString(")\n")
+	}
+	if b.Len() == 0 {
+		return "The project memory has no rules.", nil
+	}
+	return strings.TrimRight(b.String(), "\n"), nil
+}
+
+// SearchMemory searches the active entries (max 10); "*" = every rule.
 func (t *Team) SearchMemory(c mcp.Caller, query string) (string, error) {
 	q := strings.TrimSpace(query)
 	if q == "" {
 		return "", errors.New("query is empty")
+	}
+	if q == "*" {
+		return t.allRules(c.ProjectID)
 	}
 	res, err := t.st.SearchMemory(c.ProjectID, q, 10)
 	if err != nil {
@@ -332,14 +371,14 @@ func (t *Team) memoryEvent(task store.Task, actor, text, body string) {
 	t.emit(task.ProjectID, "task", task)
 }
 
-// memoryTurn: the "Project memory" block for the turn; empty without memory or on error (the run goes on anyway).
-func (t *Team) memoryTurn(projectID int64, withTools bool, agentName string) string {
+// memoryTurn: the "Project memory" block for the turn (about = what the run is on, for a full index); empty without memory or on error (the run goes on anyway).
+func (t *Team) memoryTurn(projectID int64, withTools bool, agentName, about string) string {
 	list, err := t.st.ListMemory(projectID, false)
 	if err != nil {
 		log.Printf("project %d: memory index: %v", projectID, err)
 		return ""
 	}
-	return prompt.MemoryIndex(list, withTools, agentName)
+	return prompt.MemoryIndex(list, withTools, agentName, about)
 }
 
 // codeNoteTurn: the code notes' areas line, and on a task the notes that may help with it; "" on error or without notes.
@@ -376,6 +415,19 @@ func (t *Team) codeNoteTurn(p store.Project, taskID int64) string {
 		out += "\n\n" + block
 	}
 	return out
+}
+
+// memoryAbout: what a run is on, in words: its task, else what the user wrote.
+func (t *Team) memoryAbout(taskID int64, asks []string) string {
+	if taskID == 0 {
+		return strings.Join(asks, "\n")
+	}
+	task, err := t.st.GetTask(taskID)
+	if err != nil {
+		log.Printf("task %d: memory index: %v", taskID, err)
+		return ""
+	}
+	return task.Title + "\n" + task.Description
 }
 
 // expireMemory: on tick, deletes the entries past their deadline (author HobStack, reason "expired") and notifies the affected projects.

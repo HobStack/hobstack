@@ -26,6 +26,7 @@ import (
 	"hobstack/internal/appprefs"
 	"hobstack/internal/assistant"
 	"hobstack/internal/autostart"
+	"hobstack/internal/avatardraw"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/claudecli"
 	"hobstack/internal/codenotes"
@@ -34,13 +35,15 @@ import (
 	"hobstack/internal/events"
 	"hobstack/internal/hooks"
 	"hobstack/internal/library"
+	"hobstack/internal/longrun"
 	"hobstack/internal/mcp"
 	"hobstack/internal/mcpauth"
-	"hobstack/internal/mcpregistry"
 	"hobstack/internal/moderator"
 	"hobstack/internal/mods"
+	"hobstack/internal/notify"
 	"hobstack/internal/opener"
 	"hobstack/internal/picker"
+	"hobstack/internal/remind"
 	"hobstack/internal/remote"
 	"hobstack/internal/runner"
 	"hobstack/internal/selfupdate"
@@ -69,8 +72,18 @@ func main() {
 		hooks.RunGuard()
 		return
 	}
+	// a long command HobStack runs for an agent: this process stays with it, also while HobStack is closed
+	if len(os.Args) == 3 && os.Args[1] == "cmd-run" {
+		os.Exit(longrun.Run(os.Args[2], os.Stdout))
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))
+	}
+	if len(os.Args) == 2 && os.Args[1] == "skill-check" {
+		os.Exit(skillCheck())
+	}
+	if len(os.Args) == 2 && os.Args[1] == "command-check" {
+		os.Exit(commandCheck())
 	}
 	// ssh runs this binary as SSH_ASKPASS while Settings > Machines sets up access with a password (remote.Pair):
 	// print the password and exit, nothing else starts
@@ -341,9 +354,11 @@ func start(args []string) error {
 	}
 	tm.SetFilesRoot(paths.Projects)
 	// the project's Claude Code hooks call this binary (hobstack hook-run); a failure only means no hooks
+	hookExe := ""
 	if exe, err := os.Executable(); err != nil {
 		log.Printf("project hooks need the binary's path: %v", err)
 	} else {
+		hookExe = exe
 		tm.SetHookExe(exe)
 	}
 	// project hooks: their runs from before the restart become interrupted first, then the team starts
@@ -376,6 +391,8 @@ func start(args []string) error {
 	sm := setup.New(mgr, url, filepath.Join(paths.Root, "setup"))
 	// "Let AI draft this agent": its tokens are resolved before the wizard's and the team's
 	dm := draft.New(mgr, url, filepath.Join(paths.Root, "setup"))
+	// "Describe it" in the avatar window: its tokens are resolved first
+	avm := avatardraw.New(mgr, func(id string) { hub.PublishApp("avatar_drawing", map[string]string{"id": id}) }, url, filepath.Join(paths.Root, "setup"))
 	// the project map's cartographer: its tokens are resolved first
 	cm := cartograph.New(mgr, st, func(pid int64) { hub.Publish(pid, "map", nil) }, url, filepath.Join(paths.Root, "setup"))
 	// the code notes init run ("Map the code into memory"): its tokens are resolved first
@@ -383,8 +400,14 @@ func start(args []string) error {
 	// the assistant: the outermost MCP backend (its tokens are resolved first). Its deps that need the web server
 	// (api_get, the log) go through webSrv, which is built right after; the cost is never added to a project.
 	var webSrv *web.Server
+	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	am := assistant.New(assistant.Deps{
-		Starter: mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
+		Machines:  machines,
+		Library:   lib,
+		OrderTool: func(pid int64, by, name, what string) (store.Task, error) { return tm.OrderTool(pid, by, name, what) },
+		HookExe:   hookExe,
+		Ideas:     true,
+		Starter:   mgr, DB: st, BaseURL: url, Dir: filepath.Join(paths.Root, "assistant"),
 		Prefs: func() appprefs.Assistant { // read at every run, so Settings changes apply at the next one
 			if a := appprefs.Load(paths.Root).Assistant; a != nil {
 				return *a
@@ -406,15 +429,27 @@ func start(args []string) error {
 		APIDo:   func(method, path string, body any) (int, []byte) { return webSrv.InternalDo(method, path, body) },
 		LogTail: func(n int) []string { return webSrv.LogTail(n) },
 		Publish: func(ev assistant.Event) { hub.PublishApp("assistant", ev) },
+		// following work: how a project stands, and the notification when it reported by itself
+		Snapshot: func(pid int64) (notify.Snapshot, error) { return webSrv.ProjectSnapshot(pid) },
+		Viewing:  func() bool { return webSrv.ViewingKai() },
+		Report: func(title, body string) {
+			webSrv.KaiReport(title, body, func(title, body string) {
+				log.Printf("notification: %s · %s", title, body)
+				go sendNotification(title, body, func() { openUI(paths.Root, url+"/#/kai") })
+			})
+		},
 	})
-	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm))))))),
+	webSrv = web.New(st, tm, mgr, hub, mcp.NewServer(am.Wrap(nm.Wrap(cm.Wrap(avm.Wrap(dm.Wrap(sm.Wrap(mm.Wrap(tm)))))))),
 		web.Dirs{Projects: paths.Projects, Workspaces: paths.Workspaces, Themes: filepath.Join(paths.Root, "themes")}, picker.Pick, picker.Available())
+	webSrv.SetStartRepos(true)
 	webSrv.SetSetup(sm)
 	webSrv.SetAssistant(am)
-	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	webSrv.SetMachines(machines)
+	showMachines := machines.OnChange
+	machines.OnChange = func() { showMachines(); go am.MachinesChanged() } // work it follows there
 	webSrv.SetClaude(ctx, home, claudeBin == "")
 	webSrv.SetDraft(dm)
+	webSrv.SetAvatarDraw(avm)
 	webSrv.SetMap(cm)
 	webSrv.SetHooks(hookMgr)
 	webSrv.SetCodeNotes(nm)
@@ -423,19 +458,22 @@ func start(args []string) error {
 	if err := webSrv.SeedLibrary(); err != nil {
 		log.Printf("library seed: %v", err)
 	}
+	if err := webSrv.SeedCreator(); err != nil {
+		log.Printf("creator project: %v", err)
+	}
 	// Connect / Disconnect, /oauth/callback and /mcp-proxy/; it also hooks the connect / disconnect
 	// callbacks (team.MCPConnected / MCPDisconnected + the "mcp_auth" event)
 	webSrv.SetMCPAuth(ma)
+	ma.AssistantAccount(func() int64 { // whose sign-ins it may use, besides its own
+		if a := appprefs.Load(paths.Root).Assistant; a != nil {
+			return a.AccountID
+		}
+		return 0
+	})
 	go ma.RefreshLoop(ctx)
-	// the local MCP registry catalog: the search in Add MCP server no longer depends on the registry.
-	// If it cannot be opened, the search stays directly on the registry (we do not stop the app).
-	catPath := filepath.Join(paths.Root, "mcp-registry.db")
-	if cat, err := mcpregistry.OpenCatalog(catPath, mcpregistry.NewClient().BaseURL); err != nil {
-		log.Printf("mcp catalog: cannot open, search goes to the registry: %v", err)
-	} else {
-		defer cat.Close()
-		webSrv.SetCatalog(cat, ctx)
-		go syncCatalog(ctx, cat)
+	// the copy of the MCP registry that older versions kept: no longer used
+	for _, end := range []string{"", "-wal", "-shm"} {
+		os.Remove(filepath.Join(paths.Root, "mcp-registry.db"+end))
 	}
 	// the daily check of the Library skill sources (at startup and every hour)
 	go syncSkillSources(ctx, st, skillsrc.NewRemote(), home)
@@ -540,15 +578,45 @@ func start(args []string) error {
 
 	tr := startTray(func() { openUI(paths.Root, url) }, stop, func() int { return max(mgr.ActiveCount(), tm.ActiveCount()) })
 	defer tr.Close()
-	// the floating button on the desktop (macOS, Settings > App): click = open, drag = move
-	setFloatingHooks(paths.Root, func() { openUI(paths.Root, url) })
-	webSrv.SetFloating(web.FloatingButton{Supported: floatingSupported(), Apply: showFloating})
+	// the floating button on the desktop (macOS and Windows, Settings > App): right click = its menu, drag = move
+	setFloatingHooks(paths.Root, url+"/float.html", url+"/quick.html", func(route string) {
+		if route != "" {
+			route = "/" + route
+		}
+		openUI(paths.Root, url+route)
+	})
+	webSrv.SetFloating(web.FloatingButton{Supported: floatingSupported(), Apply: showFloating, Closed: floatClosed})
 	if floatingSupported() && appprefs.Load(paths.Root).FloatingOn() {
 		showFloating(true)
 	}
 	// system notifications: project finished / something new in Needs you; click = the project
 	go notifyLoop(ctx, webSrv, url+"/", func(u string) { openUI(paths.Root, u) })
+	// what the assistant follows: looked at when something changes in its project, and once now (what changed while closed)
+	hub.OnProjectChange(am.ProjectChanged)
+	go am.CheckFollows()
 	webSrv.SetModNotifier(modNotifier(url+"/", func(u string) { openUI(paths.Root, u) }))
+
+	webSrv.SetNoticeSender(func(title, body, route string) {
+		sendNotification(title, body, func() { openUI(paths.Root, url+"/"+route) })
+	})
+	// messages at a set time (remind_user, notify_user with a time)
+	clock := remind.New(st, func(r store.Reminder) {
+		if r.AgentID != 0 {
+			tm.Remind(r)
+			return
+		}
+		am.Remind(r.Text)
+		name := appprefs.DefaultAssistantName
+		if a := appprefs.Load(paths.Root).Assistant; a != nil {
+			name = a.DisplayName()
+		}
+		webSrv.ReminderTold(name, r.Text)
+	})
+	defer clock.Close()
+	am.SetClock(clock)
+	tm.SetClock(clock)
+	tm.SetSuggest(am.SuggestFrom)
+	go clock.Start()
 
 	log.Printf("%s %s running at %s", config.AppName, config.Version, url)
 	log.Printf("data: %s", paths.Root)
@@ -589,7 +657,8 @@ func start(args []string) error {
 	defer cancel()
 	err = srv.Shutdown(shCtx)
 	if restart.Load() {
-		tm.Drain() // a finish in progress completes its writes before the database closes
+		tm.Drain()    // a finish in progress completes its writes before the database closes
+		endFloating() // Windows: the desktop icon's page is in the same data folder
 		if wasOpen {
 			closeWindow() // Windows: WebView2 releases the data folder for the new process
 		}
@@ -642,27 +711,6 @@ func autoUpdate(ctx context.Context, u *selfupdate.Updater, root string, active 
 		log.Printf("update: installing v%s automatically (no agent worked for %s)", u.Status().Latest, now.Sub(idleSince).Round(time.Minute))
 		if err := u.StartAuto(ctx); err != nil && !errors.Is(err, selfupdate.ErrBusy) {
 			log.Printf("update: automatic: %v", err)
-		}
-	}
-}
-
-// syncCatalog syncs the MCP catalog at startup and then every hour, when needed (Due).
-// Errors stay in the catalog (last_error) and in the log; the next attempt is at the next tick.
-func syncCatalog(ctx context.Context, cat *mcpregistry.Catalog) {
-	ticker := time.NewTicker(time.Hour)
-	defer ticker.Stop()
-	for {
-		if cat.Due(time.Now()) {
-			err := cat.Sync(ctx)
-			// ErrSyncRunning: "Update now" was started from the UI; context cancelled: the app is shutting down
-			if err != nil && !errors.Is(err, mcpregistry.ErrSyncRunning) && ctx.Err() == nil {
-				log.Printf("mcp catalog: sync: %v", err)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
 		}
 	}
 }

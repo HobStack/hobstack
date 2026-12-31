@@ -20,6 +20,15 @@ func argAfter(args []string, flag string) string {
 	return ""
 }
 
+// setupPushAsks: setup with "git push" on Ask for all projects.
+func setupPushAsks(t *testing.T) *fixture {
+	t.Helper()
+	f := setup(t)
+	f.st.SetCommandRules(0, []store.CommandRule{{Prefix: "git push", Mode: store.CmdAsk}, {Prefix: "rm -rf", Mode: store.CmdAsk},
+		{Prefix: "brew install", Mode: store.CmdAsk}, {Prefix: "sudo", Mode: store.CmdBlock}})
+	return f
+}
+
 // denyOf returns permissions.deny from a run's --settings.
 func denyOf(t *testing.T, spec runner.Spec) []string {
 	t.Helper()
@@ -33,7 +42,7 @@ func denyOf(t *testing.T, spec runner.Spec) []string {
 }
 
 func TestCommandRulesInRun(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	f.st.SetCommandRules(f.p.ID, []store.CommandRule{{Prefix: "git push", Mode: store.CmdAllow}, {Prefix: "docker", Mode: store.CmdBlock}})
@@ -43,7 +52,7 @@ func TestCommandRulesInRun(t *testing.T) {
 	}
 	spec := f.fs.last(t, f.rook)
 	settings := argAfter(spec.Args, "--settings")
-	if strings.Contains(settings, "git push") || !strings.Contains(settings, "Bash(docker:*)") || !strings.Contains(settings, "Bash(rm -rf:*)") {
+	if strings.Contains(settings, "Bash(git push:*)") || !strings.Contains(settings, "Bash(docker:*)") || !strings.Contains(settings, "Bash(rm -rf:*)") {
 		t.Fatalf("settings = %s", settings)
 	}
 	if !strings.Contains(argAfter(spec.Args, "--append-system-prompt"), "do not try them: docker, sudo.") {
@@ -52,7 +61,7 @@ func TestCommandRulesInRun(t *testing.T) {
 }
 
 func TestAskDenialAllowOnceAndProject(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Ship", f.rook, store.StatusInProgress)
@@ -104,11 +113,11 @@ func TestAskDenialAllowOnceAndProject(t *testing.T) {
 }
 
 func TestBlockCommandAndNonCommandRequest(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	f.tm.work.Lock()
-	f.tm.recordDenials(activeRun{projectID: f.p.ID, taskID: f.task(t, "X", f.rook, store.StatusInProgress).ID}, f.rook, []runner.Denial{{Tool: "Bash", Detail: "rm -rf build"}})
+	f.tm.recordDenials(activeRun{projectID: f.p.ID, taskID: f.task(t, "X", f.rook, store.StatusInProgress).ID}, f.rook, []runner.Denial{{Tool: "Bash", Detail: "rm -rf src"}})
 	f.tm.work.Unlock()
 	reqs, _ := f.st.ListOpenAccessRequests(f.p.ID)
 	if err := f.tm.BlockCommandInProject(reqs[0].ID); err != nil {
@@ -129,7 +138,7 @@ func TestBlockCommandAndNonCommandRequest(t *testing.T) {
 }
 
 func TestAllowOnceGrantLifecycle(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Ship", f.rook, store.StatusInProgress)
@@ -187,23 +196,20 @@ func TestAllowOnceGrantLifecycle(t *testing.T) {
 	}
 }
 
-func TestDenyingRuleFallback(t *testing.T) {
+// a command its deciding rule allows was not refused by the rules: no card, although a shorter rule asks
+func TestAllowedByLongerRuleMakesNoCard(t *testing.T) {
 	f := setup(t)
-	f.rook.Tools = []string{"shell"}
-	f.st.UpdateAgent(f.rook)
 	f.st.SetCommandRules(f.p.ID, []store.CommandRule{{Prefix: "git", Mode: store.CmdAsk}, {Prefix: "git status", Mode: store.CmdAllow}})
-	// the deciding rule is Allow (git status), but claude refused because of "git" (Ask)
 	f.tm.work.Lock()
-	f.tm.recordDenials(activeRun{projectID: f.p.ID, taskID: f.task(t, "X", f.rook, store.StatusInProgress).ID}, f.rook, []runner.Denial{{Tool: "Bash", Detail: "git status"}})
+	unverified := f.tm.recordDenials(activeRun{projectID: f.p.ID, taskID: f.task(t, "X", f.rook, store.StatusInProgress).ID}, f.rook, []runner.Denial{{Tool: "Bash", Detail: "git status"}})
 	f.tm.work.Unlock()
-	reqs, _ := f.st.ListOpenAccessRequests(f.p.ID)
-	if len(reqs) != 1 || reqs[0].Prefix != "git" {
-		t.Fatalf("%+v", reqs)
+	if reqs, _ := f.st.ListOpenAccessRequests(f.p.ID); len(reqs) != 0 || !unverified {
+		t.Fatalf("%v %+v", unverified, reqs)
 	}
 }
 
 func TestDenialClassifiedOnFullCommand(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	long := strings.Repeat("echo x && ", 30) + "git push"
@@ -217,7 +223,7 @@ func TestDenialClassifiedOnFullCommand(t *testing.T) {
 }
 
 func TestAllowRefusedWhenRuleNoLongerAsk(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Ship", f.rook, store.StatusInProgress)
@@ -248,7 +254,7 @@ func TestAllowRefusedWhenRuleNoLongerAsk(t *testing.T) {
 }
 
 func TestAllowInProjectSweepsSamePrefix(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.vera.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
@@ -284,7 +290,7 @@ func TestAllowInProjectSweepsSamePrefix(t *testing.T) {
 }
 
 func TestBlockInProjectDismissesSamePrefix(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.vera.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
@@ -307,7 +313,7 @@ func TestBlockInProjectDismissesSamePrefix(t *testing.T) {
 }
 
 func TestTaskGrantAllowsCommandWithoutShell(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Stash", f.rook, store.StatusQueued)
@@ -321,7 +327,7 @@ func TestTaskGrantAllowsCommandWithoutShell(t *testing.T) {
 }
 
 func TestNoShellDenialAllowOnTask(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Stash", f.rook, store.StatusInProgress)
@@ -355,7 +361,7 @@ func TestNoShellDenialAllowOnTask(t *testing.T) {
 }
 
 func TestNoShellAllowRefusedWhenBlockedNow(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Stash", f.rook, store.StatusInProgress)
@@ -373,7 +379,7 @@ func TestNoShellAllowRefusedWhenBlockedNow(t *testing.T) {
 }
 
 func TestNoShellDenialSkipsGrantedAndBlocked(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Stash", f.rook, store.StatusInProgress)
@@ -391,7 +397,7 @@ func TestNoShellDenialSkipsGrantedAndBlocked(t *testing.T) {
 }
 
 func TestEnableShellWakesAgent(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Stash", f.rook, store.StatusInProgress)
@@ -422,7 +428,7 @@ func TestEnableShellWakesAgent(t *testing.T) {
 
 // a compound command makes several cards: the agent is woken only after the last approval on the task
 func TestAllowWakesAfterLastRequestOnTask(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Build", f.rook, store.StatusInProgress)
@@ -451,7 +457,7 @@ func TestAllowWakesAfterLastRequestOnTask(t *testing.T) {
 
 // Enable Shell closes all the agent's tool/command Bash requests (they became useless)
 func TestEnableShellClosesOtherBashRequests(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Build", f.rook, store.StatusInProgress)
@@ -470,7 +476,7 @@ func TestEnableShellClosesOtherBashRequests(t *testing.T) {
 
 // a computed prefix approved on the task also passes if it became an Ask rule in the meantime (the grant lifts Ask)
 func TestNoShellAllowWhenRuleIsAskNow(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Stash", f.rook, store.StatusInProgress)
@@ -489,7 +495,7 @@ func TestNoShellAllowWhenRuleIsAskNow(t *testing.T) {
 
 // a Write / Edit denial in the agent's folder is solved by turning on "write" for the agent
 func TestEnableWriteWakesAgent(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"shell"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Setup", f.rook, store.StatusInProgress)
@@ -521,7 +527,7 @@ func TestEnableWriteWakesAgent(t *testing.T) {
 
 // Allow web on T-N: WebFetch / WebSearch only in the task's runs; the agent's tools stay as they were
 func TestAllowWebForTask(t *testing.T) {
-	f := setup(t)
+	f := setupPushAsks(t)
 	f.rook.Tools = []string{"git"}
 	f.st.UpdateAgent(f.rook)
 	task := f.task(t, "Docs", f.rook, store.StatusInProgress)

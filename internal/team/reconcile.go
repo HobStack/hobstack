@@ -94,6 +94,9 @@ func (t *Team) Reconcile(projectID int64) error {
 	if switching {
 		return t.applySwitch(projectID)
 	}
+	if t.isOffline(projectID) {
+		return nil // wentOffline's timer wakes the project
+	}
 
 	p, err := t.st.GetProject(projectID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -201,7 +204,11 @@ func (t *Team) Reconcile(projectID int64) error {
 			}
 		}
 		turn := prompt.NotifyTurn(ctxFor(a, 0), t.texts(p.ID, notes), parents)
-		if err := t.startRunOpts(p, a, agents, runOpts{Turn: turn, Asks: userAsks(notes), ReplyTask: replyTaskOf(notes)}); err != nil {
+		between := t.betweenOf(a, nil, notes)
+		if between.project != "" {
+			turn += "\n\n" + between.line()
+		}
+		if err := t.startRunOpts(p, a, agents, runOpts{Turn: turn, Asks: userAsks(notes), ReplyTask: replyTaskOf(notes), Between: between}); err != nil {
 			failed = true
 			return t.startFailed(p, notify, a, err)
 		}
@@ -214,7 +221,7 @@ func (t *Team) Reconcile(projectID int64) error {
 			}
 		}
 		t.markAnswering(a.ID, notes)
-		if err := t.delivered(p.ID, notes); err != nil {
+		if err := t.delivered(p.ID, a.ID, notes); err != nil {
 			return err
 		}
 		started(a)
@@ -375,10 +382,15 @@ func (t *Team) Reconcile(projectID int64) error {
 	begin := func(task *store.Task, a store.Agent, msgs []store.Message) error {
 		ctx := ctxFor(a, task.ID)
 		ctx.Stage = stageLine(stages, *task)
+		ctx.After = afterLines(*task, tasks)
 		// a root outside stages reports its task to the user with report_done (the line in the turn)
 		ctx.RootReport = a.ParentID == nil && task.StageID == nil && task.RequestID == nil
 		turn := prompt.TaskTurn(ctx, *task, subtaskLines(task.ID, tasks, byID), t.texts(p.ID, msgs), t.userFileRefs(*task))
-		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs)}); err != nil {
+		between := t.betweenOf(a, task, msgs)
+		if between.project != "" {
+			turn += "\n\n" + between.line()
+		}
+		if err := t.startRunOpts(p, a, agents, runOpts{TaskID: task.ID, Turn: turn, Asks: userAsks(msgs), Between: between}); err != nil {
 			task.Status = store.StatusQueued
 			if err := t.saveTask(task); err != nil {
 				return err
@@ -388,7 +400,7 @@ func (t *Team) Reconcile(projectID int64) error {
 		}
 		t.taskEvent(*task, "started", a.Name, a.Name+" started working")
 		t.markAnswering(a.ID, msgs)
-		if err := t.delivered(p.ID, msgs); err != nil {
+		if err := t.delivered(p.ID, a.ID, msgs); err != nil {
 			return err
 		}
 		t.emit(p.ID, "task", *task)
@@ -446,6 +458,10 @@ func (t *Team) Reconcile(projectID int64) error {
 		task := &tasks[i]
 		// stopped by the user: waits for Resume (it does not hold back the agent's notifications either)
 		if task.Status != store.StatusQueued || task.Stopped || heldTask[task.ID] {
+			continue
+		}
+		// it waits for other tasks (create_task's after): the end of each one reconciles the project again
+		if len(openAfter(*task, tasks)) > 0 {
 			continue
 		}
 		var a store.Agent
@@ -623,12 +639,15 @@ func (t *Team) texts(projectID int64, msgs []store.Message) []string {
 }
 
 // delivered marks the messages as delivered and notifies the UI (the "pending" label disappears).
-func (t *Team) delivered(projectID int64, msgs []store.Message) error {
+func (t *Team) delivered(projectID, agentID int64, msgs []store.Message) error {
+	t.mu.Lock()
+	runID := t.active[agentID].runID // the run just started with them (finish waits for t.work, held here)
+	t.mu.Unlock()
 	ids := make([]int64, len(msgs))
 	for i, m := range msgs {
 		ids[i] = m.ID
 	}
-	if err := t.st.MarkDelivered(ids); err != nil {
+	if err := t.st.MarkDelivered(ids, runID); err != nil {
 		return err
 	}
 	for _, m := range msgs {
@@ -884,6 +903,9 @@ func (t *Team) Recover() error {
 		return err
 	}
 	t.recordRequeued(ids)
+	if err := t.recoverLong(); err != nil {
+		return err
+	}
 	projects, err := t.st.ListProjects()
 	if err != nil {
 		return err
@@ -917,6 +939,11 @@ var ErrReplyTarget = errors.New("you can only reply to a message of this chat")
 // UserReply is UserMessage replying to an earlier message of the same chat (replyTo; 0 = not a reply):
 // the reply keeps the id and an excerpt of it (store.QuoteOf), and the agent's turn shows the excerpt above the text.
 func (t *Team) UserReply(agentID int64, text string, attachmentIDs []int64, replyTo int64) (store.Message, error) {
+	return t.UserReplyVia(agentID, text, attachmentIDs, replyTo, "")
+}
+
+// UserReplyVia: UserReply written for the user by HobStack's assistant (via = "Kai"); "" = by the user.
+func (t *Team) UserReplyVia(agentID int64, text string, attachmentIDs []int64, replyTo int64, via string) (store.Message, error) {
 	t.work.Lock()
 	a, err := t.st.GetAgent(agentID)
 	if err != nil {
@@ -932,7 +959,8 @@ func (t *Team) UserReply(agentID int64, text string, attachmentIDs []int64, repl
 		}
 		quoted = &q
 	}
-	m, err := t.addUserMessageFull(a, text, attachmentIDs, false, false, nil, quoted)
+	m, err := t.addUserMessageFull(a, text, attachmentIDs, false, false, nil, quoted, via)
+	t.backOnline(a.ProjectID)
 	t.work.Unlock()
 	if err != nil {
 		return store.Message{}, err
@@ -952,12 +980,12 @@ func (t *Team) addUserMessage(a store.Agent, text string, attachmentIDs []int64,
 // addUserMessageOn is addUserMessage with the note's task (answer to ask_user, approval): with a new session
 // per task, the note goes only into the turn of the run on that task. nil = chat.
 func (t *Team) addUserMessageOn(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64) (store.Message, error) {
-	return t.addUserMessageFull(a, text, attachmentIDs, reply, skipParent, taskID, nil)
+	return t.addUserMessageFull(a, text, attachmentIDs, reply, skipParent, taskID, nil, "")
 }
 
 // addUserMessageFull is addUserMessageOn with the message it replies to (nil = not a reply).
-func (t *Team) addUserMessageFull(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64, quoted *store.Message) (store.Message, error) {
-	m := store.Message{ProjectID: a.ProjectID, AgentID: a.ID, Kind: store.KindMsg, Author: store.AuthorUser, Text: text, Reply: reply, TaskID: taskID}
+func (t *Team) addUserMessageFull(a store.Agent, text string, attachmentIDs []int64, reply, skipParent bool, taskID *int64, quoted *store.Message, via string) (store.Message, error) {
+	m := store.Message{ProjectID: a.ProjectID, AgentID: a.ID, Kind: store.KindMsg, Author: store.AuthorUser, Text: text, Reply: reply, TaskID: taskID, Via: via}
 	if quoted != nil {
 		m.ReplyToID = &quoted.ID
 		m.ReplyQuote = store.QuoteOf(quoted.Text)
@@ -1009,6 +1037,16 @@ func (t *Team) closeQuestion(id int64, status, answer string) error {
 		t.work.Unlock()
 		return err
 	}
+	next := "" // what the agent does with the answer
+	if q.RunID == store.DeployQuestionRun {
+		if status == store.QuestionDismissed { // HobStack asked, not the agent: nothing to tell it
+			q.Status = status
+			t.emit(q.ProjectID, "question", q)
+			t.work.Unlock()
+			return nil
+		}
+		next = t.keepDeployAddress(q, answer)
+	}
 	a, err := t.st.GetAgent(q.AgentID)
 	if err != nil {
 		t.work.Unlock()
@@ -1033,7 +1071,7 @@ func (t *Team) closeQuestion(id int64, status, answer string) error {
 		q.TaskID = &task.ID
 		msg = fmt.Sprintf("Answer to your question %q: %s\nHobStack moved this conversation to %s (%s): continue the work there. "+
 			"Further questions go with ask_user on the task; replies to the user's comments with mcp__team__comment_task.",
-			short, answer, task.Ref(), task.Title)
+			short, answer, task.Ref(), task.Title) + next
 	}
 	// first the task in the queue, then the message: both under lock, before Kick
 	if err := t.requeueAnswered(q, a); err != nil {

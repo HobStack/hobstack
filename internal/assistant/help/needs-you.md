@@ -1,10 +1,10 @@
 # Needs you
 Everything the agents are waiting on you for: questions, approvals, decisions, blocked tasks and access requests.
 
-Where: the first column of the board (`#/p/{project}/tasks`), the "N need you" badge on projects and tabs, and the bell on
-the top bar, which gathers every project: one-click actions for small things (Nudge, Allow, Approve, a short chat
-question); a question on a task, a long question and a task's steps have **Open task**, which opens the project and that
-task's window.
+Where: the first column of the board (`#/p/{project}/tasks`), the "N need you" badge on projects, and the tabs (on the top
+bar, or in the sidebar): a project's tab shows how many things wait, a lead's shows "!" at its avatar ("?" when only questions wait). A project with no tab
+gets one by itself while something waits there, and it leaves once that is settled; closed with ×, it stays away until something
+new waits. The assistant's page (`#/kai`) lists them all, from every project.
 
 On the board, a task card that waits on you has an amber band at its top saying what to do ("<agent> asks you",
 "Your call: accept or send back", "N steps left for you", "Waiting for your review", "Approve a request"). A task with

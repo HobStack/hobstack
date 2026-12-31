@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"hobstack/internal/assistant"
+	"hobstack/internal/avatardraw"
 	"hobstack/internal/cartograph"
 	"hobstack/internal/clipfiles"
 	"hobstack/internal/codefiles"
@@ -33,7 +34,6 @@ import (
 	"hobstack/internal/hooks"
 	"hobstack/internal/library"
 	"hobstack/internal/mcpauth"
-	"hobstack/internal/mcpregistry"
 	"hobstack/internal/models"
 	"hobstack/internal/mods"
 	"hobstack/internal/remote"
@@ -57,6 +57,7 @@ type Dirs struct {
 }
 
 type Server struct {
+	startRepos  bool // SetStartRepos
 	st          *store.Store
 	team        *team.Team
 	runs        *runner.Manager
@@ -73,6 +74,7 @@ type Server struct {
 	viewing     viewers               // the pages that are looking at a project (notifications do not come then)
 	opener      Opener                // nil = the "Open" buttons are not available
 	wizard      *wizard.Manager       // nil = the "New project with AI" wizard is not available
+	avatarDraw  *avatardraw.Manager   // nil = Claude cannot draw avatars
 	drafts      *draft.Manager        // nil = "Let AI draft this agent" is not available
 	maps        *cartograph.Manager   // nil = the project map cannot be drawn
 	codeNotes   *codenotes.Manager    // nil = the code notes cannot be mapped
@@ -83,12 +85,7 @@ type Server struct {
 	terms       *term.Manager         // the terminal panel's shells (api_term.go)
 	termKey     string                // what the app window's page sends to use them (SetTerminalKey); "" = no terminal
 
-	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
-	// catalog: the local copy of the registry (nil = search goes only to the registry); catalogCtx is the app's
-	// context, used by "Update now" (the sync does not stop when the HTTP request ends)
-	catalog    *mcpregistry.Catalog
-	catalogCtx context.Context
-	home       func() (string, error) // the user's folder for Claude configs (tests give a temporary one)
+	home func() (string, error) // the user's folder for Claude configs (tests give a temporary one)
 
 	hooks     *hooks.Manager   // project hooks (nil = none, as in tests)
 	codeCache *codefiles.Cache // the code files for @ in chat (a few seconds in memory)
@@ -124,33 +121,38 @@ type Server struct {
 	modStages modStages // where each staged mod came from (in memory, 30 min)
 	// modLookup resolves a host name for a mod's fetch (tests give a fake one); modNotifier sends a mod's
 	// notification (SetModNotifier; nil = 503)
-	modLookup   func(ctx context.Context, host string) ([]string, error)
-	modNotifier func(title, body string, projectID int64)
+	modLookup    func(ctx context.Context, host string) ([]string, error)
+	modNotifier  func(title, body string, projectID int64)
+	noticeSender func(title, body, route string) // a lead's notify_user as a system notification (api_notices.go)
+
+	assistantAvatarMu sync.Mutex // one change of the assistant's picture at a time
 }
 
 func New(st *store.Store, tm *team.Team, runs *runner.Manager, hub *events.Hub, mcpHandler http.Handler,
 	dirs Dirs, pick func(context.Context) (string, error), canPick bool) *Server {
 	s := &Server{st: st, team: tm, runs: runs, hub: hub, mcp: mcpHandler, dirs: dirs, pick: pick, canPick: canPick,
 		codeCache: codefiles.NewCache(30 * time.Second), terms: term.NewManager(),
-		registry: mcpregistry.NewClient(), home: os.UserHomeDir,
+		home:   os.UserHomeDir,
 		skills: skillsrc.NewRemote(), preps: newPreparations(), now: time.Now, clip: clipfiles.Paths,
 		modLookup: net.DefaultResolver.LookupHost}
 	if tm != nil {
 		// a leader's install_mcp at the user's request from chat: the same path as Library > MCP > Add server
 		tm.SetMCPInstaller(s.installForAgent)
+		tm.SetThemeInstaller(s.installAgentTheme)
 		// HobStack's own remote fetches (git hooks) refresh the git bar like the bar's fetch does
 		tm.SetDevChanged(s.devChanged)
+		tm.SetNoticeHooks(s.viewingChat, s.noticeSent)
 	}
 	return s
 }
 
 // SetSetup enables the "New project with AI" wizard.
-func (s *Server) SetSetup(m *wizard.Manager) { s.wizard = m }
-
-// SetCatalog enables the local catalog of the MCP registry; ctx lives as long as the app (the syncs started from the UI).
-func (s *Server) SetCatalog(cat *mcpregistry.Catalog, ctx context.Context) {
-	s.catalog = cat
-	s.catalogCtx = ctx
+func (s *Server) SetSetup(m *wizard.Manager) {
+	s.wizard = m
+	m.Persona = func() (string, string) {
+		p := s.assistantPrefs()
+		return p.DisplayName(), p.Personality()
+	}
 }
 
 // SetDraft enables "Let AI draft this agent".
@@ -241,6 +243,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/setup", s.listSetups)
 	mux.HandleFunc("POST /api/setup", s.startSetup)
 	mux.HandleFunc("DELETE /api/setup/{id}", s.dismissSetup)
+	mux.HandleFunc("GET /api/setup/folder", s.setupFolder)
+	mux.HandleFunc("POST /api/setup/clone", s.setupClone)
 	mux.HandleFunc("GET /api/setup/{id}", s.getSetup)
 	mux.HandleFunc("POST /api/setup/{id}/stop", s.stopSetup)
 	mux.HandleFunc("POST /api/setup/{id}/chat", s.chatSetup)
@@ -260,6 +264,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/agents/{id}", s.updateAgent)
 	mux.HandleFunc("DELETE /api/agents/{id}", s.deleteAgent)
 	mux.HandleFunc("PUT /api/agents/{id}/position", s.setAgentPosition)
+	mux.HandleFunc("PUT /api/agents/{id}/avatar", s.setAgentAvatar)
+	mux.HandleFunc("GET /api/avatar-shapes", s.listAvatarShapes)
+	mux.HandleFunc("POST /api/avatar-shapes", s.addAvatarShape)
+	mux.HandleFunc("DELETE /api/avatar-shapes/{id}", s.deleteAvatarShape)
+	mux.HandleFunc("POST /api/avatar-drawings", s.startAvatarDraw)
+	mux.HandleFunc("GET /api/avatar-drawings/{id}", s.getAvatarDraw)
+	mux.HandleFunc("POST /api/avatar-drawings/{id}/stop", s.stopAvatarDraw)
 	mux.HandleFunc("GET /api/agents/{id}/messages", s.listMessages)
 	mux.HandleFunc("POST /api/agents/{id}/messages", s.postMessage)
 	mux.HandleFunc("POST /api/agents/{id}/new-chat", s.newChat)
@@ -351,6 +362,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/accounts/{id}", s.updateAccount)
 	mux.HandleFunc("DELETE /api/accounts/{id}", s.deleteAccount)
 	mux.HandleFunc("POST /api/accounts/{id}/check", s.checkAccountRoute)
+	mux.HandleFunc("GET /api/settings/dangers", s.getGlobalDangers)
+	mux.HandleFunc("PUT /api/settings/dangers", s.putGlobalDangers)
+	mux.HandleFunc("PUT /api/projects/{id}/dangers", s.putProjectDangers)
 	mux.HandleFunc("GET /api/projects/{id}/commands", s.getProjectCommands)
 	mux.HandleFunc("PUT /api/projects/{id}/commands", s.putProjectCommands)
 	mux.HandleFunc("POST /api/access/{id}/allow-task", s.allowCommandTask)
@@ -360,6 +374,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/links", s.createLink)
 	mux.HandleFunc("DELETE /api/projects/{id}/links/{other}", s.deleteLink)
 	mux.HandleFunc("GET /api/needs", s.getNeeds)
+	mux.HandleFunc("GET /api/notices", s.getNotices)
+	mux.HandleFunc("GET /api/work", s.getWork) // the tasks of every project (Kai's page)
 	mux.HandleFunc("POST /api/project-requests/{id}/approve", s.approveProjectRequest)
 	mux.HandleFunc("POST /api/project-requests/{id}/dismiss", s.dismissProjectRequest)
 	mux.HandleFunc("POST /api/agent-requests/{id}/approve", s.approveAgentRequest)
@@ -374,6 +390,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/tasks/{id}", s.deleteTask)
 	mux.HandleFunc("POST /api/tasks/{id}/restore", s.restoreTask)
 	mux.HandleFunc("POST /api/tasks/{id}/stop", s.stopTask)
+	mux.HandleFunc("POST /api/tasks/{id}/command/leave", s.leaveCommand)
 	mux.HandleFunc("POST /api/tasks/{id}/resume", s.resumeTask)
 	mux.HandleFunc("GET /api/projects/{id}/archived", s.listArchived)
 	mux.HandleFunc("GET /api/projects/{id}/code-files", s.codeFiles)
@@ -390,9 +407,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/library", s.listLibrary)
 	mux.HandleFunc("POST /api/library", s.createLibraryItem)
-	mux.HandleFunc("GET /api/library/registry", s.searchRegistry)
-	mux.HandleFunc("GET /api/library/registry/status", s.registryStatus)
-	mux.HandleFunc("POST /api/library/registry/sync", s.syncRegistry)
+	mux.HandleFunc("GET /api/library/recommended-mcp", s.listRecommendedMCP)
 	mux.HandleFunc("GET /api/library/local-mcp", s.localMCP)
 	mux.HandleFunc("POST /api/library/install-mcp", s.installMCP)
 	mux.HandleFunc("GET /api/library/skills/search", s.searchSkills)
@@ -409,6 +424,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/library/{id}/publish", s.publishLibraryItem)
 	mux.HandleFunc("POST /api/library/{id}/decline", s.declineLibraryItem)
 	mux.HandleFunc("POST /api/library/{id}/unpublish", s.unpublishLibraryItem)
+	mux.HandleFunc("POST /api/library/{id}/go-back", s.goBackLibraryItem)
 	mux.HandleFunc("GET /api/projects/{id}/library", s.listProjectLibrary)
 	mux.HandleFunc("GET /api/projects/{id}/skills", s.projectSkills)
 	mux.HandleFunc("PUT /api/projects/{id}/library/{item}", s.putProjectLibrary)
@@ -480,7 +496,7 @@ func guard(next http.Handler) http.Handler {
 
 func (s *Server) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"name": config.DisplayName, "canPickFolder": s.canPick, "models": models.All, "efforts": models.Efforts, "editors": s.editors(), "os": runtime.GOOS,
-		"version": config.Version, "host": hostname()})
+		"version": config.Version, "host": hostname(), "workspaces": s.dirs.Workspaces})
 }
 
 // hostname: this machine's name, so another HobStack connected through a tunnel can show it.

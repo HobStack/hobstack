@@ -27,3 +27,14 @@ func TestCallNeedCommand(t *testing.T) {
 		t.Fatal(needCommandTool.Description)
 	}
 }
+
+func TestAskPermission(t *testing.T) {
+	for _, c := range []Caller{{HasParent: true, TaskID: 3}, {IsRoot: true}} {
+		if !allowed(c, "ask_permission") {
+			t.Errorf("%+v cannot ask", c)
+		}
+	}
+	if allowed(Caller{BrainstormCardID: 1, BrainstormKind: "answer"}, "ask_permission") {
+		t.Error("brainstorming runs no commands")
+	}
+}

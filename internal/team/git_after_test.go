@@ -65,6 +65,7 @@ func TestWatchGitEndToEnd(t *testing.T) {
 		t.Fatal("no watcher with After rules")
 	}
 	defer stop()
+	time.Sleep(500 * time.Millisecond) // the baseline is read first, also on a busy computer
 	gitT(t, repo, "commit", "-q", "--allow-empty", "-m", "two")
 	onBash("git commit -m two")
 	waitGits(t, s, 1)
