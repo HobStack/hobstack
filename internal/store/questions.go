@@ -14,6 +14,10 @@ const (
 	QuestionDismissed = "dismissed"
 )
 
+// DeployQuestionRun is the run_id of a question that no run asked: HobStack's own, for the address where a deployed
+// project can be tested (team/deployed.go).
+const DeployQuestionRun = "deploy-address"
+
 // Question is a question from an agent to the user (the ask_user tool).
 type Question struct {
 	ID        int64      `json:"id"`

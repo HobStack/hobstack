@@ -25,6 +25,7 @@ type Notifier interface {
 	NoteOnTask(task store.Task, text string) error // a note to the task's assignee on the task; wakes it
 	Kick(projectID int64)                          // the team looks again at the project's tasks
 	NoteToRoot(projectID int64, text string) error // a chat note to the project's root lead (git events with no task); wakes it
+	Deployed(projectID int64, hook string)         // a hook that puts the project in production went through; must not wait
 }
 
 // MaxRunning: at most this many hook commands run at once per project; the rest wait in order.

@@ -53,7 +53,16 @@ the branch pushed to), for New version a **Tag** pattern instead (e.g. `v*`), an
 - What git rules do not see: git run inside a script the agent starts (Before rules read the command line), git in your own
   terminal or editor, and a commit made while one of the folder's After commands still runs. Remote events can lag up to 10 minutes.
 
+## After a deploy
+A command hook that puts the project in production (its name or command says "deploy", or it updates the project on another
+computer over SSH) is known as the deploy. The first time one goes through, the root lead asks you, in Needs you, for the address
+where the live version can be tested, also with Full autonomy; Dismiss = it does not ask again. The answer is kept in the Memory
+tab as `deploy.address` (change it there) and the lead tests the last deploy at it. After each later deploy HobStack opens the
+address by itself; the lead hears of it, and tells you, only when it does not work.
+
 ## Agents and hooks
+Agents know the project's hooks that are on (on tasks and git): what each one does happens by itself, so they do not ask you to
+do it by hand.
 Agents can list hooks, and change them when you ask in chat. A hook an agent wants that runs a command always comes to
 Needs you with the exact command (Approve / Decline), even with Full autonomy.
 

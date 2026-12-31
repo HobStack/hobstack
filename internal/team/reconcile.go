@@ -1037,6 +1037,16 @@ func (t *Team) closeQuestion(id int64, status, answer string) error {
 		t.work.Unlock()
 		return err
 	}
+	next := "" // what the agent does with the answer
+	if q.RunID == store.DeployQuestionRun {
+		if status == store.QuestionDismissed { // HobStack asked, not the agent: nothing to tell it
+			q.Status = status
+			t.emit(q.ProjectID, "question", q)
+			t.work.Unlock()
+			return nil
+		}
+		next = t.keepDeployAddress(q, answer)
+	}
 	a, err := t.st.GetAgent(q.AgentID)
 	if err != nil {
 		t.work.Unlock()
@@ -1061,7 +1071,7 @@ func (t *Team) closeQuestion(id int64, status, answer string) error {
 		q.TaskID = &task.ID
 		msg = fmt.Sprintf("Answer to your question %q: %s\nHobStack moved this conversation to %s (%s): continue the work there. "+
 			"Further questions go with ask_user on the task; replies to the user's comments with mcp__team__comment_task.",
-			short, answer, task.Ref(), task.Title)
+			short, answer, task.Ref(), task.Title) + next
 	}
 	// first the task in the queue, then the message: both under lock, before Kick
 	if err := t.requeueAnswered(q, a); err != nil {

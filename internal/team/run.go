@@ -130,6 +130,12 @@ func (t *Team) startRunOpts(p store.Project, a store.Agent, agents []store.Agent
 			turn += "\n\n" + line
 		}
 	}
+	// what happens by itself here (a handover only saves the lessons)
+	if card == nil && !o.Handover {
+		if block := t.hooksTurn(p); block != "" {
+			turn += "\n\n" + block
+		}
+	}
 	// what is risky here, in words, and how to ask for it (brainstorming runs no commands)
 	if card == nil && slices.Contains(a.Tools, "shell") {
 		if block := t.dangerTurn(p.ID, a.ID, taskID); block != "" {
