@@ -567,3 +567,42 @@ func TestDeletedAgentEndsFollow(t *testing.T) {
 		t.Fatalf("%+v %+v", e.m.Follows(), e.waiting(t))
 	}
 }
+
+// A whole project is followed only when a message of the user asks for it, not on the way of an accepted suggestion.
+func TestFollowProjectOnlyWhenAsked(t *testing.T) {
+	e := newFollowEnv(t)
+	ask := func(role string) error {
+		e.m.mu.Lock()
+		e.m.cur = &run{msgs: []store.AssistantMessage{{Role: role}}}
+		e.m.mu.Unlock()
+		_, err := e.m.followWork(map[string]any{"project": "Fernly"})
+		e.m.mu.Lock()
+		e.m.cur = nil
+		e.m.mu.Unlock()
+		return err
+	}
+	if err := ask("event"); err == nil || !strings.Contains(err.Error(), "name the task") {
+		t.Fatal(err)
+	}
+	if err := ask("user"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What the user wrote through the assistant is not the user talking to the lead.
+func TestUserLastWrote(t *testing.T) {
+	e := newFollowEnv(t)
+	add := func(via string) {
+		if err := e.st.AddMessage(&store.Message{ProjectID: e.p.ID, AgentID: e.lead.ID, Author: store.AuthorUser, Kind: store.KindMsg, Text: "x", Via: via}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("Kai")
+	if at, err := e.st.UserLastWrote(e.p.ID); err != nil || !at.IsZero() {
+		t.Fatal(at, err)
+	}
+	add("")
+	if at, err := e.st.UserLastWrote(e.p.ID); err != nil || at.IsZero() {
+		t.Fatal(at, err)
+	}
+}

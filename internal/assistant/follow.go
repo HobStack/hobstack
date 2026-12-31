@@ -199,10 +199,11 @@ func (m *Manager) factsFor(f store.Follow, src source, items store.FollowItems) 
 	for _, n := range src.snap.Needs {
 		now.Needs = append(now.Needs, needFact{Key: n.Key, Line: n.Line, TaskID: n.TaskID, AgentID: n.AgentID, At: n.At})
 	}
-	if f.Kind == store.FollowProject {
-		return now, nil
-	}
 	var err error
+	if f.Kind == store.FollowProject {
+		now.Wrote, err = m.d.DB.UserLastWrote(src.p.ID)
+		return now, err
+	}
 	join := func(id int64) error {
 		if slices.Contains(items.Tasks, id) {
 			return nil
@@ -423,6 +424,13 @@ func (m *Manager) followTask(t store.Task) (bool, error) {
 	return true, m.addFollow(&store.Follow{ProjectID: t.ProjectID, Kind: store.FollowTask, About: t.Ref() + " " + t.Title}, store.FollowTask, t.ID)
 }
 
+// answersUser: the run that works answers a message of the user (not an Apply, a yes to a suggestion, nor news)
+func (m *Manager) answersUser() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.cur != nil && slices.ContainsFunc(m.cur.msgs, func(msg store.AssistantMessage) bool { return msg.Role == "user" })
+}
+
 // followWork is the follow_work tool: a task, or the whole project when no task is given.
 func (m *Manager) followWork(args map[string]any) (string, error) {
 	if m.prefs().FollowOff {
@@ -449,6 +457,9 @@ func (m *Manager) followWork(args map[string]any) (string, error) {
 			return alreadyFollowed, nil
 		}
 		return fmt.Sprintf("You follow %s now: you are started again when it is done, waits for the user, is stuck or needs them.", t.Ref()) + m.teamNote(p.ID, false), nil
+	}
+	if !m.answersUser() {
+		return "", errors.New("a whole project is followed only when the user asks for it in a message; name the task you want to hear about")
 	}
 	open, err := m.d.DB.OpenFollows(p.ID)
 	if err != nil {

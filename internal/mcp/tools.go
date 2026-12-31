@@ -607,10 +607,10 @@ var assistantTools = []Tool{
 	{
 		Name: "follow_work",
 		Description: "Follows a task, or a whole project: HobStack starts you again when it is done, waits for the user, is stuck or needs " +
-			"them, so you can report. message_agent already follows what it asks for. Changes nothing in the project.",
+			"them, so you can report. message_agent already follows what it asks for. A whole project only when the user asked for it in a message. Changes nothing in the project.",
 		InputSchema: schema([]string{"project"}, map[string]any{
 			"project": str("The project's name or numeric id"),
-			"task":    str("The task's number, e.g. T-12; empty = the whole project"),
+			"task":    str("The task's number, e.g. T-12; empty = the whole project, only when the user asked for that"),
 		}),
 	},
 	{

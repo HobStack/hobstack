@@ -75,7 +75,7 @@ several ("3 things need you · 1 task waits for your OK") open as a list. It goe
   back when your mode allows), at most 5 times before you write again. Everything else waits for your Apply, in every mode.
   Starting a team that you did not ask to start waits for your Apply too.
 - On its page (`#/kai`), **Following** lists what it follows and how it stands ("waiting for Start team", "in review"...); **×**
-  stops following. A follow ends by itself with its work; a followed project stays until you stop it. New chat keeps them.
+  stops following. A follow ends by itself with its work; a followed project stays until you stop it, and it says nothing of it while you talk to the project's lead yourself: the lead tells you. New chat keeps them.
 - Its settings → **Follow work** turns it off (what it follows is kept, paused). Settings → Notifications → **Kai's
   reports** (`#/settings/notifications`) is the system notification when it reported while you were not looking at its chat.
 - When it cannot start (the daily limit, no Claude), the news show in the chat as plain rows, and it gets them with your next message.

@@ -158,3 +158,30 @@ func TestCompareProjectStops(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// The user works with the project's lead themselves: the lead tells them, so the follow says nothing until the next stop.
+func TestCompareProjectUserTalksToLead(t *testing.T) {
+	at := func(sec int) time.Time { return look0.Add(time.Duration(sec) * time.Second) }
+	start := facts{Project: "Fernly", Since: look0, Busy: true, TaskWork: true}
+	seen := baseline(store.FollowProject, start, look0)
+	step := func(sec int, f facts) int {
+		f.Project, f.Since = "Fernly", look0
+		r := compare(store.FollowProject, seen, f, at(sec))
+		seen = r.seen
+		return len(r.news)
+	}
+	need := []needFact{{Key: "q:1", Line: "Mara asks: Blue?", AgentID: 1, At: at(6)}}
+	if n := step(7, facts{Busy: true, TaskWork: true, Wrote: at(5), Needs: need}); n != 0 {
+		t.Fatalf("a question of the lead's own chat: %d news", n)
+	}
+	step(10, facts{Done: 1, Wrote: at(5)})
+	if n := step(80, facts{Done: 1, Wrote: at(5)}); n != 0 {
+		t.Fatalf("stopped: %d news", n)
+	}
+	// work the user did not write about (a recurring task) is told again
+	step(100, facts{Busy: true, TaskWork: true, Done: 1, Wrote: at(5)})
+	step(110, facts{Done: 2, Wrote: at(5)})
+	if n := step(180, facts{Done: 2, Wrote: at(5)}); n != 1 {
+		t.Fatalf("other work: %d news", n)
+	}
+}

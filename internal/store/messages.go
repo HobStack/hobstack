@@ -196,3 +196,13 @@ func (s *Store) LastChatRequest(agentID int64, before time.Time) (Message, bool,
 	}
 	return Message{}, false, nil
 }
+
+// UserLastWrote: when the user last wrote in a chat of the project themselves, not through the assistant; zero = never.
+func (s *Store) UserLastWrote(projectID int64) (time.Time, error) {
+	list, err := s.queryMessages(`id IN (SELECT id FROM messages WHERE project_id = ? AND kind = ? AND author = ? AND via = ''
+		ORDER BY id DESC LIMIT 1)`, projectID, KindMsg, AuthorUser)
+	if err != nil || len(list) == 0 {
+		return time.Time{}, err
+	}
+	return list[0].CreatedAt, nil
+}

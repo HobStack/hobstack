@@ -33,6 +33,7 @@ type facts struct {
 	Messages    []msgFact
 	Tasks       []taskFact // the followed tasks (Top) with their sub-tasks
 	Needs       []needFact // everything in the project's Needs you
+	Wrote       time.Time  // a followed project: when the user last wrote to its lead themselves; zero = never
 }
 
 type msgFact struct {
@@ -80,6 +81,7 @@ type seen struct {
 	Worked    bool      `json:"worked,omitempty"` // a task was worked on since the last "stopped working"
 	Idle      time.Time `json:"idle,omitzero"`    // since when nothing works
 	DoneStart int       `json:"doneStart,omitempty"`
+	Stop      time.Time `json:"stop,omitzero"` // when it last stopped working; zero = not since the follow began
 }
 
 type news struct{ Key, Text string }
@@ -121,10 +123,17 @@ func taskNews(t taskFact, state string) string {
 }
 
 func compare(kind string, prev seen, now facts, at time.Time) lookResult {
-	r := lookResult{seen: seen{Tasks: map[int64]string{}, Failed: map[int64]string{}, Worked: prev.Worked, Idle: prev.Idle, DoneStart: prev.DoneStart}}
+	r := lookResult{seen: seen{Tasks: map[int64]string{}, Failed: map[int64]string{}, Worked: prev.Worked, Idle: prev.Idle, DoneStart: prev.DoneStart, Stop: prev.Stop}}
 	tell := func(key, text string) {
 		r.news = append(r.news, news{key, cut(strings.Join(strings.Fields(text), " "), maxNews)})
 	}
+
+	// the user talks to the lead of the followed project themselves: it tells them in its own chat, a second report is noise
+	last := prev.Stop
+	if last.IsZero() {
+		last = now.Since
+	}
+	direct := kind == store.FollowProject && now.Wrote.After(last)
 
 	open := false // something is still to come
 	tree, agents := map[int64]bool{}, map[int64]bool{}
@@ -181,7 +190,7 @@ func compare(kind string, prev seen, now facts, at time.Time) lookResult {
 			continue
 		}
 		r.seen.Needs = append(r.seen.Needs, n.Key)
-		if !slices.Contains(prev.Needs, n.Key) && !n.old(now.Since) {
+		if !direct && !slices.Contains(prev.Needs, n.Key) && !n.old(now.Since) {
 			tell("need:"+n.Key, n.Line)
 		}
 	}
@@ -213,13 +222,13 @@ func compare(kind string, prev seen, now facts, at time.Time) lookResult {
 	case store.FollowMessage:
 		r.ended = !open && (now.Paused || !now.AgentBusy)
 	case store.FollowProject:
-		stopped(&r, now, at, tell)
+		stopped(&r, now, at, direct, tell)
 	}
 	return r
 }
 
-// stopped: a followed project worked and has been quiet for a minute.
-func stopped(r *lookResult, now facts, at time.Time, tell func(key, text string)) {
+// stopped: a followed project worked and has been quiet for a minute. direct: the user hears it from the lead.
+func stopped(r *lookResult, now facts, at time.Time, direct bool, tell func(key, text string)) {
 	s := &r.seen
 	if now.Busy {
 		s.Idle = time.Time{}
@@ -243,6 +252,8 @@ func stopped(r *lookResult, now facts, at time.Time, tell func(key, text string)
 	if n := now.Done - s.DoneStart; n > 0 {
 		text += ": " + count(n, "task", "tasks") + " done since the last time"
 	}
-	s.Worked, s.DoneStart = false, now.Done
-	tell("stopped", text+".")
+	s.Worked, s.DoneStart, s.Stop = false, now.Done, at
+	if !direct {
+		tell("stopped", text+".")
+	}
 }
