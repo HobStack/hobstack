@@ -3618,14 +3618,15 @@ html[data-remote-view] .tb-row2 { display: none; }
 .wait-x:hover { background: var(--card); color: var(--text); }
 .wait-list { display: grid; gap: 2px; max-height: 210px; overflow-y: auto; padding: 2px 8px 8px 0; }
 .wait-list a { padding: 6px 0 6px 16px; }
-.chat-asks { flex: none; max-height: 45%; overflow-y: auto; display: grid; gap: 10px; padding: 12px max(28px, calc((100% - 860px) / 2)); border-top: 1px solid var(--amber-line); }
-.chat-asks[hidden] { display: none; }
+/* what the lead asks, the last thing in its conversation */
+.chat-asks { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; max-width: 680px; }
+.chat-asks[hidden], .console .chat-asks { display: none; }
 .chat-asks > .need-here { animation: need-here 1.4s ease-out; }
 @keyframes need-here { from { box-shadow: 0 0 0 3px var(--amber); } to { box-shadow: 0 0 0 3px transparent; } }
 @media (prefers-reduced-motion: reduce) { .chat-asks > .need-here { animation: none; outline: 2px solid var(--amber); } }
 @media (max-width: 1000px) {
   .lead-chat .thread { padding: 72px 16px 16px; }
-  .lead-chat .composer, .chat-asks { padding: 10px 16px; }
+  .lead-chat .composer { padding: 10px 16px; }
 }
 
 /* the two ways of working (work-choice.js): the first start, the card on Projects, Settings → Appearance → Layout */

@@ -352,11 +352,12 @@ export async function workspaceView(root, projectId, route) {
   // paths in the chat become links (code files: the explorer at the line, the rest Show in Finder); the server's answers are remembered per chat
   const paths = pathLinker(projectId, () => state.selected, (ref) => toggleExplorer(ref));
   const quick = el("div", { class: "quick-actions" }); // Open T-<nr>, while the agent has a task
-  const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks here, answered here
+  const chatAsks = el("div", { class: "chat-asks", hidden: true }); // on the chat page: what the agent asks, the last thing in the conversation, answered there
+  thread.append(chatAsks);
   const askNodes = new Map(); // key -> its box, kept while the item is open, so a half-typed answer stays
   const writeBox = el("div", { class: "composer" }, replyBar, chips, composer, quick, note);
   const watchOnly = el("div", { class: "chat-watch", hidden: true }); // instead of the field, for an agent that is not a root lead
-  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatAsks, chatShare, watchOnly, writeBox);
+  const chatBox = el("div", { class: "chat" }, threadHint, thread, chatShare, watchOnly, writeBox);
   // @ in a message: the project's code files (paths relative to the selected agent's folder)
   attachMentions(input, chatBox.querySelector(".composer"), async (q) => {
     const agent = state.selected ? `&agent=${state.selected}` : "";
@@ -662,7 +663,7 @@ export async function workspaceView(root, projectId, route) {
     });
   }
 
-  // needBox: the box of a thing that waits on the user, on the board and above the chat's field (kinds: needs-logic.js chatNeeds)
+  // needBox: the box of a thing that waits on the user, on the board and at the end of the chat (kinds: needs-logic.js chatNeeds)
   const agentOf = (id) => state.project.agents.find((a) => a.id === id);
   const needBox = {
     account: accountNode, limit: limitNode, question: questionNode, access: accessNode, agent: agentReqNode,
@@ -673,7 +674,7 @@ export async function workspaceView(root, projectId, route) {
     library: (p) => libraryProposalBox(p, { onDone: reload }),
   };
 
-  // renderChatAsks: on the chat page, all that waits on the user and belongs to no task, above the field (on the
+  // renderChatAsks: on the chat page, all that waits on the user and belongs to no task, after the last message (on the
   // board it is in Needs you). Only the boxes that come or go change, so a typed answer is not lost.
   function renderChatAsks() {
     if (!inChat()) return;
@@ -2177,7 +2178,7 @@ export async function workspaceView(root, projectId, route) {
     state.seen = new Set();
     paths.reset(); // another agent or reloaded chat: the files may have changed
     pager?.close();
-    thread.replaceChildren();
+    for (const n of [...thread.children]) if (n !== chatAsks) n.remove(); // the questions stay, with what is typed in them
     const earlier = data.earlier > 0 && el("button", { type: "button", class: "btn small earlier",
       onclick: () => {
         all = true;
@@ -2197,7 +2198,7 @@ export async function workspaceView(root, projectId, route) {
       });
       checkTop(); // still near the top (short messages): the next part too
     } });
-    if (!data.messages.length) thread.append(el("div", { class: "empty" }, "No messages yet."));
+    if (!data.messages.length) chatAsks.before(el("div", { class: "empty" }, "No messages yet."));
     data.messages.forEach(addMessage);
     mine.start(data);
     atStart();
@@ -2236,9 +2237,7 @@ export async function workspaceView(root, projectId, route) {
     }
     thread.querySelector(".empty")?.remove();
     const node = newNode(m);
-    const live = thread.querySelector(".live");
-    if (live) thread.insertBefore(node, live); // the live block stays last
-    else thread.append(node);
+    (thread.querySelector(":scope > .live") || chatAsks).before(node); // the live block and the questions stay last
     scrollDown();
   }
 
@@ -2548,7 +2547,7 @@ export async function workspaceView(root, projectId, route) {
     }, "Stop");
     const head = el("div", { class: "live-head" }, el("span", { class: "typing-dots", "aria-hidden": "true" }, el("i"), el("i"), el("i")), label, el("span", { class: "live-hook", hidden: true }), stopBtn);
     const box = el("div", { class: "live" }, head);
-    thread.append(box);
+    chatAsks.before(box);
     renderLiveHook();
     scrollDown();
     // a run that answers the user's comment on a task: its answer goes on the task, so the chat shows only this line

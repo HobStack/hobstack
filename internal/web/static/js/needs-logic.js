@@ -28,7 +28,7 @@ function accessText(r) {
 
 // needRows: one project's rows, in the board's order: account, usage limit, questions, fill-ins, stuck, access, agent
 // requests, MCP, hooks, mods, work, Library. Each row: { key, text, href? } (href: the task's window for a row about a task;
-// the others are settled in Needs you on the board, or above the field of the project's chat; lead = the root lead that asks, when one does).
+// the others are settled in Needs you on the board, or at the end of the project's chat; lead = the root lead that asks, when one does).
 // proposalKey: a Library proposal, or a published tool's new version that waits (as in notify_source.go)
 export const proposalKey = (it) => it.update ? `lu:${it.update.id}` : `l:${it.id}`;
 
@@ -120,7 +120,7 @@ export function projectLink(p) {
   return p.remote ? `#/m/${p.remote.machineId}/p/${p.id}` : `#/p/${p.id}`;
 }
 
-// chatNeeds: what waits in the project (GET /api/projects/{id}) with no task of its own, answered above the field of a lead's chat:
+// chatNeeds: what waits in the project (GET /api/projects/{id}) with no task of its own, answered at the end of a lead's chat:
 // [{ need: the key of its row in Needs you, key: redrawn when it changes, kind, item }]. A lead's own request shows only in its chat,
 // the rest (its team's, the project's) in every lead's.
 export function chatNeeds(p, leadId) {

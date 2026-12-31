@@ -8,7 +8,7 @@ dropdown to switch to another root lead (when there are several). Pressing Enter
 In the **Assistant** layout (Settings → Appearance → Layout → How you work) a lead's chat is a page of its own
 (`#/p/{project}/chat/{agent}`, the project's **Chat** section, or the lead's tab): the project's work is on the right (» **Minimize** turns it into a strip of icons with counts, on Kai's page too; an icon lists its section in a popup at the left, « opens the column again), the
 button with the agent's picture and name, in the middle above the messages, opens a menu (New chat, context, Change avatar…, the other root leads when
-there are any, Manage team…), and all that waits for you there and belongs to no task (questions, approvals, hooks, new agents, MCP servers, work asked by a linked project) is answered above the field. A text you did not send waits
+there are any, Manage team…), and all that waits for you there and belongs to no task (questions, approvals, hooks, new agents, MCP servers, work asked by a linked project) is the last thing in the conversation and is answered there. A text you did not send waits
 with its agent until HobStack is reloaded.
 
 **Watch live** on a task opens the working agent's **Activity**: its live output, only to read (**Write to <lead>** takes you to the lead).
@@ -48,7 +48,7 @@ Nothing pops up while you are reading that chat. A lead also takes a time ("remi
   ⌘-click shows it in Finder.
 - The name of another HobStack project in a message (written exactly, e.g. Billing Service) is a link: click it to open
   that project. The project you are in is not linked. This also works in reports, descriptions and Kai's answers.
-- Questions an agent asks you are in Needs you, not in the chat (on the chat page also above the field).
+- Questions an agent asks you are in Needs you, not in the chat (on the chat page also at the end of the conversation).
 
 ## Common problems
 - "The team is paused: agents answer your messages but don't pick up tasks until you start it.": press Start team.
