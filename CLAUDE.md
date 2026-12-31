@@ -608,6 +608,7 @@ Done (Finder in front): on macOS the folders / files opened from HobStack (the l
 through opener.Native = cmd/hobstack/finder_darwin.go: NSWorkspace (openURLs with activates / activateFileViewerSelectingURLs)
 after yieldActivationToApplication to Finder (macOS 14+). With `open` from the background Finder became active, but its window
 stayed under the HobStack window. Without cgo / on other systems: the system commands, as before.
+A file whose app is a browser opens in the user's default browser (opener.Browser, macOS): Edge takes .webm / .svg over when it is installed.
 Done (Windows window at DPI scale): everything looked small at 125% / 150% because go-webview2 v1.0.23
 (ICoreWebView2Controller3.PutRasterizationScale) sends a pointer instead of a double, and Embed turns off scale detection
 (raw pixels), so the page stayed at 1.0. window_windows.go putRasterScale calls the vtbl directly with
