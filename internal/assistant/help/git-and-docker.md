@@ -1,7 +1,7 @@
 # Git and Docker bar
 A thin bar at the bottom of every section of a project shows each folder's git branch and its Docker services; click a part for a panel with actions.
 
-Open it: it is on every project page (`#/p/{project}/tasks` and the other sections). It hides when no folder is a git repository and none has a compose file.
+Open it: it is on every project page (`#/p/{project}/tasks` and the other sections). It hides when no folder is a git repository, none has a compose file and there is no terminal (the **>_ Terminal** button at its right end: see Terminal).
 With several folders, each folder has its own segment, labeled with the folder's name.
 
 ## The bar

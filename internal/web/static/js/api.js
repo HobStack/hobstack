@@ -5,11 +5,12 @@ import { projectsChanged } from "./project-cache.js";
 // The server requires Content-Type: application/json on any request that is not GET
 // (even without a body), as protection against cross-site requests.
 // signal (optional, AbortController) cancels the request: fetch then throws an AbortError.
+// headers (optional): more request headers.
 // The thrown error also has status (the HTTP code) and data (the JSON body), for whoever needs them.
-export async function api(path, { method = "GET", body, signal } = {}) {
+export async function api(path, { method = "GET", body, signal, headers } = {}) {
   const res = await fetch(path, {
     method,
-    headers: method === "GET" ? {} : { "Content-Type": "application/json" },
+    headers: { ...(method === "GET" ? {} : { "Content-Type": "application/json" }), ...headers },
     body: body ? JSON.stringify(body) : undefined,
     signal,
   });

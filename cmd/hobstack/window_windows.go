@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -39,8 +40,9 @@ var windowShim string
 // windowHooks: set by main before the first showWindow.
 var windowHooks struct {
 	sync.Mutex
-	root   string // data folder (app.json; WebView2 in <data>/webview2)
-	reopen func()
+	root        string // data folder (app.json; WebView2 in <data>/webview2)
+	terminalKey string // for the page: window.hobstackApp.terminalKey
+	reopen      func()
 }
 
 var (
@@ -342,7 +344,10 @@ func (t *winThread) run() {
 			_ = s6.PutIsSwipeNavigationEnabled(false)
 		}
 	}
-	web.Init(windowShim)
+	windowHooks.Lock()
+	key := windowHooks.terminalKey
+	windowHooks.Unlock()
+	web.Init(strings.Replace(windowShim, "__TERMINAL_KEY__", key, 1))
 	if ctl := web.GetController(); ctl != nil {
 		_ = ctl.PutZoomFactor(clampZoom(prefs.Zoom))
 		if c3 := ctl.GetICoreWebView2Controller3(); c3 != nil {

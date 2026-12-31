@@ -10,8 +10,8 @@ Open it: Settings → Updates (`#/settings/updates`). The badge on the top bar (
   agents to finish before restarting. The page reloads by itself.
 - Settings → Updates: the running version, **Check now**, **Release notes**, **Update automatically**, and a
   Skipped version with **Don't skip**.
-- **Update automatically**: when a new version is out and no agent has worked for 5 minutes, HobStack installs it and
-  restarts. The badge reads "vX installs when idle".
+- **Update automatically**: when a new version is out and no agent or terminal command has run for 5 minutes, HobStack
+  installs it and restarts. The badge reads "vX installs when idle".
 
 ## What the badge means
 - "vX available": a new version; click to update.

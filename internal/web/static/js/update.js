@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { el, toast, setTopbarExtra } from "./ui.js";
 import { renderMarkdown } from "./md.js";
+import { confirmDialog } from "./dialog.js";
 import { settingRow, toggle, sectionHead } from "./app-settings.js";
 
 // update.js: the HobStack versions from GitHub Releases. When a new version exists, on entering the app
@@ -127,6 +128,11 @@ function maybeAutoOpen() {
 async function act(path) {
   try {
     const before = status && status.current;
+    if (path === "/api/update") {
+      const n = (await api("/api/update")).terminals;
+      if (n && !(await confirmDialog("The restart stops what runs in them.",
+        { title: `${n} terminal${n === 1 ? " has a command" : "s have commands"} running. Update anyway?`, ok: "Update anyway", danger: true }))) return;
+    }
     status = await api(path, { method: "POST" });
     if (path === "/api/update") {
       startedFrom = before || "?";

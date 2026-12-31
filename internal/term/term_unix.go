@@ -12,7 +12,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const Supported = true
+func Supported() bool { return true }
+
+// Build: the Windows build number; 0 here.
+func Build() int { return 0 }
 
 type unixPTY struct {
 	*os.File // the terminal's own side: read = output, write = keys

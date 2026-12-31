@@ -8,8 +8,9 @@ import "sync"
 
 var windowHooks struct {
 	sync.Mutex
-	root   string
-	reopen func()
+	root        string
+	terminalKey string // no window: nobody gets it
+	reopen      func()
 }
 
 // empty reason: without a window on this platform, Settings shows no choice at all (Reason is for a real error)

@@ -5,7 +5,8 @@
 (() => {
   // only the main page: an iframe (the HTML preview from the explorer) does not talk to the window
   if (window.top !== window) return;
-  window.hobstackApp = { platform: "windows" };
+  // the key is put by Go (window_windows.go); terminal.js takes it and removes it from here
+  window.hobstackApp = { platform: "windows", terminalKey: "__TERMINAL_KEY__" };
 
   // the mouse's back / forward side buttons do not navigate the window (an app, not a browser)
   for (const type of ["mouseup", "mousedown", "auxclick"]) {

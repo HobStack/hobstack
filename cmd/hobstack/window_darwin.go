@@ -30,6 +30,7 @@ static int hsTerminating;      // applicationShouldTerminate returned NSTerminat
 @property (strong) NSWindow *window;
 @property (strong) WKWebView *web;
 @property (copy) NSString *origin;
+@property (copy) NSString *terminalKey;
 @end
 
 static NSString *hsOriginOf(NSURL *u) {
@@ -119,7 +120,9 @@ static NSMenuItem *hsItem(NSString *title, SEL action, NSString *key, id target)
 	[self.window setFrame:frame display:NO];
 
 	WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
-	WKUserScript *mark = [[WKUserScript alloc] initWithSource:@"window.hobstackApp={platform:\"darwin\"};"
+	// terminalKey: what the terminal panel needs (internal/web/api_term.go); terminal.js takes it and removes it from here
+	NSString *app = [NSString stringWithFormat:@"window.hobstackApp={platform:\"darwin\",terminalKey:\"%@\"};", self.terminalKey];
+	WKUserScript *mark = [[WKUserScript alloc] initWithSource:app
 		injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
 	[cfg.userContentController addUserScript:mark];
 	self.web = [[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:cfg];
@@ -314,14 +317,16 @@ static void hsSetDockIcon(const void *data, int n) {
 }
 
 // // hash: the fragment to open in the already loaded window ("#/p/3", checked in Go by windowHash; "" = nothing)
-static void hsShowWindow(const char *url, const char *origin, const char *hash, double x, double y, double w, double h, double zoom) {
+static void hsShowWindow(const char *url, const char *origin, const char *hash, const char *termKey, double x, double y, double w, double h, double zoom) {
 	NSString *u = [NSString stringWithUTF8String:url]; // copies, before dispatch (C.free after the call)
 	NSString *o = [NSString stringWithUTF8String:origin];
 	NSString *hs = [NSString stringWithUTF8String:hash];
+	NSString *key = [NSString stringWithUTF8String:termKey];
 	dispatch_async(dispatch_get_main_queue(), ^{
 		if (hsCtl == nil) hsCtl = [HSWindowCtl new];
 		BOOL loaded = hsCtl.window != nil;
 		hsCtl.origin = o;
+		hsCtl.terminalKey = key;
 		NSRect frame = [hsCtl initialFrameX:x y:y w:w h:h];
 		[hsCtl showURL:u frame:frame zoom:zoom];
 		if (loaded && hs.length > 0) {
@@ -354,8 +359,9 @@ import (
 // // windowHooks: main sets them before the first showWindow.
 var windowHooks struct {
 	sync.Mutex
-	root   string // data folder (app.json: size, position, zoom)
-	reopen func() // click on the Dock / HobStack.app opened again
+	root        string // data folder (app.json: size, position, zoom)
+	terminalKey string // for the page: window.hobstackApp.terminalKey
+	reopen      func() // click on the Dock / HobStack.app opened again
 }
 
 func windowAvailable() (bool, string) { return true, "" }
@@ -373,7 +379,7 @@ var dockIconPNG []byte
 // // switches to it. Safe from any goroutine.
 func showWindow(rawURL string) {
 	windowHooks.Lock()
-	root := windowHooks.root
+	root, termKey := windowHooks.root, windowHooks.terminalKey
 	windowHooks.Unlock()
 	var p appprefs.Prefs
 	if root != "" {
@@ -387,11 +393,12 @@ func showWindow(rawURL string) {
 	if u, err := url.Parse(rawURL); err == nil {
 		origin = u.Scheme + "://" + u.Host
 	}
-	cu, co, ch := C.CString(rawURL), C.CString(origin), C.CString(windowHash(rawURL))
+	cu, co, ch, ck := C.CString(rawURL), C.CString(origin), C.CString(windowHash(rawURL)), C.CString(termKey)
+	defer C.free(unsafe.Pointer(ck))
 	defer C.free(unsafe.Pointer(cu))
 	defer C.free(unsafe.Pointer(co))
 	defer C.free(unsafe.Pointer(ch))
-	C.hsShowWindow(cu, co, ch, C.double(x), C.double(y), C.double(w), C.double(h), C.double(clampZoom(p.Zoom)))
+	C.hsShowWindow(cu, co, ch, ck, C.double(x), C.double(y), C.double(w), C.double(h), C.double(clampZoom(p.Zoom)))
 }
 
 // // windowOpen: the window is on screen (for the restart after an update: we reopen it).

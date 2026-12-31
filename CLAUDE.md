@@ -19,7 +19,7 @@ The author is a senior PHP/Laravel developer, a beginner in Go: simple, idiomati
 - Permissions only from the app: inline --settings + --setting-sources user + --permission-mode dontAsk (without it, in -p a tool
   that is not allowed blocks the run forever, verified with claude 2.1.285); fixed deny on TaskCreate/TodoWrite/Agent; risky actions (git push, sudo, rm -rf...) come from the command rules (Settings + project, Allow/Ask/Block).
 - The app's name is config.AppName ("hobstack", shown as config.DisplayName "HobStack"), easy to change.
-- Live output through SSE (not websockets). UI: HTML + vanilla JS, embedded with `embed`.
+- Live output through SSE (not websockets; the terminal panel is the one exception). UI: HTML + vanilla JS, embedded with `embed`.
   The project's stream sends a ping every 15 s as an event ({"type":"ping"}, not a comment); workspace.js reopens it
   and reloads everything (resync) after 45 s with nothing (also checked on visibilitychange / online). A subscriber with a full buffer is
   removed by events.Hub (channel closed, the stream ends, the browser reconnects), no longer losing events silently.
@@ -51,6 +51,7 @@ an area, read its file; a feature that crosses areas: read each one. To find som
 | [navigation-and-ui](docs/features/navigation-and-ui.md) | top bar, Cmd+K, project tabs, avatars, dialogs, onboarding | web/static/js |
 | [themes-and-mods](docs/features/themes-and-mods.md) | themes and layouts, mods, examples (contracts: docs/themes.md, docs/mods.md) | themes, mods, gallery |
 | [git-and-docker](docs/features/git-and-docker.md) | the status bar at the bottom of a project | devstate |
+| [terminal](docs/features/terminal.md) | the user's shell in a panel above that bar, only in the app window | term |
 | [remote-machines](docs/features/remote-machines.md) | Settings > Machines, tunnels, remote projects | remote |
 | [desktop-and-updates](docs/features/desktop-and-updates.md) | app window, tray / menu bar, notifications, logs, feedback, releases, signing, in-app update | cmd/hobstack, selfupdate, claudecli, notify, autostart, appprefs |
 | [demo-kits](docs/features/demo-kits.md) | isolated demo instances in .demo/, landing page shots, README pictures | .demo |

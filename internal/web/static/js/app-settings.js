@@ -61,10 +61,13 @@ export function generalSettings() {
     try {
       await api("/api/app/quit", { method: "POST", body: { force } });
     } catch (err) {
-      if (err.status === 409 && err.data && err.data.running) {
-        const n = err.data.running;
-        if (await confirmDialog(`Their tasks go back to Queued and continue the next time HobStack starts.`,
-          { title: `${n} agent${n === 1 ? " is" : "s are"} working right now. Quit anyway?`, ok: "Quit anyway", danger: true })) quit(true);
+      if (err.status === 409 && err.data && (err.data.running || err.data.terminals)) {
+        const n = err.data.running, t = err.data.terminals;
+        const terms = t ? `${t} terminal${t === 1 ? " has a command" : "s have commands"} running` : "";
+        const text = [n && "The agents' tasks go back to Queued and continue the next time HobStack starts.", t && n && `${terms}; quitting stops what runs there.`,
+          t && !n && "Quitting stops what runs in them."].filter(Boolean).join(" ");
+        if (await confirmDialog(text,
+          { title: `${n ? `${n} agent${n === 1 ? " is" : "s are"} working right now` : terms}. Quit anyway?`, ok: "Quit anyway", danger: true })) quit(true);
         return;
       }
       toast(err.message);

@@ -87,8 +87,9 @@ func (s *Server) quitApp(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if n := max(s.runs.ActiveCount(), s.team.ActiveCount()); n > 0 && !in.Force {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": "agents are running", "running": n})
+	n, terms := max(s.runs.ActiveCount(), s.team.ActiveCount()), s.BusyTerminals()
+	if n+terms > 0 && !in.Force {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "agents or terminal commands are running", "running": n, "terminals": terms})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

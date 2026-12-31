@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -463,7 +464,14 @@ func start(args []string) error {
 		active := func() int { return max(mgr.ActiveCount(), tm.ActiveCount()) }
 		var upd *selfupdate.Updater
 		upd = selfupdate.New(exe, selfupdate.Options{Repo: config.UpdateRepo, Version: config.Version}, selfupdate.Deps{
-			Active:  active,
+			Active: func() int {
+				// the automatic update also waits for the commands in the user's terminals; for a manual one the
+				// page has asked (a dev server left running there would hold it forever)
+				if upd.Status().Auto {
+					return active() + webSrv.BusyTerminals()
+				}
+				return active()
+			},
 			Hold:    tm.Hold,
 			Backup:  st.Backup,
 			Backups: filepath.Join(paths.Root, "backups"),
@@ -484,8 +492,8 @@ func start(args []string) error {
 		webSrv.SetUpdater(upd, ctx, autoOK)
 		go checkUpdates(ctx, upd)
 		if autoOK {
-			// a hook command that is running counts as work: the update waits for it
-			go autoUpdate(ctx, upd, paths.Root, func() int { return active() + hookMgr.Busy() })
+			// a hook command or one in a terminal counts as work: the update waits for it
+			go autoUpdate(ctx, upd, paths.Root, func() int { return active() + hookMgr.Busy() + webSrv.BusyTerminals() })
 		}
 		// this version has started: the binary from before the update (.prev) is no longer needed, only the current one stays.
 		// Only for release versions: local builds keep the .prev made by hand.
@@ -520,8 +528,11 @@ func start(args []string) error {
 
 	// Windows: the icon next to the clock (click = open, menu Open / Quit); removed on shutdown and before restart
 	// own window (macOS): size / position from app.json; click on the Dock reopens it
+	// the terminal panel answers only to the window's page, which gets this key (internal/web/api_term.go)
+	termKey := rand.Text()
+	webSrv.SetTerminalKey(termKey)
 	windowHooks.Lock()
-	windowHooks.root = paths.Root
+	windowHooks.root, windowHooks.terminalKey = paths.Root, termKey
 	windowHooks.reopen = func() { openUI(paths.Root, url) }
 	windowHooks.Unlock()
 	winOK, winReason := windowAvailable()

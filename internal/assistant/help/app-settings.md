@@ -12,7 +12,7 @@ Updates (`#/settings/updates`). A project's own settings are on the project (see
 - **Floating button on the desktop** (macOS): a round HobStack button above all windows.
 - **Feedback**: Ask for feedback every week, Send feedback…, Report a bug… (opens a GitHub issue; "Include the recent
   HobStack log" adds the redacted log, Show log file reveals the whole file).
-- **Quit HobStack**: stops the app and every agent; tasks in progress go back to Queued.
+- **Quit HobStack**: stops the app and every agent; tasks in progress go back to Queued. It asks first when agents work or a command runs in a terminal.
 - **Log**: the path of hobstack.log.
 
 ## Interface

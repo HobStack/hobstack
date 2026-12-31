@@ -1,11 +1,19 @@
 // terminal.js: the terminal panel above the project's status bar: the user's own shell in a project folder, one tab per
 // shell. The shells live in the server (internal/term), so they keep running while the user is on another page or tab;
 // this page draws them with xterm.js (vendor/xterm, loaded on the first open) over a WebSocket (internal/web/api_term.go).
+// Only in the app's own window: it gives the page a key that the server asks for (an agent's curl does not have it).
 import { api } from "./api.js";
 import { el, toast } from "./ui.js";
 import { confirmDialog } from "./dialog.js";
 import { devIcon } from "./devbar.js";
 import { EMBEDDED } from "./embed.js";
+
+// taken at load, before any mod runs, and removed from the global: only this module has it. "" = in a browser, no terminal
+const APP_KEY = window.hobstackApp?.terminalKey || "";
+if (window.hobstackApp) delete window.hobstackApp.terminalKey;
+
+// call: a request to the terminal routes, with the key
+const call = (path, opts = {}) => api(path, { ...opts, headers: { "X-HobStack-Terminal": APP_KEY } });
 
 const HEIGHT_KEY = "hobstack-term-height";
 const OPEN_KEY = (pid) => `hobstack-term-open-${pid}`; // the shown terminal's id while the panel is open
@@ -69,6 +77,7 @@ export function mountTerminal({ projectId, folders }) {
   let current = null;
   let gone = false;
   let opening = false;
+  let windowsBuild = 0;
 
   // ---------- one terminal ----------
   // fresh: just started here, so the replay is its first output and the questions in it (e.g. "where is the cursor?")
@@ -79,7 +88,8 @@ export function mountTerminal({ projectId, folders }) {
     const node = el("div", { class: "term-screen", hidden: true });
     screens.append(node);
     const term = new Terminal({ fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--mono").trim() || "monospace",
-      fontSize: 13, lineHeight: 1.2, scrollback: 5000, cursorBlink: true, macOptionIsMeta: false, minimumContrastRatio: 4.5, theme: themeColors() });
+      fontSize: 13, lineHeight: 1.2, scrollback: 5000, cursorBlink: true, macOptionIsMeta: false, minimumContrastRatio: 4.5, theme: themeColors(),
+      windowsPty: windowsBuild ? { backend: "conpty", buildNumber: windowsBuild } : undefined });
     const fit = new FitAddon();
     term.loadAddon(fit);
     const v = { id: info.id, folderId: info.folderId, node, term, fit, ws: null, answers: fresh, tries: 0 };
@@ -98,7 +108,7 @@ export function mountTerminal({ projectId, folders }) {
   }
 
   function connect(v) {
-    const ws = new WebSocket(`ws://${location.host}${base}/${v.id}/ws`);
+    const ws = new WebSocket(`ws://${location.host}${base}/${v.id}/ws`, ["hobstack-terminal", APP_KEY]);
     ws.binaryType = "arraybuffer";
     v.ws = ws;
     let first = true;
@@ -117,7 +127,7 @@ export function mountTerminal({ projectId, folders }) {
       if (++v.tries > 5) { v.term.write("\r\n\x1b[31m[disconnected]\x1b[0m\r\n"); return; }
       await new Promise((ok) => setTimeout(ok, 400 * v.tries));
       if (gone || !views.includes(v)) return;
-      const list = await api(base).catch(() => null);
+      const list = await call(base).catch(() => null);
       if (gone || !views.includes(v)) return;
       if (list && !list.terminals.some((t) => t.id === v.id)) { drop(v); return; }
       v.answers = false;
@@ -170,10 +180,10 @@ export function mountTerminal({ projectId, folders }) {
 
   async function end(v, name) {
     try {
-      const { terminals } = await api(base);
+      const { terminals } = await call(base);
       const info = terminals.find((t) => t.id === v.id);
       if (info?.busy && !(await confirmDialog(`A command is still running in ${name}. Close the terminal and stop it?`, { ok: "Close", danger: true }))) return;
-      if (info) await api(`${base}/${v.id}`, { method: "DELETE" });
+      if (info) await call(`${base}/${v.id}`, { method: "DELETE" });
     } catch (err) {
       if (err.status !== 404) { toast(err.message); return; }
     }
@@ -194,7 +204,7 @@ export function mountTerminal({ projectId, folders }) {
     opening = true;
     try {
       await loadXterm();
-      const info = await api(base, { method: "POST", body: { folderId, cols: current?.term.cols || 80, rows: current?.term.rows || 24 } });
+      const info = await call(base, { method: "POST", body: { folderId, cols: current?.term.cols || 80, rows: current?.term.rows || 24 } });
       const v = await addView(info, true);
       if (v) show(v);
     } catch (err) {
@@ -216,7 +226,7 @@ export function mountTerminal({ projectId, folders }) {
     setHeight(Number(read(HEIGHT_KEY)) || 280);
     if (current) { show(current, focus); return; }
     try {
-      const { terminals } = await api(base);
+      const { terminals } = await call(base);
       for (const t of terminals) if (!views.some((v) => v.id === t.id)) await addView(t, false);
     } catch (err) { toast(err.message); }
     if (gone || panel.hidden) return;
@@ -262,8 +272,9 @@ export function mountTerminal({ projectId, folders }) {
   document.addEventListener("pointerdown", onDown, true);
 
   // init: once the project is known. Not inside another machine's frame, nor where the server has no terminal.
-  if (!EMBEDDED) api(base).then((r) => {
+  if (APP_KEY && !EMBEDDED) call(base).then((r) => {
     if (gone || !r.supported) return;
+    windowsBuild = r.windowsBuild;
     button.hidden = false;
     const was = read(OPEN_KEY(projectId));
     if (was) open(was, false);

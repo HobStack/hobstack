@@ -25,10 +25,11 @@ type updateView struct {
 	AutoSupported bool              `json:"autoSupported"` // false on local builds
 	Skipped       string            `json:"skipped"`       // "Skip this version"
 	AutoUpdated   *appprefs.Updated `json:"autoUpdated,omitempty"`
+	Terminals     int               `json:"terminals"` // terminals with a command running: the restart stops them
 }
 
 func (s *Server) updateState() updateView {
-	v := updateView{Status: s.updater.Status(), AutoSupported: s.autoUpdateOK}
+	v := updateView{Status: s.updater.Status(), AutoSupported: s.autoUpdateOK, Terminals: s.BusyTerminals()}
 	if root := s.prefsRoot(); root != "" {
 		p := appprefs.Load(root)
 		v.AutoUpdate, v.Skipped, v.AutoUpdated = p.AutoUpdateOn(), p.SkipVersion, p.AutoUpdated

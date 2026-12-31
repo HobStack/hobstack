@@ -2,10 +2,12 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -16,16 +18,46 @@ import (
 
 // The terminal panel (static/js/terminal.js, internal/term): the user's shell in a project's folder. The keys and the
 // output go over a WebSocket, the only one in the app (the rest is SSE + POST): one request per key would lag.
+//
+// Only the app's own window may use it. The API has no sign-in, so whatever runs on this computer can call it, also an
+// agent with curl, which would get a shell past the project's command rules. The window gives its page a key made at
+// this start (cmd/hobstack); it is never in an HTTP answer, in a file or in an environment. No key = no terminal.
+
+const (
+	termKeyHeader = "X-HobStack-Terminal"
+	termProtocol  = "hobstack-terminal" // the WebSocket cannot send headers: it offers this protocol and the key as a second one
+)
+
+// SetTerminalKey enables the terminal for the pages that know key ("" = nobody).
+func (s *Server) SetTerminalKey(key string) { s.termKey = key }
+
+func (s *Server) termKeyOK(key string) bool {
+	return s.termKey != "" && subtle.ConstantTimeCompare([]byte(key), []byte(s.termKey)) == 1
+}
+
+// termGuard refuses a request without the window's key.
+func (s *Server) termGuard(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.termKeyOK(r.Header.Get(termKeyHeader)) {
+			writeErr(w, http.StatusForbidden, "the terminal works only in the HobStack window")
+			return
+		}
+		next(w, r)
+	}
+}
 
 func (s *Server) termRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/projects/{id}/terminals", s.listTerminals)
-	mux.HandleFunc("POST /api/projects/{id}/terminals", s.openTerminal)
-	mux.HandleFunc("DELETE /api/projects/{id}/terminals/{term}", s.closeTerminal)
+	mux.HandleFunc("GET /api/projects/{id}/terminals", s.termGuard(s.listTerminals))
+	mux.HandleFunc("POST /api/projects/{id}/terminals", s.termGuard(s.openTerminal))
+	mux.HandleFunc("DELETE /api/projects/{id}/terminals/{term}", s.termGuard(s.closeTerminal))
 	mux.HandleFunc("GET /api/projects/{id}/terminals/{term}/ws", s.attachTerminal)
 }
 
 // CloseTerminals ends the shells, at shutdown.
 func (s *Server) CloseTerminals() { s.terms.CloseAll() }
+
+// BusyTerminals: how many run a command now (the automatic update waits for them).
+func (s *Server) BusyTerminals() int { return s.terms.Busy() }
 
 func (s *Server) listTerminals(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
@@ -33,7 +65,7 @@ func (s *Server) listTerminals(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"supported": term.Supported, "terminals": s.terms.List(id)})
+	writeJSON(w, http.StatusOK, map[string]any{"supported": term.Supported(), "windowsBuild": term.Build(), "terminals": s.terms.List(id)})
 }
 
 // termSize: a sane size, whatever the page sends.
@@ -111,11 +143,16 @@ func (s *Server) attachTerminal(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "origin required")
 		return
 	}
+	offered := strings.Split(r.Header.Get("Sec-WebSocket-Protocol"), ",")
+	if len(offered) != 2 || !s.termKeyOK(strings.TrimSpace(offered[1])) {
+		writeErr(w, http.StatusForbidden, "the terminal works only in the HobStack window")
+		return
+	}
 	t := s.terminal(w, r)
 	if t == nil {
 		return
 	}
-	c, err := websocket.Accept(w, r, nil)
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{termProtocol}})
 	if err != nil {
 		return // Accept has answered
 	}

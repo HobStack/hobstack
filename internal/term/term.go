@@ -9,6 +9,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -114,8 +117,8 @@ func (s *Session) run(m *Manager) {
 	case <-read:
 	case <-time.After(200 * time.Millisecond):
 	}
+	m.remove(s) // first: List and Busy must not ask a closed terminal
 	s.pty.Close()
-	m.remove(s)
 	s.mu.Lock()
 	s.ended = true
 	for c := range s.subs {
@@ -209,6 +212,19 @@ func (m *Manager) List(projectID int64) []Info {
 	return list
 }
 
+// Busy counts the terminals with a command running, in every project: a restart would stop them.
+func (m *Manager) Busy() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, s := range m.sessions {
+		if s.pty.Busy() {
+			n++
+		}
+	}
+	return n
+}
+
 func (m *Manager) remove(s *Session) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -235,10 +251,17 @@ func (m *Manager) CloseAll() {
 
 // shellEnv is HobStack's environment plus what a terminal program sets.
 func shellEnv() []string {
-	env := append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=HobStack")
-	// started from Finder there is no locale, and the shell would break non-ASCII text
-	if os.Getenv("LC_ALL") == "" && os.Getenv("LC_CTYPE") == "" && os.Getenv("LANG") == "" {
-		env = append(env, "LANG=en_US.UTF-8")
+	set := []string{"COLORTERM=truecolor", "TERM_PROGRAM=HobStack"}
+	if runtime.GOOS != "windows" {
+		set = append(set, "TERM=xterm-256color")
+		// started from Finder there is no locale, and the shell would break non-ASCII text
+		if os.Getenv("LC_ALL") == "" && os.Getenv("LC_CTYPE") == "" && os.Getenv("LANG") == "" {
+			set = append(set, "LANG=en_US.UTF-8")
+		}
 	}
-	return env
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(set, func(s string) bool { n, _, _ := strings.Cut(s, "="); return strings.EqualFold(n, name) })
+	})
+	return append(env, set...)
 }

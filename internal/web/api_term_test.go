@@ -3,9 +3,11 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -21,11 +23,40 @@ func TestTerminal(t *testing.T) {
 	t.Cleanup(e.srv.CloseTerminals)
 	p := e.createProject(t, t.TempDir())
 	base := fmt.Sprintf("/api/projects/%d/terminals", p.ID)
+	const key = "WINDOWKEY"
+	do := func(method, path, k string, body any) (int, []byte) {
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest(method, e.ts.URL+path, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		if k != "" {
+			req.Header.Set("X-HobStack-Terminal", k)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, raw
+	}
 
-	if code, _ := e.do(t, "POST", base, map[string]any{"folderId": 9999}); code != 400 {
+	// without a window nobody has a terminal; with one, only who knows its key (not an agent's curl)
+	if code, _ := do("POST", base, "", map[string]any{}); code != 403 {
+		t.Errorf("no key set: %d, want 403", code)
+	}
+	e.srv.SetTerminalKey(key)
+	for _, k := range []string{"", "wrong"} {
+		for _, method := range []string{"GET", "POST"} {
+			if code, _ := do(method, base, k, map[string]any{}); code != 403 {
+				t.Errorf("%s with key %q: %d, want 403", method, k, code)
+			}
+		}
+	}
+
+	if code, _ := do("POST", base, key, map[string]any{"folderId": 9999}); code != 400 {
 		t.Errorf("another project's folder: %d, want 400", code)
 	}
-	code, raw := e.do(t, "POST", base, map[string]any{"cols": 80, "rows": 24})
+	code, raw := do("POST", base, key, map[string]any{"cols": 80, "rows": 24})
 	if code != 201 {
 		t.Fatalf("open: %d %s", code, raw)
 	}
@@ -34,12 +65,12 @@ func TestTerminal(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	dial := func(origin string) (*websocket.Conn, int) {
+	dial := func(origin, k string) (*websocket.Conn, int) {
 		h := http.Header{}
 		if origin != "" {
 			h.Set("Origin", origin)
 		}
-		c, res, err := websocket.Dial(ctx, e.ts.URL+base+"/"+info.ID+"/ws", &websocket.DialOptions{HTTPHeader: h})
+		c, res, err := websocket.Dial(ctx, e.ts.URL+base+"/"+info.ID+"/ws", &websocket.DialOptions{HTTPHeader: h, Subprotocols: []string{"hobstack-terminal", k}})
 		if err != nil {
 			if res == nil {
 				t.Fatal(err)
@@ -50,7 +81,7 @@ func TestTerminal(t *testing.T) {
 	}
 	// a site in the user's browser must not reach the shell
 	for _, origin := range []string{"", "https://evil.example", "http://127.0.0.1:1", "null"} {
-		if c, code := dial(origin); code != 403 {
+		if c, code := dial(origin, key); code != 403 {
 			if c != nil {
 				c.CloseNow()
 			}
@@ -58,7 +89,11 @@ func TestTerminal(t *testing.T) {
 		}
 	}
 
-	c, code := dial(e.ts.URL)
+	if _, code := dial(e.ts.URL, "wrong"); code != 403 {
+		t.Errorf("wrong key: %d, want 403", code)
+	}
+
+	c, code := dial(e.ts.URL, key)
 	if code != 101 {
 		t.Fatalf("own origin: %d", code)
 	}

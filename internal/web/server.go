@@ -81,6 +81,7 @@ type Server struct {
 	machines    *remote.Manager       // other machines through SSH tunnels (SetMachines); nil = 503
 	handler     http.Handler          // what Handler() built, for InternalGet
 	terms       *term.Manager         // the terminal panel's shells (api_term.go)
+	termKey     string                // what the app window's page sends to use them (SetTerminalKey); "" = no terminal
 
 	registry *mcpregistry.Client // the MCP registry (search from Library -> Add MCP server)
 	// catalog: the local copy of the registry (nil = search goes only to the registry); catalogCtx is the app's
