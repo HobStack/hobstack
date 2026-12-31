@@ -1,4 +1,4 @@
-// terminal.js: the terminal panel above the project's status bar: the user's own shell in a project folder, one tab per
+// terminal.js: the terminal panel above the project's status bar: the user's own shell in the project's path, one tab per
 // shell. The shells live in the server (internal/term), so they keep running while the user is on another page or tab;
 // this page draws them with xterm.js (vendor/xterm, loaded on the first open) over a WebSocket (internal/web/api_term.go).
 // Only in the app's own window: it gives the page a key that the server asks for (an agent's curl does not have it).
@@ -64,14 +64,13 @@ export function mountTerminal({ projectId, folders }) {
   const button = el("button", { type: "button", class: "devbar-chip term-toggle", title: "Terminal (Ctrl+`)", hidden: true,
     onclick: () => toggle() }, el("span", { class: "term-prompt", "aria-hidden": "true" }, ">_"), "Terminal");
   const tabs = el("div", { class: "term-tabs", role: "tablist", "aria-label": "Terminals" });
-  const add = el("button", { type: "button", class: "term-btn", title: "New terminal", "aria-label": "New terminal", onclick: () => addClicked() }, "+");
-  const menu = el("div", { class: "term-menu", hidden: true });
+  const add = el("button", { type: "button", class: "term-btn", title: "New terminal", "aria-label": "New terminal", onclick: () => create() }, "+");
   const hide = el("button", { type: "button", class: "term-btn", title: "Hide (the terminals keep running)", "aria-label": "Hide the terminal panel",
     onclick: () => close() }, devIcon("chevron"));
   const grip = el("div", { class: "term-grip", role: "separator", "aria-orientation": "horizontal", "aria-label": "Terminal height" });
   const screens = el("div", { class: "term-screens" });
   const panel = el("section", { class: "term-panel", "aria-label": "Terminal", hidden: true },
-    grip, el("div", { class: "term-head" }, tabs, el("div", { class: "term-add" }, add, menu), el("span", { class: "grow" }), hide), screens);
+    grip, el("div", { class: "term-head" }, tabs, add, el("span", { class: "grow" }), hide), screens);
 
   let views = [];     // the open terminals: { id, folderId, node, term, fit, ws }
   let current = null;
@@ -190,21 +189,13 @@ export function mountTerminal({ projectId, folders }) {
     drop(v);
   }
 
-  function addClicked() {
-    const list = folders();
-    if (list.length < 2) { create(list[0]?.id); return; }
-    if (!menu.hidden) { menu.hidden = true; return; }
-    menu.replaceChildren(...list.map((f) => el("button", { type: "button", onclick: () => { menu.hidden = true; create(f.id); } }, f.name)));
-    menu.hidden = false;
-    menu.firstChild.focus();
-  }
-
-  async function create(folderId) {
+  // create: a new shell in the project's path (the server picks it)
+  async function create() {
     if (opening) return;
     opening = true;
     try {
       await loadXterm();
-      const info = await call(base, { method: "POST", body: { folderId, cols: current?.term.cols || 80, rows: current?.term.rows || 24 } });
+      const info = await call(base, { method: "POST", body: { cols: current?.term.cols || 80, rows: current?.term.rows || 24 } });
       const v = await addView(info, true);
       if (v) show(v);
     } catch (err) {
@@ -232,13 +223,12 @@ export function mountTerminal({ projectId, folders }) {
     if (gone || panel.hidden) return;
     const v = views.find((x) => x.id === wanted) || views[0];
     if (v) show(v, focus);
-    else if (focus) await create(folders()[0]?.id);
+    else if (focus) await create();
     else close(); // back on the page, but its shells ended meanwhile
   }
 
   function close() {
     panel.hidden = true;
-    menu.hidden = true;
     button.classList.remove("open");
     save(OPEN_KEY(projectId), null);
   }
@@ -267,9 +257,7 @@ export function mountTerminal({ projectId, folders }) {
   });
   themes.observe(document.documentElement, { attributes: true });
   const onKey = (e) => { if (isToggle(e) && !button.hidden) { e.preventDefault(); toggle(); } };
-  const onDown = (e) => { if (!menu.hidden && !menu.parentNode.contains(e.target)) menu.hidden = true; };
   document.addEventListener("keydown", onKey);
-  document.addEventListener("pointerdown", onDown, true);
 
   // init: once the project is known. Not inside another machine's frame, nor where the server has no terminal.
   if (APP_KEY && !EMBEDDED) call(base).then((r) => {
@@ -289,7 +277,6 @@ export function mountTerminal({ projectId, folders }) {
       sizes.disconnect();
       themes.disconnect();
       document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown, true);
       for (const v of views) { v.ws?.close(); v.term.dispose(); } // the shells stay in the server
       views = [];
     },

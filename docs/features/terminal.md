@@ -4,8 +4,8 @@ How it works and why. Read before changing this area; keep it up to date.
 
 Done (terminal panel, spec in docs/superpowers/specs/2026-12-31-hobstack-terminal-design.md): the user's own shell inside a project, in a panel above
 the git and Docker bar (both in `.ws-dock`), on every section. Opened by `>_ Terminal` at the bar's right end or Ctrl+` (terminal.js; the bar now shows
-on a project without git or compose files too, when the terminal is available). One tab per shell; + opens one in a folder of the project (a menu when
-there are several); x closes it, after a confirm when a command runs; `exit` closes its tab; the last tab closed hides the panel. The top edge drags the
+on a project without git or compose files too, when the terminal is available). One tab per shell, always opened in the project's path (its first
+folder; the user asked for no folder question on +); x closes it, after a confirm when a command runs; `exit` closes its tab; the last tab closed hides the panel. The top edge drags the
 height (localStorage "hobstack-term-height"); the panel comes back open with the same tab ("hobstack-term-open-<pid>"). Ask Kai's button stands above the
 open panel (--term-h).
 
@@ -24,7 +24,7 @@ Security: only the app's own window has the terminal. The API has no sign-in, so
 gives its page a key made at every start (window.hobstackApp.terminalKey: WKUserScript / window_shim.js); terminal.js takes it at load, before any mod
 runs, and deletes it from the global. All four routes ask for it (header X-HobStack-Terminal; the WebSocket: the second offered protocol), and the WebSocket
 also wants our own Origin. Never put the key in an HTTP answer, a log, a file or an environment. So there is no button in a browser, on Linux (no app
-window) or inside another machine's frame (embed.js). The command rules do not apply to what the user types. POST takes a folder, never a command.
+window) or inside another machine's frame (embed.js). The command rules do not apply to what the user types. POST takes no folder and no command.
 
 Restart: the automatic update waits while a command runs in a terminal (main.go), a manual update and Quit in Settings ask first (409 {running,
 terminals}; GET /api/update `terminals`). An idle shell does not hold anything and closes. The tray / menu bar's Quit asks only about agents.

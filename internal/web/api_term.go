@@ -73,7 +73,7 @@ func termSize(cols, rows int) (uint16, uint16) {
 	return uint16(min(max(cols, 2), 1000)), uint16(min(max(rows, 1), 1000))
 }
 
-// openTerminal: POST {folderId, cols, rows}. It takes no command: the user types it.
+// openTerminal: POST {cols, rows}. It opens in the project's path (its first folder) and takes no command: the user types it.
 func (s *Server) openTerminal(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -85,19 +85,12 @@ func (s *Server) openTerminal(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	var in struct {
-		FolderID   *int64 `json:"folderId"`
-		Cols, Rows int
-	}
+	var in struct{ Cols, Rows int }
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
 		return
 	}
-	folder := store.HomeFolder(store.Agent{FolderID: in.FolderID}, p.Folders)
-	if in.FolderID != nil && folder.ID != *in.FolderID {
-		fail(w, badRequest("unknown folder"))
-		return
-	}
+	folder := store.HomeFolder(store.Agent{}, p.Folders)
 	if info, err := os.Stat(folder.Path); err != nil || !info.IsDir() {
 		fail(w, badRequest("the folder does not exist: "+folder.Path))
 		return

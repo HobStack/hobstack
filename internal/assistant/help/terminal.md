@@ -2,10 +2,10 @@
 Your own shell (zsh, PowerShell...) inside a project, in a panel above the bar at the bottom, to run commands without leaving HobStack.
 
 Open it: **>_ Terminal** at the right end of the bar at the bottom of a project (`#/p/{project}/tasks` and the other sections), or Ctrl+`.
-It opens in the project's folder, with your PATH, aliases and prompt.
+It opens in the project's path (the first folder in Project Settings · General), with your PATH, aliases and prompt.
 
 ## Using it
-- **+** opens another terminal; with several folders it asks in which one. Each has its tab, named after the folder.
+- **+** opens another terminal in the same place, in its own tab. For another folder of the project, `cd` to it.
 - **x** on a tab closes it; when a command is still running it asks first. `exit` closes it too.
 - Drag the panel's top edge to change the height. The arrow at the right (or Ctrl+`) hides the panel; the terminals keep running.
 - They also keep running while you are on another page or project. They end when HobStack quits or restarts.

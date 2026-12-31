@@ -6,7 +6,7 @@
 .term-prompt { font-family: var(--mono); font-size: 12px; color: var(--teal); font-variant-ligatures: none; }
 .term-panel { position: relative; display: flex; flex-direction: column; background: var(--deep);
   border-top: var(--border-w, 1px) solid var(--line-2); }
-.term-panel[hidden], .term-screen[hidden], .term-menu[hidden] { display: none; }
+.term-panel[hidden], .term-screen[hidden] { display: none; }
 .term-grip { position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: row-resize; z-index: 1; touch-action: none; }
 .term-grip:hover, .term-grip:active { background: linear-gradient(var(--teal), var(--teal)) center / 100% 2px no-repeat; }
 .term-head { display: flex; align-items: center; gap: 6px; padding: 6px 12px 4px; flex: none; }
@@ -18,13 +18,8 @@
 .term-tab-name { height: 100%; padding: 0 2px 0 10px; }
 .term-tab-x { height: 100%; padding: 0 8px 0 4px; color: var(--muted); }
 .term-tab-x:hover { color: var(--text); }
-.term-btn { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); font-size: 16px; }
+.term-btn { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--muted); font-size: 16px; }
 .term-btn:hover { background: var(--card); color: var(--text); }
-.term-add { position: relative; flex: none; }
-.term-menu { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 2; display: grid; min-width: 160px; padding: 4px; background: var(--col);
-  border: var(--border-w, 1px) solid var(--line-2); border-radius: var(--radius); box-shadow: var(--shadow, 0 18px 50px rgba(0, 0, 0, .45)); }
-.term-menu button { padding: 7px 10px; text-align: left; background: none; border: 0; border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
-.term-menu button:hover, .term-menu button:focus-visible { background: var(--card); }
 .term-screens { flex: 1; min-height: 0; padding: 0 0 6px 16px; }
 .term-screen { height: 100%; }
 .term-screen .xterm { height: 100%; }

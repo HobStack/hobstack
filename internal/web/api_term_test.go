@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +22,8 @@ func TestTerminal(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	e := setup(t)
 	t.Cleanup(e.srv.CloseTerminals)
-	p := e.createProject(t, t.TempDir())
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	p := e.createProject(t, dir)
 	base := fmt.Sprintf("/api/projects/%d/terminals", p.ID)
 	const key = "WINDOWKEY"
 	do := func(method, path, k string, body any) (int, []byte) {
@@ -53,9 +55,6 @@ func TestTerminal(t *testing.T) {
 		}
 	}
 
-	if code, _ := do("POST", base, key, map[string]any{"folderId": 9999}); code != 400 {
-		t.Errorf("another project's folder: %d, want 400", code)
-	}
 	code, raw := do("POST", base, key, map[string]any{"cols": 80, "rows": 24})
 	if code != 201 {
 		t.Fatalf("open: %d %s", code, raw)
@@ -99,7 +98,7 @@ func TestTerminal(t *testing.T) {
 	}
 	defer c.CloseNow()
 	c.Write(ctx, websocket.MessageText, []byte(`{"cols":101,"rows":31}`))
-	c.Write(ctx, websocket.MessageBinary, []byte("stty size; exit\n"))
+	c.Write(ctx, websocket.MessageBinary, []byte("pwd; stty size; exit\n"))
 	var out strings.Builder
 	for {
 		_, b, err := c.Read(ctx)
@@ -110,6 +109,9 @@ func TestTerminal(t *testing.T) {
 			break
 		}
 		out.Write(b)
+	}
+	if !strings.Contains(out.String(), dir+"\r\n") {
+		t.Errorf("not in the project's path %s: %q", dir, out.String())
 	}
 	if !strings.Contains(out.String(), "31 101") {
 		t.Errorf("no size in %q", out.String())

@@ -6,7 +6,7 @@ Status: the prototype was approved by the user on 2026-12-31 ("let's take it to 
 The user wants to run their own commands (tests, artisan, git) without leaving HobStack, with the shell and the tools they already have installed.
 
 ## Goals
-- A panel in the project page with the user's own shell, opened in a project folder; several at once; they survive changing the page.
+- A panel in the project page with the user's own shell, opened in the project's path (its first folder, without asking); several at once; they survive changing the page.
 - macOS and Windows.
 - An agent cannot use it to get past the command rules.
 
