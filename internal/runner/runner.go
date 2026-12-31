@@ -1,6 +1,7 @@
-// Package runner starts `claude -p` processes, reads their stream-json output,
+// Package runner starts the agents' command line tools (`claude -p`), reads their stream-json output,
 // writes it to the log and streams it live to subscribers (SSE). It knows nothing about
-// projects or agents: it receives the arguments ready-built.
+// projects or agents: it receives the run described in HobStack's words (Spec), and an engine (engine.go)
+// writes the command line.
 package runner
 
 import (
@@ -10,12 +11,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,16 +26,41 @@ var (
 	ErrNotFound = errors.New("run not found")
 )
 
-// Spec describes a run: what arguments claude gets and where it runs.
+// Spec describes a run, whatever tool runs it: what the model gets, what it may do and where it works.
 type Spec struct {
 	ID      string               // the run's id (NewID()); generated if empty
 	Key     string               // one active run per key (e.g. "agent-12")
 	Dir     string               // working directory
-	Args    []string             // the arguments for claude, without the binary
-	Prompt  string               // the turn message: sent to claude -p on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
+	Prompt  string               // the turn message: sent on stdin (not as an argument: Windows caps a command line at 32767 characters) and shown in the start event
 	Env     []string             // K=V added to the environment; non-empty = the inherited account variables are removed (see procEnv)
 	HookEnv []string             // K=V appended to the environment without removing anything (the HOBSTACK_* variables of project hooks)
 	OnBash  func(command string) // called after each Bash tool result (failed or not) with its command, from the reading goroutine: must not block; nil = none
+
+	Engine string // the tool that runs it (EngineClaude...); "" = claude
+	Model  string
+	Effort string // "" = the model's default
+	System string // added to the tool's own system prompt
+
+	// The permissions, in Claude Code's rule syntax: "Bash", "Bash(git push:*)", "Edit(//dir/**)", "mcp__team__*".
+	// Deny wins; what neither list names is refused (nobody is there to approve it).
+	Allow, Deny []string
+
+	MCPServers map[string]any // the run's MCP servers by name, as in Claude Code's configuration
+	MCPFile    string         // the same servers, already in a 0600 file (they hold secrets); "" = none
+	AddDirs    []string       // folders the run works with besides Dir
+	PluginDirs []string       // Claude Code plugins (the project's Library)
+	Hooks      []HookCmd
+	BudgetUSD  float64 // 0 = no limit
+	Resume     string  // the session to continue; "" = a new one
+	Fork       bool    // continue Resume in a new session, leaving it as it is
+	OneShot    bool    // nothing continues this run's session, so an engine may delete it at the end
+}
+
+// HookCmd is one Claude Code hook: the event, the tool matcher (PreToolUse / PostToolUse), the
+// command that runs and its timeout in seconds (0 = the tool's default).
+type HookCmd struct {
+	Event, Matcher, Command string
+	Timeout                 int
 }
 
 // Command is a Bash command run by the agent; OK is false when the result was is_error (failed or blocked).
@@ -47,6 +71,7 @@ type Command struct {
 
 // Outcome is the result of a finished run, extracted from stream-json.
 type Outcome struct {
+	Engine        string // the tool that ran it (Spec.Engine); "" = claude
 	RunID         string
 	Status        string // "done", "failed" or "stopped"
 	SessionID     string // for --resume
@@ -64,6 +89,18 @@ type Outcome struct {
 	NeedsAuth     []string     // MCP servers that reported status "needs-auth" in the init event (sign-in required)
 	Init          *Init        // what claude's init event reported; nil = it sent none
 }
+
+// AuthFailed says whether the run failed because the project's Claude account is not signed in, LimitHit because that
+// account is used up. Another engine has its own account, so its errors say nothing about the project's.
+func (o Outcome) AuthFailed() bool {
+	return o.onClaude() && o.Status == "failed" && IsAuthError(o.Error)
+}
+func (o Outcome) LimitHit() bool {
+	return o.onClaude() && o.Status == "failed" && IsLimitError(o.Error)
+}
+
+// onClaude: only Claude Code reports the cost, the context and the account of a run.
+func (o Outcome) onClaude() bool { return o.Engine == "" || o.Engine == EngineClaude }
 
 // Init: what claude's system/init event reported: its version, the tools the run can call and each MCP server's
 // status ("connected", "failed", "needs-auth"...).
@@ -108,6 +145,7 @@ type Run struct {
 	stopped bool
 	reaped  bool         // stopped by HobStack after the result (claude did not exit on its own)
 	onBash  func(string) // Spec.OnBash
+	engine  string       // Spec.Engine
 	log     *os.File
 	cancel  context.CancelFunc
 
@@ -193,6 +231,8 @@ type Manager struct {
 	claudeBin string // "" = Claude Code is not installed yet (SetClaude sets it after installation)
 	runs      map[string]*Run
 	active    map[string]string // Key -> the active run's id
+	grok      toolSetup
+	codex     toolSetup
 }
 
 func NewManager(claudeBin, logDir string) *Manager {
@@ -262,7 +302,7 @@ func (m *Manager) ChangedFiles(id string) ([]string, bool) {
 	return out, true
 }
 
-// Start starts claude with the arguments from spec. onDone (can be nil) is
+// Start starts the run described by spec. onDone (can be nil) is
 // called once, from a goroutine, after the process has ended.
 func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 	if spec.ID == "" {
@@ -282,17 +322,26 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 		m.mu.Unlock()
 	}
 
-	bin := m.Claude()
-	if bin == "" {
+	eng, err := engineFor(spec.Engine)
+	if err != nil {
 		release()
-		return nil, ErrNoClaude
+		return nil, err
+	}
+	l, err := eng.launch(m, spec)
+	if err != nil {
+		release()
+		return nil, err
+	}
+	if l.cleanup != nil {
+		free := release
+		release = func() { l.cleanup(); free() } // before the slot is free: the next run writes its own files
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(ctx, bin, spec.Args...)
+	cmd := exec.CommandContext(ctx, l.bin, l.args...)
 	cmd.Dir = spec.Dir
-	cmd.Env = procEnv(spec.Env, spec.HookEnv)
+	cmd.Env = l.env
 	if spec.Prompt != "" {
-		cmd.Stdin = strings.NewReader(spec.Prompt) // claude -p without a text argument reads the turn from stdin
+		cmd.Stdin = strings.NewReader(spec.Prompt) // -p without a text argument reads the turn from stdin
 	}
 	setProcessGroup(cmd)
 
@@ -320,6 +369,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 		Key:       spec.Key,
 		Prompt:    spec.Prompt,
 		onBash:    spec.OnBash,
+		engine:    spec.Engine,
 		StartedAt: time.Now(),
 		subs:      map[chan []byte]struct{}{},
 		log:       logFile,
@@ -331,10 +381,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 		os.Remove(logFile.Name()) // nothing ran: no empty run log (the error goes to the app log through the caller)
 		cancel()
 		release()
-		if n := cmdLineLen(bin, spec.Args); runtime.GOOS == "windows" && n > winCmdLineMax {
-			return nil, fmt.Errorf("cannot start claude: the command line has %d characters, over the %d Windows allows; shorten the project's brief or context or the agent's instructions: %w", n, winCmdLineMax, err)
-		}
-		return nil, fmt.Errorf("cannot start claude: %w", err)
+		return nil, l.startError(err)
 	}
 
 	m.mu.Lock()
@@ -342,7 +389,7 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 	m.mu.Unlock()
 
 	run.publish(mustJSON(map[string]any{"type": "app_start", "prompt": spec.Prompt}))
-	go m.pump(run, cmd, stdout, stderr, onDone)
+	go m.pump(run, l, cmd, stdout, stderr, onDone)
 	return run, nil
 }
 
@@ -354,8 +401,9 @@ func (m *Manager) Start(spec Spec, onDone func(Outcome)) (*Run, error) {
 // result (system init, or the assistant writing) cancels the grace; it starts again at the next result.
 var AfterResultGrace = 10 * time.Second
 
-func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone func(Outcome)) {
-	tr := tracker{onBash: run.onBash} // used only by the stdout goroutine, read after wg.Wait
+func (m *Manager) pump(run *Run, l launch, cmd *exec.Cmd, stdout, stderr io.Reader, onDone func(Outcome)) {
+	tr := tracker{onBash: run.onBash, tool: l.name} // used only by the stdout goroutine, read after wg.Wait
+	var stderrErr string                            // the last "Error: ..." line of stderr, from its own goroutine, read after wg.Wait
 	var wg sync.WaitGroup
 	wg.Add(2)
 
@@ -371,7 +419,7 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 		run.mu.Lock()
 		run.reaped = true
 		run.mu.Unlock()
-		run.publish(mustJSON(map[string]any{"type": "app_stderr", "text": "claude did not exit after its result (a background command is still running); HobStack ended the run"}))
+		run.publish(mustJSON(map[string]any{"type": "app_stderr", "text": l.name + " did not exit after its result (a background command is still running); HobStack ended the run"}))
 		endAfterResult(cmd)
 	}
 	// onEvent: the grace starts at each result and stops when a new turn begins
@@ -392,22 +440,33 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 		}
 	}
 
+	// event: one event in our format, from the stdout goroutine
+	event := func(line []byte) {
+		tr.observe(line)
+		onEvent(eventKind(line))
+		run.activity.Store(int64(len(tr.changes) + len(tr.commands)))
+		run.changedMu.Lock()
+		for _, c := range tr.changes[len(run.changed):] {
+			run.changed = append(run.changed, c.Path)
+		}
+		run.changedMu.Unlock()
+		run.publish(line)
+	}
+
 	go func() {
 		defer wg.Done()
 		sc := bufio.NewScanner(stdout)
 		// a stream-json line can exceed 64KB (e.g. a whole file that was read)
 		sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 		for sc.Scan() {
-			line := append([]byte(nil), sc.Bytes()...)
-			tr.observe(line)
-			onEvent(eventKind(line))
-			run.activity.Store(int64(len(tr.changes) + len(tr.commands)))
-			run.changedMu.Lock()
-			for _, c := range tr.changes[len(run.changed):] {
-				run.changed = append(run.changed, c.Path)
+			raw := append([]byte(nil), sc.Bytes()...)
+			if l.translate == nil {
+				event(raw)
+				continue
 			}
-			run.changedMu.Unlock()
-			run.publish(line)
+			for _, line := range l.translate(raw) {
+				event(line)
+			}
 		}
 	}()
 
@@ -416,6 +475,9 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 		sc := bufio.NewScanner(stderr)
 		for sc.Scan() {
 			run.publish(mustJSON(map[string]any{"type": "app_stderr", "text": sc.Text()}))
+			if msg, ok := strings.CutPrefix(sc.Text(), "Error: "); ok {
+				stderrErr = msg
+			}
 		}
 	}()
 
@@ -435,7 +497,11 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 	}
 	run.mu.Unlock()
 
+	if l.translate != nil && !tr.hasResult && stderrErr != "" {
+		waitErr = errors.New(l.name + ": " + stderrErr) // e.g. not signed in: grok says it only on stderr
+	}
 	out := tr.outcome(run.ID, waitErr, stopped)
+	out.Engine = run.engine
 	done := map[string]any{"type": "app_done", "status": out.Status}
 	if out.Error != "" {
 		done["error"] = out.Error
@@ -443,6 +509,9 @@ func (m *Manager) pump(run *Run, cmd *exec.Cmd, stdout, stderr io.Reader, onDone
 	run.publish(mustJSON(done))
 	run.finish(out.Status)
 
+	if l.cleanup != nil {
+		l.cleanup()
+	}
 	m.mu.Lock()
 	if m.active[run.Key] == run.ID {
 		delete(m.active, run.Key)
@@ -473,9 +542,6 @@ func (m *Manager) ActiveCount() int {
 	defer m.mu.Unlock()
 	return len(m.active)
 }
-
-// ErrNoClaude: Claude Code is not installed (or HobStack did not find it).
-var ErrNoClaude = errors.New("Claude Code (claude) is not installed; install it from HobStack's start page")
 
 // SetClaude changes the claude binary (after the in-app install).
 func (m *Manager) SetClaude(bin string) {

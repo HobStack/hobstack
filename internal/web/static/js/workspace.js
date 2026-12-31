@@ -7,7 +7,7 @@ import { pathLinker } from "./paths.js";
 import { mcpRequestBox } from "./mcp-requests.js";
 import { hookRequestBox } from "./hook-requests.js";
 import { modRequestBox } from "./mods-install.js";
-import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, effortLabel, menuIcon } from "./ui.js";
+import { el, svg, avatar, toast, clock, kindOf, agentBody, field, projectTopbar, contextChip, onGrok, effortLabel, menuIcon } from "./ui.js";
 import { agentEditor, editableKey } from "./agent.js";
 import { liveRenderer } from "./live.js";
 import { stagesEditor } from "./stages.js";
@@ -521,7 +521,7 @@ export async function workspaceView(root, projectId, route) {
       el("p", { class: "question-text hint" }, p.paused
         ? "The project is paused. Replace the token or check the account in Settings, then Start team."
         : "Agents can't run on this account until you replace the token or check it again in Settings."),
-      el("div", { class: "actions" }, el("a", { class: "btn small primary", href: "#/settings/accounts" }, "Open Settings")));
+      el("div", { class: "actions" }, el("a", { class: "btn small primary", href: "#/settings/providers" }, "Open Settings")));
   }
 
   // limitNode: the project's Claude account hit its usage limit and the team is paused until it resets. One click
@@ -544,7 +544,7 @@ export async function workspaceView(root, projectId, route) {
           title: c.used ? `${c.name} is used up too; it resets ${resetText(c.until)}` : "",
           onclick: () => switchAccount(c),
         }, c.used ? `${c.name} · used up` : `Switch to ${c.name}`)))
-        : el("div", { class: "actions" }, el("a", { class: "btn small", href: "#/settings/accounts" }, "Add a Claude account")),
+        : el("div", { class: "actions" }, el("a", { class: "btn small", href: "#/settings/providers" }, "Add a Claude account")),
       choices.length ? el("p", { class: "question-text hint" },
         `The team goes on at once on the other account and comes back to ${back} by itself when it resets. Agents start new Claude sessions on each switch.`) : null);
   }
@@ -2024,8 +2024,9 @@ export async function workspaceView(root, projectId, route) {
     note.textContent = state.project.paused ? "The team is paused: agents answer your messages but don't pick up tasks until you start it." : "";
   }
 
-  // contextCounter: the context chip of the agent's chat session (hidden while we know nothing)
+  // contextCounter: the context chip of the agent's chat session (hidden while we know nothing, and always on Grok)
   function contextCounter(a) {
+    if (onGrok(a)) return null;
     return contextChip(a.contextTokens, a.contextWindow, state.project.contextLimit || 0,
       "Tokens the agent's chat session carries into every turn.");
   }

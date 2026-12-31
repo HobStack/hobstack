@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"hobstack/internal/runner"
 )
 
 func TestSettingsHooks(t *testing.T) {
@@ -17,7 +19,7 @@ func TestSettingsHooks(t *testing.T) {
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
-	raw := Settings(nil, nil, nil, nil, nil, []HookCmd{
+	raw := Settings(nil, nil, nil, nil, nil, []runner.HookCmd{
 		{Event: "PostToolUse", Matcher: "Write|Edit", Command: "'/bin/hobstack' hook-run '/d/1.json'"},
 		{Event: "Stop", Command: "x"},
 	})
@@ -35,17 +37,5 @@ func TestSettingsHooks(t *testing.T) {
 	}
 	if strings.Contains(Settings(nil, nil, nil, nil, nil, nil), `"hooks"`) {
 		t.Fatal("hooks key present without hooks")
-	}
-}
-
-func TestHooksJSONTimeout(t *testing.T) {
-	out := hooksJSON([]HookCmd{{Event: "PreToolUse", Matcher: "Bash", Command: "x", Timeout: 1800}, {Event: "Stop", Command: "y"}})
-	pre := out["PreToolUse"][0]["hooks"].([]map[string]any)[0]
-	if pre["timeout"] != 1800 {
-		t.Fatalf("timeout = %v", pre["timeout"])
-	}
-	stop := out["Stop"][0]["hooks"].([]map[string]any)[0]
-	if _, has := stop["timeout"]; has {
-		t.Fatal("timeout without Timeout")
 	}
 }

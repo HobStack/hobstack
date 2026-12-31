@@ -1,10 +1,26 @@
-# Claude accounts
-Which Claude subscription the agents run on: the Default (the logged-in Claude CLI) or another Claude account per project.
+# AI providers and Claude accounts
+What the agents run on (Claude Code, Grok, Codex) and with which account: the Default (the logged-in CLI) or another one per project.
 
-Open it: Settings → Claude accounts (`#/settings/accounts`). Choose a project's Claude account in its Settings → Team
+Open it: Settings → AI providers (`#/settings/providers`). Choose a project's account of each provider in its Settings → Team
 (`#/p/{project}/edit?tab=team`).
 
-## The accounts page
+## Providers
+- The start page asks a new user for one provider. Others are added here: turn on their switch, then **Set up…** (install, log in).
+- **Main**: new agents and HobStack's own helpers (Kai, the project wizard, the map) use it. **Make main** changes it; agents keep
+  the model they have. The main provider cannot be turned off.
+- With more than one on, the agent's **Model** list has the models of each. A provider that agents still use cannot be turned off:
+  choose another model for them first.
+
+- Codex is OpenAI's: it uses a ChatGPT subscription or an OpenAI key, through the `codex` command. Agents cannot run on it on Windows yet.
+
+## Grok and Codex accounts
+Each has its own list, in its card; they are added the same way. (`claude setup-token` is only for Claude accounts, below.)
+- **Default** · the grok or codex signed in on this machine; **Log in…** opens its steps.
+- **+ Add account**: give it a name, then **Add and log in**: a terminal opens with `grok login` or `codex login`; sign in with the
+  other account in the browser, then press **Check**. Each has **Check**, **Log in** and **Delete** (only when no project uses it).
+- Choose it in the project's Settings → Team → **Grok account** or **Codex account**; its agents there start new sessions.
+
+## Claude accounts
 - **Default** · the logged-in Claude CLI, with its email and plan, or "Not logged in: run claude in a terminal and log in".
 - Each extra Claude account: "Used by N projects" / "Not used", **Check** (a tiny test run), **Replace token**,
   **Delete** (only when no project uses it: "Move its projects to another account first").

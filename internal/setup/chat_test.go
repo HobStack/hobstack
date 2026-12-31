@@ -51,8 +51,8 @@ func TestChatResumesWithCurrentProposal(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	spec := f.specs[len(f.specs)-1]
-	if argAfter(spec.Args, "--resume") != "sid-1" || spec.Dir != s.Workdirs[0] {
-		t.Fatalf("resume=%q dir=%q", argAfter(spec.Args, "--resume"), spec.Dir)
+	if argAfter(spec.ClaudeArgs(), "--resume") != "sid-1" || spec.Dir != s.Workdirs[0] {
+		t.Fatalf("resume=%q dir=%q", argAfter(spec.ClaudeArgs(), "--resume"), spec.Dir)
 	}
 	if !strings.Contains(spec.Prompt, "edited by the user") || !strings.Contains(spec.Prompt, "User: add a QA agent") {
 		t.Fatalf("turn:\n%s", spec.Prompt)
@@ -87,7 +87,7 @@ func TestChatResumesWithCurrentProposal(t *testing.T) {
 	}
 	// the second chat resumes the new session
 	m.Chat(s.ID, "rename Bob", *u.Proposal)
-	if argAfter(f.specs[len(f.specs)-1].Args, "--resume") != "sid-2" {
+	if argAfter(f.specs[len(f.specs)-1].ClaudeArgs(), "--resume") != "sid-2" {
 		t.Fatal("session sid-2 should have been resumed")
 	}
 }
@@ -156,13 +156,13 @@ func TestChatFolderMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := f.specs[len(f.specs)-1]
-	if argAfter(spec.Args, "--resume") != "sid-f" || spec.Dir != landing || !hasArgPair(spec.Args, "--add-dir", client) || countFlag(spec.Args, "--add-dir") != 1 {
-		t.Fatalf("dir=%s args=%v", spec.Dir, spec.Args)
+	if argAfter(spec.ClaudeArgs(), "--resume") != "sid-f" || spec.Dir != landing || !hasArgPair(spec.ClaudeArgs(), "--add-dir", client) || countFlag(spec.ClaudeArgs(), "--add-dir") != 1 {
+		t.Fatalf("dir=%s args=%v", spec.Dir, spec.ClaudeArgs())
 	}
-	if sys := argAfter(spec.Args, "--append-system-prompt"); !strings.Contains(sys, "EXISTING project") {
+	if sys := argAfter(spec.ClaudeArgs(), "--append-system-prompt"); !strings.Contains(sys, "EXISTING project") {
 		t.Fatal("system prompt without the folder mode")
 	}
-	if !hasArgPair(spec.Args, "--permission-mode", "dontAsk") {
+	if !hasArgPair(spec.ClaudeArgs(), "--permission-mode", "dontAsk") {
 		t.Fatal("no --permission-mode dontAsk")
 	}
 	c, _ = b.Resolve(tokenOf(t, spec))

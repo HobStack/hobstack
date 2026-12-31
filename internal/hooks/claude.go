@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"hobstack/internal/prompt"
+	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
 
@@ -33,11 +33,11 @@ const gitBeforeTimeout = 1800
 // their paths; a git rule whose folder is not among them (removed from the project) is left out. Files of rules that are gone
 // are removed. Every run start calls it, possibly several at once for one project, so each file
 // is written atomically (temp file + rename) and only when its content changed.
-func ClaudeHooks(dir, exe string, rules []store.Hook, folders map[int64]string) ([]prompt.HookCmd, error) {
+func ClaudeHooks(dir, exe string, rules []store.Hook, folders map[int64]string) ([]runner.HookCmd, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	var cmds []prompt.HookCmd
+	var cmds []runner.HookCmd
 	known := map[string]bool{} // every rule that still exists, enabled or not
 	for _, r := range rules {
 		known[strconv.FormatInt(r.ID, 10)+".json"] = true
@@ -69,7 +69,7 @@ func ClaudeHooks(dir, exe string, rules []store.Hook, folders map[int64]string) 
 		if err := writeIfChanged(path, data); err != nil {
 			return nil, err
 		}
-		cmds = append(cmds, prompt.HookCmd{Event: event, Matcher: matcher, Timeout: timeout,
+		cmds = append(cmds, runner.HookCmd{Event: event, Matcher: matcher, Timeout: timeout,
 			Command: quoteFor(runtime.GOOS, exe) + " hook-run " + quoteFor(runtime.GOOS, path)})
 	}
 	entries, err := os.ReadDir(dir)

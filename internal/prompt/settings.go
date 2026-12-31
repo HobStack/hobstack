@@ -1,7 +1,6 @@
 package prompt
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -114,8 +113,8 @@ func bashMatches(command string, rules []string) bool {
 	return false
 }
 
-// Settings returns the JSON for --settings. In -p mode, what is missing from
-// allow or appears in deny is refused automatically, without asking anyone.
+// Rules returns what a run may do (allow) and what it is refused (deny), in Claude Code's rule syntax.
+// A run has nobody to ask: what is missing from allow or appears in deny is refused.
 // writeDirs: the folders the agent writes to with the write tool (its own and the folder with
 // the project files); with none, it writes anywhere.
 // extraAllow: the MCP servers from Library; only "mcp__<server>" is accepted (the whole server),
@@ -123,9 +122,8 @@ func bashMatches(command string, rules []string) bool {
 // cmdDeny: the denied command prefixes (from DenyPrefixes), put in deny as Bash(prefix:*).
 // granted: the prefixes approved from "Needs you" for this run, put in allow as Bash(prefix:*)
 // (also for agents without Shell). A deny (Block, fixed denial) still wins.
-// hooks: the project's Claude Code hooks (group A rules), each pointing at the hobstack hook-run wrapper.
-func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted []string, hooks []HookCmd) string {
-	allow := slices.Clone(alwaysAllow)
+func Rules(tools []string, writeDirs []string, extraAllow, cmdDeny, granted []string) (allow, deny []string) {
+	allow = slices.Clone(alwaysAllow)
 	for _, rule := range extraAllow {
 		if libraryServerRule.MatchString(rule) && rule != "mcp__team" {
 			allow = append(allow, rule)
@@ -151,42 +149,11 @@ func Settings(tools []string, writeDirs []string, extraAllow, cmdDeny, granted [
 			allow = append(allow, "Bash("+g+":*)")
 		}
 	}
-	deny := slices.Clone(denyFor(tools))
+	deny = slices.Clone(denyFor(tools))
 	for _, p := range cmdDeny {
 		deny = append(deny, "Bash("+p+":*)")
 	}
-	cfg := map[string]any{
-		"permissions": map[string]any{"allow": allow, "deny": deny},
-	}
-	if len(hooks) > 0 {
-		cfg["hooks"] = hooksJSON(hooks)
-	}
-	b, _ := json.Marshal(cfg)
-	return string(b)
-}
-
-// HookCmd is one Claude Code hook: the event, the tool matcher (PreToolUse / PostToolUse), the
-// command claude runs and its timeout in seconds (0 = claude's default).
-type HookCmd struct {
-	Event, Matcher, Command string
-	Timeout                 int
-}
-
-// hooksJSON builds the "hooks" key: {Event: [{"matcher": m, "hooks": [{"type": "command", "command": c}]}]},
-// with "timeout" only on the hooks that set one (the git Before rules).
-func hooksJSON(hooks []HookCmd) map[string][]map[string]any {
-	out := map[string][]map[string]any{}
-	for _, h := range hooks {
-		cmd := map[string]any{"type": "command", "command": h.Command}
-		if h.Timeout > 0 {
-			cmd["timeout"] = h.Timeout
-		}
-		out[h.Event] = append(out[h.Event], map[string]any{
-			"matcher": h.Matcher,
-			"hooks":   []map[string]any{cmd},
-		})
-	}
-	return out
+	return allow, deny
 }
 
 // libraryServerRule: the server name has the safe Library form (without "__", so without a specific tool).
@@ -202,18 +169,17 @@ func pathRule(dir string) string {
 	return "/" + strings.TrimSuffix(filepath.ToSlash(p), "/") + "/**"
 }
 
-// MCPConfig returns the JSON for --mcp-config: the "team" server (our own app)
+// MCPServers returns a run's MCP servers: the "team" server (our own app)
 // plus the Library servers installed in the project (extra may be nil).
 // A Library server cannot take the name "team".
-func MCPConfig(url string, extra map[string]any) string {
+func MCPServers(url string, extra map[string]any) map[string]any {
 	servers := map[string]any{"team": map[string]any{"type": "http", "url": url}}
 	for name, cfg := range extra {
 		if name != "team" {
 			servers[name] = cfg
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"mcpServers": servers})
-	return string(b)
+	return servers
 }
 
 // ReadOnlyTools: the tools of a run without a task (chat, notifications): without write and packages,

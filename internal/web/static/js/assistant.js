@@ -24,7 +24,7 @@ export const MODES = [
 // MODES_NOW: the line under the modes (first-use card, Settings → Assistant): what Kai can change, and what always asks
 export const MODES_NOW = "I can change projects' settings, agents, columns, recurring tasks, folders, Library items (and add new " +
   "MCP servers and skills), tasks and start / stop teams. Full autonomy, new or turned-on Library items and folders always ask you first; " +
-  "keys and Claude accounts stay with you.";
+  "keys and AI accounts stay with you.";
 export const modeLabel = (m) => MODES.find(([k]) => k === m)?.[1] || "Mode not chosen";
 
 const s = {
@@ -353,7 +353,7 @@ function messageNode(m) {
     const linked = !!span.querySelector("a");
     const needsAccount = !linked && /sign|log ?in|account|not installed|cannot start|claude/i.test(m.text || "");
     return el("div", { class: "hsa-msg hsa-event" }, span,
-      needsAccount ? el("a", { href: "#/settings/accounts", class: "hsa-route" }, "Claude accounts →") : null);
+      needsAccount ? el("a", { href: "#/settings/providers", class: "hsa-route" }, "AI providers →") : null);
   }
   const body = renderMarkdown(m.text || "");
   linkRoutes(body);

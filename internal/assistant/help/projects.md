@@ -36,7 +36,7 @@ The project's **Settings** button (top right on the project page) opens `#/p/{pr
 
 ## Common problems
 - "The project needs a name." / "Choose the repository first.": fill in the name / pick a folder.
-- The analysis failed: Retry on its card, or check the Claude account (see Claude accounts and Troubleshooting).
+- The analysis failed: Retry on its card, or check the Claude account (see AI providers and Troubleshooting).
 - "At most 6 folders.": a project holds at most 6 folders.
 - "This folder is already in the project X" (amber, under a folder path): another project uses that folder (or one
   inside it). Only a warning: two teams on the same files undo each other's work; open X with the link.

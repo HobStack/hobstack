@@ -7,7 +7,6 @@ package codenotes
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"hobstack/internal/mcp"
+	"hobstack/internal/models"
 	"hobstack/internal/prompt"
 	"hobstack/internal/runner"
 	"hobstack/internal/store"
@@ -22,9 +22,6 @@ import (
 
 // Timeout: reading a whole codebase takes long; hitting it keeps the notes already saved.
 const Timeout = 30 * time.Minute
-
-// Model: the init run has no picker.
-const Model = "sonnet"
 
 // Author: the name on the notes the run saves (the versions record it).
 const Author = "HobStack"
@@ -118,8 +115,7 @@ func (m *Manager) Start(in Input) (Status, error) {
 	m.mu.Unlock()
 
 	turn := turnPrompt(in, notes, stale)
-	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("notes-%d", in.ProjectID), Dir: in.Folders[0].Path,
-		Args: m.args(r, in, turn), Prompt: turn, Env: in.Env}
+	spec := m.spec(r, in, turn)
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
 		m.mu.Lock()
 		m.drop(r)
@@ -141,28 +137,20 @@ func (m *Manager) Start(in Input) (Status, error) {
 	return st, nil
 }
 
-func (m *Manager) args(r *run, in Input, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS",
+func (m *Manager) spec(r *run, in Input, turn string) runner.Spec {
+	engine, model := models.Split(models.Default())
+	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("notes-%d", in.ProjectID), Dir: in.Folders[0].Path, Prompt: turn, Env: in.Env,
+		Engine: engine, Model: model, System: systemPrompt, OneShot: true,
+		Allow: []string{"Read", "Glob", "Grep", "LS",
 			"mcp__team__remember", "mcp__team__recall", "mcp__team__search_memory", "mcp__team__forget"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+		Deny: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
 			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", Model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
+		MCPServers: prompt.MCPServers(m.baseURL+"/mcp/"+r.token, nil),
 	}
 	for _, f := range in.Folders[1:] {
-		out = append(out, "--add-dir", f.Path) // the project's other folders, read-only
+		spec.AddDirs = append(spec.AddDirs, f.Path) // the project's other folders, read-only
 	}
-	return out
+	return spec
 }
 
 // drop forgets the run; called with m.mu held
@@ -193,7 +181,7 @@ func (m *Manager) finish(r *run, o runner.Outcome) {
 	case o.Status == "done" && added+updated+confirmed == 0 && !m.hasCodeNotes(r.projectID):
 		errMsg = "The AI did not save any code note. Try again."
 	}
-	_ = m.db.RecordNotesRun(r.projectID, store.NotesRun{Model: Model, CostUSD: o.CostUSD, Added: added, Updated: updated,
+	_ = m.db.RecordNotesRun(r.projectID, store.NotesRun{Model: models.Default(), CostUSD: o.CostUSD, Added: added, Updated: updated,
 		Forgotten: forgotten, LastError: errMsg}) // a deleted project: nothing to record
 	m.publish(r.projectID)
 }

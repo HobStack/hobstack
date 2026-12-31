@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { el, avatar, kindOf, toast, topbar, agentBody, effortSelect, EFFORT_HINT, TOOLS } from "./ui.js";
+import { el, avatar, kindOf, toast, topbar, agentBody, effortSelect, EFFORT_HINT, modelGroups, modelHint, TOOLS } from "./ui.js";
 import { randomAgentName } from "./agent-names.js";
 
 // The "New agent" page (#/p/<id>/agents/new): the name, the role, what it takes on and the model on the
@@ -25,9 +25,8 @@ export async function newAgentView(root, projectId, parentHint) {
   const takes = el("textarea", { rows: 4, maxlength: 2000, "aria-label": "Responsibilities",
     placeholder: "e.g. Transactional e-mails and in-app notifications: mail templates, notification channels, queue workers for sending. Does not touch domain logic outside Notification." });
   const model = el("select", { "aria-label": "Model" },
-    el("optgroup", { label: "Always latest" }, (info.models || []).filter((m) => m.group === "latest").map((m) => el("option", { value: m.id }, m.label))),
-    el("optgroup", { label: "Pinned version" }, (info.models || []).filter((m) => m.group === "pinned").map((m) => el("option", { value: m.id }, m.label))));
-  model.value = "sonnet";
+    modelGroups(info.models));
+  model.value = info.defaultModel || "sonnet";
   const effort = effortSelect(info.efforts);
   const instructions = el("input", { type: "text", maxlength: 4000, placeholder: "Conventions, tone, things to always check...", "aria-label": "Extra instructions" });
   const background = el("textarea", { rows: 3, placeholder: "Who the agent is and what it knows.", "aria-label": "Background" });
@@ -85,7 +84,7 @@ export async function newAgentView(root, projectId, parentHint) {
     if (!ask.value.trim()) { ask.focus(); return; }
     draftBtn.disabled = true; // no second POST while the first is in flight
     try {
-      const d = await api(`/api/projects/${projectId}/agents/draft`, { method: "POST", body: { ask: ask.value.trim(), model: "sonnet" } });
+      const d = await api(`/api/projects/${projectId}/agents/draft`, { method: "POST", body: { ask: ask.value.trim(), model: info.defaultModel || "sonnet" } });
       draftId = d.id;
       draftBtn.textContent = "Stop";
       draftNote.textContent = "Drafting\u2026";
@@ -138,7 +137,7 @@ export async function newAgentView(root, projectId, parentHint) {
         el("span", { class: "hint" }, `${rootAgent?.name || "The lead"} reads this to decide what to hand over. Be specific about what it does not take.`)),
       el("div", { class: "row" },
         el("div", { class: "field" }, el("label", { class: "label" }, "Model"), model,
-          el("span", { class: "hint" }, "Sonnet: balanced. Opus for leads and reviewers. Haiku: fast and cheap.")),
+          modelHint(model, "Sonnet: balanced. Opus for leads and reviewers. Haiku: fast and cheap.")),
         el("div", { class: "field" }, el("label", { class: "label" }, "Effort"), effort,
           el("span", { class: "hint" }, EFFORT_HINT))),
       el("div", { class: "field" }, el("label", { class: "label" }, "Extra instructions ", el("span", { class: "np-dim" }, "· optional")), instructions),

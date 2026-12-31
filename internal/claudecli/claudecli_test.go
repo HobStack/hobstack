@@ -35,7 +35,7 @@ func TestInstallerKeepsOutput(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("sh")
 	}
-	in := NewInstaller()
+	in := NewInstaller(InstallCommand())
 	in.cmd = func(ctx context.Context) *exec.Cmd {
 		return exec.CommandContext(ctx, "sh", "-c", "echo downloading; echo '\x1b[32mdone\x1b[0m' >&2; exit 0")
 	}

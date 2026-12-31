@@ -33,6 +33,9 @@ const shorten = (s, n = 26) => (s.length > n ? s.slice(0, n - 3) + "..." : s);
 
 // modelShort: "claude-opus-4-8" -> "Opus 4.8", "sonnet" -> "Sonnet"
 function modelShort(id) {
+  // another provider's: "codex/gpt-6-luna" is "gpt-6-luna", "codex/default" is "Codex"
+  const [tool, name] = (id || "").split("/");
+  if (name) return name === "default" ? tool.charAt(0).toUpperCase() + tool.slice(1) : name;
   const parts = String(id || "").replace(/^claude-/, "").split("-");
   if (!parts[0]) return "";
   return [parts[0].charAt(0).toUpperCase() + parts[0].slice(1), parts.slice(1).join(".")].filter(Boolean).join(" ");

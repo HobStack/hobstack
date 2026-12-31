@@ -69,9 +69,13 @@ func AddToPath(ctx context.Context, home, dir string) (string, error) {
 // shellQuote wraps s in apostrophes for sh.
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// OpenLogin opens a terminal with `claude auth login`.
-func OpenLogin(bin string) error {
-	line := shellQuote(bin) + " auth login"
+// OpenLogin opens a terminal with the tool's login: `claude auth login`, `grok login`. args are plain words. env, if not
+// empty, is the variable with the folder the login is saved in (GROK_HOME=/x).
+func OpenLogin(bin, env string, args ...string) error {
+	line := shellQuote(bin) + " " + strings.Join(args, " ")
+	if env != "" {
+		line = "env -u XAI_API_KEY -u CODEX_API_KEY " + shellQuote(env) + " " + line
+	}
 	if runtime.GOOS == "darwin" {
 		// the command text goes into an AppleScript string: \ and " are escaped
 		as := strings.ReplaceAll(strings.ReplaceAll(line, `\`, `\\`), `"`, `\"`)
@@ -83,5 +87,5 @@ func OpenLogin(bin string) error {
 			return exec.Command(term[0], append(term[1:], "sh", "-c", line+"; exec $SHELL")...).Start()
 		}
 	}
-	return errors.New("no terminal found; run `claude auth login` in a terminal")
+	return errors.New("no terminal found; run `" + filepath.Base(bin) + " " + strings.Join(args, " ") + "` in a terminal")
 }

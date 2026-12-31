@@ -3,6 +3,7 @@ package appprefs
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -111,7 +112,7 @@ func TestAssistantPrefsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := Load(root)
-	if got.Assistant == nil || *got.Assistant != *in.Assistant {
+	if got.Assistant == nil || !reflect.DeepEqual(got.Assistant, in.Assistant) {
 		t.Fatalf("%+v", got.Assistant)
 	}
 	other := t.TempDir()

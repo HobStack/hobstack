@@ -45,7 +45,7 @@ func wait(t *testing.T, done chan Outcome) Outcome {
 func TestRunSuccess(t *testing.T) {
 	t.Setenv("FAKE_MODE", "")
 	m := fakeManager(t)
-	run, done := start(t, m, Spec{ID: "r1", Key: "agent-1", Dir: t.TempDir(), Args: []string{"-p", "hello"}, Prompt: "hello"})
+	run, done := start(t, m, Spec{ID: "r1", Key: "agent-1", Dir: t.TempDir(), Prompt: "hello"})
 	o := wait(t, done)
 	if o.RunID != "r1" || o.Status != "done" || o.SessionID != "sess-1" || o.CostUSD != 0.25 || !strings.Contains(o.Result, "hello") || o.Error != "" {
 		t.Fatalf("outcome = %+v", o)
@@ -130,7 +130,7 @@ func TestRunNotEndedByAnEarlierTurnsResult(t *testing.T) {
 	AfterResultGrace = 300 * time.Millisecond
 	t.Cleanup(func() { AfterResultGrace = old })
 	m := fakeManager(t)
-	_, done := start(t, m, Spec{ID: "r2", Key: "agent-2", Dir: t.TempDir(), Args: []string{"-p", "x"}, Prompt: "x"})
+	_, done := start(t, m, Spec{ID: "r2", Key: "agent-2", Dir: t.TempDir(), Prompt: "x"})
 	o := wait(t, done)
 	if o.Status != "done" || o.Error != "" || o.Result != "the answer" {
 		t.Fatalf("outcome = %+v", o)
@@ -154,7 +154,7 @@ func TestRunEndsAfterResultWhenClaudeLingers(t *testing.T) {
 	AfterResultGrace = 300 * time.Millisecond
 	t.Cleanup(func() { AfterResultGrace = old })
 	m := fakeManager(t)
-	_, done := start(t, m, Spec{ID: "rl", Key: "agent-l", Dir: t.TempDir(), Args: []string{"-p", "x"}, Prompt: "x"})
+	_, done := start(t, m, Spec{ID: "rl", Key: "agent-l", Dir: t.TempDir(), Prompt: "x"})
 	o := wait(t, done)
 	if o.Status != "done" || o.Error != "" || o.Result != "server started" || o.SessionID != "sess-l" {
 		t.Fatalf("outcome = %+v", o)

@@ -213,7 +213,7 @@ var proposeAgentTool = Tool{
 		"name":             str("One of the names offered in the message, exactly as written"),
 		"role":             str("The role, e.g. E-mail & Notifications Developer"),
 		"responsibilities": str("Takes: what it is responsible for, and what it does not take"),
-		"model":            map[string]any{"type": "string", "enum": []string{"opus", "sonnet", "haiku"}, "description": "The Claude model"},
+		"model":            map[string]any{"type": "string", "enum": []string{"opus", "sonnet", "haiku"}, "description": "The model: opus (most capable), sonnet (balanced) or haiku (light). When the user's main AI provider is not Claude, the agent gets that provider's default model"},
 		"reportsTo":        str("The name of its boss in the team; empty = reports to the user"),
 		"reviewedBy":       str("Optional: the name of the agent who reviews its work"),
 		"tools": map[string]any{
@@ -671,7 +671,7 @@ var proposeSetupTool = Tool{
 			"items": schema([]string{"name", "role", "responsibilities", "reportsTo"}, map[string]any{
 				"name":             str("Short, unique name, e.g. Rook"),
 				"role":             str("The role, e.g. Backend Developer"),
-				"model":            map[string]any{"type": "string", "enum": []string{"opus", "sonnet", "haiku"}, "description": "The Claude model"},
+				"model":            map[string]any{"type": "string", "enum": []string{"opus", "sonnet", "haiku"}, "description": "The model: opus (most capable), sonnet (balanced) or haiku (light). When the user's main AI provider is not Claude, the agent gets that provider's default model"},
 				"effort":           effortProp("Optional: how hard it thinks. Leave it out for most agents; high for a lead or reviewer that plans and judges hard work, low for simple, mechanical work"),
 				"responsibilities": str("Takes: the kinds of tasks it receives"),
 				"reportsTo":        str("The name of the boss in this proposal; empty = reports to the user"),
@@ -834,7 +834,7 @@ var addAgentTools = []Tool{
 			"instructions":    str("How it works and what it never does"),
 			"background":      str("Optional: what it knows about this project"),
 			"done_definition": str("Optional: what it hands over when it finishes"),
-			"model":           map[string]any{"type": "string", "enum": []string{"opus", "sonnet", "haiku"}, "description": "Optional: the Claude model (default sonnet)"},
+			"model":           map[string]any{"type": "string", "enum": []string{"opus", "sonnet", "haiku"}, "description": "Optional: the model (default sonnet). When the user's main AI provider is not Claude, the agent gets that provider's default model"},
 			"effort":          effortProp("Optional: how hard it thinks (default: Claude Code's default). Leave it out unless the work is clearly very hard (high) or simple and mechanical (low)"),
 			"tools": map[string]any{
 				"type":        "array",

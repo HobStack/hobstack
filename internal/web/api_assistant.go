@@ -203,11 +203,12 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Mode      *string `json:"mode"`
-		Model     *string `json:"model"`
-		Effort    *string `json:"effort"`
-		AccountID *int64  `json:"accountId"`
-		Hidden    *bool   `json:"hidden"`
+		Mode      *string             `json:"mode"`
+		Model     *string             `json:"model"`
+		Effort    *string             `json:"effort"`
+		AccountID *int64              `json:"accountId"`
+		Accounts  *store.ToolAccounts `json:"accounts"`
+		Hidden    *bool               `json:"hidden"`
 		// -1 = never, 0 = the default (150K), else 10000..1000000 tokens
 		ContextLimit *int64 `json:"contextLimit"`
 	}
@@ -241,6 +242,14 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var accounts store.ToolAccounts
+	if in.Accounts != nil {
+		var err error
+		if accounts, err = s.toolAccounts(*in.Accounts); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	var out appprefs.Assistant
 	err := appprefs.Update(s.app.root, func(p *appprefs.Prefs) {
 		a := appprefs.Assistant{}
@@ -258,6 +267,9 @@ func (s *Server) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if in.AccountID != nil {
 			a.AccountID = *in.AccountID
+		}
+		if in.Accounts != nil {
+			a.Accounts = accounts
 		}
 		if in.Hidden != nil {
 			a.Hidden = *in.Hidden

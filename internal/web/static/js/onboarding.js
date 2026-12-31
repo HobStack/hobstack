@@ -11,7 +11,7 @@ const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 
 const INTRO = [
   { title: "Welcome to HobStack",
-    text: ["HobStack runs a team of Claude Code agents on your own code, on this machine.",
+    text: ["HobStack runs a team of AI agents on your own code, on this machine.",
       "You give the work; the agents plan it, write it, check it and report back. You decide what is done."] },
   { title: "A project is folders and a team",
     text: ["Each project points at one or more folders. Each agent works in its own folder and can read the others.",
@@ -44,7 +44,7 @@ const TIPS = {
   library: ["Library", "Tools, skills and MCP servers you reuse across projects. Turn them on per project in its Settings, or make one a default for all."],
   gallery: ["Mods", "Mods add features to HobStack's own pages. Before a mod is installed you see what it does and what it asks for; install one from the community list, GitHub, a .zip or a folder."],
   "library-item": ["Library item", "Its versions, where it is used and its keys. A published version is fixed; a new one goes to the projects that take the latest."],
-  settings: ["Settings", "Pick a section on the left: how the app starts and looks, notifications, the Claude accounts your projects run on, command rules for all projects and updates."],
+  settings: ["Settings", "Pick a section on the left: how the app starts and looks, notifications, the AI providers and accounts your projects run on, command rules for all projects and updates."],
 };
 
 function read(key) { try { return localStorage.getItem(key); } catch { return "1"; } }

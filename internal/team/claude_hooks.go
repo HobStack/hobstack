@@ -6,7 +6,7 @@ import (
 
 	"hobstack/internal/config"
 	"hobstack/internal/hooks"
-	"hobstack/internal/prompt"
+	"hobstack/internal/runner"
 	"hobstack/internal/store"
 )
 
@@ -15,7 +15,7 @@ import (
 // The variables go in Spec.HookEnv, not Spec.Env: a non-empty Env makes the runner drop the
 // inherited account variables. Nothing without the files root or the binary path (tests).
 // A failure is logged and the run goes on without hooks.
-func (t *Team) claudeHooks(p store.Project, a store.Agent, taskID int64) ([]prompt.HookCmd, []string) {
+func (t *Team) claudeHooks(p store.Project, a store.Agent, taskID int64) ([]runner.HookCmd, []string) {
 	if t.filesRoot == "" || t.hookExe == "" {
 		return nil, nil
 	}

@@ -168,6 +168,7 @@ func ValidateProposal(p *Proposal, strictTools bool, external []string) error {
 		if !models.Valid(a.Model) {
 			a.Model = "sonnet"
 		}
+		a.Model = models.Adapt(a.Model)
 		if !models.ValidEffort(a.Effort) {
 			a.Effort = "" // like the model: an unknown value falls back to the default instead of failing the proposal
 		}

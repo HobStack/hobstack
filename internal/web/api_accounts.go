@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -199,13 +198,4 @@ func (s *Server) accountRef(id int64) (*int64, error) {
 }
 
 // projectEnv: the environment of runs started from web for a project (draft, folder wizard).
-func (s *Server) projectEnv(projectID int64) ([]string, error) {
-	a, err := s.st.ProjectAccount(projectID)
-	if err != nil {
-		return nil, fmt.Errorf("Claude account: %w", err)
-	}
-	if a == nil {
-		return nil, nil
-	}
-	return a.Env(), nil
-}
+func (s *Server) projectEnv(projectID int64) ([]string, error) { return s.st.ProjectEnv(projectID) }

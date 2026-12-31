@@ -33,7 +33,7 @@ func TestLeadWakesOnUserMessage(t *testing.T) {
 	if !strings.Contains(turn(spec), "User: Do the import") || !strings.HasPrefix(turn(spec), "Your direct team:") {
 		t.Fatalf("turn message: %q", turn(spec))
 	}
-	if spec.Dir != f.p.Workdir || argValue(spec.Args, "--model") != "sonnet" || hasFlag(spec.Args, "--resume") {
+	if spec.Dir != f.p.Workdir || argValue(spec.ClaudeArgs(), "--model") != "sonnet" || hasFlag(spec.ClaudeArgs(), "--resume") {
 		t.Fatalf("spec = %+v", spec)
 	}
 	mustReconcile(t, f) // the message is delivered: nothing starts any more
@@ -46,7 +46,7 @@ func TestRunArguments(t *testing.T) {
 	f := setup(t)
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
-	args := f.fs.last(t, f.rook).Args
+	args := f.fs.last(t, f.rook).ClaudeArgs()
 	for _, flag := range []string{"--strict-mcp-config", "--verbose"} {
 		if !hasFlag(args, flag) {
 			t.Errorf("missing %s", flag)
@@ -114,16 +114,16 @@ func TestFullFlow(t *testing.T) {
 	if lead2.ID == lead1.ID || !strings.Contains(turn(lead2), "Rook finished T-1 (review): A is done") {
 		t.Fatalf("the lead was not woken correctly: %q", turn(lead2))
 	}
-	if argValue(lead2.Args, "--resume") != "s-lead" {
-		t.Fatalf("--resume = %q", argValue(lead2.Args, "--resume"))
+	if argValue(lead2.ClaudeArgs(), "--resume") != "s-lead" {
+		t.Fatalf("--resume = %q", argValue(lead2.ClaudeArgs(), "--resume"))
 	}
 
 	// Rook's process ends: it takes T-3, continuing the session
 	f.fs.finish(rook1.ID, runner.Outcome{Status: "done", SessionID: "s-rook", Result: "done"})
 	mustReconcile(t, f)
 	rook2 := f.fs.last(t, f.rook)
-	if !strings.Contains(turn(rook2), "Task T-3: C") || argValue(rook2.Args, "--resume") != "s-rook" {
-		t.Fatalf("rook2: %q resume=%q", turn(rook2), argValue(rook2.Args, "--resume"))
+	if !strings.Contains(turn(rook2), "Task T-3: C") || argValue(rook2.ClaudeArgs(), "--resume") != "s-rook" {
+		t.Fatalf("rook2: %q resume=%q", turn(rook2), argValue(rook2.ClaudeArgs(), "--resume"))
 	}
 
 	// the lead sends T-1 back; Rook finishes T-3 without report_done
@@ -244,7 +244,7 @@ func TestWorkdirChangeStartsNewSession(t *testing.T) {
 	}
 	f.tm.UserMessage(f.rook.ID, "again", nil)
 	mustReconcile(t, f)
-	if hasFlag(f.fs.last(t, f.rook).Args, "--resume") {
+	if hasFlag(f.fs.last(t, f.rook).ClaudeArgs(), "--resume") {
 		t.Fatal("folder changed: --resume must not be used")
 	}
 }
@@ -321,7 +321,7 @@ func TestPromptChangeStartsNewSession(t *testing.T) {
 	f.st.SetSession(f.rook.ID, "s-old", "hash-old")
 	f.tm.UserMessage(f.rook.ID, "hello", nil)
 	mustReconcile(t, f)
-	if hasFlag(f.fs.last(t, f.rook).Args, "--resume") {
+	if hasFlag(f.fs.last(t, f.rook).ClaudeArgs(), "--resume") {
 		t.Fatal("prompt changed: --resume must not be used")
 	}
 	if !f.hasMessage(f.rook.ID, "new session") {
@@ -374,7 +374,7 @@ func TestBudgetFlagWhenSet(t *testing.T) {
 	f.st.UpdateProject(f.p)
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
-	if got := argValue(f.fs.last(t, f.rook).Args, "--max-budget-usd"); got != "1.50" {
+	if got := argValue(f.fs.last(t, f.rook).ClaudeArgs(), "--max-budget-usd"); got != "1.50" {
 		t.Fatalf("--max-budget-usd = %q, want 1.50", got)
 	}
 }
@@ -452,7 +452,7 @@ func TestRunArgumentsEffort(t *testing.T) {
 	}
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
-	if got := argValue(f.fs.last(t, f.rook).Args, "--effort"); got != "xhigh" {
+	if got := argValue(f.fs.last(t, f.rook).ClaudeArgs(), "--effort"); got != "xhigh" {
 		t.Fatalf("--effort = %q, want xhigh", got)
 	}
 }

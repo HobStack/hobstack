@@ -54,6 +54,12 @@ type Paths struct {
 	Workspaces string // default working folders; not created here
 }
 
+// Grok: the agents that run on Grok keep their configuration and sessions here, a folder each.
+func (p Paths) Grok() string { return filepath.Join(p.Root, "grok") }
+
+// Codex: the same for the agents on Codex.
+func (p Paths) Codex() string { return filepath.Join(p.Root, "codex") }
+
 // LogFile is the app's own log (startup, errors, failed runs), in the data folder. Sent with bug reports.
 func (p Paths) LogFile() string { return filepath.Join(p.Root, AppName+".log") }
 

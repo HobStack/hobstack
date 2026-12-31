@@ -2,7 +2,7 @@ package assistant
 
 // changes_more.go: the assistant's change tools for stages, recurring tasks, folders and new Library items (MCP
 // servers, skills). Same model as changes.go: the plan writes the card from the current state, Apply / Undo go through
-// the app's own routes, Undo only while nobody changed the values since. Claude accounts and keys stay with the user.
+// the app's own routes, Undo only while nobody changed the values since. AI accounts and keys stay with the user.
 
 import (
 	"encoding/json"

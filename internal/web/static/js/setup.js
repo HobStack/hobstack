@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { overlapNote } from "./folder-overlap.js";
-import { el, field, toast, TOOLS, topbar, effortSelect } from "./ui.js";
+import { el, field, toast, TOOLS, topbar, effortSelect, modelGroups, helperModels, toolAccountSelects, chosenAccounts } from "./ui.js";
 import { liveRenderer } from "./live.js";
 import { hobstackChat } from "./hobstack-chat.js";
 import { loadCategories, categoryInput } from "./category.js";
@@ -18,8 +18,10 @@ export async function setupView(root, id, target = null) {
   const info = await api("/api/info");
   let accounts = [];
   try { accounts = await api("/api/accounts"); } catch { /* Default only */ }
+  const providers = info.providers || ["claude"];
+  if (!providers.includes("claude")) accounts = [];
   const categories = await loadCategories();
-  const form = { workdirs: [""], description: "", model: "sonnet", accountId: 0, category: "", links: [] };
+  const form = { workdirs: [""], description: "", model: info.defaultModel || "sonnet", accountId: 0, accounts: {}, category: "", links: [] };
   let session = null;   // {id, runId}
   let stream = null;    // the analysis EventSource
   let closed = false;
@@ -65,7 +67,7 @@ export async function setupView(root, id, target = null) {
 
   // modelSelect: the recommended models for the analysis
   const modelSelect = () => el("select", { value: form.model },
-    (info.models || []).filter((m) => m.group === "latest").map((m) => el("option", { value: m.id }, m.label)));
+    helperModels(info.models));
 
   // ---------- step 1 ----------
   function stepChoose() {
@@ -102,6 +104,14 @@ export async function setupView(root, id, target = null) {
     const account = accounts.length ? el("select", { value: String(form.accountId) },
       el("option", { value: "0" }, "Default · the logged-in CLI"),
       accounts.map((a) => el("option", { value: String(a.id) }, a.name))) : null;
+    // the same for the other providers; filled when the lists arrive
+    let toolAccounts = [];
+    const toolFields = el("div", { hidden: true });
+    toolAccountSelects(providers, form.accounts).then((all) => {
+      toolAccounts = all.filter((t) => t.count);
+      toolFields.hidden = !toolAccounts.length;
+      toolFields.replaceChildren(...toolAccounts.map(({ tool, select }) => field(`${tool.name} account`, select, `The same, for what runs on ${tool.name}.`)));
+    });
     const go = el("button", { type: "submit", class: "btn primary" }, "Analyze");
     body.replaceChildren(el("form", { class: "section wizard-step", onsubmit: start },
       el("h2", {}, "1. What to analyze"),
@@ -113,11 +123,12 @@ export async function setupView(root, id, target = null) {
       field("What do you want to do?", description),
       field("Model for the analysis", model, "Sonnet is a good balance; Haiku is faster."),
       account && field("Claude account", account, "The analysis and the new project's agents run on this account."),
+      toolFields,
       el("div", { class: "actions" }, go)));
 
     async function start(e) {
       e.preventDefault();
-      Object.assign(form, { workdirs: inputs.map((i) => i.value.trim()).filter(Boolean), description: description.value.trim(), model: model.value, accountId: Number(account?.value || 0) });
+      Object.assign(form, { workdirs: inputs.map((i) => i.value.trim()).filter(Boolean), description: description.value.trim(), model: model.value, accountId: Number(account?.value || 0), accounts: chosenAccounts(toolAccounts) });
       go.disabled = true;
       try {
         await begin();
@@ -247,7 +258,7 @@ export async function setupView(root, id, target = null) {
         include: el("input", { type: "checkbox", checked: true }),
         name: el("input", { type: "text", value: a.name, maxlength: 40 }),
         role: el("input", { type: "text", value: a.role, maxlength: 80 }),
-        model: el("select", { value: a.model }, (info.models || []).map((m) => el("option", { value: m.id }, m.label))),
+        model: el("select", { value: a.model }, modelGroups(info.models)),
         effort: effortSelect(info.efforts, a.effort),
         resp: el("textarea", { value: a.responsibilities, rows: 2 }),
         // null (not false) with a single folder: r.folder?.x only guards null/undefined
@@ -437,7 +448,7 @@ export async function setupView(root, id, target = null) {
       try {
         if (fm) { await createInFolder(proposal, fm); return; }
         const proj = await api("/api/projects/setup", { method: "POST", body: {
-          setupId: session?.id, workdir: form.workdirs[0] || "", proposal, accountId: form.accountId || 0,
+          setupId: session?.id, workdir: form.workdirs[0] || "", proposal, accountId: form.accountId || 0, accounts: form.accounts,
           category: category.input.value.trim(), links: form.links,
         } });
         location.hash = `#/p/${proj.id}`;
@@ -576,7 +587,7 @@ export async function setupView(root, id, target = null) {
       stepChoose();
       return cleanup;
     }
-    Object.assign(form, { workdirs: session.workdirs || [], description: session.description, model: session.model || form.model, accountId: session.accountId || 0 });
+    Object.assign(form, { workdirs: session.workdirs || [], description: session.description, model: session.model || form.model, accountId: session.accountId || 0, accounts: session.accounts || {} });
     if (session.status === "running") stepAnalyze();
     else if (session.status === "ready") stepReview(session.proposal);
     else stepFailed(session);

@@ -53,28 +53,30 @@ type Starter interface {
 	Stop(runID string) error
 }
 
-// Account: the Claude account the analyst runs on (ID 0 + Env nil = Default, the logged-in CLI).
+// Account: the accounts the analyst runs on, one per provider (0 and Env nil = Default, the logged-in CLI).
 type Account struct {
-	ID  int64
-	Env []string
+	ID    int64            // Claude
+	Tools map[string]int64 // the other providers, {"grok": 3}
+	Env   []string
 }
 
 // Session is one analysis from the wizard. Lives only in memory. Runs on the server
 // even when the wizard page is closed; the Projects page shows it as a card.
 type Session struct {
-	ID          string    `json:"id"`
-	RunID       string    `json:"runId"`
-	Title       string    `json:"title"` // for the card: the proposed name, otherwise the folder or the description
-	Workdirs    []string  `json:"workdirs"`
-	Description string    `json:"description"`
-	Model       string    `json:"model"`     // the analyst's model, for Retry
-	ProjectID   int64     `json:"projectId"` // 0 = new project; otherwise folder mode (agents for an existing folder)
-	FolderID    int64     `json:"folderId"`
-	AccountID   int64     `json:"accountId"` // the account chosen at step 1 (0 = Default); becomes the created project's account
-	Status      string    `json:"status"`
-	Proposal    *Proposal `json:"proposal"`
-	Error       string    `json:"error"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID          string           `json:"id"`
+	RunID       string           `json:"runId"`
+	Title       string           `json:"title"` // for the card: the proposed name, otherwise the folder or the description
+	Workdirs    []string         `json:"workdirs"`
+	Description string           `json:"description"`
+	Model       string           `json:"model"`     // the analyst's model, for Retry
+	ProjectID   int64            `json:"projectId"` // 0 = new project; otherwise folder mode (agents for an existing folder)
+	FolderID    int64            `json:"folderId"`
+	AccountID   int64            `json:"accountId"` // the account chosen at step 1 (0 = Default); becomes the created project's account
+	Accounts    map[string]int64 `json:"accounts"`  // the same for the other providers, {"grok": 3}
+	Status      string           `json:"status"`
+	Proposal    *Proposal        `json:"proposal"`
+	Error       string           `json:"error"`
+	CreatedAt   time.Time        `json:"createdAt"`
 
 	Chat      []ChatMessage `json:"chat"`      // the conversation with HobStack after the analysis; always non-nil
 	Busy      bool          `json:"busy"`      // a chat run is in progress
@@ -141,6 +143,7 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 	if err := tooLong("description", description, 4000); err != nil {
 		return Session{}, err
 	}
+	model = models.Usable(model)
 	if !models.Valid(model) {
 		return Session{}, ValidationError("unknown model: " + model)
 	}
@@ -160,7 +163,7 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 
 	m.cleanupOld()
 	s := &Session{ID: randomHex(8), RunID: runner.NewID(), Title: titleFor(dirs, description),
-		Workdirs: dirs, Description: description, Model: model, AccountID: acct.ID,
+		Workdirs: dirs, Description: description, Model: model, AccountID: acct.ID, Accounts: acct.Tools,
 		Status: StatusRunning, CreatedAt: time.Now(), token: randomHex(16), Chat: []ChatMessage{}, env: acct.Env,
 		names: agentnames.Pick(offeredNames, nil)}
 	if err := m.placeIn(s, dirs); err != nil {
@@ -172,12 +175,7 @@ func (m *Manager) StartAs(acct Account, workdirs []string, description, model st
 	m.tokens[s.token] = s.ID
 	m.mu.Unlock()
 
-	spec := runner.Spec{
-		ID: s.RunID, Key: "setup-" + s.ID, Dir: s.cwd,
-		Args:   m.args(s, model, turnPrompt(s)),
-		Prompt: turnPrompt(s),
-		Env:    s.env,
-	}
+	spec := m.spec(s, s.RunID, model, turnPrompt(s))
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
 		m.finish(s.ID, runner.Outcome{RunID: s.RunID, Status: "failed", Error: err.Error()})
 		return Session{}, err
@@ -243,6 +241,7 @@ func (m *Manager) StartFolder(in FolderInput, description, model string) (Sessio
 	if err := tooLong("description", description, 4000); err != nil {
 		return Session{}, err
 	}
+	model = models.Usable(model)
 	if !models.Valid(model) {
 		return Session{}, ValidationError("unknown model: " + model)
 	}
@@ -271,7 +270,7 @@ func (m *Manager) StartFolder(in FolderInput, description, model string) (Sessio
 	m.tokens[s.token] = s.ID
 	m.mu.Unlock()
 
-	spec := runner.Spec{ID: s.RunID, Key: "setup-" + s.ID, Dir: s.cwd, Args: m.args(s, model, turnPrompt(s)), Prompt: turnPrompt(s), Env: s.env}
+	spec := m.spec(s, s.RunID, model, turnPrompt(s))
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {
 		m.finish(s.ID, runner.Outcome{RunID: s.RunID, Status: "failed", Error: err.Error()})
 		return Session{}, err
@@ -279,33 +278,21 @@ func (m *Manager) StartFolder(in FolderInput, description, model string) (Sessio
 	return m.snapshot(s), nil
 }
 
-// args: the analyst's arguments for a turn (analysis or chat). turn is the turn's message.
-func (m *Manager) args(s *Session, model, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_setup"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
-			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
+// spec: the analyst's run for a turn (analysis or chat). turn is the turn's message.
+func (m *Manager) spec(s *Session, runID, model, turn string) runner.Spec {
+	engine, model := models.Split(model)
 	system := systemPrompt
 	if s.ProjectID != 0 {
 		system += "\n\n" + folderSystemPrompt
 	}
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", model,
-		"--append-system-prompt", system,
-		"--setting-sources", "user",
-		// without it, a tool that is not allowed blocks the run waiting for an approval
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+s.token, nil),
-		"--strict-mcp-config",
+	return runner.Spec{ID: runID, Key: "setup-" + s.ID, Dir: s.cwd, Prompt: turn, Env: s.env,
+		Engine: engine, Model: model, System: system,
+		Allow: []string{"Read", "Glob", "Grep", "LS", "mcp__team__propose_setup"},
+		Deny: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
+		MCPServers: prompt.MCPServers(m.baseURL+"/mcp/"+s.token, nil),
+		AddDirs:    s.addDirs, // the analyst also reads the other folders
 	}
-	for _, dir := range s.addDirs {
-		out = append(out, "--add-dir", dir) // the analyst also reads the other folders
-	}
-	return out
 }
 
 // finish is called by the runner when the analyst has stopped.
@@ -430,8 +417,8 @@ func (m *Manager) Chat(id, message string, current Proposal) (Session, error) {
 	delete(m.tokens, s.token)
 	s.token = randomHex(16)
 	m.tokens[s.token] = s.ID
-	args := append(m.args(s, s.Model, turn), "--resume", s.claudeSession)
-	spec := runner.Spec{ID: s.ChatRunID, Key: "setup-" + s.ID, Dir: s.cwd, Args: args, Prompt: turn, Env: s.env}
+	spec := m.spec(s, s.ChatRunID, s.Model, turn)
+	spec.Resume = s.claudeSession
 	m.mu.Unlock()
 
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(s.ID, o) }); err != nil {

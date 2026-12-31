@@ -39,11 +39,12 @@ func (s *Server) startSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Workdir     string   `json:"workdir"` // old: a single folder
-		Workdirs    []string `json:"workdirs"`
-		Description string   `json:"description"`
-		Model       string   `json:"model"`
-		AccountID   int64    `json:"accountId"` // 0 = Default
+		Workdir     string             `json:"workdir"` // old: a single folder
+		Workdirs    []string           `json:"workdirs"`
+		Description string             `json:"description"`
+		Model       string             `json:"model"`
+		AccountID   int64              `json:"accountId"` // 0 = Default
+		Accounts    store.ToolAccounts `json:"accounts"`
 	}
 	if err := decode(r, &in); err != nil {
 		fail(w, err)
@@ -52,7 +53,7 @@ func (s *Server) startSetup(w http.ResponseWriter, r *http.Request) {
 	if len(in.Workdirs) == 0 && in.Workdir != "" {
 		in.Workdirs = []string{in.Workdir} // the old API: a single folder
 	}
-	acct, err := s.setupAccount(in.AccountID)
+	acct, err := s.setupAccount(in.AccountID, in.Accounts)
 	if err != nil {
 		fail(w, err)
 		return
@@ -65,18 +66,28 @@ func (s *Server) startSetup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, sess)
 }
 
-// setupAccount: the Claude account chosen at step 1 (0 = Default).
-func (s *Server) setupAccount(id int64) (wizard.Account, error) {
-	if id == 0 {
-		return wizard.Account{}, nil
+// setupAccount: the accounts chosen at step 1 (0 = Default).
+func (s *Server) setupAccount(claude int64, tools store.ToolAccounts) (wizard.Account, error) {
+	acct := wizard.Account{ID: claude}
+	if ref, err := s.accountRef(claude); err != nil {
+		return wizard.Account{}, err
+	} else if ref != nil {
+		a, err := s.st.Account(claude)
+		if err != nil {
+			return wizard.Account{}, err
+		}
+		acct.Env = a.Env()
 	}
-	a, err := s.st.Account(id)
-	if errors.Is(err, store.ErrNotFound) {
-		return wizard.Account{}, badRequest("unknown Claude account; reload the page")
-	} else if err != nil {
+	tools, err := s.toolAccounts(tools)
+	if err != nil {
 		return wizard.Account{}, err
 	}
-	return wizard.Account{ID: a.ID, Env: a.Env()}, nil
+	env, err := s.st.ToolAccountsEnv(tools)
+	if err != nil {
+		return wizard.Account{}, err
+	}
+	acct.Tools, acct.Env = tools, append(acct.Env, env...)
+	return acct, nil
 }
 
 func (s *Server) getSetup(w http.ResponseWriter, r *http.Request) {
@@ -134,8 +145,9 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		SetupID string `json:"setupId"` // the session it comes from; it disappears from the list after creation
 		Workdir string `json:"workdir"`
 		// AccountID: the account chosen at step 1, also sent by the page; matters when the session is gone (restart, expired)
-		AccountID int64           `json:"accountId"`
-		Proposal  wizard.Proposal `json:"proposal"`
+		AccountID int64              `json:"accountId"`
+		Accounts  store.ToolAccounts `json:"accounts"`
+		Proposal  wizard.Proposal    `json:"proposal"`
 		// Category: the category chosen at step 3 (not part of the analyst's proposal)
 		Category string `json:"category"`
 		// Links: existing projects to link the new one to (step 3's Linked projects)
@@ -214,9 +226,9 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 	}
 	// the account chosen at step 1: from the session (also when the wizard page was reopened); without a session
 	// (restart, expired) from the body, so the project does not end up on Default without you knowing
-	accountID := in.AccountID
+	accountID, tools := in.AccountID, in.Accounts
 	if hasSession {
-		accountID = sess.AccountID
+		accountID, tools = sess.AccountID, sess.Accounts
 	}
 	ref, err := s.accountRef(accountID)
 	if err != nil {
@@ -224,6 +236,10 @@ func (s *Server) createProjectFromSetup(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p.AccountID = ref
+	if p.ToolAccounts, err = s.toolAccounts(tools); err != nil {
+		fail(w, err)
+		return
+	}
 	_, err = s.st.CreateProjectWithTeam(&p, in.Proposal.Members())
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusBadRequest, "an agent with this name already exists in the project")

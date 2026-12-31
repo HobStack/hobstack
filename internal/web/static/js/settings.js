@@ -1,6 +1,6 @@
 import { el, topbar } from "./ui.js";
 import { globalCommands } from "./commands.js";
-import { accountsSettings } from "./accounts.js";
+import { providersSettings } from "./providers.js";
 import { updateSettings } from "./update.js";
 import { generalSettings, interfaceSettings, notificationSettings, assistantSettings } from "./app-settings.js";
 import { appearanceSettings } from "./appearance-settings.js";
@@ -17,7 +17,7 @@ export const SETTINGS_SECTIONS = [
   ["mods", "Mods", modsSettings],
   ["notifications", "Notifications", notificationSettings],
   ["assistant", "Assistant", assistantSettings],
-  ["accounts", "Claude accounts", accountsSettings],
+  ["providers", "AI providers", providersSettings],
   ["machines", "Machines", machinesSettings],
   ["commands", "Commands", globalCommands],
   ["updates", "Updates", updateSettings],
@@ -25,6 +25,7 @@ export const SETTINGS_SECTIONS = [
 
 export function settingsView(root, section) {
   const known = (k) => SETTINGS_SECTIONS.some(([key]) => key === k);
+  if (section === "accounts") section = "providers"; // its old address
   let current = known(section) ? section : "general";
   const pane = el("div", { class: "settings-pane", role: "region", "aria-live": "polite" });
   const links = new Map();

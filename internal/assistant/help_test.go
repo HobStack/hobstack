@@ -299,8 +299,8 @@ func TestResolveRoute(t *testing.T) {
 
 func TestSearchHelp(t *testing.T) {
 	hits := SearchHelp("claude account", 0)
-	if len(hits) == 0 || hits[0].Key != "claude-accounts" {
-		t.Fatalf("SearchHelp(claude account) = %+v, want claude-accounts first", hits)
+	if len(hits) == 0 || hits[0].Key != "ai-providers" {
+		t.Fatalf("SearchHelp(claude account) = %+v, want ai-providers first", hits)
 	}
 	if len(hits) > 8 {
 		t.Errorf("default max is 8, got %d hits", len(hits))

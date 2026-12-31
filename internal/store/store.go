@@ -26,6 +26,8 @@ type Store struct {
 	// DefaultHooks: new projects start with DefaultHooks (default_hooks.go). On in the app (cmd/hobstack),
 	// off in tests, so their projects start with no rules.
 	DefaultHooks bool
+	// Root: HobStack's data folder, set at startup; the accounts of Grok and Codex have their sign-ins under it
+	Root string
 }
 
 // Open opens (or creates) the database and applies the missing migrations.

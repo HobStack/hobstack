@@ -30,7 +30,7 @@ func TestSubLeadTurnShowsDirectTeamAndSubtasks(t *testing.T) {
 	if !strings.Contains(got, "Subtasks already created for this task (do not create them again):\n- T-2 [done] Lexer -> Wes") {
 		t.Fatalf("the sub-tasks are missing:\n%s", got)
 	}
-	if !strings.Contains(argValue(spec.Args, "--append-system-prompt"), "You report to Lead.") {
+	if !strings.Contains(argValue(spec.ClaudeArgs(), "--append-system-prompt"), "You report to Lead.") {
 		t.Fatal("the sub-lead must report to Lead")
 	}
 }

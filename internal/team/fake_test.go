@@ -188,7 +188,7 @@ func (f *fixture) caller(t *testing.T, spec runner.Spec) mcp.Caller {
 			URL string `json:"url"`
 		} `json:"mcpServers"`
 	}
-	if err := json.Unmarshal([]byte(argValue(spec.Args, "--mcp-config")), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(argValue(spec.ClaudeArgs(), "--mcp-config")), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	url := cfg.MCPServers["team"].URL

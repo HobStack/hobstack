@@ -16,7 +16,7 @@ app log (Settings → General shows its path; Report a bug can include its recen
 
 ## Claude sign-in and limits
 - "Claude account <name> failed" (CLAUDE ACCOUNT card in Needs you): the token expired or was revoked, the subscription
-  ended, or a limit was hit. The project is paused. Go to Settings → Claude accounts (`#/settings/accounts`): Check or
+  ended, or a limit was hit. The project is paused. Go to Settings → AI providers (`#/settings/providers`): Check or
   Replace token; then Start team.
 - Default "Not logged in": run `claude auth login` in a terminal, or use the start page's Log in.
 - 5-hour or weekly limit reached: runs fail until the reset; the Stats section (`#/p/{project}/stats`) shows "% left" and

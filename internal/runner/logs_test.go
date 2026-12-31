@@ -10,7 +10,7 @@ import (
 func TestFailedStartLeavesNoLog(t *testing.T) {
 	dir := t.TempDir()
 	m := NewManager(filepath.Join(dir, "no-such-claude"), dir)
-	if _, err := m.Start(Spec{ID: "rx", Key: "agent-x", Dir: dir, Args: []string{"-p"}, Prompt: "x"}, func(Outcome) {}); err == nil {
+	if _, err := m.Start(Spec{ID: "rx", Key: "agent-x", Dir: dir, Prompt: "x"}, func(Outcome) {}); err == nil {
 		t.Fatal("start should fail")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "rx.jsonl")); !os.IsNotExist(err) {

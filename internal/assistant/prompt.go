@@ -40,7 +40,7 @@ Changes:
 - Group related fields of one thing into one call (one update_project with goal and context together).
 - Never ask the user to paste a key, token or password into the chat: install_mcp takes only the keys' names and the
   card asks for the values.
-- For changes that are not covered (hooks, keys and secrets of items already installed, Claude accounts, linked
+- For changes that are not covered (hooks, keys and secrets of items already installed, AI providers and accounts, linked
   projects), open the right page and say exactly what to press.
 - Each turn may start with "Since your last turn": the user's Apply / Drop / Undo on your cards. Take them into account.
 

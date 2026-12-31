@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -24,7 +25,19 @@ type Frame struct {
 	H float64 `json:"h"`
 }
 
+// The AI providers: the command line tools that can run agents.
+const (
+	Claude = "claude"
+	Grok   = "grok"
+	Codex  = "codex"
+)
+
 type Prefs struct {
+	// Provider: the main AI provider, chosen on the start page; "" = not chosen yet
+	Provider string `json:"provider,omitempty"`
+	// Providers: the others that are on (Settings > AI providers)
+	Providers []string `json:"providers,omitempty"`
+
 	OpenIn string  `json:"openIn"`
 	Frame  *Frame  `json:"window,omitempty"`
 	Zoom   float64 `json:"zoom,omitempty"` // 0 = 1.0
@@ -85,10 +98,12 @@ const (
 // Assistant: the preferences of HobStack's assistant.
 type Assistant struct {
 	Mode      string `json:"mode,omitempty"`  // "" = not chosen yet (first-use card); else one of the three
-	Model     string `json:"model,omitempty"` // "" = sonnet
+	Model     string `json:"model,omitempty"` // "" = the main provider's default
 	Effort    string `json:"effort,omitempty"`
-	AccountID int64  `json:"accountId,omitempty"` // 0 = Default
-	Hidden    bool   `json:"hidden,omitempty"`    // true = no floating button (Cmd+K still opens it)
+	AccountID int64  `json:"accountId,omitempty"` // the Claude account; 0 = Default
+	// Accounts: the account of each other provider, for when it runs on it, {"grok": 3}; a missing one = Default
+	Accounts map[string]int64 `json:"accounts,omitempty"`
+	Hidden   bool             `json:"hidden,omitempty"` // true = no floating button (Cmd+K still opens it)
 	// past this many context tokens the next message starts a fresh Claude session; 0 = the default, -1 = never
 	ContextLimit int64 `json:"contextLimit,omitempty"`
 }
@@ -159,6 +174,32 @@ func (p Prefs) FloatingOn() bool { return p.Floating != nil && *p.Floating }
 // Notify: "a project finished" and "something needs you"; missing = on.
 func (p Prefs) Notify() (done, needs bool) {
 	return p.NotifyDone == nil || *p.NotifyDone, p.NotifyNeeds == nil || *p.NotifyNeeds
+}
+
+// Main is the provider of new agents and of HobStack's own runs. Before a choice it is Claude Code, the only one there was.
+func (p Prefs) Main() string {
+	if p.Provider == "" {
+		return Claude
+	}
+	return p.Provider
+}
+
+// On says whether agents may run on the provider.
+func (p Prefs) On(provider string) bool {
+	return p.Main() == provider || slices.Contains(p.Providers, provider)
+}
+
+// Turn turns a provider that is not the main one on or off.
+func (p *Prefs) Turn(provider string, on bool) {
+	p.Providers = slices.DeleteFunc(p.Providers, func(x string) bool { return x == provider })
+	if on && provider != p.Main() {
+		p.Providers = append(p.Providers, provider)
+	}
+}
+
+// ProviderReady: at least one provider that is on is installed, so runs can start.
+func (p Prefs) ProviderReady(installed func(provider string) bool) bool {
+	return installed(p.Main()) || slices.ContainsFunc(p.Providers, installed)
 }
 
 var mu sync.Mutex // Update: read + write without two changes overwriting each other

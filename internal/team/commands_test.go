@@ -26,7 +26,7 @@ func denyOf(t *testing.T, spec runner.Spec) []string {
 	var cfg struct {
 		Permissions struct{ Deny []string } `json:"permissions"`
 	}
-	if err := json.Unmarshal([]byte(argAfter(spec.Args, "--settings")), &cfg); err != nil {
+	if err := json.Unmarshal([]byte(argAfter(spec.ClaudeArgs(), "--settings")), &cfg); err != nil {
 		t.Fatal(err)
 	}
 	return cfg.Permissions.Deny
@@ -42,11 +42,11 @@ func TestCommandRulesInRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := f.fs.last(t, f.rook)
-	settings := argAfter(spec.Args, "--settings")
+	settings := argAfter(spec.ClaudeArgs(), "--settings")
 	if strings.Contains(settings, "git push") || !strings.Contains(settings, "Bash(docker:*)") || !strings.Contains(settings, "Bash(rm -rf:*)") {
 		t.Fatalf("settings = %s", settings)
 	}
-	if !strings.Contains(argAfter(spec.Args, "--append-system-prompt"), "do not try them: docker, sudo.") {
+	if !strings.Contains(argAfter(spec.ClaudeArgs(), "--append-system-prompt"), "do not try them: docker, sudo.") {
 		t.Fatal("the line with the blocked commands is missing")
 	}
 }
@@ -315,7 +315,7 @@ func TestTaskGrantAllowsCommandWithoutShell(t *testing.T) {
 	if err := f.tm.Reconcile(f.p.ID); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(argAfter(f.fs.last(t, f.rook).Args, "--settings"), `"Bash(git stash:*)"`) {
+	if !strings.Contains(argAfter(f.fs.last(t, f.rook).ClaudeArgs(), "--settings"), `"Bash(git stash:*)"`) {
 		t.Fatal("the grant is not in allow")
 	}
 }
@@ -565,7 +565,7 @@ func TestAllowWebForTask(t *testing.T) {
 	if err := f.tm.Reconcile(f.p.ID); err != nil {
 		t.Fatal(err)
 	}
-	settings := argAfter(f.fs.last(t, f.rook).Args, "--settings")
+	settings := argAfter(f.fs.last(t, f.rook).ClaudeArgs(), "--settings")
 	if !strings.Contains(settings, `"WebFetch"`) || strings.Contains(settings, "tool:web") {
 		t.Fatalf("settings = %s", settings)
 	}

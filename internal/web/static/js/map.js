@@ -4,7 +4,7 @@
 // Spec: docs/superpowers/specs/2026-11-29-hobstack-project-map-design.md
 // Mermaid 11.17.2 (MIT) is vendored in static/vendor/mermaid and loaded only when the tab is opened.
 import { api } from "./api.js";
-import { el, toast } from "./ui.js";
+import { el, toast, helperModels } from "./ui.js";
 import { renderMarkdown } from "./md.js";
 import { confirmDialog } from "./dialog.js";
 
@@ -76,7 +76,8 @@ export function mapView(projectId, { onCode }) {
     if (!state.models.length) {
       try {
         const info = await api("/api/info");
-        state.models = (info.models || []).filter((m) => m.group === "latest");
+        state.models = (info.models || []).filter((m) => m.group !== "pinned");
+        state.defaultModel = info.defaultModel;
       } catch { /* the select falls back to the current model */ }
     }
     paint();
@@ -128,10 +129,10 @@ export function mapView(projectId, { onCode }) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); askGo(); }
   });
   function fillModels() {
-    const chosen = state.data?.map?.model || "sonnet";
-    const list = state.models.length ? state.models : [{ id: chosen, label: chosen }];
-    if (!list.some((m) => m.id === chosen)) list.push({ id: chosen, label: chosen });
-    modelSelect.replaceChildren(...list.map((m) => el("option", { value: m.id }, m.label)));
+    let chosen = state.data?.map?.model || state.defaultModel || "sonnet";
+    // the last map's model may be of a tool the user no longer works with
+    if (state.models.length && !state.models.some((m) => m.id === chosen)) chosen = state.defaultModel;
+    modelSelect.replaceChildren(...(state.models.length ? helperModels(state.models).filter(Boolean) : [el("option", { value: chosen }, chosen)]));
     modelSelect.value = chosen;
   }
 

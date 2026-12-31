@@ -84,6 +84,7 @@ func newAgentSpec(in mcp.AddAgentInput, lead store.Agent) (store.AgentSpec, stri
 	if s.Model == "" {
 		s.Model = "sonnet"
 	}
+	s.Model = models.Adapt(s.Model)
 	switch {
 	case in.ToolsSet:
 		s.Tools = in.Tools

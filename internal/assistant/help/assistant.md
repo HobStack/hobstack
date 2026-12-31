@@ -23,7 +23,7 @@ Kai is HobStack's own helper: it answers questions about the app, opens the righ
   change is a card in the chat that shows exactly what changes ("Goal: old → new"): **Apply** / **Drop** while it waits
   for you, **Undo** once it is done (Undo is refused when the value was changed again since; a new Library item is only
   turned off in the project, it stays in the Library). Hooks, the keys of items already installed, linked projects and
-  Claude accounts it does not change: it opens the page and says what to press.
+  AI accounts it does not change: it opens the page and says what to press.
 - **Troubleshooter**: reads the app log, the project's pause reason and the latest failed runs, explains the cause and
   the fix, and can prepare a bug report (Report a bug), which you send yourself.
 - It knows which page you are on, so "this" means the open project, task or agent.
@@ -49,7 +49,7 @@ and tokens never pass through the assistant (you type them on the card or in Set
   (next to ⋯) fills as the conversation grows; hover it for the numbers. It turns amber near the limit, red at it. Past the limit, the next message starts a fresh Claude session that gets a short
   recap of the last messages; the chat in the panel stays. A smaller context is cheaper and faster.
   Its cost is not counted in any project's Total cost.
-- If it cannot start (Claude not installed or not signed in), see Claude accounts.
+- If it cannot start (Claude not installed or not signed in), see AI providers.
 - If the Claude account chosen in Settings → Assistant was deleted, it says so: choose another account there.
 - If a run did not get its HobStack tools (Claude Code connected the tools server but loaded none of them), a row in the
   chat says "Kai's HobStack tools did not load in this run" with the Claude Code version: run `claude update`, and check

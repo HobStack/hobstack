@@ -36,6 +36,7 @@ import (
 	"hobstack/internal/mcp"
 	"hobstack/internal/mcpauth"
 	"hobstack/internal/mcpregistry"
+	"hobstack/internal/models"
 	"hobstack/internal/moderator"
 	"hobstack/internal/mods"
 	"hobstack/internal/opener"
@@ -47,6 +48,7 @@ import (
 	"hobstack/internal/skillsrc"
 	"hobstack/internal/store"
 	"hobstack/internal/team"
+	"hobstack/internal/toolguard"
 	"hobstack/internal/web"
 )
 
@@ -70,6 +72,13 @@ func main() {
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "hook-run" {
 		os.Exit(hookRun(os.Args[2:]))
+	}
+	// Grok and Codex ask these before every tool call of an agent (internal/toolguard)
+	if len(os.Args) == 3 && os.Args[1] == "grok-guard" {
+		os.Exit(toolguard.Run(os.Args[2], os.Stdin, os.Stdout, os.Stderr))
+	}
+	if len(os.Args) == 3 && os.Args[1] == "codex-guard" {
+		os.Exit(toolguard.RunCodex(os.Args[2], os.Stdin, os.Stdout, os.Stderr))
 	}
 	// ssh runs this binary as SSH_ASKPASS while Settings > Machines sets up access with a password (remote.Pair):
 	// print the password and exit, nothing else starts
@@ -290,16 +299,29 @@ func start(args []string) error {
 	if err := paths.Ensure(); err != nil {
 		return fmt.Errorf("cannot create %s: %w", paths.Root, err)
 	}
-	// Claude Code: if it is missing, HobStack starts anyway (the start page installs it) and starts no runs
+	// the tool the agents run on (Claude Code, Grok, Codex): with none installed HobStack starts anyway (the start page
+	// installs one) and starts no runs
 	claudeBin := claudecli.Find(home)
 	if claudeBin == "" {
 		log.Printf("claude: not found; HobStack starts without it (install it from the start page)")
 	}
+	prefs := appprefs.Load(paths.Root)
+	models.SetProviders(prefs.Main(), prefs.Providers...)
+	noTool := !prefs.ProviderReady(func(id string) bool {
+		switch id {
+		case appprefs.Grok:
+			return runner.FindGrok(home) != ""
+		case appprefs.Codex:
+			return runner.FindCodex(home) != ""
+		}
+		return claudeBin != ""
+	})
 	st, err := store.Open(paths.DB)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	st.Root = paths.Root
 	st.DefaultHooks = true // new projects start with the default hooks (store/default_hooks.go)
 	for _, old := range movedFrom {
 		// the old path in the agents' instructions and in the briefs becomes the new one
@@ -334,9 +356,15 @@ func start(args []string) error {
 		log.Printf("removed %d empty run logs (runs that never started)", n)
 	}
 	mgr := runner.NewManager(claudeBin, paths.Logs)
+	for _, dir := range []string{paths.Grok(), paths.Codex()} {
+		runner.RemoveToolHomes(dir, func(id int64) bool {
+			a, err := st.GetAgent(id)
+			return err == nil && !a.Deleted || err != nil && !errors.Is(err, store.ErrNotFound) // when in doubt, keep it
+		})
+	}
 	tm := team.New(st, mgr, hub, url)
-	if claudeBin == "" {
-		tm.Hold(true) // until the user installs it (web.SetClaude releases)
+	if noTool {
+		tm.Hold(true) // until the user installs one (web.syncHold releases)
 	}
 	tm.SetFilesRoot(paths.Projects)
 	// the project's Claude Code hooks call this binary (hobstack hook-run); a failure only means no hooks
@@ -344,6 +372,9 @@ func start(args []string) error {
 		log.Printf("project hooks need the binary's path: %v", err)
 	} else {
 		tm.SetHookExe(exe)
+		// agents on Grok and Codex; the binary is also their permission guard
+		mgr.SetGrok(home, paths.Grok(), exe)
+		mgr.SetCodex(home, paths.Codex(), exe)
 	}
 	// project hooks: their runs from before the restart become interrupted first, then the team starts
 	hookMgr := hooks.New(st, tm.HookNotifier(), hub.Publish, hooks.DefaultExec())
@@ -400,7 +431,8 @@ func start(args []string) error {
 			}
 			return a.Env(), nil
 		},
-		APIGet: func(path string) (int, []byte) { return webSrv.InternalGet(path) },
+		ToolEnv: func(accounts map[string]int64) ([]string, error) { return st.ToolAccountsEnv(accounts) },
+		APIGet:  func(path string) (int, []byte) { return webSrv.InternalGet(path) },
 		// the changes' Apply / Undo: through the same routes (and checks) as the pages
 		APIDo:   func(method, path string, body any) (int, []byte) { return webSrv.InternalDo(method, path, body) },
 		LogTail: func(n int) []string { return webSrv.LogTail(n) },
@@ -412,7 +444,8 @@ func start(args []string) error {
 	webSrv.SetAssistant(am)
 	machines := remote.New(paths.Root) // other machines' HobStack through SSH tunnels
 	webSrv.SetMachines(machines)
-	webSrv.SetClaude(ctx, home, claudeBin == "")
+	webSrv.SetClaude(ctx, home, noTool)
+	webSrv.SetTools(ctx, home)
 	webSrv.SetDraft(dm)
 	webSrv.SetMap(cm)
 	webSrv.SetHooks(hookMgr)

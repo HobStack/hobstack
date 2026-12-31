@@ -1,6 +1,6 @@
 import { api } from "./api.js";
 import { overlapNote } from "./folder-overlap.js";
-import { el, avatar, field, toast, kindOf, clock, topbar } from "./ui.js";
+import { el, avatar, field, toast, kindOf, clock, topbar, toolAccountSelects, chosenAccounts } from "./ui.js";
 import { projectMark } from "./project-mark.js";
 import { avatarField } from "./avatar-field.js";
 import { projectCommands } from "./commands.js";
@@ -182,7 +182,7 @@ function setupCard(s, refresh) {
   const retry = act(async () => {
     const next = s.projectId
       ? await api(`/api/projects/${s.projectId}/folders/${s.folderId}/setup`, { method: "POST", body: { description: s.description, model: s.model } })
-      : await api("/api/setup", { method: "POST", body: { workdirs: s.workdirs, description: s.description, model: s.model, accountId: s.accountId || 0 } });
+      : await api("/api/setup", { method: "POST", body: { workdirs: s.workdirs, description: s.description, model: s.model, accountId: s.accountId || 0, accounts: s.accounts || {} } });
     await api(`/api/setup/${s.id}`, { method: "DELETE" });
     location.hash = `#/setup/${next.id}`;
   });
@@ -475,6 +475,9 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
   let accounts = [];
   let accountsLoaded = false; // without the list we do not know the account: Save does not send accountId (stays unchanged)
   try { accounts = await api("/api/accounts"); accountsLoaded = true; } catch { /* only Default */ }
+  // the accounts of the providers that are on
+  const providers = await api("/api/info").then((i) => i.providers).catch(() => null) || ["claude"];
+  const toolAccounts = await toolAccountSelects(providers, p.accounts);
   const currentAccount = String(p.accountId || 0);
   const account = el("select", { value: currentAccount },
     el("option", { value: "0" }, "Default · the logged-in CLI"),
@@ -505,9 +508,11 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       el("div", { class: "row" },
         field("Parallel workers", parallel),
         field("Budget per run (USD)", budget)),
-      el("p", { class: "hint" }, "Both are optional: leave them empty for no limit. The budget only matters if you use an API key (with a subscription you do not pay per run); when set, a run stops once it reaches it. Agents that report directly to you do not count toward the limit."),
-      field("Claude account", account, accounts.length ? "Which subscription the agents use." : "Add other accounts in Settings."),
+      el("p", { class: "hint" }, "Both are optional: leave them empty for no limit. The budget only matters if you use an API key (with a subscription you do not pay per run); when set, a run stops once it reaches it. Runs on Grok count as $0, so it never stops them. Agents that report directly to you do not count toward the limit."),
+      providers.includes("claude") && field("Claude account", account, accounts.length ? "Which subscription the agents use." : "Add other accounts in Settings → AI providers."),
       accountNote,
+      toolAccounts.map(({ tool, select, count }) => field(`${tool.name} account`, select,
+        count ? `For the agents on ${tool.name}. They start new sessions on another account.` : "Add other accounts in Settings → AI providers.")),
       el("label", { class: "check toggle-row" }, autonomy,
         el("span", { class: "grow" }, el("strong", {}, "Full autonomy"),
           el("span", { class: "hint" }, "Agents don't ask you questions; the root lead decides what you would decide. You still get access requests."))),
@@ -519,7 +524,7 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
         el("span", { class: "grow" }, el("strong", {}, "Fresh session per task"),
           el("span", { class: "hint" }, "Each task starts its own Claude session instead of continuing the agent's chat. Cheaper; agents rely on the project memory for what they learned."))),
       field("Clear an agent's session after", contextLimit,
-        "When an agent's chat session grows past this, it saves its lessons to memory and starts a new session.")));
+        "When an agent's chat session grows past this, it saves its lessons to memory and starts a new session. Agents on Grok manage this by themselves.")));
   const linksPane = id ? el("div", { class: "form-pane" }, linksSection(id, p.links || [], category.input)) : null;
   const commandsPane = id ? el("div", { class: "form-pane" }, projectCommands(id)) : null;
   // Settings → Team: the team canvas and the agent's form above the team's settings, outside the project form (the
@@ -570,6 +575,8 @@ export async function projectFormView(root, id, startTab, startAgent = null) {
       autonomy: autonomy.checked,
       taskSessions: taskSessions.checked, contextLimit: Number(contextLimit.value) || 0,
       ...(accountsLoaded && account.value !== "" ? { accountId: Number(account.value) } : {}),
+      // a provider that is off now keeps its account
+      ...(toolAccounts.length ? { accounts: { ...p.accounts, ...chosenAccounts(toolAccounts) } } : {}),
     };
     try {
       const saved = id

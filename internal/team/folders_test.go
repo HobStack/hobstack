@@ -38,16 +38,16 @@ func TestRunInAgentFolder(t *testing.T) {
 	if spec.Dir != landing.Path {
 		t.Fatalf("cwd = %q, want %q", spec.Dir, landing.Path)
 	}
-	if argValue(spec.Args, "--add-dir") != client.Path {
-		t.Fatalf("--add-dir = %q, want %q", argValue(spec.Args, "--add-dir"), client.Path)
+	if argValue(spec.ClaudeArgs(), "--add-dir") != client.Path {
+		t.Fatalf("--add-dir = %q, want %q", argValue(spec.ClaudeArgs(), "--add-dir"), client.Path)
 	}
-	if s := argValue(spec.Args, "--settings"); !strings.Contains(s, "Write(/"+filepath.ToSlash(landing.Path)+"/**)") {
+	if s := argValue(spec.ClaudeArgs(), "--settings"); !strings.Contains(s, "Write(/"+filepath.ToSlash(landing.Path)+"/**)") {
 		t.Fatalf("writing should be restricted to Landing: %s", s)
 	}
-	if sys := argValue(spec.Args, "--append-system-prompt"); !strings.Contains(sys, "- Landing: "+landing.Path+" (your folder)") {
+	if sys := argValue(spec.ClaudeArgs(), "--append-system-prompt"); !strings.Contains(sys, "- Landing: "+landing.Path+" (your folder)") {
 		t.Fatalf("system prompt:\n%s", sys)
 	}
-	if got := argValue(spec.Args, "--permission-mode"); got != "dontAsk" {
+	if got := argValue(spec.ClaudeArgs(), "--permission-mode"); got != "dontAsk" {
 		t.Fatalf("--permission-mode = %q, want dontAsk", got)
 	}
 }
@@ -91,9 +91,9 @@ func TestRunSkipsMissingOtherFolder(t *testing.T) {
 	f.task(t, "Hero section", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.rook)
-	for i, a := range spec.Args {
-		if a == "--add-dir" && spec.Args[i+1] == client.Path {
-			t.Fatalf("--add-dir for a deleted folder: %v", spec.Args)
+	for i, a := range spec.ClaudeArgs() {
+		if a == "--add-dir" && spec.ClaudeArgs()[i+1] == client.Path {
+			t.Fatalf("--add-dir for a deleted folder: %v", spec.ClaudeArgs())
 		}
 	}
 }

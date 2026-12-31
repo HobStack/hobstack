@@ -68,19 +68,19 @@ func TestRunGetsLibrary(t *testing.T) {
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.rook)
-	if !hasFlag(spec.Args, "--plugin-dir") {
+	if !hasFlag(spec.ClaudeArgs(), "--plugin-dir") {
 		t.Fatal("no --plugin-dir")
 	}
 	if !strings.Contains(turn(spec), "Library") {
 		t.Fatalf("the turn does not mention Library: %s", turn(spec))
 	}
-	if !strings.Contains(argValue(spec.Args, "--settings"), `"mcp__stock-db"`) {
+	if !strings.Contains(argValue(spec.ClaudeArgs(), "--settings"), `"mcp__stock-db"`) {
 		t.Fatal("allow without the Library server")
 	}
 	// secrets do not appear in the command line: --mcp-config is a path to a 0600 file
-	path := argValue(spec.Args, "--mcp-config")
-	if strings.Contains(strings.Join(spec.Args, "\n"), "s3cr3t-value") || strings.HasPrefix(path, "{") {
-		t.Fatalf("secret or inline JSON in Args: %v", spec.Args)
+	path := argValue(spec.ClaudeArgs(), "--mcp-config")
+	if strings.Contains(strings.Join(spec.ClaudeArgs(), "\n"), "s3cr3t-value") || strings.HasPrefix(path, "{") {
+		t.Fatalf("secret or inline JSON in Args: %v", spec.ClaudeArgs())
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -122,10 +122,10 @@ func TestRunLibraryMissingSecret(t *testing.T) {
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
 	spec := f.fs.last(t, f.rook)
-	if strings.Contains(argValue(spec.Args, "--mcp-config"), "stock-db") || strings.Contains(argValue(spec.Args, "--settings"), "stock-db") {
-		t.Fatalf("the server without a secret must not be started: %v", spec.Args)
+	if strings.Contains(argValue(spec.ClaudeArgs(), "--mcp-config"), "stock-db") || strings.Contains(argValue(spec.ClaudeArgs(), "--settings"), "stock-db") {
+		t.Fatalf("the server without a secret must not be started: %v", spec.ClaudeArgs())
 	}
-	if !strings.HasPrefix(argValue(spec.Args, "--mcp-config"), "{") {
+	if !strings.HasPrefix(argValue(spec.ClaudeArgs(), "--mcp-config"), "{") {
 		t.Fatal("without Library servers the config stays inline")
 	}
 	if !strings.Contains(turn(spec), "is off: missing secret AUTH_TOKEN") {
@@ -138,7 +138,7 @@ func TestRunWithoutLibraryUnchanged(t *testing.T) {
 	f := setup(t)
 	f.task(t, "A", f.rook, store.StatusQueued)
 	mustReconcile(t, f)
-	if hasFlag(f.fs.last(t, f.rook).Args, "--plugin-dir") {
+	if hasFlag(f.fs.last(t, f.rook).ClaudeArgs(), "--plugin-dir") {
 		t.Fatal("--plugin-dir without Library")
 	}
 	f2 := setup(t)
@@ -146,7 +146,7 @@ func TestRunWithoutLibraryUnchanged(t *testing.T) {
 	f2.task(t, "A", f2.rook, store.StatusQueued)
 	mustReconcile(t, f2)
 	spec := f2.fs.last(t, f2.rook)
-	if hasFlag(spec.Args, "--plugin-dir") || strings.Contains(turn(spec), "Library") {
+	if hasFlag(spec.ClaudeArgs(), "--plugin-dir") || strings.Contains(turn(spec), "Library") {
 		t.Fatal("project without items: no plugin and no section")
 	}
 }

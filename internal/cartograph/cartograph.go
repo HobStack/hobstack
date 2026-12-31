@@ -35,9 +35,6 @@ const (
 	ModeFix  = "fix"
 )
 
-// DefaultModel is used until the project has run a map with another model.
-const DefaultModel = "sonnet"
-
 // The limits from the spec.
 const (
 	maxTitle   = 80
@@ -82,7 +79,7 @@ type Input struct {
 	Key        string // ModeOne / ModeFix: the diagram
 	Ask        string // ModeAsk: what to draw
 	ParseError string // ModeFix: the error from the browser
-	Model      string // "" = the last model used on the project, otherwise DefaultModel
+	Model      string // "" = the last model used on the project, otherwise models.Default()
 	Folders    []FolderRef
 	Linked     []store.LinkedProject
 	Traffic    []Traffic
@@ -151,11 +148,12 @@ func (m *Manager) Start(in Input) (Status, error) {
 		return Status{}, errors.New("unknown mode: " + in.Mode)
 	}
 	if in.Model == "" {
-		in.Model = DefaultModel
+		in.Model = models.Default()
 		if pm, err := m.db.GetProjectMap(in.ProjectID); err == nil && pm.Model != "" {
 			in.Model = pm.Model
 		}
 	}
+	in.Model = models.Usable(in.Model)
 	if !models.Valid(in.Model) {
 		return Status{}, errors.New("unknown model: " + in.Model)
 	}
@@ -183,8 +181,7 @@ func (m *Manager) Start(in Input) (Status, error) {
 	m.mu.Unlock()
 
 	turn := turnPrompt(in, current)
-	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("map-%d", in.ProjectID), Dir: in.Folders[0].Path,
-		Args: m.args(r, in, turn), Prompt: turn, Env: in.Env}
+	spec := m.spec(r, in, turn)
 	if _, err := m.starter.Start(spec, func(o runner.Outcome) { m.finish(r, o) }); err != nil {
 		m.mu.Lock()
 		m.drop(r)
@@ -206,27 +203,19 @@ func (m *Manager) Start(in Input) (Status, error) {
 	return st, nil
 }
 
-func (m *Manager) args(r *run, in Input, turn string) []string {
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{
-		"allow": []string{"Read", "Glob", "Grep", "LS", "mcp__team__save_diagram", "mcp__team__delete_diagram"},
-		"deny": []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
+func (m *Manager) spec(r *run, in Input, turn string) runner.Spec {
+	engine, model := models.Split(in.Model)
+	spec := runner.Spec{ID: r.runID, Key: fmt.Sprintf("map-%d", in.ProjectID), Dir: in.Folders[0].Path, Prompt: turn, Env: in.Env,
+		Engine: engine, Model: model, System: systemPrompt, OneShot: true,
+		Allow: []string{"Read", "Glob", "Grep", "LS", "mcp__team__save_diagram", "mcp__team__delete_diagram"},
+		Deny: []string{"Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "WebFetch", "WebSearch",
 			"Agent", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TodoWrite"},
-	}})
-	out := []string{
-		"-p", // the turn goes on stdin (runner.Spec.Prompt): Windows caps a command line at 32767 characters
-		"--output-format", "stream-json", "--verbose",
-		"--model", in.Model,
-		"--append-system-prompt", systemPrompt,
-		"--setting-sources", "user",
-		"--permission-mode", "dontAsk",
-		"--settings", string(settings),
-		"--mcp-config", prompt.MCPConfig(m.baseURL+"/mcp/"+r.token, nil),
-		"--strict-mcp-config",
+		MCPServers: prompt.MCPServers(m.baseURL+"/mcp/"+r.token, nil),
 	}
 	for _, f := range in.Folders[1:] {
-		out = append(out, "--add-dir", f.Path) // the other folders and the linked projects' folders, read-only
+		spec.AddDirs = append(spec.AddDirs, f.Path) // the other folders and the linked projects' folders, read-only
 	}
-	return out
+	return spec
 }
 
 // drop forgets the run; called with m.mu held

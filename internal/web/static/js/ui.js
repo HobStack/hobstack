@@ -1,3 +1,4 @@
+import { api } from "./api.js";
 import { tabStrip } from "./project-tabs.js";
 import { omnibox, focusOmnibox } from "./omnibox.js";
 import { menuSection } from "./menu-logic.js";
@@ -82,9 +83,39 @@ export function agentBody(a, patch = {}) {
   };
 }
 
+// CLI_TOOLS: the AI providers other than Claude Code. cmd: the command that runs the agents.
+export const CLI_TOOLS = [
+  { id: "grok", name: "Grok", cmd: "grok",
+    hint: "Runs on the grok command with your Grok account. Your command rules apply the same. Its runs count as $0, so a budget per run does not stop it. For a lead, Claude is the safer choice." },
+  { id: "codex", name: "Codex", cmd: "codex",
+    hint: "Runs on the codex command with your ChatGPT or OpenAI account. Your command rules apply the same. Its runs count as $0, so a budget per run does not stop it. For a lead, Claude is the safer choice." },
+];
+// toolOf: the provider of a model id ("codex/default"); undefined = Claude Code.
+export const toolOf = (model) => CLI_TOOLS.find((t) => (model || "").startsWith(t.id + "/"));
+
+// modelGroups: the options of a model select, of the providers that are on.
+export function modelGroups(models) {
+  return [["Always latest", "latest"], ["Pinned version", "pinned"], ...CLI_TOOLS.map((t) => [`${t.name} (your ${t.name} account)`, t.id])].map(([label, id]) => {
+    const list = (models || []).filter((m) => m.group === id);
+    return list.length ? el("optgroup", { label }, list.map((m) => el("option", { value: m.id }, m.label))) : null;
+  });
+}
+// helperModels: the short list for HobStack's own runs (the wizard, the map, Kai), without the pinned versions.
+export const helperModels = (models) => modelGroups((models || []).filter((m) => m.group !== "pinned"));
+// onGrok: the agent runs on Grok, which does not report the context.
+export const onGrok = (a) => !!a?.model?.startsWith("grok/");
+// modelHint: the hint under an agent's model select; for another provider's model, what is different about it.
+export function modelHint(select, text) {
+  const hint = el("span", { class: "hint" });
+  const show = () => { hint.textContent = toolOf(select.value)?.hint || text; };
+  select.addEventListener("change", show);
+  show();
+  return hint;
+}
+
 // effortSelect: the --effort choice for an agent ("" = Claude Code's default for the model).
 // efforts comes from /api/info; a saved value no longer in the list stays selectable.
-export const EFFORT_HINT = "How hard the agent thinks before answering. Higher = better on hard work, but slower and more tokens. Default lets Claude Code choose for the model.";
+export const EFFORT_HINT = "How hard the agent thinks before answering. Higher = better on hard work, but slower and more tokens. Default leaves it to the model.";
 // effortLabel: how an effort value reads in the UI ("xhigh" -> "Extra high").
 export const effortLabel = (e) => (e === "xhigh" ? "Extra high" : e ? e[0].toUpperCase() + e.slice(1) : "Default");
 export function effortSelect(efforts, current = "") {
@@ -321,3 +352,20 @@ export const TOOLS = [
   { id: "git", label: "Git: status, diff, commit, branch" },
   { id: "web", label: "Web search" },
 ];
+
+// toolAccountSelects: for each of the CLI_TOOLS in ids, a select with its accounts: [{ tool, select, count }]. chosen = {"grok": 3},
+// a missing one = Default. An account deleted after it was chosen is shown, so the select is not blank.
+export async function toolAccountSelects(ids, chosen, attrs = {}) {
+  return Promise.all(CLI_TOOLS.filter((t) => ids.includes(t.id)).map(async (tool) => {
+    const list = await api(`/api/providers/${tool.id}/accounts`).catch(() => []);
+    const current = chosen?.[tool.id] || 0;
+    const select = el("select", { "aria-label": `${tool.name} account`, ...attrs },
+      el("option", { value: "0" }, "Default · the logged-in CLI"),
+      list.map((a) => el("option", { value: String(a.id) }, a.name)),
+      current && !list.some((a) => a.id === current) ? el("option", { value: String(current) }, "(deleted account)") : null);
+    select.value = String(current);
+    return { tool, select, count: list.length };
+  }));
+}
+// chosenAccounts: what the selects say, for the API.
+export const chosenAccounts = (selects) => Object.fromEntries(selects.map((s) => [s.tool.id, Number(s.select.value)]));
