@@ -121,7 +121,7 @@ var leadControlTools = []Tool{
 	{
 		Name: "stop_task",
 		Description: "Stops the work on a task of the project, anyone's, when the user asks you for it in this conversation: the agent on it stops at once and the task waits in Queued. " +
-			"Use it instead of telling the user to wait or to stop it themselves. Files already changed stay as they are.",
+			"Use it instead of telling the user to wait or to stop it themselves. It also works when a linked project asks you to stop work it requested from you. Files already changed stay as they are.",
 		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
 	},
 	{

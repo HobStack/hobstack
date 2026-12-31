@@ -39,10 +39,23 @@ func (t *Team) leadTask(c mcp.Caller, ref string) (store.Agent, store.Task, erro
 // LeadStopTask is the stop_task tool.
 func (t *Team) LeadStopTask(c mcp.Caller, ref string) (string, error) {
 	a, task, err := t.leadTask(c, ref)
+	via := a.Name
 	if err != nil {
-		return "", err
+		// work a linked project asked for, and now asks to stop: between the two projects, no need of the user
+		own, found := t.findTask(c.ProjectID, ref)
+		if found != nil {
+			return "", err
+		}
+		project := t.askedToStop(c.AgentID, c.RunID, own)
+		if project == "" {
+			return "", err
+		}
+		if a, err = t.st.GetAgent(c.AgentID); err != nil {
+			return "", err
+		}
+		task, via = own, a.Name+viaAsked+project
 	}
-	if err := t.StopTaskVia(task.ID, a.Name); err != nil {
+	if err := t.StopTaskVia(task.ID, via); err != nil {
 		var refused StopError
 		if errors.As(err, &refused) {
 			return "", errors.New(refused.Error() + t.openSubtasks(task))

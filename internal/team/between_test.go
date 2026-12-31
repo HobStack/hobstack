@@ -145,3 +145,69 @@ func TestOwnWorkIsShown(t *testing.T) {
 		t.Fatalf("%q, unread %d", texts, unread)
 	}
 }
+
+// the lead called the user from such a run: what it wrote is in the chat the notice opens
+func TestNoticeFromBetweenRunIsExplained(t *testing.T) {
+	for name, c := range map[string]struct{ result, want string }{
+		"its text":               {"**Please press Stop on T-84.** The old story is still recorded.", "**Please press Stop on T-84.** The old story is still recorded."},
+		"nothing but the notice": {"", "Please stop T-84"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			_, broot, run, _ := questionRun(t, f)
+			if _, err := f.tm.NotifyUser(f.caller(t, run), "Please stop T-84"); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.tm.ActiveBetween(broot.ID); got != "" {
+				t.Fatalf("the chat still hides the run: %q", got)
+			}
+			f.fs.finish(run.ID, runner.Outcome{Status: store.RunDone, Result: c.result})
+			if texts, unread := shown(t, f, broot); len(texts) != 1 || texts[0] != c.want || unread != 1 {
+				t.Fatalf("%q, unread %d", texts, unread)
+			}
+		})
+	}
+}
+
+// the project that asked for the work asks to stop it: its lead there does it, without the user
+func TestRequesterStopsItsWork(t *testing.T) {
+	f := setup(t)
+	bp, broot, task, _ := approvedTask(t, f, f.leadCaller())
+	w := store.Agent{ProjectID: bp.ID, Name: "Ivo", Role: "Dev", Model: "haiku", ParentID: &broot.ID}
+	if err := f.st.CreateAgent(&w); err != nil {
+		t.Fatal(err)
+	}
+	add := func(title string, parent *int64) store.Task {
+		x := store.Task{ProjectID: bp.ID, Title: title, AssigneeID: w.ID, CreatorID: &broot.ID, ParentTaskID: parent, Status: store.StatusQueued}
+		if err := f.st.CreateTask(&x); err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	part, own := add("part", &task.ID), add("own", nil)
+	if _, err := f.tm.AskProject(f.leadCaller(), "Backend", "Please stop, the text changed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.tm.Reconcile(bp.ID); err != nil {
+		t.Fatal(err)
+	}
+	c := f.caller(t, f.fs.last(t, broot))
+	if _, err := f.tm.LeadStopTask(c, own.Ref()); err == nil {
+		t.Fatal("stopped the project's own work")
+	}
+	if _, err := f.tm.LeadDeleteTask(c, part.Ref()); err == nil {
+		t.Fatal("deleted without the user")
+	}
+	if _, err := f.tm.LeadStopTask(c, part.Ref()); err != nil {
+		t.Fatal(err)
+	}
+	f.tm.mu.Lock()
+	ar := f.tm.active[w.ID]
+	f.tm.mu.Unlock()
+	if ar.taskID != part.ID || !ar.userStop {
+		t.Fatalf("not stopped: %+v", ar)
+	}
+	if got := stoppedByUser("Ivo", ar.stopVia); got != broot.Name+" stopped Ivo, asked by ApiUnit; it waits in Queued until you resume it" {
+		t.Fatal(got)
+	}
+}

@@ -470,6 +470,9 @@ func (t *Team) finish(agentID int64, hash string, o runner.Outcome) {
 func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 	text := strings.TrimSpace(o.Result)
 	if text == "" {
+		text = ar.told // the notice sends the user to this chat: it must be there
+	}
+	if text == "" {
 		return nil
 	}
 	m := store.Message{ProjectID: ar.projectID, AgentID: a.ID, Kind: store.KindMsg, Author: a.Name, Text: text, RunID: o.RunID, Delivered: true}
@@ -482,7 +485,7 @@ func (t *Team) agentReply(ar activeRun, a store.Agent, o runner.Outcome) error {
 			t.taskMsg(task, "comment", a.Name, actorUser, a.Name+" commented", text)
 			t.emit(ar.projectID, "task", task)
 		}
-	} else if b := ar.between; b.project != "" {
+	} else if b := ar.between; ar.stays() {
 		// asked by a linked project: kept with its request, hidden from the chat (store.ChatPage)
 		m.Reply = true
 		if b.taskID != 0 {
@@ -603,7 +606,7 @@ func (t *Team) recordOutcome(ar activeRun, agentID int64, hash string, o runner.
 	if err := t.agentReply(ar, a, o); err != nil {
 		return err
 	}
-	if o.Status == store.RunDone && ar.replyTask == 0 && ar.between.project == "" {
+	if o.Status == store.RunDone && ar.replyTask == 0 && !ar.stays() {
 		t.unreadMessage(a, o.Result)
 	}
 	unverified := t.recordDenials(ar, a, o.Denials)

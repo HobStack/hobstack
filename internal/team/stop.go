@@ -2,6 +2,7 @@ package team
 
 import (
 	"fmt"
+	"strings"
 
 	"hobstack/internal/store"
 )
@@ -112,8 +113,14 @@ func (t *Team) stopRun(match func(agentID int64, ar activeRun) bool) bool {
 	return t.stopRunVia("", match)
 }
 
+// viaAsked, in a stop's via: "<lead>, asked by <linked project>": the lead stopped it, not the user
+const viaAsked = ", asked by "
+
 // stoppedByUser: the history line of a task the user stopped; agent = whose run, or "it" with none
 func stoppedByUser(agent, via string) string {
+	if lead, project, ok := strings.Cut(via, viaAsked); ok {
+		return lead + " stopped " + agent + ", asked by " + project + "; it waits in Queued until you resume it"
+	}
 	return "You stopped " + agent + viaText(via) + "; it waits in Queued until you resume it"
 }
 

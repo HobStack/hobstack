@@ -31,6 +31,12 @@ func (t *Team) NotifyUser(c mcp.Caller, text string) (string, error) {
 	if !c.IsRoot {
 		return "", errors.New("only a lead that talks to the user can notify them; report to your lead")
 	}
+	t.mu.Lock()
+	if ar, ok := t.active[c.AgentID]; ok && ar.runID == c.RunID {
+		ar.told = text
+		t.active[c.AgentID] = ar
+	}
+	t.mu.Unlock()
 	if t.noticeViewing != nil && t.noticeViewing(c.AgentID) {
 		return "The user is reading this chat right now: your message here is enough.", nil
 	}
