@@ -31,6 +31,8 @@ needed" with **Connect** in project Settings → MCP servers (`#/p/{project}/edi
 ## A task stuck In progress
 - "No one is moving this task" / "in progress but nothing is running": press **Nudge** in the task window (or Nudge
   again in Needs you). HobStack nudges once by itself after about 5 minutes.
+- "<agent> has not decided on T-N yet": the work is finished and its lead has to accept it, send it back or drop it. **Nudge again**
+  reminds the lead; you have nothing to decide there.
 - "Waiting for your permission": an access request in Needs you blocks it; answer it.
 - "Team paused": press Start team.
 - "Stopped by you": Resume it from the card's ⋯ menu or drag it to Queued.

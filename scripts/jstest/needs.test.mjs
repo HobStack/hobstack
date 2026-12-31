@@ -76,7 +76,7 @@ test("another machine's projects stay apart from this computer's with the same n
   assert.equal(all.projects[1].avatar, "");
   assert.equal(projectLink(all.projects[1]), "#/m/m1/p/3");
   assert.deepEqual(waitingProjects(all), [{ id: 3, keys: ["s:9"] }, { id: "m1:3", keys: ["s:9"] }]);
-  assert.deepEqual(toastFor(needKeys(resp()), { projects: [all.projects[1]] }, 3), { text: "There (Desk): T-9 is stuck", href: "#/m/m1/p/3" });
+  assert.deepEqual(toastFor(needKeys(resp()), { projects: [all.projects[1]] }, 3), { text: "There (Desk): Nobody is working on T-9", href: "#/m/m1/p/3" });
 });
 
 test("a project where nothing waits is not listed", () => {
@@ -98,4 +98,9 @@ test("a tool's new version has its own key and line, apart from the first propos
   const first = { id: 4, name: "deploy-check", madeBy: "Mara" };
   assert.equal(proposalKey(first), "l:4");
   assert.equal(proposalKey({ ...first, update: { id: 9 } }), "lu:9");
+});
+
+test("a task that does not move says who has to move it", () => {
+  const p = { ...proj(2, "Shop", {}), stuck: [{ taskId: 8, ref: "T-8", kind: "decision", agentName: "Atlas" }] };
+  assert.equal(needRows(p)[0].text, "Atlas has not decided on T-8 yet");
 });

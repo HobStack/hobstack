@@ -31,7 +31,7 @@ test("Needs you rows are links: the task's window, or the project", () => {
   const p = { id: 1, name: "Fernly", agents: [{ id: 3, name: "Mara" }], needs: 2, questions: [{ id: 5, agentId: 3, text: "Stripe?", taskId: null, options: [] }],
     stuck: [{ taskId: 9, ref: "T-9" }] };
   const rows = by(workSections(work([]), needs([p]), 0), "needs").rows;
-  assert.deepEqual(rows.map((r) => [r.text, r.href]), [["Mara asks: Stripe?", "#/p/1/chat"], ["T-9 is stuck", "#/p/1/tasks/9"]]);
+  assert.deepEqual(rows.map((r) => [r.text, r.href]), [["Mara asks: Stripe?", "#/p/1/chat"], ["Nobody is working on T-9", "#/p/1/tasks/9"]]);
 });
 
 test("a blocked task that is in Needs you is not repeated", () => {
@@ -78,7 +78,7 @@ test("what waits on other machines", () => {
   assert.deepEqual(remoteNeeds(needs([local, remote])), [{ href: "#/m/ab/p/1", name: "Far", machine: "Mini", n: 3 }]);
   assert.deepEqual(remoteNeeds(null), []);
   // one line per project there, not their rows
-  assert.deepEqual(by(workSections(work([]), needs([local, remote]), 0), "needs").rows.map((r) => r.text), ["T-9 is stuck"]);
+  assert.deepEqual(by(workSections(work([]), needs([local, remote]), 0), "needs").rows.map((r) => r.text), ["Nobody is working on T-9"]);
 });
 
 test("Following comes after Needs you, only while something is followed", () => {

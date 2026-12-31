@@ -204,7 +204,11 @@ func (s *Server) notifySnapshot(p store.Project) (notify.Snapshot, error) {
 		return snap, err
 	}
 	for _, t := range stuck {
-		add(fmt.Sprintf("s:%d", t.TaskID), t.Ref+" is stuck", detail{task: id(t.TaskID), at: t.Since, urgent: true})
+		line := "Nobody is working on " + t.Ref
+		if t.Kind == "decision" {
+			line = t.AgentName + " has not decided on " + t.Ref + " yet"
+		}
+		add(fmt.Sprintf("s:%d", t.TaskID), line, detail{task: id(t.TaskID), at: t.Since, urgent: true})
 	}
 	longs, err := s.longAsks(p.ID, tasks)
 	if err != nil {

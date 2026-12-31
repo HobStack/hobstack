@@ -102,15 +102,24 @@ func (t *Team) LeadResumeTask(c mcp.Caller, ref string) (string, error) {
 	return fmt.Sprintf("%s is back in the queue; its agent goes on with it.", task.Ref()), nil
 }
 
-// LeadDeleteTask is the delete_task tool.
+// LeadDeleteTask is the delete_task tool. A task the lead made itself it may also delete with no word from the user: a
+// plan that changed leaves tasks nobody will accept nor send back.
 func (t *Team) LeadDeleteTask(c mcp.Caller, ref string) (string, error) {
 	a, task, err := t.leadTask(c, ref)
+	alone := false
 	if err != nil {
-		return "", err
+		own, found := t.findTask(c.ProjectID, ref)
+		if found != nil || own.CreatorID == nil || *own.CreatorID != c.AgentID || own.ByUser || own.Held {
+			return "", err
+		}
+		if a, err = t.st.GetAgent(c.AgentID); err != nil {
+			return "", err
+		}
+		task, alone = own, true
 	}
 	t.work.Lock()
 	defer t.work.Unlock()
-	n, err := t.archiveTaskLocked(task.ID, a)
+	n, err := t.archiveTaskLocked(task.ID, a, alone)
 	if err != nil {
 		return "", err
 	}

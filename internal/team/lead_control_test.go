@@ -18,8 +18,13 @@ func TestLeadStopsAndDeletesTasks(t *testing.T) {
 	if err := f.st.SaveTask(&later); err != nil {
 		t.Fatal(err)
 	}
+	asked := f.task(t, "Asked by the user", f.vera, store.StatusBlocked)
+	asked.ByUser = true
+	if err := f.st.SaveTask(&asked); err != nil {
+		t.Fatal(err)
+	}
 	for name, call := range map[string]func(mcp.Caller, string) (string, error){"stop": f.tm.LeadStopTask, "resume": f.tm.LeadResumeTask, "delete": f.tm.LeadDeleteTask} {
-		if _, err := call(mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID}, busy.Ref()); err == nil || !strings.Contains(err.Error(), "only when the user asks") {
+		if _, err := call(mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID}, asked.Ref()); err == nil || !strings.Contains(err.Error(), "only when the user asks") {
 			t.Fatalf("%s with no message of the user: %v", name, err)
 		}
 	}
@@ -90,5 +95,36 @@ func TestLeadStopNamesSubtasks(t *testing.T) {
 	c := f.caller(t, chatRun(t, f, f.lead, "stop it"))
 	if _, err := f.tm.LeadStopTask(c, parent.Ref()); err == nil || !strings.Contains(err.Error(), sub.Ref()) {
 		t.Fatalf("%v", err)
+	}
+}
+
+// A task the lead made itself and no longer needs is deleted by the lead alone; the user's and the others' are not.
+func TestLeadDeletesItsOwnTask(t *testing.T) {
+	f := setup(t)
+	parent := f.task(t, "Video", f.lead, store.StatusInProgress)
+	own := store.Task{ProjectID: f.p.ID, Title: "Old story", AssigneeID: f.rook.ID, CreatorID: &f.lead.ID, ParentTaskID: &parent.ID, Status: store.StatusReview}
+	users := store.Task{ProjectID: f.p.ID, Title: "Asked", AssigneeID: f.rook.ID, CreatorID: &f.lead.ID, ByUser: true, Status: store.StatusReview}
+	other := store.Task{ProjectID: f.p.ID, Title: "Vera's", AssigneeID: f.rook.ID, CreatorID: &f.vera.ID, Status: store.StatusReview}
+	for _, x := range []*store.Task{&own, &users, &other} {
+		if err := f.st.CreateTask(x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := mcp.Caller{ProjectID: f.p.ID, AgentID: f.lead.ID, IsRoot: true}
+	for _, x := range []store.Task{users, other} {
+		if _, err := f.tm.LeadDeleteTask(c, x.Ref()); err == nil {
+			t.Fatalf("deleted %s", x.Title)
+		}
+	}
+	if _, err := f.tm.LeadDeleteTask(c, own.Ref()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.st.GetTask(own.ID); got.Status != store.StatusArchived {
+		t.Fatalf("status %s", got.Status)
+	}
+	wantEvent(t, f, own.ID, "deleted", "Lead", "Lead deleted it, no longer needed (1 task)")
+	notes := undelivered(t, f, f.lead)
+	if len(notes) != 1 || strings.Contains(notes[0].Text, "The user deleted") {
+		t.Fatalf("its parent waits for it, the lead must hear: %+v", notes)
 	}
 }

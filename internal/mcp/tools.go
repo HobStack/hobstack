@@ -132,6 +132,7 @@ var leadControlTools = []Tool{
 	{
 		Name: "delete_task",
 		Description: "Deletes a task of the project and its subtasks, when the user asks you to delete it in this conversation; any work on them stops. The user can restore it. " +
+			"A task you created yourself and no longer need (the plan changed, another task replaced it) you may delete without being asked. " +
 			"When they only want the work to stop, use stop_task.",
 		InputSchema: schema([]string{"task"}, map[string]any{"task": str("The task, e.g. T-9")}),
 	},

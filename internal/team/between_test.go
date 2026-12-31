@@ -195,7 +195,7 @@ func TestRequesterStopsItsWork(t *testing.T) {
 	if _, err := f.tm.LeadStopTask(c, own.Ref()); err == nil {
 		t.Fatal("stopped the project's own work")
 	}
-	if _, err := f.tm.LeadDeleteTask(c, part.Ref()); err == nil {
+	if _, err := f.tm.LeadDeleteTask(c, task.Ref()); err == nil {
 		t.Fatal("deleted without the user")
 	}
 	if _, err := f.tm.LeadStopTask(c, part.Ref()); err != nil {

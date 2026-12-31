@@ -59,7 +59,7 @@ Done (chat in the wizard, spec in docs/superpowers/specs/2026-09-30-foreman-wiza
 "HobStack" resumes the analyst's session (--resume) and changes the proposal on request, with Undo.
 Done (blocked tasks, spec in docs/superpowers/specs/2026-10-01-foreman-stuck-tasks-design.md): a check every 1 min;
 a task that has not moved for 5 min (a decision at an idle agent or In progress with no run) is pushed automatically once, then appears in
-"Needs you" with Nudge again / Open <agent>.
+"Needs you" with Nudge again / Open <agent>. An answer to the deciding agent's question starts its time again (stuckClock): it is nudged once more before the user is told.
 Done (task modal, spec in docs/superpowers/specs/2026-10-01-foreman-task-modal-design.md): history per task
 (task_events) recorded on all paths; compact card on the board and a modal with description, history, hidden report and actions.
 Done (full autonomy, spec in docs/superpowers/specs/2026-10-01-foreman-autonomy-design.md): a per-project switch (agents do not
@@ -1205,7 +1205,7 @@ Done (a lead's unread message): the final text of a root lead's run, while its c
 Done (what projects ask each other stays between them): a root lead's run only for a linked project (a Q- question, or the task of a W- request and the news of its subtasks; team/between.go betweenOf, not when the user wrote in the same turn) ends with no chat message and nothing unread:
 its final text is saved as a reply with the request's task / request_id, which ChatPage leaves out; the turn says so (ask_user / notify_user when the user is needed); agentView.between = the short line in the chat's "is working" block. The lead that asked still tells its user. After notify_user (activeRun.told) the final text is shown in the chat, else the "!" opens a chat that says nothing; stop_task works there without the user on work that same project asked for (askedToStop).
 Done (a lead stops and deletes tasks): the MCP tools stop_task / resume_task / delete_task (root leads, chat runs, only from a user message, requestOf; team/lead_control.go): the task menu's Stop / Resume / Delete on any task of the project, "(via <lead>)" in the history;
-a held task is resumed only by a message that names it.
+a held task is resumed only by a message that names it. A task the lead made itself (not ByUser, not held) it also deletes unasked, when the plan changed ("Atlas deleted it, no longer needed").
 Done (signs on the live avatars): one at a time, the most urgent (bot-motion.js leadState / assistantState, FACE, SIGN): "!" needs, "?" asks (only questions wait: waitKind), the plaster hurt (lastRun failed; part of the sprite's hurt- face, as the raised brow of ask-),
 the bulb idea (the assistant: an unread suggest_idea card, AssistantNudge.idea / question), "z z" paused (also when only the usage limit waits). bot-live.js SIGNS draws them, still, muted; none while it is mad, dizzy or just done. On the desktop icon keepIn (bot-motion.js, tested) moves a sign back inside the small window, which would cut it when the head leans; a new sign needs its SIGN_BOX.
 Done (wake at the end of a long command): the MCP tools run_long_command {command, label, then} / stop_long_command (runs on a task, agents that write; team/long_command.go; the prompt rule howLong). HobStack starts the command

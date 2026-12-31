@@ -26,6 +26,9 @@ function accessText(r) {
   return `${name} was denied ${r.tool || "a tool"}`;
 }
 
+// stuckLine: what does not move, in words. The same in web/notify_source.go.
+export const stuckLine = (s) => s.kind === "decision" ? `${s.agentName} has not decided on ${s.ref} yet` : `Nobody is working on ${s.ref}`;
+
 // needRows: one project's rows, in the board's order: account, usage limit, questions, fill-ins, stuck, access, agent
 // requests, MCP, hooks, mods, work, Library. Each row: { key, text, href? } (href: the task's window for a row about a task;
 // the others are settled in Needs you on the board, or at the end of the project's chat; lead = the root lead that asks, when one does).
@@ -45,7 +48,7 @@ export function needRows(p) {
   }
   for (const q of p.questions || []) add(`q:${q.id}`, `${who(q.agentId)} asks: ${clip(plain(q.text), 140)}`, q.taskId, q.agentId);
   for (const f of p.fillIns || []) add(`f:${f.taskId}`, `T-${f.number} has steps for you`, f.taskId);
-  for (const s of p.stuck || []) add(`s:${s.taskId}`, `${s.ref} is stuck`, s.taskId);
+  for (const s of p.stuck || []) add(`s:${s.taskId}`, stuckLine(s), s.taskId);
   for (const r of p.access || []) add(`a:${r.id}`, accessText(r), r.taskId, r.agentId);
   for (const r of p.agentRequests || []) add(`r:${r.id}`, `${r.leadName || who(r.leadId)} wants to add ${r.spec?.name || "an agent"}`, 0, r.leadId);
   for (const r of p.mcpRequests || []) add(`m:${r.id}`, `${r.agentName || "An agent"} wants the MCP server ${r.name}`, 0, r.agentId);

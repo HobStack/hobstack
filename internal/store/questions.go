@@ -94,6 +94,25 @@ func (s *Store) ListOpenQuestions(projectID int64) ([]Question, error) {
 	return out, rows.Err()
 }
 
+// LastQuestionsClosed: per agent of the project, when its last settled question was closed.
+func (s *Store) LastQuestionsClosed(projectID int64) (map[int64]time.Time, error) {
+	rows, err := s.db.Query(`SELECT agent_id, MAX(closed_at) FROM questions WHERE project_id = ? AND closed_at IS NOT NULL GROUP BY agent_id`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]time.Time{}
+	for rows.Next() {
+		var id int64
+		var at string
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = parseTime(at)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) CountOpenQuestions(projectID int64) (int, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM questions WHERE project_id = ? AND status = 'open'`, projectID).Scan(&n)

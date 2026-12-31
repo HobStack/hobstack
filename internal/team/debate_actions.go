@@ -661,7 +661,7 @@ func (t *Team) acceptVerdictLocked(id int64) ([]int64, store.BrainstormTopic, er
 // assignees, the board). Errors are only logged: the accept already failed. Called with t.work held.
 func (t *Team) dropTasks(verdictID int64, ids []int64) {
 	for _, id := range ids {
-		if _, err := t.archiveTaskLocked(id, store.Agent{}); err != nil {
+		if _, err := t.archiveTaskLocked(id, store.Agent{}, false); err != nil {
 			log.Printf("verdict %d: removing task %d: %v", verdictID, id, err)
 		}
 	}
@@ -739,7 +739,7 @@ func (t *Team) undoVerdictLocked(id int64) (store.BrainstormTopic, error) {
 		live = append(live, task)
 	}
 	for _, task := range live {
-		if _, err := t.archiveTaskLocked(task.ID, store.Agent{}); err != nil {
+		if _, err := t.archiveTaskLocked(task.ID, store.Agent{}, false); err != nil {
 			return topic, err
 		}
 	}
