@@ -195,7 +195,7 @@ func TestAssistantNudge(t *testing.T) {
 	add(AssistantMessage{Role: "batch", BatchID: b.ID, RunID: "r1"})
 	add(AssistantMessage{Role: "assistant", Text: "x", RunID: "r1", Bubbles: []string{"one", "two"}})
 	last := add(AssistantMessage{Role: "event", Text: "a fresh session", RunID: "r1"})
-	if n := get(); n == nil || n.ID != last || !n.Ask || len(n.Lines) != 2 || n.Lines[0] != "one" || n.At.IsZero() {
+	if n := get(); n == nil || n.ID != last || !n.Ask || n.Card != 0 || len(n.Lines) != 2 || n.Lines[0] != "one" || n.At.IsZero() {
 		t.Errorf("after an answer: %+v", n)
 	}
 	add(AssistantMessage{Role: "event", Text: "news"})
@@ -214,7 +214,7 @@ func TestAssistantNudge(t *testing.T) {
 			t.Fatal(err)
 		}
 		add(AssistantMessage{Role: "batch", BatchID: b.ID})
-		if n := get(); n == nil || !n.Idea || n.Question != (tool == "ask_question") {
+		if n := get(); n == nil || !n.Idea || n.Question != (tool == "ask_question") || n.Card != b.ID {
 			t.Errorf("%s: %+v", tool, n)
 		}
 	}

@@ -94,6 +94,9 @@ export function kaiTaskOf(hash) {
   return m ? { projectId: Number(m[1]), taskId: Number(m[2]) } : null;
 }
 
+// kaiIdeaOf: the suggestion the page's address opens (#/kai/ideas/<id>, from the desktop icon); 0 = none
+export function kaiIdeaOf(hash) { return Number(/^#\/kai\/ideas\/(\d+)\/?$/.exec(hash || "")?.[1] || 0); }
+
 // SETTINGS_TABS: the tabs of the assistant's settings, #/kai/settings/<tab>
 export const SETTINGS_TABS = [["persona", "Persona"], ["behavior", "Behavior"], ["about", "About you"], ["tools", "Skills & MCP"], ["model", "Model"], ["display", "Display"]];
 

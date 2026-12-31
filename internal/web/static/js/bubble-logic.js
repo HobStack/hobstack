@@ -43,6 +43,16 @@ export function noticeLine(notices) {
 // fadeMs: how long a lead's words stay in the bubble, 5 to 10 seconds: time to read them
 export const fadeMs = (line) => Math.min(10_000, 5000 + [...line].length * 40);
 
+// goTo: where a click on the desktop icon or on its words leads: to what it says now, so nothing has to be looked for.
+// lead = the bubble holds a lead's words. "" = it has nothing to say; "#/quick" = only something to read: the small window.
+export function goTo({ notices = [], status = {}, lead = false }) {
+  const own = status.unread && status.nudge;
+  if (notices.length && (lead || !own)) return `#/p/${notices[0].projectId}/chat/${notices[0].agentId}`;
+  if (!own) return status.unread || status.error ? "#/kai" : "";
+  if (own.say) return "#/quick";
+  return own.card ? `#/kai/ideas/${own.card}` : own.ask || own.bad ? "#/kai" : "#/quick";
+}
+
 // stageAt: the last stage an unread message of this age has reached
 export const stageAt = (age) => STAGES.findLastIndex((from) => age >= from);
 // nextIn: ms until the next stage, 0 = there is none

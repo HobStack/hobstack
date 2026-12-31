@@ -142,7 +142,9 @@ SSH and machines, updating or quitting HobStack; keys and tokens never pass thro
 - **New chat** starts a fresh conversation; earlier messages stay saved.
 - On the desktop (macOS and Windows, with the Floating button on the desktop, Settings → General) a right click on its icon opens a menu: **Quick Chat** (macOS only),
   **Open HobStack**, the agents running and what waits on you (a click opens it), **Quiet for 1 Hour** (no bubbles, except reminders you asked for), **Settings…** and
-  **Close until Next Start** (the setting stays on; **Show the Desktop Icon** in the menu of the H (the menu bar; on Windows next to the clock) brings it back sooner). A plain click only makes it react.
+  **Close until Next Start** (the setting stays on; **Show the Desktop Icon** in the menu of the H (the menu bar; on Windows next to the clock) brings it back sooner). 
+- **A click on the icon or on its bubble**, while it has something to say, goes straight there: a question or a suggestion opens in its window over `#/kai`, a change that
+  waits for Apply opens the chat, a lead's message opens that lead's chat; a plain message or a reminder opens in Quick Chat (on Windows, the chat in HobStack). With nothing to say, a click only makes it react.
 - **Quick Chat** is a small window with the same
   chat: write, get the answer and Apply changes there, without leaving the app you are in. It stays open while you work elsewhere; Esc, × or
   Close Quick Chat in the menu closes it, and what you typed is kept. Drag it by its top, or drag the icon: they move together. Drag an edge or a corner to resize it; the size is kept. ↗ opens HobStack; pages, tasks and leads' chats open in HobStack too.

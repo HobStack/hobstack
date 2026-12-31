@@ -5,8 +5,8 @@ package main
 // The floating button on the desktop (Settings > App): the assistant's icon, alive (a small page of the app, /float.html, in a
 // transparent web view; HobStack's own icon until that page is ready) above all windows, on every Space
 // and over full-screen apps. A borderless, non-activating NSPanel: clicking it does not take the focus from the
-// app the user is in. A press that moves less than 4 pt is a click: the icon only reacts
-// to it (without an assistant it opens HobStack). A right click opens its menu (HSFloatView menu): Quick chat (the small window
+// app the user is in. A press that moves less than 4 pt is a click: the icon reacts, and
+// when it has something to say HobStack opens on it (without an assistant it always opens HobStack). A right click opens its menu (HSFloatView menu): Quick chat (the small window
 // beside the button, HSQuickPanel, /quick.html), HobStack, what works and what waits, Quiet, Close (until the next start; the menu bar's
 // menu brings it back). A longer press drags the panel and saves its origin when released (goFloatMoved). The exported
 // functions are in floating_exports_darwin.go. Let go while the hand moves fast it is thrown: it flies to the edge it was aimed at
@@ -21,7 +21,6 @@ package main
 #import <WebKit/WebKit.h>
 #include <stdlib.h>
 
-extern void goFloatClick(int);
 extern void goFloatOpen(char *route); // HobStack on a page, "" = as it was left
 extern void goFloatMoved(double x, double y);
 extern void goFloatSized(double w, double h);
@@ -55,28 +54,24 @@ static BOOL hsMedia; // a video plays on the whole screen: the button is off it 
 static BOOL hsBubbleAsked; // the bubble on screen is a reminder the user asked for, which shows over a video too
 static void hsFloatFront(void);
 static void hsFloatMediaLook(void);
-static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade); // fade: ms until it goes by itself, 0 = stays; nothing while the button is not on screen
+static void hsBubbleShow(NSString *line, BOOL asked, double fade); // fade: ms until it goes by itself, 0 = stays; nothing while the button is not on screen
 static NSDate *hsQuiet; // Quiet for 1 hour: until then no bubble but the reminders the user asked for
 static BOOL hsIsQuiet(void) { return hsQuiet != nil && hsQuiet.timeIntervalSinceNow > 0; }
 static void hsBubblePlace(void);
+static void hsBubbleClick(void);
 static void hsQuickToggle(void); // the small window with the assistant's chat, further down
 static BOOL hsQuickShown(void);
 static void hsQuickPlace(void);
 
 @interface HSBubbleView : NSView
 @property (strong) NSAttributedString *text;
-@property BOOL lead;      // a lead's words, not the assistant's
 @property BOOL left;      // the bubble is at the button's left: the tail is on its right edge
 @property CGFloat tailY;
 @end
 @implementation HSBubbleView
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (void)resetCursorRects { [self addCursorRect:self.bounds cursor:[NSCursor pointingHandCursor]]; }
-// it goes as the chat is read: a lead's in HobStack, the assistant's own right here
-- (void)mouseUp:(NSEvent *)e {
-	if (self.lead) goFloatClick(1);
-	else hsQuickToggle();
-}
+- (void)mouseUp:(NSEvent *)e { hsBubbleClick(); }
 - (void)drawRect:(NSRect)r {
 	NSRect b = NSInsetRect(self.bounds, 1, 1);
 	b.size.width -= HS_BUBBLE_TAIL;
@@ -157,9 +152,16 @@ static HSFloatPanel *hsFloat;
 }
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m {
 	if ([m.body isKindOfClass:[NSDictionary class]]) {
+		// a click while it has something to say (float.js goTo): there; a mere message is read in the small window
+		NSString *route = ((NSDictionary *)m.body)[@"open"];
+		if ([route isKindOfClass:[NSString class]]) {
+			if (![route isEqual:@"#/quick"]) goFloatOpen((char *)route.UTF8String);
+			else if (!hsQuickShown()) hsQuickToggle();
+			return;
+		}
 		NSString *line = ((NSDictionary *)m.body)[@"bubble"];
 		if (![line isKindOfClass:[NSString class]] || line.length == 0) hsBubbleHide();
-		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"lead"] isEqual:@YES], [((NSDictionary *)m.body)[@"asked"] isEqual:@YES],
+		else hsBubbleShow(line, [((NSDictionary *)m.body)[@"asked"] isEqual:@YES],
 			[((NSDictionary *)m.body)[@"fade"] isKindOfClass:[NSNumber class]] ? [((NSDictionary *)m.body)[@"fade"] doubleValue] : 0);
 		return;
 	}
@@ -253,7 +255,7 @@ static HSFloatPanel *hsFloat;
 }
 - (void)menuWillOpen:(NSMenu *)menu { goFloatMenuOpened((NSProcessInfo.processInfo.systemUptime - pressedAt) * 1000); }
 - (void)chat:(id)sender { hsQuickToggle(); }
-- (void)openApp:(id)sender { goFloatClick(0); }
+- (void)openApp:(id)sender { goFloatOpen(""); }
 - (void)settings:(id)sender { goFloatOpen("#/kai/settings"); }
 - (void)closeIcon:(id)sender { goFloatClose(); }
 - (void)quiet:(id)sender {
@@ -300,8 +302,8 @@ static HSFloatPanel *hsFloat;
 	if (!pressed) return;
 	if (!dragging) {
 		if (caught) goFloatMoved(self.window.frame.origin.x, self.window.frame.origin.y);
-		if (self.live) [self tell:@"hsFloatButton.press()"];
-		else goFloatClick(0);
+		if (self.live) [self tell:caught ? @"hsFloatButton.press()" : @"hsFloatButton.click()"]; // caught in flight: only stopped
+		else goFloatOpen("");
 		return;
 	}
 	dragging = NO;
@@ -387,7 +389,10 @@ static void hsBubbleFade(NSPanel *b, double ms) {
 	});
 }
 
-static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade) {
+// its words clicked: where they lead, as a click on the button (float.js open)
+static void hsBubbleClick(void) { [(HSFloatView *)hsFloat.contentView tell:@"hsFloatButton.open()"]; }
+
+static void hsBubbleShow(NSString *line, BOOL asked, double fade) {
 	if (hsIsQuiet() && !asked) return;
 	if (hsMedia && asked && hsFloatWanted && ![NSApp isActive]) hsFloatFront();
 	else if (hsMedia) return; // said again as the button comes back
@@ -399,7 +404,6 @@ static void hsBubbleShow(NSString *line, BOOL lead, BOOL asked, double fade) {
 		if (round != nil) font = [NSFont fontWithDescriptor:round size:13.5] ?: font;
 	}
 	HSBubbleView *v = [HSBubbleView new];
-	v.lead = lead;
 	v.text = [[NSAttributedString alloc] initWithString:line attributes:@{ NSFontAttributeName: font,
 		NSForegroundColorAttributeName: [NSColor colorWithWhite:0.95 alpha:1] }];
 	NSSize t = [v.text boundingRectWithSize:NSMakeSize(HS_BUBBLE_WIDTH, 200) options:NSStringDrawingUsesLineFragmentOrigin].size;
@@ -851,16 +855,15 @@ var floatIconPNG []byte
 var floatHooks struct {
 	sync.Mutex
 	root, page, quick string
-	open              func(chat bool)    // chat = on the newest unread lead's chat
 	openRoute         func(route string) // on a page ("#/p/3"), "" = as it was left
 	closed            bool               // Close until Next Start; the setting stays on
 }
 
 func floatingSupported() bool { return true }
 
-func setFloatingHooks(root, page, quick string, open func(chat bool), openRoute func(route string)) {
+func setFloatingHooks(root, page, quick string, openRoute func(route string)) {
 	floatHooks.Lock()
-	floatHooks.root, floatHooks.page, floatHooks.quick, floatHooks.open, floatHooks.openRoute = root, page, quick, open, openRoute
+	floatHooks.root, floatHooks.page, floatHooks.quick, floatHooks.openRoute = root, page, quick, openRoute
 	floatHooks.Unlock()
 }
 

@@ -1,7 +1,7 @@
 // Tests for the work column of Kai's page. Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { taskOverKai, kaiTaskOf, kaiSettingsOf, SETTINGS_TABS, followTone, workSections, visibleRows, taskState, remoteNeeds, waitingRows, waitBarView, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
+import { taskOverKai, kaiTaskOf, kaiSettingsOf, kaiIdeaOf, SETTINGS_TABS, followTone, workSections, visibleRows, taskState, remoteNeeds, waitingRows, waitBarView, ROWS_SHOWN } from "../../internal/web/static/js/kai-logic.js";
 
 const task = (id, group, extra) => ({ id, projectId: 1, ref: "T-" + id, title: "Task " + id, status: group, group, stage: "", agentName: "Nico", ...extra });
 const work = (tasks) => ({ projects: [{ id: 1, name: "Fernly", avatar: "" }, { id: 2, name: "Tansy", avatar: "" }], tasks });
@@ -181,4 +181,9 @@ test("Suggestions come right after Needs you, only while there are some, for the
   assert.deepEqual(workSections(work([]), needs([]), 0, follows, ideas).map((x) => x.key).slice(0, 3), ["needs", "ideas", "following"]);
   assert.deepEqual(by(workSections(work([]), needs([]), 1, [], ideas), "ideas").rows.map((r) => r.key), ["i8"]);
   assert.equal(by(workSections(work([]), needs([]), 0, [], []), "ideas"), undefined);
+});
+
+test("the address of one suggestion", () => {
+  assert.equal(kaiIdeaOf("#/kai/ideas/12"), 12);
+  for (const h of ["#/kai", "#/kai/ideas", "#/kai/ideas/x", "#/p/3/tasks/12", ""]) assert.equal(kaiIdeaOf(h), 0);
 });

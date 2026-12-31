@@ -99,7 +99,6 @@ const (
 var floatHooks struct {
 	sync.Mutex
 	root, page string
-	open       func(chat bool)    // chat = on the newest unread lead's chat, else the assistant's
 	openRoute  func(route string) // on a page ("#/p/3"), "" = as it was left
 	closed     bool               // Close until Next Start; the setting stays on
 }
@@ -118,9 +117,9 @@ func floatingSupported() bool {
 }
 
 // the small window (quick) is only on macOS for now
-func setFloatingHooks(root, page, quick string, open func(chat bool), openRoute func(route string)) {
+func setFloatingHooks(root, page, quick string, openRoute func(route string)) {
 	floatHooks.Lock()
-	floatHooks.root, floatHooks.page, floatHooks.open, floatHooks.openRoute = root, page, open, openRoute
+	floatHooks.root, floatHooks.page, floatHooks.openRoute = root, page, openRoute
 	floatHooks.Unlock()
 }
 
@@ -463,6 +462,8 @@ func (f *floatIcon) onMessage(m floatMessage) {
 		theFloat.Unlock()
 		f.heard, f.live = true, m.Kind == "ready"
 		f.look()
+	case "open":
+		f.openApp(m.Line)
 	case "bubble":
 		if m.Line == "" {
 			f.hideBubble()
@@ -709,8 +710,10 @@ func (f *floatIcon) release(lost bool) {
 		}
 		switch {
 		case lost:
-		case f.live:
+		case f.live && f.caught: // in flight: only stopped
 			f.tell("press()")
+		case f.live:
+			f.tell("click()")
 		default: // no assistant: the icon is HobStack's
 			f.openApp("")
 		}
@@ -1122,20 +1125,6 @@ func (f *floatIcon) openApp(route string) {
 	}
 }
 
-// bubbleClick: what is unread is read in HobStack: the lead's chat, or the assistant's.
-func (f *floatIcon) bubbleClick() {
-	if !f.words.Lead {
-		f.openApp("#/kai")
-		return
-	}
-	floatHooks.Lock()
-	open := floatHooks.open
-	floatHooks.Unlock()
-	if open != nil {
-		go open(true)
-	}
-}
-
 // ---------- the messages ----------
 
 func floatWndProc(hwnd, message, wparam, lparam uintptr) uintptr {
@@ -1169,7 +1158,7 @@ func (f *floatIcon) on(hwnd uintptr, message uint32, wparam uintptr) (uintptr, b
 		return 0, true
 	}
 	if hwnd == f.bubble && message == wmLButtonUp && f.bubbleOn {
-		f.bubbleClick()
+		f.tell("open()") // where its words lead (float.js)
 		return 0, true
 	}
 	if hwnd != f.glass {

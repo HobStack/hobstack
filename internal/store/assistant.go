@@ -164,6 +164,7 @@ type AssistantNudge struct {
 	Ask      bool      `json:"ask"`                // an unseen change waits for the user's Apply
 	Idea     bool      `json:"idea,omitempty"`     // a suggestion of its own is among it
 	Question bool      `json:"question,omitempty"` // it asks something
+	Card     int64     `json:"card,omitempty"`     // the newest of those two, a question first: what a click on the icon opens
 	Bad      bool      `json:"bad"`                // its last run failed (set by the assistant's Status)
 	Say      string    `json:"say,omitempty"`      // a reminder that came due: the bubble says it as it is
 	Lines    []string  `json:"lines,omitempty"`    // what it wrote for the bubble in the same run
@@ -179,9 +180,11 @@ func (s *Store) AssistantNudge() (*AssistantNudge, error) {
 			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ?),
 			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ? AND b.tool = 'suggest_idea'),
 			EXISTS (SELECT 1 FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ? AND b.tool = 'ask_question'),
+			COALESCE((SELECT b.id FROM unread x JOIN assistant_batches b ON b.id = x.batch_id WHERE x.role = 'batch' AND b.status = ? AND b.tool IN ('ask_question', 'suggest_idea')
+				ORDER BY b.tool = 'ask_question' DESC, x.id DESC LIMIT 1), 0),
 			COALESCE((SELECT x.bubbles FROM unread x WHERE x.role = 'assistant' AND x.run_id = u.run_id AND u.run_id != '' ORDER BY x.id DESC LIMIT 1), ''),
 			COALESCE((SELECT x.text FROM unread x WHERE x.run_id = ? ORDER BY x.id DESC LIMIT 1), '')
-		FROM unread u ORDER BY u.id DESC LIMIT 1`, BatchProposed, BatchProposed, BatchProposed, ReminderRun).Scan(&n.ID, &at, &n.Ask, &n.Idea, &n.Question, &lines, &n.Say)
+		FROM unread u ORDER BY u.id DESC LIMIT 1`, BatchProposed, BatchProposed, BatchProposed, BatchProposed, ReminderRun).Scan(&n.ID, &at, &n.Ask, &n.Idea, &n.Question, &n.Card, &lines, &n.Say)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

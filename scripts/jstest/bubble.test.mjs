@@ -1,7 +1,7 @@
 // Tests for the desktop icon's speech bubble (bubble-logic.js). Run: node --test scripts/jstest/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PHRASES, STAGES, MAX_LINE, stageAt, nextIn, phrasesFor, lineFor, noticeLine, fadeMs } from "../../internal/web/static/js/bubble-logic.js";
+import { PHRASES, STAGES, MAX_LINE, stageAt, nextIn, phrasesFor, lineFor, noticeLine, fadeMs, goTo } from "../../internal/web/static/js/bubble-logic.js";
 
 const noon = new Date(2026, 11, 28, 12), night = new Date(2026, 11, 28, 23), saturday = new Date(2026, 11, 26, 12);
 
@@ -58,4 +58,17 @@ test("a lead's words go by themselves after 5 to 10 seconds, the longer ones lat
   const short = fadeMs("Lead: done"), long = fadeMs("x".repeat(100));
   assert.ok(short >= 5000 && short < long && long <= 10000, `${short} ${long}`);
   assert.equal(fadeMs("x".repeat(500)), 10000);
+});
+
+test("a click on the desktop icon goes where it needs you", () => {
+  const notices = [{ projectId: 3, agentId: 7 }, { projectId: 4, agentId: 9 }];
+  const own = (nudge) => ({ unread: true, nudge });
+  assert.equal(goTo({ notices, status: {} }), "#/p/3/chat/7", "the newest lead's words");
+  assert.equal(goTo({ notices, status: own({ ask: true, card: 12 }), lead: true }), "#/p/3/chat/7", "what the bubble says now");
+  assert.equal(goTo({ notices, status: own({ ask: true, card: 12 }) }), "#/kai/ideas/12", "a lead's words have gone, its own stand");
+  assert.equal(goTo({ status: own({ ask: true }) }), "#/kai", "a change that waits for Apply");
+  assert.equal(goTo({ status: own({}) }), "#/quick", "only a message: the small window");
+  assert.equal(goTo({ status: own({ say: "Call Ana", ask: true, card: 12 }) }), "#/quick", "a reminder is what it says");
+  assert.equal(goTo({ status: { error: "no sign-in" } }), "#/kai");
+  assert.equal(goTo({ status: {} }), "", "nothing to say: the click is only a click");
 });

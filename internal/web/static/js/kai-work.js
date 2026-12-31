@@ -43,8 +43,8 @@ export function refreshWork() { for (const load of open) load(); }
 export const openedNeed = { key: "" };
 
 // workColumn: projectId 0 = every project. Returns { el, bar (the line above the chat's field, wait-bar.js), skipInBar(keys: rows
-// the page shows by itself), setFollows(list), setIdeas(list), closeIdea(), focusRow(key), destroy() }.
-export function workColumn({ projectId = 0, ideaBody = null } = {}) {
+// the page shows by itself), setFollows(list), setIdeas(list), showIdea(id: the address asks for its window; 0 = no longer), closeIdea(), focusRow(key), destroy() }.
+export function workColumn({ projectId = 0, ideaBody = null, onIdeaClosed = null } = {}) {
   let work = null, needs = null, follows = [], ideas = [], failed = "", closed = false;
   const showAll = new Set(); // sections shown whole, until the page closes
   const openIdeas = new Set(); // suggestions opened to read, by id
@@ -77,6 +77,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
 
   // a suggestion from the strip's list is read in a window; in the open column it opens in place (ideaNode)
   let ideaId = 0; // the one in the window; 0 = closed
+  let wanted = 0, addressed = 0; // the one the address asks for: until it is read; once its window is open
   const ideaHead = el("div", { class: "grow" });
   const ideaBox = el("div", { class: "agent-modal-body kai-idea" });
   const ideaDialog = el("div", { class: "modal agent-modal kai-idea-modal", role: "dialog", "aria-modal": "true", tabindex: "-1" },
@@ -86,6 +87,13 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
   let downOutside = false;
   ideaWindow.addEventListener("mousedown", (e) => { downOutside = e.target === ideaWindow; });
   ideaWindow.addEventListener("click", (e) => { if (downOutside && e.target === ideaWindow) closeIdea(); });
+
+  function showIdea(id) {
+    wanted = id;
+    if (!id && addressed && ideaId === addressed) closeIdea();
+    addressed = id;
+    if (id) draw();
+  }
 
   function openIdea(id) {
     ideaId = id;
@@ -98,12 +106,20 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     if (!ideaId) return;
     ideaId = 0;
     draw();
+    onIdeaClosed?.();
     strip.querySelector(".kai-strip-ideas")?.focus({ preventScroll: true });
   }
 
-  function drawIdea(sections) {
-    const r = ideaId && sections.find((x) => x.key === "ideas")?.rows.find((x) => x.batch.id === ideaId);
-    if (!r) { ideaId = 0; ideaWindow.remove(); return; } // closed, or decided meanwhile
+  function drawIdea() {
+    // whatever project the column shows
+    const r = ideaId && workSections(work, needs, 0, [], ideas).find((x) => x.key === "ideas")?.rows.find((x) => x.batch.id === ideaId);
+    if (!r) { // closed, or decided meanwhile
+      const was = ideaId;
+      ideaId = 0;
+      ideaWindow.remove();
+      if (was) onIdeaClosed?.();
+      return;
+    }
     const focus = ideaBox.contains(document.activeElement) ? document.activeElement.dataset.focus : "", top = ideaBox.scrollTop;
     ideaDialog.setAttribute("aria-label", r.text);
     ideaHead.replaceChildren(el("h2", {}, r.text), ...(r.project ? [el("span", { class: "kai-meta" }, projectMark(r.project, "kai-mark"), el("span", { class: "kai-project" }, r.project.name))] : []));
@@ -251,6 +267,8 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     if (closed) return;
     if (pressed && !focusKey) { waiting = true; return; }
     waiting = false;
+    const asked = !!wanted && !!work && ideas.some((b) => b.id === wanted);
+    if (asked) { ideaId = wanted; wanted = 0; }
     drawBar();
     const prefs = readPrefs();
     const now = JSON.stringify([failed, work, needs, follows, ideas, prefs, popKey, ideaId, [...showAll], [...openIdeas]]);
@@ -268,7 +286,8 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     const sections = work && projects.length ? workSections(work, needs, pid, follows, ideas) : [];
     drawStrip(sections);
     drawPop(prefs.min ? sections : []);
-    drawIdea(sections);
+    if (work) drawIdea();
+    if (asked) ideaDialog.focus({ preventScroll: true });
     const parts = [];
     if (failed) {
       parts.push(el("div", { class: "kai-failed", role: "alert" }, el("p", {}, `The work could not be loaded: ${failed}`),
@@ -309,6 +328,7 @@ export function workColumn({ projectId = 0, ideaBody = null } = {}) {
     skipInBar(keys) { skip = new Set(keys); drawBar(); },
     setFollows(list) { follows = list; draw(); },
     setIdeas(list) { ideas = list; draw(); },
+    showIdea,
     closeIdea,
     focusRow(key) { [...list.querySelectorAll("a")].find((n) => n.dataset.focus === key)?.focus({ preventScroll: true }); },
     destroy() {

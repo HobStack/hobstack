@@ -85,11 +85,10 @@ func deskThrow(x, y int, vx, vy float64, s deskScreen) (way []deskPoint, ms floa
 }
 
 // floatMessage: what the icon's page tells (float.js tell). Kind "ready" = it draws the assistant, "none" = there is no assistant,
-// "bubble" = words beside the icon ("" = take them back), "" = nothing known.
+// "bubble" = words beside the icon ("" = take them back), "open" = a click while it has something to say: the page Line, "" = nothing known.
 type floatMessage struct {
 	Kind  string
 	Line  string
-	Lead  bool    // a lead's words, not the assistant's
 	Asked bool    // a reminder the user asked for: shown while the icon is quiet too
 	Fade  float64 // ms until it goes by itself, 0 = stays
 }
@@ -106,18 +105,27 @@ func parseFloatMessage(raw string) floatMessage {
 	}
 	var b struct {
 		Bubble *string `json:"bubble"`
-		Lead   bool    `json:"lead"`
+		Open   string  `json:"open"`
 		Asked  bool    `json:"asked"`
 		Fade   float64 `json:"fade"`
 	}
-	if json.Unmarshal([]byte(raw), &b) != nil || b.Bubble == nil {
+	if json.Unmarshal([]byte(raw), &b) != nil {
+		return floatMessage{}
+	}
+	if route := windowHash(b.Open); route != "" {
+		if route == "#/quick" { // the small window is only on macOS for now
+			route = "#/kai"
+		}
+		return floatMessage{Kind: "open", Line: route}
+	}
+	if b.Bubble == nil {
 		return floatMessage{}
 	}
 	line := []rune(strings.ReplaceAll(*b.Bubble, "\x00", "")) // a NUL would end the text for Windows
 	if len(line) > maxBubbleRunes {
 		line = append(line[:maxBubbleRunes-1], '…')
 	}
-	return floatMessage{Kind: "bubble", Line: string(line), Lead: b.Lead, Asked: b.Asked, Fade: b.Fade}
+	return floatMessage{Kind: "bubble", Line: string(line), Asked: b.Asked, Fade: b.Fade}
 }
 
 // The bubble, in points (as on macOS: HS_BUBBLE_* in floating_darwin.go).

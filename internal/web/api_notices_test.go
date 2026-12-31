@@ -34,8 +34,8 @@ func TestNoticeUntilTheChatIsRead(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("no notification")
 	}
-	if r := e.srv.NoticeRoute(); r != route {
-		t.Fatalf("route %q", r)
+	if list, err := e.srv.toldNotices(); err != nil || len(list) == 0 || noticeRoute(list[0]) != route {
+		t.Fatalf("told %+v %v, route %q", list, err, route)
 	}
 	if _, raw := e.do(t, "GET", "/api/projects", nil); !strings.Contains(string(raw), `"notice":"The image is ready"`) {
 		t.Fatalf("not on the lead: %s", raw)
@@ -73,7 +73,7 @@ func TestNoticeUntilTheChatIsRead(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	look(lead.ID, true)
-	if count() != 0 || e.srv.NoticeRoute() != "" {
+	if told, err := e.srv.toldNotices(); count() != 0 || err != nil || len(told) != 0 {
 		t.Fatal("still unseen after its chat was read")
 	}
 	if code, _ := e.do(t, "GET", "/api/notices", nil); code != http.StatusOK {

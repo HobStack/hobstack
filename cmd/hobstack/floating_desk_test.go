@@ -65,8 +65,8 @@ func TestParseFloatMessage(t *testing.T) {
 	if m := parseFloatMessage(`"none"`); m.Kind != "none" {
 		t.Errorf("none: %+v", m)
 	}
-	m := parseFloatMessage(`{"bubble":"hi\u0000 there","lead":true,"asked":true,"fade":5000}`)
-	if m.Kind != "bubble" || m.Line != "hi there" || !m.Lead || !m.Asked || m.Fade != 5000 {
+	m := parseFloatMessage(`{"bubble":"hi\u0000 there","asked":true,"fade":5000}`)
+	if m.Kind != "bubble" || m.Line != "hi there" || !m.Asked || m.Fade != 5000 {
 		t.Errorf("bubble: %+v", m)
 	}
 	if m := parseFloatMessage(`{"bubble":""}`); m.Kind != "bubble" || m.Line != "" {
@@ -75,7 +75,13 @@ func TestParseFloatMessage(t *testing.T) {
 	if m := parseFloatMessage(`{"bubble":"` + strings.Repeat("é", 900) + `"}`); len([]rune(m.Line)) > maxBubbleRunes {
 		t.Error("a long line is not cut")
 	}
-	for _, raw := range []string{``, `7`, `null`, `"open"`, `{"x":1}`, `{"bubble":5}`} {
+	if m := parseFloatMessage(`{"open":"#/p/3/chat/7"}`); m.Kind != "open" || m.Line != "#/p/3/chat/7" {
+		t.Errorf("open: %+v", m)
+	}
+	if m := parseFloatMessage(`{"open":"#/quick"}`); m.Kind != "open" || m.Line != "#/kai" {
+		t.Errorf("no small window here: %+v", m)
+	}
+	for _, raw := range []string{`{"open":"https://x.test/"}`, `{"open":""}`, ``, `7`, `null`, `"open"`, `{"x":1}`, `{"bubble":5}`} {
 		if m := parseFloatMessage(raw); m.Kind != "" {
 			t.Errorf("%s: %+v", raw, m)
 		}

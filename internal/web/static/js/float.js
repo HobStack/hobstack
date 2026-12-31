@@ -7,7 +7,7 @@ import { personaMark, personaName, setPersona, onPersona } from "./persona.js";
 import { loadShapes } from "./bot.js";
 import { setBotState, feedCursor, spinned, thrown } from "./bot-live.js";
 import { assistantState, spinBy } from "./bot-motion.js";
-import { stageAt, nextIn, lineFor, noticeLine, fadeMs } from "./bubble-logic.js";
+import { stageAt, nextIn, lineFor, noticeLine, fadeMs, goTo } from "./bubble-logic.js";
 
 const REST_MS = 5000;
 let rest = 0;
@@ -34,13 +34,13 @@ function show(next, stopped = false) {
 // A lead's words go by themselves after a few seconds on screen (fadeMs; the native side counts, then calls gone): the icon's
 // face and the lead's tab go on showing the unread message.
 const GATHER_MS = 1200, GAP_MS = 60_000;
-let byLead = false; // of these words, a lead said some: a click on them opens that lead's chat, not the small window
+let byLead = false; // of these words, a lead said some: a click opens that lead's chat
 let asked = false; // a reminder is among them: said also while the icon is quiet
 let told = false; // the bubble holds a lead's words
 let shown = []; // the notices in the bubble now
 const over = new Set(); // those that had their time in it
 const keyOf = (n) => `${n.id} ${n.createdAt} ${n.text}`;
-const bubbleNow = () => tell({ bubble: line, lead: told && byLead, asked: told && asked, fade: told && byLead ? fadeMs(line) : 0 });
+const bubbleNow = () => tell({ bubble: line, asked: told && asked, fade: told && byLead ? fadeMs(line) : 0 });
 let said = null, line = "", timer = 0, lastAt = -Infinity;
 const recent = [];
 function speak() {
@@ -117,6 +117,13 @@ openStream("/api/events", {
 });
 load().then(loadNotices);
 
+// open: a click on the icon or on its words, while it has something to say: there (goTo); the native side opens it
+function open() {
+  const route = goTo({ notices: told && byLead ? shown : notices, status, lead: told && byLead });
+  if (route) tell({ open: route });
+}
+
+const press = () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 let spin = {};
 window.hsFloatButton = {
   move: (x, y) => {
@@ -130,5 +137,7 @@ window.hsFloatButton = {
   drag: (x, y) => { if (spinBy(spin, x, y, performance.now())) spinned("kai"); }, // where it is on the screen
   drop: () => { spin = {}; },
   fly: (dir, ms, wall) => { spin = {}; clearTimeout(rest); feedCursor(null); thrown("kai", { dir, ms, wall }); }, // let go in a throw
-  press: () => who.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
+  press, // a press that caught it in flight
+  click: () => { press(); open(); },
+  open, // its words were clicked
 };

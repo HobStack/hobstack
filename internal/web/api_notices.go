@@ -26,15 +26,7 @@ func (s *Server) toldNotices() ([]store.Notice, error) {
 	return slices.DeleteFunc(list, func(n store.Notice) bool { return n.Message && s.team != nil && s.team.ProjectActive(n.ProjectID) }), err
 }
 
-// NoticeRoute: the chat of the newest unseen notice, "" = none (a click on the desktop icon).
-func (s *Server) NoticeRoute() string {
-	list, err := s.toldNotices()
-	if err != nil || len(list) == 0 {
-		return ""
-	}
-	return noticeRoute(list[0])
-}
-
+// noticeRoute: where a click on it leads (bubble-logic.js goTo says the same for the desktop icon).
 func noticeRoute(n store.Notice) string { return fmt.Sprintf("#/p/%d/chat/%d", n.ProjectID, n.AgentID) }
 
 // SetNoticeSender: how a notice reaches the system's notifications; route = where a click leads.

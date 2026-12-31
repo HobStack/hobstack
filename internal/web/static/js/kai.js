@@ -7,7 +7,7 @@ import { personaName, personaMark, onPersona } from "./persona.js";
 import { workColumn } from "./kai-work.js";
 import { kaiTask } from "./kai-task.js";
 import { assistantWindow } from "./assistant-window.js";
-import { taskOverKai, kaiTaskOf, kaiSettingsOf } from "./kai-logic.js";
+import { taskOverKai, kaiTaskOf, kaiSettingsOf, kaiIdeaOf } from "./kai-logic.js";
 
 let retry = null; // the open page's takeChat, or null
 
@@ -57,7 +57,7 @@ export async function kaiView(root, hash) {
   function drawState() { state.textContent = stateText + (stateText && follows.length ? ` · following ${follows.length}` : ""); }
 
   // ---- the work ----
-  const column = workColumn({ ideaBody: suggestionBody });
+  const column = workColumn({ ideaBody: suggestionBody, onIdeaClosed: () => { if (kaiIdeaOf(location.hash)) location.hash = "#/kai"; } });
 
   // narrow windows show one of the two (the CSS hides the other and shows the tabs)
   const page = el("main", { class: "kai-page", "data-tab": "chat" });
@@ -89,6 +89,7 @@ export async function kaiView(root, hash) {
   function showTask(address) {
     const target = kaiTaskOf(address);
     settings.show(kaiSettingsOf(address));
+    column.showIdea(kaiIdeaOf(address));
     task.show(target);
     if (target || !returnTo) return;
     column.focusRow(returnTo);
@@ -123,7 +124,7 @@ export async function kaiView(root, hash) {
     if (!back) { host.append(off); return; }
     off.remove();
     host.querySelector(".hsa-compose")?.before(column.bar);
-    if (window.innerWidth > 1000) focusChat();
+    if (window.innerWidth > 1000 && !document.querySelector(".modal-overlay")) focusChat(); // not under a window over the page
   }
   takeChat();
 
