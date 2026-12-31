@@ -7,7 +7,7 @@ One server's page: `#/library/item/{item}`.
 
 ## Adding a server
 On "Add MCP server":
-- **Recommended**: Playwright, Chrome DevTools, Firefox, Context7, Sentry, Atlassian (Jira), Trello, ClickUp, Notion, Vercel, Cloudflare, Stripe and PostHog, each with
+- **Recommended**: Playwright, Chrome DevTools, Firefox, Docker (its MCP Toolkit, needs Docker Desktop), Context7, Sentry, Atlassian (Jira), Trello, ClickUp, Notion, Vercel, Cloudflare, Stripe and PostHog, each with
   **Install**. Most need a sign-in after: **Connect** on the server's page.
 - **From your Claude**: servers already in your Claude Code or Claude Desktop config.
 - **Add manually**: Remote (URL) with its Headers (+ Add header: name and value, e.g. `Authorization` and
